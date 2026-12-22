@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- The web viewer could be made to send any file its user can read: a request target without a leading slash (`GET x/etc/passwd`) or with a double one (`GET //etc/passwd`) left the static folders. Such targets are now refused (400). The gateway listens on all interfaces by default, so update if others can reach yours.
+
 ### Added
 
 - `diagnostics` panel for the Qt, terminal and web viewers: overall state (`diagnostics_toplevel_state`) and the grouped statuses of `diagnostics_agg`, or `diagnostics` gathered per name (STALE after 15 s) when no aggregator runs; entries open to their values (a node's publishers, subscribers, services, clients, actions and parameters). All of it lives in `plugins/diagnostics/` (`qt/`, `tui/`, `web/`, shared model `srf_viz::DiagnosticsView`, target `srf_viz::diagnostics`). The web plugin forwards `diagnostics_agg` and `diagnostics_toplevel_state` and no longer merges queued `diagnostics` frames (each node sends its own).

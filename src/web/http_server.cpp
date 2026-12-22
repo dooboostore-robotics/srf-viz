@@ -494,7 +494,8 @@ void HttpServer::handle_client(int fd) {
   if (path.empty() || path == "/") {
     path = "/index.html";
   }
-  if (path.find("..") != std::string::npos) {
+  // www 폴더 밖으로 나가는 주소: ".." 말고도 "x/etc/passwd" (첫 글자를 떼면 절대 경로) · "//etc/passwd" (root 에 이으면 절대 경로)
+  if (path.front() != '/' || path.find("..") != std::string::npos || path.find("//") != std::string::npos) {
     send_response(fd, 400, "Bad Request", "bad path", "text/plain");
     ::close(fd);
     return;
