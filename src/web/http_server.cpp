@@ -209,7 +209,12 @@ struct HttpServer::Client {
   void stop() {
     // 이미 다른 경로에서 alive=false가 됐어도 writer는 반드시 join한다.
     // (join하지 않은 std::thread가 소멸하면 std::terminate)
-    alive.store(false);
+    {
+      // 잠금 안에서 내린다: writer 가 queue_mutex 를 쥐고 술어 (alive · 큐) 를 본 뒤 잠들기 전에
+      // 내리고 알리면 그 알림을 놓치고 영원히 기다린다 (그러면 아래 join 이 끝나지 않는다).
+      std::lock_guard<std::mutex> lock(queue_mutex);
+      alive.store(false);
+    }
     queue_cv.notify_all();
     if (fd >= 0) {
       ::shutdown(fd, SHUT_RDWR);
