@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "srf_viz/tui/views/figure_view.hpp"
+
 namespace srf_viz::tui {
 
 using namespace ftxui;
@@ -52,6 +54,8 @@ Element SidePanel::render(const RenderContext& context) {
   if (static_cast<int>(visible.size()) > height) {
     first = std::clamp(static_cast<int>(index) - height / 2, 0, static_cast<int>(visible.size()) - height);
   }
+  std::vector<LineColumns> columns;  // 묶음마다 칸을 맞춘다
+  for (const auto& lines : rows) columns.emplace_back(lines, true);
   Elements out;
   for (int i = first; i < static_cast<int>(visible.size()) && static_cast<int>(out.size()) < height; ++i) {
     const auto& at = visible[static_cast<std::size_t>(i)];
@@ -64,8 +68,7 @@ Element SidePanel::render(const RenderContext& context) {
       if (context.focused && !selected) row = row | color(Color::Cyan);
     } else {
       const Line& line = rows[at.section][*at.row];
-      row = text(std::string(selected ? "❯ " : "  ") + line.text) | tone_style(line.tone);
-      if (line.bold) row = row | bold;
+      row = hbox({text(selected ? "❯ " : "  ") | tone_style(line.tone), columns[at.section].render(line, context.width - 2)});
     }
     if (selected && context.focused) row = row | inverted;
     else if (selected) row = row | bold;

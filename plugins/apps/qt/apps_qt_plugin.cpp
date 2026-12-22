@@ -87,7 +87,7 @@ void AppsPlugin::initialize(VizHost& host) {
   auto* splitter = new QSplitter(Qt::Horizontal, page);
   tree_ = new QTreeWidget(splitter);
   tree_->setColumnCount(kColumns);
-  tree_->setHeaderLabels({"App · 연결", "대상", "몸", "S", "P", "T", "마지막 수신 · rtt", "↑ 보냄 ↓ 받음", "1 분 (rtt · 속도)", "큐", "버림"});
+  tree_->setHeaderLabels({"App · 연결", "대상", "몸", "S", "P", "T", "마지막 수신 · 시계 · rtt", "↑ 보냄 ↓ 받음", "1 분 (rtt · 속도)", "큐", "버림"});
   tree_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
   for (int column = kTargetColumn; column < kInfo; ++column) {
     tree_->headerItem()->setToolTip(column, QStringList{"대상 — 명령을 같이 받는 로봇 (헤더 대상 고르기와 같다 · ★ 기준은 오른쪽 클릭)", "몸 (로봇 모양 · 이름)", "Scan", "Plan (경로 · 목표)",
@@ -233,11 +233,11 @@ void AppsPlugin::refresh() {
       }
     }
     const QString heard = card.age_sec < 1.0 ? "방금" : QString("%1초 전").arg(card.age_sec, 0, 'f', card.age_sec < 10 ? 1 : 0);
-    item->setText(kInfo, heard);
+    item->setText(kInfo, heard + " · " + q(card.clock.text));
     QStringList meta;
     meta << (card.listen ? QString("받음 :%1").arg(card.listen) : QString("받지 않음"));
     if (!card.servers.empty()) meta << "붙는 곳 " + join(card.servers);
-    meta << (card.token ? "토큰" : "토큰 없음") << QString("v%1").arg(card.protocol);
+    meta << (card.token ? "토큰" : "토큰 없음") << QString("v%1").arg(card.protocol) << q(card.relay);
     item->setText(kInfo + 1, meta.join(" · "));
     item->setFirstColumnSpanned(false);
     QFont bold = item->font(0);
@@ -245,7 +245,13 @@ void AppsPlugin::refresh() {
     item->setFont(0, bold);
     for (int column = 0; column < kColumns; ++column) item->setForeground(column, QBrush(faded(column == 0 ? text : muted, card.fade)));
     if (!card.stale) item->setForeground(0, QBrush(faded(accent, 1.0)));
-    if (card.stale) item->setForeground(kInfo, QBrush(faded(bad, card.fade)));
+    if (card.stale || card.clock.off) item->setForeground(kInfo, QBrush(faded(bad, card.fade)));
+    if (card.clock.off) {
+      auto* reason = new QTreeWidgetItem(item);
+      reason->setData(0, Qt::UserRole, q(card.id));
+      reason->setText(0, QString("   ! ") + core::AppClock::kOffReason);
+      reason->setForeground(0, QBrush(faded(bad, card.fade)));
+    }
     if (card.id == selected_) item->setSelected(true);
     for (const auto& link : card.links) {
       auto* child = new QTreeWidgetItem(item);

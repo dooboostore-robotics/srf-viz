@@ -9,6 +9,8 @@
 #include "srf_engine/net/origin.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_viz/core/models/topics/pretty_json.hpp"
+#include "srf_viz/core/models/topics/topic_choice.hpp"
+#include "srf_viz/core/models/topics/topic_detail.hpp"
 #include "srf_viz/core/models/topics/topics_model.hpp"
 #include "srf_viz/core/queue_dispatcher.hpp"
 #include "srf_viz/core/store.hpp"
@@ -193,4 +195,43 @@ TEST(topics_model_toggle_subscribes_and_reports_hz) {
   store.topic<srf_engine::msgs::Twist>("b");  // Store 가 받는 토픽도 빈도가 있다 (0 이라도)
   CHECK(model.hz("b").has_value());
   CHECK(!model.toggle_subscribed("a") && !model.subscribed("a") && !model.hz("a"));
+}
+
+TEST(topic_detail_texts_say_none_and_unknown) {
+  srf_engine::Context context;
+  srf_engine::Node teleop(context, "teleop"), mux(context, "twist_mux");
+  auto subscription = mux.subscribe<srf_engine::msgs::Twist>("cmd_vel_teleop", [](const srf_engine::msgs::Twist&) {}, srf_engine::QOS_COMMAND);
+  auto handle = teleop.create_publisher<srf_engine::msgs::Twist>("cmd_vel_teleop", srf_engine::QOS_CMD_VEL);
+  auto detail = TopicDetail::ask(context, "cmd_vel_teleop");
+  CHECK(detail.type == "geometry_msgs/Twist");
+  CHECK(detail.publishers.size() == 1 && detail.subscriptions.size() == 1 && detail.unknown.empty());
+  CHECK(detail.publishers[0].who.rfind("srf#", 0) == 0 && detail.publishers[0].who.find(" · teleop") != std::string::npos);
+  CHECK(detail.publishers[0].qos == "depth 1 · volatile · lifespan 0.3 s · deadline 없음");
+  CHECK(detail.publishers[0].stats.empty());
+  CHECK(detail.subscriptions[0].qos == "depth 1 · volatile · lifespan 없음 · deadline 없음");
+  CHECK(detail.subscriptions[0].stats == "받음 0 · 버림 0 (큐 넘침 0 · 늦음 0) · 나이 ? · deadline 어김 0 · 안 맞음 0");  // 아직 못 받았다: 나이는 모른다
+  handle.publish(twist(0.1));
+  context.topics().publish("cmd_vel_teleop", twist(0.1), srf_engine::QOS_KEEP_ALL);
+  detail = TopicDetail::ask(context, "cmd_vel_teleop");
+  CHECK(detail.publishers.size() == 2 && detail.publishers[0].who.find("· 노드 ?") != std::string::npos);  // 노드를 거치지 않았다
+  CHECK(detail.publishers[0].qos.rfind("depth 제한 없음", 0) == 0);
+  CHECK(detail.subscriptions[0].stats.rfind("받음 2 · 버림 0", 0) == 0 && detail.subscriptions[0].stats.find("나이 ?") == std::string::npos);
+  CHECK(TopicDetail::ask(context, "nothing").type == "?");
+}
+
+TEST(topic_choice_lists_publishers_of_one_type) {
+  const auto info = srf_engine::Json::parse(R"({"endpoints": [
+    {"topic": "phone/imu", "type": "sensor_msgs/Imu", "publisher": true}, {"topic": "imu/data", "type": "sensor_msgs/Imu", "publisher": true},
+    {"topic": "phone/imu", "type": "sensor_msgs/Imu", "publisher": true}, {"topic": "other/imu", "type": "sensor_msgs/Imu", "publisher": false},
+    {"topic": "scan", "type": "sensor_msgs/LaserScan", "publisher": true}]})");
+  CHECK((topics_of_type(*info, "sensor_msgs/Imu") == std::vector<std::string>{"imu/data", "phone/imu"}));
+  CHECK(topics_of_type(*srf_engine::Json::parse(R"({"error": "x"})"), "sensor_msgs/Imu").empty());
+
+  srf_engine::Context context;  // 이 App 안의 것 (네트워크 없이)
+  srf_engine::Node node(context, "phone");
+  const auto imu = node.create_publisher<srf_engine::msgs::Imu>("phone/imu");
+  const auto listener = node.subscribe<srf_engine::msgs::Imu>("other/imu", [](const srf_engine::msgs::Imu&) {});
+  const auto mine = topics_of_type(context, "sensor_msgs/Imu");
+  CHECK(mine.complete && mine.topics == std::vector<std::string>{"phone/imu"});
+  CHECK(!topics_of_type(context, "sensor_msgs/Imu", "no_such_app").complete);  // 답한 App 이 없다: "없다" 가 아니라 모른다
 }

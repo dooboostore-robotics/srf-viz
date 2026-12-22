@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "srf_engine/net/net_peer.hpp"
 #include "srf_engine/util/args.hpp"
 #include "srf_engine/util/strings.hpp"
 
@@ -13,7 +14,7 @@ namespace {
 
 void print_usage(const std::string& program) {
   std::printf(
-      "usage: %s [--robot HOST:PORT] [--token TOKEN] [--port PORT] [--bind ADDRESS] [--peer-port PORT] [--www DIR]\n",
+      "usage: %s [--robot HOST:PORT] [--token-file FILE] [--port PORT] [--bind ADDRESS] [--peer-port PORT] [--peer-token-file FILE] [--www DIR] [--config APP_YAML]\n",
       program.c_str());
 }
 
@@ -48,7 +49,8 @@ bool parse_viz_web_options(int argc, char** argv, VizWebOptions& options, bool& 
       help = true;
       return true;
     }
-    options.token = args.get("--token", options.token);
+    if (args.value("--token-file") || args.value("--token")) options.token = srf_engine::net::token_argument(args);
+    if (args.value("--peer-token-file")) options.peer_token = srf_engine::net::token_argument(args, "--peer-token-file");
     if (const auto robot = args.value("--robot")) parse_robot(*robot, options);
     const int port = args.get("--port", static_cast<int>(options.port));
     if (port <= 0 || port > 65535) {
@@ -64,6 +66,7 @@ bool parse_viz_web_options(int argc, char** argv, VizWebOptions& options, bool& 
     }
     options.peer_port = static_cast<std::uint16_t>(peer_port);
     options.www_root = args.get("--www", options.www_root);
+    options.config = args.get("--config", options.config);
     if (const auto unknown = args.unknown(); !unknown.empty()) {
       error = "알 수 없는 인자: " + unknown.front();
       return false;
@@ -72,7 +75,7 @@ bool parse_viz_web_options(int argc, char** argv, VizWebOptions& options, bool& 
       error = "알 수 없는 인자: " + extra.front();
       return false;
     }
-  } catch (const std::invalid_argument& exception) {
+  } catch (const std::exception& exception) {  // 틀린 숫자 · 못 읽는 토큰 파일
     error = exception.what();
     return false;
   }

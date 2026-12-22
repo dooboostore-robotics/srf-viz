@@ -1,0 +1,90 @@
+import { element, select } from './util.js';
+
+// 화면에서 토픽 고르기 한 줄 (RViz Display 의 Topic 칸, Qt 는 qt/topic_picker.hpp — 같은 규칙):
+//   const imu = topicPicker(panelBody, host, { label: 'imu', type: 'sensor_msgs/Imu', kind: 5, topic: 'imu/data', key: 'iphone.imu', qos: 'sensor',
+//     onMessage(message, origin) { … },   // 고른 토픽의 메시지만 온다 — 바꾸면 부품이 다시 구독한다
+//     onChange(topic) { … } });           // 다른 토픽으로 바꿨다 (앞의 값을 지울 때)
+//   listening: false 면 구독하지 않고 시작한다 → imu.listen(true | false) 로 켜고 끈다 (크거나 만드는 데 드는 토픽을 볼 때만). watch: true 면 줄이 안 보여도 available 을 고쳐 간다
+//   imu.topic · imu.available (지금 내는 곳이 있나: true · false · null = 아직 모른다) · imu.choose('이름') ('' = 기본 이름으로)
+// 목록 = 기준 ★ 로봇이 내는 같은 타입의 토픽 (없으면 붙은 App 모두), 직접 적기도 된다. 고른 것은 이 브라우저에 남고 기본 이름을 이긴다. 지금 내는 곳이 없으면 그렇다고 적는다.
+const REFRESH_MS = 5000;
+const STORE = 'srf.topics';  // { key: 토픽 이름 }
+const stored = () => { try { return JSON.parse(localStorage.getItem(STORE) || '{}'); } catch { return {}; } };
+
+// App 의 자기 소개 (app/info) 에서 그 App 이 내는 type 의 토픽들 — C++ core/models/topics/topic_choice.cpp 와 같다
+export const topicsOfType = (info, type) => [...new Set((info?.endpoints || []).filter((endpoint) => endpoint.publisher && endpoint.type === type).map((endpoint) => endpoint.topic))].sort();
+
+export function topicPicker(parent, host, { label, type, kind, topic: standard, key, qos = 'default', onMessage, onChange, allOrigins = false, listening = true, watch = false }) {
+  const line = element('div', 'field'), side = element('div'), note = element('div', 'value warn');
+  side.style.cssText = 'display:grid;gap:2px;min-width:0';
+  line.append(element('label', '', label), side);
+  const list = select(side);
+  list.style.minWidth = '0';
+  list.setAttribute('aria-label', `${label} 토픽`);
+  list.title = `${type} 을(를) 내는 토픽. 목록은 기준 ★ 로봇의 것`;
+  side.append(note);
+  parent.append(line);
+
+  const picker = { topic: stored()[key] || standard, available: null, element: line, choose, listen(on) { listening = on; listen(); } };
+  let found = [], stop = null, added = '';
+  const show = () => {
+    const names = [...new Set([...found, standard, picker.topic])].sort();  // 기본 이름 · 고른 이름은 지금 없어도 있다
+    list.replaceChildren(...names.map((name) => new Option(name === standard ? `${name} (기본)` : name, name)), new Option('직접 적기…', ''));
+    list.value = picker.topic;
+  };
+  const tell = () => { note.textContent = '지금 없다'; note.hidden = picker.available !== false; };
+  let turn = Promise.resolve();  // 게이트웨이에 켜고 끄기는 차례로 (빨리 되돌아와도 끄기가 켜기를 앞지르지 않게)
+  function listen() {
+    stop?.();
+    stop = null;
+    if (!onMessage) return;
+    const name = listening ? picker.topic : '';
+    if (name) stop = host.onTopic(name, onMessage, { allOrigins });
+    turn = turn.then(async () => {
+      if (added && added !== name) {  // 이 부품이 켠 것만 끈다 (다른 화면이 받던 것은 그대로). 다시 연결할 때 되살아나지 않게 등록도 꺼진 것으로 바꾼다
+        await host.registerTopic({ name: added, kind, qos, source: key, subscribe: false });
+        await host.rpc('topic/unsubscribe', { name: added });
+        added = '';
+      }
+      if (!name) return;
+      if (!host.topicInfo(name)?.subscribed) added = name;
+      await host.registerTopic({ name, kind, qos, source: key });  // 이미 받는 중이면 그대로
+    }).catch((error) => host.toast(`${label}: ${error.message}`));
+  }
+  function choose(next) {
+    const name = next || standard, all = stored();
+    if (name === standard) delete all[key];  // 기본 이름이면 남기지 않는다 — App 이 기본을 바꾸면 따라간다
+    else all[key] = name;
+    try { localStorage.setItem(STORE, JSON.stringify(all)); } catch { /* 이번만 */ }
+    const moved = name !== picker.topic;
+    picker.topic = name;
+    if (moved && picker.available !== null) picker.available = found.includes(name);
+    show();
+    tell();
+    if (!moved) return;
+    onChange?.(name);
+    listen();
+  }
+  list.addEventListener('change', () => {
+    const picked = list.value;
+    list.value = picker.topic;
+    const name = picked || window.prompt(`${label}: 토픽 이름 (${type})`, picker.topic)?.trim();
+    if (name) choose(name);
+  });
+  async function refresh() {
+    const reference = host.reference(), apps = reference ? [reference] : host.robots().map((robot) => robot.origin);
+    const answers = (await Promise.all(apps.map((app) => host.rpc('app/info', { app }).catch(() => null)))).filter((info) => Array.isArray(info?.endpoints));
+    if (!answers.length || reference !== host.reference()) return;
+    found = [...new Set(answers.flatMap((info) => topicsOfType(info, type)))];
+    picker.available = found.includes(picker.topic) || (answers.length < apps.length ? null : false);  // 답하지 않은 App 이 있으면 "없다" 고 하지 않는다
+    tell();
+    if (document.activeElement !== list) show();  // 고르는 중에 목록을 바꾸지 않는다
+  }
+  window.addEventListener('robot-focus', () => { found = []; picker.available = null; show(); tell(); refresh(); });
+  setInterval(() => { if (watch || line.offsetParent !== null) refresh(); }, REFRESH_MS);
+  show();
+  tell();
+  listen();
+  refresh();
+  return picker;
+}

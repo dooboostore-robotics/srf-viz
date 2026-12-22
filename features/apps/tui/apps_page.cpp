@@ -77,13 +77,14 @@ void AppsPage::find() {
 tui::Lines AppsPage::center_lines() {
   tui::Lines lines;
   if (count_ == 0) {
-    lines.push_back({"srf/apps 를 아직 못 들었다 (2 초마다 온다)", core::Tone::Dim});
+    lines.push_back({.text = "srf/apps 를 아직 못 들었다 (2 초마다 온다)", .figure = core::Flow{}});
     return lines;
   }
   const std::string targets = robots_.targets_text();
   lines.push_back({"App " + std::to_string(count_) + "개 · 대상 " + (targets.empty() ? std::string("모두") : targets) + " · 안 들림 " + std::to_string(stale_) +
                        " · 2 초마다 srf/apps · 5 초 안 들리면 멈춤 · 60 초에 사라짐",
                    stale_ > 0 ? core::Tone::Warn : core::Tone::Normal});
+  if (finding_) lines.push_back({.text = "네트워크에서 App 찾는 중", .figure = core::Flow{}});
   for (const auto& line : found_) lines.push_back({line, core::Tone::Warn});
   lines.push_back({""});
   if (const auto* item = dynamic_cast<const AppItem*>(menu().focused())) {

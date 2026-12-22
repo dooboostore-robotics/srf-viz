@@ -22,6 +22,7 @@
 #include <optional>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <thread>
 #include <utility>
 
@@ -60,7 +61,7 @@ std::optional<std::string> frame_topic(const std::vector<std::uint8_t>& body) {
 
 // 표시용 고주기 토픽: 브라우저 큐에 같은 토픽이 이미 있으면 최신 프레임으로 교체한다.
 // (이벤트/명령 토픽은 절대 합치지 않는다.)
-// 프레임의 토픽은 "토픽" 또는 "토픽\0이름(id)" (낸 앱 — context_link.cpp). 아래 규칙은 앞 토픽 이름으로 판단하고,
+// 프레임의 토픽은 "토픽" 또는 "토픽\0이름#id" (낸 앱 — context_link.cpp). 아래 규칙은 앞 토픽 이름으로 판단하고,
 // 캐시 · 합치기 · 속도 제한의 키는 전체 이름이라 앱마다 따로 센다.
 std::string base_topic(const std::string& wire) { return wire.substr(0, wire.find('\0')); }
 
@@ -98,7 +99,7 @@ bool keep_frame(const std::string& wire) {
 bool cacheable(const std::string& wire) {
   const std::string topic = base_topic(wire);
   return topic == "map" || topic == "global_costmap/costmap" || topic == "local_costmap/costmap" ||
-         topic == "map_list" || topic == "map_status" || topic == "map_name" || topic == "map_ids" || topic == "map_markers" ||
+         topic == "map_list" || topic == "map_status" || topic == "map_name" || topic == "map_markers" ||
          topic == "slam_status" ||
          topic == "goal_status" || topic == "collision_status" || topic == "robot_description" ||
          topic == "rl_nav_model_list" || topic == "rl_nav_status" || topic == "moveit_status" ||
@@ -133,14 +134,16 @@ std::string content_type(const std::string& path) {
   return "application/octet-stream";
 }
 
+// extra: 더 넣을 헤더 줄 ("이름: 값\r\n")
 bool send_response(int fd, int status, const std::string& reason, const std::string& body,
-                   const std::string& type) {
+                   const std::string& type, const std::string& extra = {}) {
   std::ostringstream header;
   header << "HTTP/1.1 " << status << ' ' << reason << "\r\n";
   header << "Content-Type: " << type << "\r\n";
   header << "Content-Length: " << body.size() << "\r\n";
   header << "Cache-Control: no-store, max-age=0\r\n";
-  header << "Connection: close\r\n\r\n";
+  header << "X-Frame-Options: SAMEORIGIN\r\n";  // 이 PC 는 PIN 없이 열리니, 남의 페이지가 화면을 안에 숨겨 누르게 하지 못하게
+  header << extra << "Connection: close\r\n\r\n";
   const std::string text = header.str();
   return send_all(fd, reinterpret_cast<const std::uint8_t*>(text.data()), text.size()) &&
          (body.empty() || send_all(fd, reinterpret_cast<const std::uint8_t*>(body.data()), body.size()));
@@ -148,7 +151,9 @@ bool send_response(int fd, int status, const std::string& reason, const std::str
 
 bool read_request(int fd, std::string& request) {
   char buffer[4096];
-  while (request.size() < kMaxRequest) {
+  // 받기 제한 5 초는 recv 마다 새로 센다: 한 글자씩 흘려 스레드를 붙잡지 못하게 요청 하나의 시간도 묶는다
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (request.size() < kMaxRequest && std::chrono::steady_clock::now() < deadline) {
     const ssize_t received = ::recv(fd, buffer, sizeof(buffer), 0);
     if (received <= 0) {
       return false;
@@ -315,10 +320,9 @@ void HttpServer::start() {
   sockaddr_in address{};
   address.sin_family = AF_INET;
   address.sin_port = htons(port_);
-  if (bind_address_.empty() || bind_address_ == "0.0.0.0") {
-    address.sin_addr.s_addr = INADDR_ANY;
-  } else if (::inet_pton(AF_INET, bind_address_.c_str(), &address.sin_addr) != 1) {
-    address.sin_addr.s_addr = INADDR_ANY;
+  if (::inet_pton(AF_INET, bind_address_.c_str(), &address.sin_addr) != 1) {
+    ::close(fd);
+    throw std::runtime_error("web: --bind 는 IPv4 주소다 (127.0.0.1 · 0.0.0.0 …): " + bind_address_);
   }
   if (::bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
     ::close(fd);
@@ -368,16 +372,56 @@ void HttpServer::accept_loop() {
                                     return true;
                                   }),
                    threads_.end());
+    char address[INET_ADDRSTRLEN] = {};
+    (void)::inet_ntop(AF_INET, &peer.sin_addr, address, sizeof(address));
     auto done = std::make_shared<std::atomic<bool>>(false);
-    threads_.push_back(Worker{std::thread([this, fd, done] {
-                                handle_client(fd);
+    threads_.push_back(Worker{std::thread([this, fd, done, from = std::string(address)] {
+                                handle_client(fd, from);
                                 done->store(true);
                               }),
                               done});
   }
 }
 
-void HttpServer::handle_client(int fd) {
+// 모든 요청 (정적 · /package · WebSocket) 이 지나는 한 곳. false = 여기서 답하고 끝냈다.
+bool HttpServer::admit(int fd, const std::string& peer, const std::string& method, const std::string& target, const HttpHeaders& headers) {
+  const auto header = [&](const char* name) {
+    const auto found = headers.find(name);
+    return found == headers.end() ? std::string{} : found->second;
+  };
+  if (!own_page_request(headers)) {
+    send_response(fd, 403, "Forbidden", "이 주소로는 열 수 없다: localhost 나 이 PC 의 IP 주소로 연다", "text/plain; charset=utf-8");
+    return false;
+  }
+  const std::string cookie = "srf_viz_" + std::to_string(bound_port_) + "=";  // 쿠키는 포트를 가리지 않는다: 한 PC 의 viz 둘이 서로 덮지 않게
+  if (method == "POST" && target == "/login") {
+    const auto result = login_.login(peer, header("x-srf-pin"));
+    if (!result.session.empty()) {
+      send_response(fd, 200, "OK", "", "text/plain", "Set-Cookie: " + cookie + result.session + "; HttpOnly; SameSite=Strict; Path=/\r\n");
+      return false;
+    }
+    if (result.checked && result.wait_s > 0) {
+      std::printf("[viz-web] PIN 이 여러 번 틀렸다: %s (%d 초 막음)\n", peer.c_str(), result.wait_s);
+      std::fflush(stdout);
+    }
+    send_response(fd, result.checked ? 403 : 429, result.checked ? "Forbidden" : "Too Many Requests", "", "text/plain",
+                  "Retry-After: " + std::to_string(result.wait_s) + "\r\n");
+    return false;
+  }
+  if (from_this_pc(peer, headers)) return true;
+  std::istringstream cookies(header("cookie"));
+  for (std::string item; std::getline(cookies, item, ';');) {
+    item = srf_engine::strings::trim(item);
+    if (item.rfind(cookie, 0) == 0 && login_.has_session(item.substr(cookie.size()))) return true;
+  }
+  const std::string path = target.substr(0, target.find('?'));
+  if (method != "GET" || (path != "/" && path != "/index.html") || !serve_static(fd, "/pin.html")) {
+    send_response(fd, 401, "Unauthorized", "PIN", "text/plain");
+  }
+  return false;
+}
+
+void HttpServer::handle_client(int fd, const std::string& peer) {
   std::string request;
   if (!read_request(fd, request)) {
     ::close(fd);
@@ -388,13 +432,8 @@ void HttpServer::handle_client(int fd) {
   std::string target;
   std::string version;
   stream >> method >> target >> version;
-  if (method != "GET") {
-    send_response(fd, 405, "Method Not Allowed", "method not allowed", "text/plain");
-    ::close(fd);
-    return;
-  }
 
-  std::map<std::string, std::string> headers;
+  HttpHeaders headers;
   std::string line;
   std::getline(stream, line);  // 요청 줄의 남은 부분(\r)을 버린다.
   while (std::getline(stream, line)) {
@@ -406,6 +445,21 @@ void HttpServer::handle_client(int fd) {
       continue;
     }
     headers[srf_engine::strings::lower(srf_engine::strings::trim(line.substr(0, colon)))] = srf_engine::strings::trim(line.substr(colon + 1));
+  }
+
+  if (target.empty() || target.front() != '/') {  // "x/etc/passwd" 는 첫 글자를 떼면 절대 경로가 된다
+    send_response(fd, 400, "Bad Request", "bad path", "text/plain");
+    ::close(fd);
+    return;
+  }
+  if (!admit(fd, peer, method, target, headers)) {
+    ::close(fd);
+    return;
+  }
+  if (method != "GET") {
+    send_response(fd, 405, "Method Not Allowed", "method not allowed", "text/plain");
+    ::close(fd);
+    return;
   }
 
   const bool websocket = headers.find("sec-websocket-key") != headers.end() &&
@@ -494,12 +548,14 @@ void HttpServer::handle_client(int fd) {
   if (path.empty() || path == "/") {
     path = "/index.html";
   }
-  if (path.find("..") != std::string::npos) {
+  if (path.find("..") != std::string::npos || path.find("//") != std::string::npos) {  // "//etc/passwd" 는 root / "/etc/passwd" = 절대 경로가 된다
     send_response(fd, 400, "Bad Request", "bad path", "text/plain");
     ::close(fd);
     return;
   }
-  if (!serve_static(fd, path)) {
+  if (path.rfind("/package/", 0) == 0) {
+    serve_package(fd, path);
+  } else if (!serve_static(fd, path)) {
     send_response(fd, 404, "Not Found", "not found", "text/plain");
   }
   ::close(fd);
@@ -524,6 +580,32 @@ bool HttpServer::serve_static(int fd, const std::string& target) {
     return send_response(fd, 200, "OK", body, content_type(path.string()));
   }
   return false;
+}
+
+void HttpServer::serve_package(int fd, const std::string& target) {
+  const std::string rest = target.substr(std::string_view("/package/").size());
+  const auto slash = rest.find('/');
+  const auto package = slash == std::string::npos ? packages_.end() : packages_.find(rest.substr(0, slash));
+  if (package == packages_.end() || slash + 1 == rest.size()) {
+    send_response(fd, 404, "Not Found", "unknown package", "text/plain");
+    return;
+  }
+  // 패키지 폴더 밖으로 못 나가게: 정리한 경로가 폴더 아래인지 본다 (.. · // 는 위에서 이미 막는다)
+  const std::filesystem::path root = std::filesystem::path(package->second).lexically_normal();
+  const std::filesystem::path path = (root / rest.substr(slash + 1)).lexically_normal();
+  const std::string relative = path.lexically_relative(root).string();
+  if (relative.empty() || relative == "." || relative.rfind("..", 0) == 0) {
+    send_response(fd, 400, "Bad Request", "bad path", "text/plain");
+    return;
+  }
+  std::ifstream file(path, std::ios::binary);
+  if (!file || std::filesystem::is_directory(path)) {
+    send_response(fd, 404, "Not Found", "not found", "text/plain");
+    return;
+  }
+  std::ostringstream buffer;
+  buffer << file.rdbuf();
+  send_response(fd, 200, "OK", buffer.str(), content_type(path.string()));
 }
 
 void HttpServer::broadcast_binary(std::vector<std::uint8_t> body) {

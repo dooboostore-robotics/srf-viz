@@ -10,11 +10,12 @@
 namespace srf_viz::features {
 
 void TopicsTuiPlugin::install(tui::App& app) {
-  app.navigator().route("topics", [&app](const core::Params& p) {
-    return std::make_unique<TopicsPage>(app.store(), app.robots(), p.get<std::string>("name"));
+  const auto model = std::make_shared<core::TopicsModel>(app.store());
+  app.navigator().route("topics", [&app, model](const core::Params& p) {
+    return std::make_unique<TopicsPage>(app.store(), app.bus(), app.robots(), model, p.get<std::string>("name"));
   });
   app.window().main_menu().add<tui::GoMenu>(menu_key_, "토픽 (목록 · 내용)", app.window(), [&app] { return app.navigator().make("topics"); });
-  app.window().left().add<TopicsSection>(1, app.store(), app.window());
+  app.window().left().add<TopicsSection>(1, model, app.window());
 }
 
 }  // namespace srf_viz::features

@@ -69,6 +69,16 @@ tui::Lines DiagnosticsPage::center_lines() {
     } else {
       lines.push_back({group.label + ": 전체 상태 대기 (diagnostic_aggregator 없음) · " + group.source, core::Tone::Dim});
     }
+    core::Lights lamps;  // 항목마다 하나: 정상은 흰 불, 문제만 색이 튄다 (소식이 끊긴 것은 꺼진 불). 좁아 잘려도 보이게 문제부터
+    int bad = 0;
+    for (const auto& row : group.rows) {
+      if (row.group) continue;
+      const core::Tone tone = DiagnosticsRow::level_tone(row.level);
+      if (tone == core::Tone::Good) lamps.lamps.push_back(core::Tone::Normal);
+      else lamps.lamps.insert(lamps.lamps.begin() + bad++, tone);
+    }
+    const std::string count = std::to_string(lamps.lamps.size());
+    lines.push_back({.text = "  항목", .figure = std::move(lamps), .value = count + "개", .note = bad > 0 ? "정상 아님 " + std::to_string(bad) : ""});
   }
   lines.push_back({""});
   if (const auto* item = dynamic_cast<const DiagnosticItem*>(menu().focused())) {

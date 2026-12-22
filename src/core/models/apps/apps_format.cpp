@@ -1,6 +1,5 @@
 #include "srf_viz/core/models/apps/apps_format.hpp"
 
-#include <algorithm>
 #include <cstdio>
 
 namespace srf_viz::core {
@@ -22,19 +21,6 @@ std::string AppsFormat::rtt(double rtt_ms) {
   char text[32];
   std::snprintf(text, sizeof(text), rtt_ms < 10.0 ? "%.1fms" : "%.0fms", rtt_ms);
   return text;
-}
-
-std::string AppsFormat::spark(const std::vector<double>& values) {
-  static const char* kBars[] = {"▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"};
-  double max = 0.0;
-  for (const double value : values) max = std::max(max, value);
-  std::string out;
-  for (const double value : values) {
-    if (value < 0.0) continue;
-    const int level = max <= 0.0 ? 0 : std::min(7, static_cast<int>(value / max * 7.0 + 0.5));
-    out += kBars[level];
-  }
-  return out;
 }
 
 std::string AppsFormat::age(double seconds) {

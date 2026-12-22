@@ -24,6 +24,7 @@ struct VizWebPluginInfo {
   std::string name;
   std::string title;
   std::string module;
+  std::map<std::string, std::string> options{};  // App 이 정한 값 — JS 의 init(host, entry) 에 entry.options 로 간다
 };
 
 // 코어가 플러그인에 주는 최소 API. configure()에서 쓴다 (게이트웨이가 서비스를 시작하기 전).

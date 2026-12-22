@@ -1,3 +1,6 @@
+import { decodeMesh } from './mesh3d.js';
+import { drawPoints } from './points3d.js';
+
 const $ = (id) => document.getElementById(id);
 const textDecoder = new TextDecoder();
 const textEncoder = new TextEncoder();
@@ -5,7 +8,7 @@ const textEncoder = new TextEncoder();
 const KIND_NAMES = {
   1: 'Twist', 2: 'String', 3: 'TF', 4: 'Scan', 5: 'Imu', 6: 'Odom',
   7: 'JointState', 8: 'Grid', 9: 'Path', 10: 'Diagnostics', 11: 'Log',
-  12: 'Pose', 13: 'PoseCov', 14: 'Empty', 15: 'Bool', 17: 'Image', 19: 'MapMarkers', 20: 'DiagnosticStatus', 21: 'PointCloud2',
+  12: 'Pose', 13: 'PoseCov', 14: 'Empty', 15: 'Bool', 17: 'Image', 19: 'MapMarkers', 20: 'DiagnosticStatus', 21: 'PointCloud2', 22: 'NavSatFix', 23: 'CameraInfo', 24: 'Mesh',
 };
 
 // 로봇 여럿을 그릴 때 지금 그리는 로봇 (withRobot). 그동안 state.settings[key] 는 그 로봇의 켜고 끄기도 따른다
@@ -18,7 +21,7 @@ const state = {
   robotConnected: false,
   latest: new Map(),
   latestByOrigin: new Map(),
-  focus: '',                  // 보는 로봇 (App 이름). 비면 모두 (로봇 한 대 ws). 정하면 코어 화면 · 플러그인 · 보내는 명령이 그 로봇 것만  // 토픽 → (낸 App "이름(id)" → 최신 값): 로봇 둘이 같은 토픽을 낼 때 가른다. 이 App 안에서 낸 것은 ''
+  focus: '',                  // 보는 로봇 (App 이름). 비면 모두 (로봇 한 대 ws). 정하면 코어 화면 · 플러그인 · 보내는 명령이 그 로봇 것만  // 토픽 → (낸 App "이름#id" → 최신 값): 로봇 둘이 같은 토픽을 낼 때 가른다. 이 App 안에서 낸 것은 ''
   stats: new Map(),
   subscribers: new Map(),
   tf: new Map(),
@@ -166,7 +169,7 @@ function decodeFrame(buffer) {
   const reader = new Reader(buffer);
   const type = reader.u8();
   const wireTopic = reader.str();
-  const nul = wireTopic.indexOf('\0');  // "토픽\0이름(id)" — 낸 App (게이트웨이가 원격에서 온 것에 붙인다). 이 App 안에서 낸 것은 이름만
+  const nul = wireTopic.indexOf('\0');  // "토픽\0이름#id" — 낸 App (게이트웨이가 원격에서 온 것에 붙인다). 이 App 안에서 낸 것은 이름만
   const topic = nul < 0 ? wireTopic : wireTopic.slice(0, nul);
   const origin = nul < 0 ? '' : wireTopic.slice(nul + 1);
   const kind = reader.u8();
@@ -301,6 +304,31 @@ function decodeFrame(buffer) {
       value = { header, height, width, fields, is_bigendian, point_step, row_step, data, is_dense };
       break;
     }
+    case 22: {  // sensor_msgs/NavSatFix — altitude 가 NaN 이면 고도를 모른다
+      const header = readHeader(reader);
+      const status = { status: (reader.u8() << 24) >> 24, service: reader.u16() };  // status 는 int8 (NO_FIX -1)
+      const latitude = reader.f64();
+      const longitude = reader.f64();
+      const altitude = reader.f64();
+      const position_covariance = readDoubles(reader, 9);
+      value = { header, status, latitude, longitude, altitude, position_covariance, position_covariance_type: reader.u8() };
+      break;
+    }
+    case 23: {  // sensor_msgs/CameraInfo
+      const header = readHeader(reader);
+      const height = reader.u32();
+      const width = reader.u32();
+      const distortion_model = reader.str();
+      const d = readDoubles(reader, reader.u32());
+      const k = readDoubles(reader, 9);
+      const r = readDoubles(reader, 9);
+      const p = readDoubles(reader, 12);
+      const binning_x = reader.u32();
+      const binning_y = reader.u32();
+      const roi = { x_offset: reader.u32(), y_offset: reader.u32(), height: reader.u32(), width: reader.u32(), do_rectify: reader.u8() !== 0 };
+      value = { header, height, width, distortion_model, d, k, r, p, binning_x, binning_y, roi };
+      break;
+    }
     case 20:  // diagnostic_msgs/DiagnosticStatus (diagnostics_toplevel_state)
       value = readDiagnosticStatus(reader);
       break;
@@ -366,6 +394,9 @@ function decodeFrame(buffer) {
     }
     case 15:
       value = { data: reader.u8() !== 0 };
+      break;
+    case 24:  // nvblox_msgs/Mesh
+      value = decodeMesh(reader);
       break;
     default:
       value = null;
@@ -754,12 +785,10 @@ function urdfLinkFrames() {
 //   binary STL → 12mm 격자로 정점/삼각형 단순화 → 캐시. (팔 81k → 약 2.4k triangles)
 const stlCache = new Map();
 
+// package://<패키지>/<경로> → /package/<패키지>/<경로> — 서버가 viz App 의 packages 표 (app.yaml) 로 푼다
 function packageMeshUrl(filename) {
   const match = /^package:\/\/([^/]+)\/(.+)$/.exec(filename || '');
-  if (!match) return '';
-  const rest = match[2];
-  const index = rest.indexOf('meshes/');
-  return index >= 0 ? `/meshes/${rest.slice(index + 'meshes/'.length)}` : `/${rest}`;
+  return match ? `/package/${match[1]}/${match[2]}` : '';
 }
 
 function parseStl(buffer, scale) {
@@ -1104,11 +1133,11 @@ function emit(topicName, value, origin = '', focused = true, onlyFocusedSubscrib
 const allOriginCallbacks = new WeakSet();
 const sharedTf = state.tf;          // 로봇 구분 없이 모든 tf (로봇 한 대 · 꼬리표 없는 것)
 const sharedLatest = state.latest;  // 로봇 구분 없이 토픽마다 마지막 값
-const originName = (origin) => origin.replace(/\([0-9a-f]+\)$/, '');  // "pak(00f7d6c3…)" → "pak"
-const originId = (origin) => (origin.match(/\(([0-9a-f]+)\)$/) || [])[1] || '';
+const originName = (origin) => origin.replace(/#[0-9a-f]+$/, '');  // "pak#00f7d6c3…" → "pak"
+const originId = (origin) => (origin.match(/#([0-9a-f]+)$/) || [])[1] || '';
 const isFocused = (origin) => !state.focus || !origin || origin === state.focus;
-let selfOrigin = '';  // 이 viz 자신의 App 꼬리표 "이름(id)" (viz/self) — viz 가 낸 것 (출처 없는 메시지) 도 이 App 의 것으로 본다
-// 로봇 (= 낸 App, 꼬리표 "이름(id)"): 이름이 같아도 id 가 다르면 다른 로봇이다. 마지막 값 · tf · 표시 켜고 끄기 · 토픽 통계를 따로 든다
+let selfOrigin = '';  // 이 viz 자신의 App 꼬리표 "이름#id" (viz/self) — viz 가 낸 것 (출처 없는 메시지) 도 이 App 의 것으로 본다
+// 로봇 (= 낸 App, 꼬리표 "이름#id"): 이름이 같아도 id 가 다르면 다른 로봇이다. 마지막 값 · tf · 표시 켜고 끄기 · 토픽 통계를 따로 든다
 const robots = new Map();
 const ROBOT_DISPLAYS_KEY = 'srf.robotDisplays';  // 로봇 이름 → { visible, settings } (id 는 다시 켜면 바뀌므로 이름으로 기억)
 function savedRobotDisplays() { try { return JSON.parse(localStorage.getItem(ROBOT_DISPLAYS_KEY) || '{}'); } catch { return {}; } }
@@ -1133,11 +1162,14 @@ function resolveRobot(key) {
   if (!key || robots.has(key)) return key;
   return [...robots.keys()].find((origin) => originName(origin) === key) || key;
 }
-// App 을 보이는 꼴 하나 (모든 목록 · 이름표 · 고르기): "이름(id 앞 6 자리)" — 이름은 App 의 네트워크 이름 (= 호스트 이름 = artifacts/<이름>), 바꾸지 않는다
+// App 을 보이는 꼴 하나 (모든 목록 · 이름표 · 고르기): "이름#id" (id 앞 6 자리, 아는 App 과 겹치면 더 길게) — 이름은 App 의 네트워크 이름 (= 호스트 이름 = artifacts/<이름>), 바꾸지 않는다
 function robotLabel(origin) {
   if (!origin) return '';
   const id = originId(origin);
-  return id ? `${originName(origin)}(${id.slice(0, 6)})` : origin;
+  if (!id) return origin;
+  let digits = 6;
+  for (const other of robots.values()) while (other.id !== id && digits < 16 && other.id.startsWith(id.slice(0, digits))) digits += 1;
+  return `${originName(origin)}#${id.slice(0, digits)}`;
 }
 // 그 로봇의 값 · tf 로 fn 을 부른다 (플러그인 표시는 host.latest · lookup 으로 읽으므로 그대로 그 로봇 것을 그린다)
 function withRobot(robot, fn) {
@@ -1200,7 +1232,7 @@ function renderViewRobots() {
   const mapBox = document.getElementById('view-map');
   if (mapBox) {  // 오른쪽 아래 지도 고르기 (host.addSceneControl): 2D · 3D 에서만, 3D 는 점 크기 슬라이더 위로
     mapBox.hidden = kind !== 'scene' || !robots.size || !mapBox.childElementCount;
-    mapBox.style.bottom = mode === '3d' ? '46px' : '';
+    mapBox.style.bottom = mode === '3d' ? `${controls3d.offsetHeight + 16}px` : '';
   }
   if (box.hidden) return;
   const scene = kind === 'scene';
@@ -1413,7 +1445,12 @@ function ensureTargets() {
     if (savedTargets.names?.includes(robot.name) || savedTargets.reference === robot.name) targetNames.add(robot.name);
     if (savedTargets.reference === robot.name) reference = robot.origin;
   }
-  if (!targetOrigins().length) targetNames.add((robots.get(state.focus) || list[0]).name);
+  // 대상이 없거나 받는 것 (구독 · 서비스) 이 없는 App (중계만 하는 router) 뿐이면: 받는 App 중 첫째 (없으면 아무 App — core::Robots 와 같다)
+  if (targetOrigins().every((origin) => robots.get(origin)?.silent)) {
+    const next = list.find((robot) => !robot.silent);
+    if (next) targetNames.clear();
+    if (next || !targetOrigins().length) targetNames.add((next || robots.get(state.focus) || list[0]).name);
+  }
   const current = robots.get(state.focus);
   if (reference) setFocusRobot(reference);
   else if (!current || !targetNames.has(current.name)) setFocusRobot(targetOrigins()[0]);
@@ -1444,7 +1481,7 @@ function selectOnlyTarget(origin) {
   if (dropped.length) sendTwist('cmd_vel_teleop', 0, 0, 0, 0, dropped);  // 빠지는 로봇은 세운다
   targetsChanged();
 }
-function selectAllTargets() { for (const robot of allApps()) targetNames.add(robot.name); targetsChanged(); }
+function selectAllTargets() { for (const robot of allApps()) if (!robot.silent) targetNames.add(robot.name); targetsChanged(); }
 function selectNoTargets() {
   const dropped = targetOrigins().filter((origin) => origin !== state.focus);
   targetNames.clear();
@@ -1464,7 +1501,7 @@ function noteReferenceOnly(what) {
   if (targetOrigins().length > 1) toast(`${what} → ${robotLabel(state.focus)} 에게만 (기준 ★)`);
 }
 
-// 헤더 오른쪽 대상 고르기: 단추 "대상 ★ robot1(9b9993) +1 ▾" → 떠 있는 층 (붙은 App 모두 — 구분 없이 이름순: ☑ 대상 · ★ 기준 · ● 연결 · 이름(id) · rtt · 마지막 수신)
+// 헤더 오른쪽 대상 고르기: 단추 "대상 ★ robot1#9b9993 +1 ▾" → 떠 있는 층 (붙은 App 모두 — 구분 없이 이름순: ☑ 대상 · ★ 기준 · ● 연결 · 이름#id · rtt · 마지막 수신)
 let robotLinks = new Map();  // host.setRobotLinks (Apps 플러그인): 꼬리표 → { rtt_ms }
 function renderTargetButton() {
   const picker = $('target-picker');
@@ -1737,9 +1774,11 @@ function renderRobotPanels() {
       hz.textContent = stats.hz ? stats.hz.toFixed(1) : '-';
       const meta = document.createElement('span');
       meta.className = 'meta';
+      meta.classList.toggle('attention', Boolean(info.attention));
+      meta.title = info.stats || '';  // 이 viz 가 받은 수 · 버린 수 · 나이 · deadline (모든 App 의 같은 이름을 더한 것)
       meta.textContent = (info.kind !== undefined ? topicMetaText(info) : '') + (onlySubscribed ? ' · 받기만 (내는 App 없음)' : '');
       main.append(checkbox, nameNode, hz, meta);
-      if (known) main.addEventListener('click', () => openTopicModal(info));
+      main.addEventListener('click', () => openTopicModal(info));
       row.append(main);
       return row;
     });
@@ -1781,6 +1820,7 @@ setInterval(() => {
     if (performance.now() - robot.at > 5000) continue;  // 끊긴 App 은 건너뛴다
     rpc('app/info', { app: robot.origin }, 3000).then((info) => {
       if (Array.isArray(info?.publishes)) robot.publishes = new Set(info.publishes);
+      if (typeof info?.receives === 'number') robot.silent = info.receives === 0;
     }).catch(() => {});
   }
 }, 5000);
@@ -1886,9 +1926,9 @@ function activateView(id) {
     ? 'left drag orbit · right/shift drag pan · wheel zoom · WASD teleop'
     : id === 'moveit'
       ? 'TCP 마커 드래그 X/Y · Shift+Z · Ctrl+Pitch · Plan/Execute는 control-panel'
-      : id === 'camera'
-        ? ''  // Camera 화면은 창마다 아래 줄에 설명을 둔다 (화면 위에 떠서 창과 겹치지 않게)
-        : 'drag pan · wheel zoom · click 2D goal · WASD teleop';
+      : mode === 'map'
+        ? 'drag pan · wheel zoom · click 2D goal · WASD teleop'
+        : '';  // 플러그인의 탭은 자기 자리에 설명을 둔다 (화면 위에 떠서 겹치지 않게)
   showViewTools(selected.tools === true ? 'scene' : Array.isArray(selected.tools) ? id : null);
   syncViewTools();
   renderViewRobots();
@@ -1961,16 +2001,61 @@ function buildViewTools() {
 }
 
 function topicMetaText(info) {
-  return `${KIND_NAMES[info.kind] ?? info.kind} · ${info.source || 'core'}`;
+  return `${info.stats_short ? `${info.stats_short} · ` : ''}${KIND_NAMES[info.kind] ?? info.kind} · ${info.source || 'core'}`;
 }
 
 function openTopicModal(info) {
   openTopicName = info.name;
+  openTopicDetail = null;
   topicEchoPaused = false;
+  askTopicDetail();
   const modal = $('topic-modal');
   if (!modal) return;
   modal.hidden = false;
   renderTopicModal(info);
+}
+
+// 발행자 · 구독자 (App · 노드 · 진짜 QoS · 그 App 이 센 받음 · 버림): 창을 연 때와 열려 있는 동안 5 초마다 묻는다
+let openTopicDetail = null;
+let askingTopicDetail = false;
+async function askTopicDetail() {
+  const name = openTopicName;
+  if (!name || askingTopicDetail) return;
+  askingTopicDetail = true;
+  try {
+    const detail = await rpc('topic/detail', { name }, 30000);  // 답하지 않는 App 이 있으면 그 시간 제한만큼 걸린다
+    if (openTopicName === name) openTopicDetail = detail;
+  } catch { /* 다음 차례에 다시 묻는다 */ } finally {
+    askingTopicDetail = false;
+  }
+  if (openTopicName && openTopicName !== name) askTopicDetail();  // 묻는 사이 다른 토픽을 열었다
+  else showTopicDetail();
+}
+setInterval(askTopicDetail, 5000);
+
+function showTopicDetail() {
+  const holder = $('topic-modal-endpoints');
+  if (!holder) return;
+  const line = (className, text) => {
+    const node = document.createElement('div');
+    node.className = className;
+    node.textContent = text;
+    return node;
+  };
+  if (!openTopicDetail) {
+    holder.replaceChildren(line('endpoint-note', '발행자 · 구독자를 묻는 중…'));
+    return;
+  }
+  const rows = [line('endpoint-note', `type ${openTopicDetail.type || '?'}`)];
+  for (const [title, list] of [['발행자', openTopicDetail.publishers], ['구독자', openTopicDetail.subscriptions]]) {
+    rows.push(line('endpoint-title', `${title} (${list.length})`));
+    for (const endpoint of list) {
+      rows.push(line('endpoint-who', endpoint.who), line('endpoint-note', endpoint.qos));
+      if (endpoint.stats) rows.push(line(endpoint.attention ? 'endpoint-note attention' : 'endpoint-note', endpoint.stats));
+    }
+  }
+  for (const app of openTopicDetail.unknown) rows.push(line('endpoint-note attention', `? ${app} 이 답하지 않았다 — 그 App 의 것은 모른다`));
+  holder.replaceChildren(...rows);
 }
 
 function closeTopicModal() {
@@ -1992,13 +2077,15 @@ function renderTopicModal(info) {
   full.textContent = info.name;
   body.append(full);
   const stats = state.stats.get(info.name);
-  const values = [
+  const known = topicCatalog.has(info.name);  // viz 에 등록되지 않은 토픽은 받을 수 없다: 발행자 · 구독자만 보인다
+  const values = !known ? [['viz', '등록되지 않은 토픽 (받지 않는다)']] : [
     ['kind', `${KIND_NAMES[info.kind] ?? info.kind} (${info.kind})`],
     ['source', info.source || 'core'],
-    ['qos', info.qos || 'default'],
+    ['viz qos', info.qos || 'default'],
     ['subscribed', info.subscribed ? 'on' : 'off'],
     ['rate', stats && stats.hz ? `${stats.hz.toFixed(1)} Hz` : '-'],
     ['received', stats ? String(stats.count) : '0'],
+    ['queue', info.stats || '-'],
   ];
   for (const [key, value] of values) {
     const row = document.createElement('div');
@@ -2029,7 +2116,14 @@ function renderTopicModal(info) {
     }
   });
   toggle.append(checkbox, document.createTextNode(' subscribed'));
-  body.append(toggle);
+  if (known) body.append(toggle);
+
+  const endpoints = document.createElement('div');
+  endpoints.id = 'topic-modal-endpoints';
+  endpoints.className = 'topic-modal-endpoints';
+  body.append(endpoints);
+  showTopicDetail();
+  if (!known) return;
 
   // 마지막 메시지 (ros2 topic echo 처럼): 0.5초마다 고친다. 큰 바이트 배열은 크기만, 긴 배열은 앞부분만
   const echoHead = document.createElement('label');
@@ -2084,7 +2178,7 @@ function topicEchoText(value, limit = 40000) {
     try { value = { data: JSON.parse(value.data) }; } catch { /* 글자 그대로 */ }
   }
   const text = JSON.stringify(value, (key, v) => {
-    if (ArrayBuffer.isView(v)) return `<${v.length.toLocaleString()} bytes>`;
+    if (ArrayBuffer.isView(v)) return `<${v.length} bytes>`;  // to_json (json_bytes) 과 같은 꼴
     if (limit !== Infinity && Array.isArray(v) && v.length > 32) return [...v.slice(0, 32), `… 모두 ${v.length.toLocaleString()} 개`];
     if (limit !== Infinity && typeof v === 'number' && !Number.isInteger(v)) return Number(v.toPrecision(6));
     return v;
@@ -2102,8 +2196,7 @@ setInterval(updateTopicEcho, 500);
 function refreshOpenTopicModal() {
   if (!openTopicName) return;
   const info = topicCatalog.get(openTopicName);
-  if (info) renderTopicModal(info);
-  else closeTopicModal();
+  renderTopicModal(info || { name: openTopicName });
 }
 
 function updateTopicEntry(entry) {
@@ -2113,7 +2206,8 @@ function updateTopicEntry(entry) {
   entry.name.textContent = info.name;
   entry.name.title = info.name;
   entry.meta.textContent = topicMetaText(info);
-  entry.row.title = `${info.name}\n${topicMetaText(info)} · ${info.qos || 'default'}`;
+  entry.meta.classList.toggle('attention', Boolean(info.attention));
+  entry.row.title = `${info.name}\n${topicMetaText(info)} · ${info.qos || 'default'}${info.stats ? `\n${info.stats}` : ''}`;
   const stats = state.stats.get(info.name);
   entry.hz.textContent = stats && stats.hz ? stats.hz.toFixed(1) : '-';
 }
@@ -2289,7 +2383,8 @@ const host = {
   // 2D · 3D 화면 오른쪽 아래에 얹는다 (지도 고르기 같은 화면 전체 설정). 로봇이 붙어 있을 때만 보인다
   // 2D · 3D 왼쪽 아래 로봇 줄마다 덧붙인다: fn(origin) → { note, tone ('base' | 'same' | 'other'), action: { label, title, run } }
   setViewRobotExtra(fn) { viewRobotExtra = fn; viewRobotsSignature = ''; renderViewRobots(); },
-  addSceneControl(element) { document.getElementById('view-map')?.append(element); renderViewRobots(); },
+  //   mode '3d' = 3D 화면의 점 크기 줄에 (3D 그림의 설정, 로봇이 없어도 보인다)
+  addSceneControl(element, mode) { if (mode === '3d') controls3d.prepend(element); else document.getElementById('view-map')?.append(element); renderViewRobots(); },
   addOverlay(overlay) {
     if (overlay.key && !(overlay.key in state.settings)) {
       state.settings[overlay.key] = requestedDisplays ? requestedDisplays.has(overlay.key) : overlay.visible !== false;
@@ -2332,7 +2427,7 @@ const host = {
   },
   sendTwist,  // 대상 모두에게 (마지막 인자 to = 꼬리표 목록이면 그들에게)
   // ---- 대상 · 기준 ★ (헤더 왼쪽 대상 고르기 하나 — 패널이 따로 고르지 않는다) ----
-  //   targets(): 대상 꼬리표들 "이름(id)" · reference(): 기준 ★ (= focusRobot) · rpcTargets: 대상 모두에게 같은 rpc
+  //   targets(): 대상 꼬리표들 "이름#id" · reference(): 기준 ★ (= focusRobot) · rpcTargets: 대상 모두에게 같은 rpc
   //   noteReferenceOnly('목표'): 대상이 여럿일 때 "→ ★ 에게만" 알림 · 바뀌면 'robot-targets' 이벤트 (기준이 바뀌면 'robot-focus' 도)
   targets: () => targetOrigins(),
   reference: () => state.focus,
@@ -2506,8 +2601,8 @@ const host = {
     scheduleUrlState();
   },
   setFocusRobot,  // 기준 ★ 바꾸기 (대상이 아니면 대상에도)
-  focusRobot: () => state.focus,  // 기준 ★ (화면 · 한 로봇에게만 가는 명령이 그 로봇 것) 의 꼬리표 "이름(id)" ('' = 로봇 없음)
-  // 붙은 로봇들: [{ origin: "이름(id)", name, id, visible, label }] — 이름이 같아도 id 로 가른다
+  focusRobot: () => state.focus,  // 기준 ★ (화면 · 한 로봇에게만 가는 명령이 그 로봇 것) 의 꼬리표 "이름#id" ('' = 로봇 없음)
+  // 붙은 로봇들: [{ origin: "이름#id", name, id, visible, label }] — 이름이 같아도 id 로 가른다
   robots: () => allApps().map(({ origin, name, id, visible }) => ({ origin, name, id, visible, label: robotLabel(origin) })),
   robotLabel,
   // 그 App 을 2D · 3D 에 그리나 (왼쪽 Apps 의 체크와 같은 값 — 이 브라우저에 기억)
@@ -2534,7 +2629,7 @@ const host = {
     if (!found) toast(`'${name}' 플러그인이 필요합니다${why ? ` (${why})` : ''} — 플러그인을 추가해 주세요`);
     return found || null;
   },
-  //   view(id): 가운데 화면 탭 { id, tab, panel, activate() } — 코어 2D 는 'map', 3D 는 '3d', 로봇 뷰는 'map@이름(id)' · '3d@…'
+  //   view(id): 가운데 화면 탭 { id, tab, panel, activate() } — 코어 2D 는 'map', 3D 는 '3d', 로봇 뷰는 'map@이름#id' · '3d@…'
   view(id) { return viewRegistry.get(id) || null; },  views() { return [...viewRegistry.values()]; },
   controlPanel: () => $('control-panel-panels'),
   // 오른쪽 패널. 맨 위에 "→ ★ robot1(…) +1" 한 줄 (보낼 곳 — 헤더의 대상 고르기). options:
@@ -2762,7 +2857,7 @@ function connect() {
       }
     }
     connectedBefore = true;
-    rpc('viz/self').then((self) => { if (self?.name && self?.id) selfOrigin = `${self.name}(${self.id})`; }).catch(() => {});
+    rpc('viz/self').then((self) => { if (self?.name && self?.id) selfOrigin = `${self.name}#${self.id}`; }).catch(() => {});
     while (sendOutbox.length > 0) {
       socket.send(sendOutbox.shift());
     }
@@ -2782,6 +2877,8 @@ function connect() {
     rpcPending.clear();
     updateWsStatus();
     updateRobotStatus();
+    // viz 를 다시 켜면 세션이 끝난다 → PIN 화면으로
+    fetch('/builtin_views.json', { cache: 'no-store' }).then((response) => { if (response.status === 401) location.reload(); }).catch(() => {});
     setTimeout(connect, 1000);
   };
   socket.onerror = () => socket.close();
@@ -2846,9 +2943,13 @@ const canvas3d = document.createElement('canvas');
 canvas3d.id = 'scene3d';
 view3d.panel.append(canvas3d);
 const context3d = canvas3d.getContext('2d');
-{  // 3D 화면 오른쪽 아래: 점 크기
+const controls3d = document.createElement('div');  // 3D 화면 오른쪽 아래 줄: host.addSceneControl(element, '3d') 의 것들 · 점 크기
+controls3d.style.cssText = 'position:absolute;right:8px;bottom:8px;z-index:5;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 14px;max-width:min(100% - 16px, 780px);padding:4px 9px;border-radius:6px;background:rgba(8,11,16,0.82);border:1px solid var(--line);color:var(--muted);font-size:12px';
+view3d.panel.append(controls3d);
+new ResizeObserver(() => renderViewRobots()).observe(controls3d);  // 줄이 커지면 (토픽 칸을 펼침 · 좁은 화면) 지도 고르기 상자를 그 위로 민다
+{  // 점 크기
   const wrapper = document.createElement('label');
-  wrapper.style.cssText = 'position:absolute;right:8px;bottom:8px;z-index:3;display:flex;align-items:center;gap:6px;padding:4px 9px;border-radius:6px;background:rgba(8,11,16,0.82);border:1px solid var(--line);color:var(--muted);font-size:12px';
+  wrapper.style.cssText = 'display:flex;align-items:center;gap:6px';
   const slider = Object.assign(document.createElement('input'), { type: 'range', min: '0.25', max: '4', step: '0.25', value: String(pointScale) });
   slider.style.width = '120px';
   const value = document.createElement('span');
@@ -2859,7 +2960,7 @@ const context3d = canvas3d.getContext('2d');
     try { localStorage.setItem('srf.pointScale', slider.value); } catch { /* 이번만 */ }
   });
   wrapper.append(document.createTextNode('점 크기'), slider, value);
-  view3d.panel.append(wrapper);
+  controls3d.append(wrapper);
 }
 
 
@@ -3525,111 +3626,6 @@ function draw3dOccupancyGrid(message, builder, alpha) {
   context3d.restore();
 }
 
-// 3D 점 (지도 · 3D 지도 표면 · 포인트 클라우드) 을 그래픽카드 (WebGL) 로 그린다. 플러그인은 draw3d 의 info.drawPoints(points) 를 부르고,
-// false 가 오면 (WebGL 이 없거나 컨텍스트를 잃었다) 예전처럼 Canvas 2D (CPU) 로 그린다. 투영은 project3d 와 같고, 그린 그림을 그 자리 (표시 순서) 에 겹친다.
-//   points: { key (플러그인마다 고유 — GPU 버퍼 자리), xyz: Float32Array (x y z …), color: Uint8Array (r g b 또는 r g b a …), channels: 3 | 4, count, frame: {x, y, z, yaw}, size: [k, min, max] — 점 한 변 = clamp(k / 깊이, min, max) px,
-//             solid: 앞의 몇 점이 불투명한가 (없으면 다) — 그 뒤 점은 반투명 안개로: 불투명한 점에 가려지지만 서로는 안 가리고 겹쳐 쌓이며, 둥글게 가장자리가 옅어진다 }
-const gpuPoints = (() => {
-  const glCanvas = document.createElement('canvas');
-  const gl = glCanvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: true });
-  if (!gl) return null;
-  let lost = false;
-  glCanvas.addEventListener('webglcontextlost', (event) => { event.preventDefault(); lost = true; });
-  const shader = (type, source) => {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, source);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-    return s;
-  };
-  const program = gl.createProgram();
-  try {
-    gl.attachShader(program, shader(gl.VERTEX_SHADER, `
-attribute vec3 position;
-attribute vec4 color;
-uniform vec4 frame;   // x y yaw z
-uniform vec4 camera;  // tx ty yaw pitch
-uniform vec4 lens;    // distance · k (= min(w, h) * 0.95) · w · h  (CSS px)
-uniform vec4 size;    // k min max · 화면 배율 (devicePixelRatio)
-varying vec4 tint;
-void main() {
-  float c0 = cos(frame.z), s0 = sin(frame.z);
-  vec3 p = vec3(frame.x + c0 * position.x - s0 * position.y, frame.y + s0 * position.x + c0 * position.y, frame.w + position.z);
-  float dx = p.x - camera.x, dy = p.y - camera.y;
-  float cy = cos(camera.z), sy = sin(camera.z), cp = cos(camera.w), sp = sin(camera.w);
-  float rx = cy * dx + sy * dy, ry = -sy * dx + cy * dy;
-  float depth = ry * sp - p.z * cp + lens.x;
-  const float n = 0.08, f = 500.0;
-  gl_Position = vec4(2.0 * lens.y * rx / lens.z, 2.0 * lens.y * (ry * cp + p.z * sp) / lens.w - 0.12 * depth,
-                     depth * (f + n) / (f - n) - 2.0 * f * n / (f - n), depth);
-  gl_PointSize = clamp(size.x / depth, size.y, size.z) * size.w;
-  tint = vec4(color.rgb * color.a, color.a);
-}`));
-    gl.attachShader(program, shader(gl.FRAGMENT_SHADER, 'precision mediump float; varying vec4 tint; uniform float soft; void main() { gl_FragColor = tint * (soft > 0.5 ? clamp(1.0 - 2.0 * distance(gl_PointCoord, vec2(0.5)), 0.0, 1.0) : 1.0); }'));
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-  } catch (error) {
-    console.warn('3D 점: WebGL 셰이더를 못 만들었다 — CPU 로 그린다', error);
-    return null;
-  }
-  const at = { position: gl.getAttribLocation(program, 'position'), color: gl.getAttribLocation(program, 'color') };
-  const uniform = (name) => gl.getUniformLocation(program, name);
-  const u = { frame: uniform('frame'), camera: uniform('camera'), lens: uniform('lens'), size: uniform('size'), soft: uniform('soft') };
-  const slots = new Map();  // points.key 마다 GPU 버퍼 한 벌: 배열이 바뀔 때 (새 메시지) 만 다시 올린다 — 버퍼를 새로 만들지 않아 GPU 메모리가 쌓이지 않는다
-  const upload = (points) => {
-    let entry = slots.get(points.key);
-    if (!entry) slots.set(points.key, (entry = { position: gl.createBuffer(), colors: gl.createBuffer() }));
-    if (entry.xyz === points.xyz && entry.color === points.color) return entry;
-    gl.bindBuffer(gl.ARRAY_BUFFER, entry.position);
-    gl.bufferData(gl.ARRAY_BUFFER, points.xyz, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, entry.colors);
-    gl.bufferData(gl.ARRAY_BUFFER, points.color, gl.STATIC_DRAW);
-    entry.xyz = points.xyz;
-    entry.color = points.color;
-    return entry;
-  };
-  console.info('3D 점: WebGL', gl.getParameter(gl.VERSION));
-  return (points, info) => {
-    if (lost || gl.isContextLost()) return false;
-    if (!points.count) return true;
-    const ratio = window.devicePixelRatio || 1;
-    const w = Math.max(1, Math.floor(info.width * ratio)), h = Math.max(1, Math.floor(info.height * ratio));
-    if (glCanvas.width !== w || glCanvas.height !== h) { glCanvas.width = w; glCanvas.height = h; }
-    gl.viewport(0, 0, w, h);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.useProgram(program);
-    const entry = upload(points);
-    gl.bindBuffer(gl.ARRAY_BUFFER, entry.position);
-    gl.enableVertexAttribArray(at.position);
-    gl.vertexAttribPointer(at.position, 3, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, entry.colors);
-    gl.enableVertexAttribArray(at.color);
-    gl.vertexAttribPointer(at.color, points.channels || 3, gl.UNSIGNED_BYTE, true, 0, 0);  // 3 채널이면 a 는 1 로 채워진다
-    const f = points.frame || {};
-    const cam = info.camera;
-    gl.uniform4f(u.frame, f.x || 0, f.y || 0, f.yaw || 0, (f.z || 0) - (cam.tz || 0));
-    gl.uniform4f(u.camera, cam.tx, cam.ty, cam.yaw, cam.pitch);
-    gl.uniform4f(u.lens, cam.distance, Math.min(info.width, info.height) * 0.95, info.width, info.height);
-    const [k, min, max] = points.size || [14, 1.5, 4];
-    gl.uniform4f(u.size, k * pointScale, min * pointScale, max * pointScale, ratio);
-    const solid = Math.min(points.solid ?? points.count, points.count);
-    gl.uniform1f(u.soft, 0);
-    if (solid) gl.drawArrays(gl.POINTS, 0, solid);
-    if (solid < points.count) {
-      gl.depthMask(false);
-      gl.uniform1f(u.soft, 1);
-      gl.drawArrays(gl.POINTS, solid, points.count - solid);
-      gl.depthMask(true);
-    }
-    context3d.drawImage(glCanvas, 0, 0, info.width, info.height);
-    return true;
-  };
-})();
-
 function draw3d() {
   const width = canvas3d.clientWidth;
   const height = canvas3d.clientHeight;
@@ -3650,7 +3646,7 @@ function draw3dScene(width, height) {
   draw3dGrid();
   // 표시 (플러그인): order3d (없으면 order) 순서로
   const info = { project3d, camera: camera3d, width, height };
-  info.drawPoints = (points) => (gpuPoints ? gpuPoints(points, info) : false);
+  info.drawPoints = (points) => drawPoints(context3d, points, { ...info, robot: drawingRobot?.origin, pointScale });
   placedTags = [];
   // 표시마다 모든 로봇 (그 로봇의 값 · tf 로): 지도를 모두 깐 뒤 로봇 모양을 올린다 — 로봇마다 다 그리면 뒤 로봇의 지도가 앞 로봇을 가린다
   const drawn3d = drawnRobots();
@@ -3658,7 +3654,7 @@ function draw3dScene(width, height) {
     if (overlay.once) { try { overlay.draw3d?.(context3d, info); } catch (error) { console.error('overlay3d', error); } continue; }
     for (const robot of overlayRobots(overlay, drawn3d)) withRobot(robot, () => {
       if (overlay.key && !state.settings[overlay.key]) return;
-      try { overlay.draw3d?.(context3d, info); } catch (error) { console.error('overlay3d', error); }
+      try { overlay.draw3d?.(context3d, { ...info, robot: robot?.origin }); } catch (error) { console.error('overlay3d', error); }
     });
   }
   if (robots.size > 1) for (const robot of drawnRobots()) withRobot(robot, () => drawRobotTag(context3d, (x, y, z) => project3d(x, y, z)));  // 이름표는 맨 위에 (뒤 로봇의 지도가 가리지 않게)

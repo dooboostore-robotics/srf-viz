@@ -7,8 +7,8 @@
 
 namespace srf_viz::tui {
 
-TopStateBar::TopStateBar(srf_engine::Context& context, core::Robots& robots, std::function<void()> choose_robot) {
-  add<ConnectionState>(0, context);
+TopStateBar::TopStateBar(srf_engine::Context& context, const core::Store& store, core::Robots& robots, std::function<void()> choose_robot) {
+  add<ConnectionState>(0, context, store);
   add<RobotState>(0, robots, std::move(choose_robot));
 }
 

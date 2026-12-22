@@ -1,5 +1,5 @@
 #pragma once
-// App 한 줄 (MenuItem): "● 앱(id6) · 방금 ◀ 대상". 고르면 가운데에 카드 (card_lines — 연결 · rtt · 속도 · 추이).
+// App 한 줄 (MenuItem): "● 앱#id · 방금 ◀ 대상". 고르면 가운데에 카드 (card_lines — 연결 · rtt · 속도 · 추이).
 // Enter: 고르기 창 (★ 기준으로 · 지도에서 보기 · 상세) — 모든 App 이 같다 (로봇 · viz · probe · tui 구분 없음).
 #include <string>
 #include <utility>

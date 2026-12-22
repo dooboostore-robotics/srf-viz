@@ -30,7 +30,8 @@ void AppsModel::collect() {
     if (!card) continue;
     // srf/apps 로 알린 App 도 로봇 — peer 를 거쳐 오거나 이 App 안에서 낸 보고라 출처가 비어도 머리 줄 · 개요와 Apps 가 같게 (나 자신은 빼고)
     if (card->app != context_.name()) robots_.seen(card->app);
-    robots_.identify(card->app, card->id);  // 모든 목록의 "이름(id)" 꼴
+    robots_.receives(card->app, card->receives);
+    robots_.identify(card->app, card->id);  // 모든 목록의 "이름#id" 꼴
     history_.record(*card);
     const std::string id = card->id;  // 대입은 오른쪽이 먼저 — 옮기기 전에 열쇠를 떼어 둔다
     apps_[id] = Heard{std::move(*card), now};
@@ -44,6 +45,7 @@ std::vector<AppCard> AppsModel::cards(Clock::time_point now) {
   for (const auto& [id, heard] : apps_) {
     if (age_of(heard) <= kStaleSec) live.insert(heard.card.app);
   }
+  const auto clocks = AppClock::known(context_);
   std::vector<AppCard> out;
   for (auto it = apps_.begin(); it != apps_.end();) {
     const double age = age_of(it->second);
@@ -58,6 +60,7 @@ std::vector<AppCard> AppsModel::cards(Clock::time_point now) {
     card.stale = age > kStaleSec;
     card.fade = card.stale ? std::max(0.25, 1.0 - (age - kStaleSec) / (kForgetSec - kStaleSec) * 0.75) : 1.0;
     history_.fill(card);
+    card.clock = AppClock::find(context_, clocks, card.id);
     out.push_back(std::move(card));
     ++it;
   }

@@ -10,7 +10,9 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <set>
 #include <string>
+#include <vector>
 
 #include <atomic>
 #include <chrono>
@@ -24,6 +26,7 @@
 #include "srf_engine/util/json.hpp"
 #include <condition_variable>
 #include <mutex>
+#include "srf_viz/web/http_server.hpp"
 #include "srf_viz/web/viz_web.hpp"
 #include "srf_viz/web/viz_web_plugins.hpp"
 
@@ -31,21 +34,24 @@ using namespace srf_viz::web;
 
 namespace {
 
-std::string http_get(std::uint16_t port, const std::string& path) {
+// headers: Host 줄부터 (기본은 이 PC 에서 연 브라우저). WebSocket 이 열리면 101 까지만 읽는다
+std::string http(std::uint16_t port, const std::string& request_line, const std::string& headers) {
   const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
   sockaddr_in address{};
   address.sin_family = AF_INET;
   address.sin_port = htons(port);
   address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   assert(::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
-  const std::string request = "GET " + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+  const std::string request = request_line + " HTTP/1.1\r\n" + headers + "Connection: close\r\n\r\n";
   assert(::send(fd, request.data(), request.size(), 0) == static_cast<ssize_t>(request.size()));
   std::string response;
   char buffer[4096];
-  for (ssize_t n; (n = ::recv(fd, buffer, sizeof(buffer), 0)) > 0;) response.append(buffer, static_cast<std::size_t>(n));
+  for (ssize_t n; response.find(" 101 ") == std::string::npos && (n = ::recv(fd, buffer, sizeof(buffer), 0)) > 0;) response.append(buffer, static_cast<std::size_t>(n));
   ::close(fd);
   return response;
 }
+
+std::string http_get(std::uint16_t port, const std::string& path) { return http(port, "GET " + path, "Host: localhost\r\n"); }
 
 struct Probe {
   bool configured = false;
@@ -107,17 +113,13 @@ void context_link_send_reaches_only_the_chosen_robot() {
   for (int i = 0; i < 100 && (got1 < 4 || got2 < 1); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
   std::this_thread::sleep_for(std::chrono::milliseconds(300));
   assert(got1 == 4 && got2 == 1);
+  assert(s1.base()->last_had_lifespan());  // 브라우저의 속도 명령에도 유통기한 (QOS_CMD_VEL)
 }
 
 
-// 같은 이름의 로봇 둘: 꼬리표 "이름(16자리 id)" 로 보내면 그 하나에게만 간다
+// 같은 이름의 로봇 둘: 꼬리표 "이름#id" 로 보내면 그 하나에게만 간다
 void context_link_send_by_id_tag_splits_same_named_robots() {
   using srf_engine::msgs::Twist;
-  const auto by_name = app_filter_from_tag("pak");
-  assert(by_name.id == 0 && by_name.name == "pak");
-  const auto by_id = app_filter_from_tag("pak(00000000000000ff)");
-  assert(by_id.id == 0xff && by_id.name.empty());
-  assert(app_filter_from_tag("pak(f7d6c3)").name == "pak(f7d6c3)");  // 짧은 id 는 이름으로 본다
   const auto options = [](const std::vector<std::uint16_t>& servers = {}) {
     srf_engine::Context::Options o;
     o.network.name = "tg_same";
@@ -145,10 +147,9 @@ void context_link_send_by_id_tag_splits_same_named_robots() {
   std::this_thread::sleep_for(std::chrono::milliseconds(300));
   got1 = 0;
   got2 = 0;
-  char id[17];
-  std::snprintf(id, sizeof(id), "%016llx", static_cast<unsigned long long>(r2.id()));
+  assert(!link.send(frame(std::string("cmd_vel_teleop") + '\0' + "tg_same#12")));  // id 가 너무 짧다
   for (int i = 0; i < 3; ++i) {
-    assert(link.send(frame(std::string("cmd_vel_teleop") + '\0' + "tg_same(" + id + ")")));
+    assert(link.send(frame(std::string("cmd_vel_teleop") + '\0' + srf_engine::net::app_tag("tg_same", r2.id(), 16))));
     std::this_thread::sleep_for(std::chrono::milliseconds(60));
   }
   for (int i = 0; i < 100 && got2 < 3; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -202,9 +203,88 @@ void web_rpc_app_routes_service_calls_to_that_robot() {
   rpc.shutdown();
 }
 
+// 다른 기기 (Host 가 이 PC 의 IP) 는 PIN 을 넣기 전에 PIN 화면 말고 아무것도 못 받는다. 프록시 · 남의 페이지 · 남의 도메인도 막는다
+void only_the_pin_page_is_served_before_login() {
+  HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {}, [] { return std::string("[\"plugins\"]"); });
+  server.set_packages({{"demo", SRF_VIZ_WEB_ROOT}});
+  server.start();
+  const auto port = server.port();
+  const std::string address = "10.0.0.5:" + std::to_string(port);
+  const std::string phone = "Host: " + address + "\r\n";
+  const std::string upgrade = "Upgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n";
+  const auto starts = [](const std::string& text, const std::string& head) { return text.rfind("HTTP/1.1 " + head, 0) == 0; };
+  const std::vector<std::string> closed{"/app.js", "/style.css", "/plugins.json", "/builtin_views.json", "/package/demo/app.js", "/ws", "/none", "/pin.html"};
+
+  for (const auto& path : closed) assert(starts(http(port, "GET " + path, phone), "401"));
+  assert(starts(http(port, "GET /ws", phone + upgrade), "401"));
+  const std::string page = http(port, "GET /?view=map", phone);
+  assert(starts(page, "200") && page.find("one-time-code") != std::string::npos && page.find("app.js") == std::string::npos);
+  assert(page.find(server.pin()) == std::string::npos);
+
+  assert(starts(http(port, "POST /login", phone), "403"));  // PIN 없이
+  const std::string opened = http(port, "POST /login", phone + "X-Srf-Pin: " + server.pin() + "\r\n");
+  assert(starts(opened, "200") && opened.find("HttpOnly; SameSite=Strict; Path=/") != std::string::npos);
+  const auto from = opened.find("Set-Cookie: ") + 12;
+  const std::string session = "Cookie: a=b; " + opened.substr(from, opened.find(';', from) - from) + "\r\n";
+  assert(session.size() > std::string("Cookie: a=b; srf_viz_=\r\n").size() + 32);
+  assert(starts(http(port, "GET /app.js", phone + session), "200"));
+  assert(starts(http(port, "GET /package/demo/app.js", phone + session), "200"));
+  assert(starts(http(port, "GET /ws", phone + session + upgrade + "Origin: http://" + address + "\r\n"), "101"));
+  assert(starts(http(port, "GET /ws", phone + session + upgrade + "Origin: http://evil.example\r\n"), "403"));
+  assert(starts(http(port, "GET /app.js", phone + "Cookie: srf_viz_" + std::to_string(port) + "=\r\n"), "401"));
+  HttpServer again("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});  // 다시 켜면 세션은 무효
+  again.start();
+  std::string old = session;
+  old.replace(old.find(std::to_string(port)), std::to_string(port).size(), std::to_string(again.port()));
+  assert(starts(http(again.port(), "GET /app.js", phone + old), "401"));
+
+  // 이 PC: PIN 없이. 다른 사이트의 페이지 · 리바인딩한 도메인 · 프록시는 아니다
+  const std::string local = "Host: localhost:" + std::to_string(port) + "\r\n";
+  assert(starts(http(port, "GET /app.js", local), "200"));
+  assert(starts(http(port, "GET /ws", local + upgrade + "Origin: http://localhost:" + std::to_string(port) + "\r\n"), "101"));
+  for (const std::string origin : {"http://evil.example", "http://localhost:3000", "null"}) {
+    assert(starts(http(port, "GET /ws", local + upgrade + "Origin: " + origin + "\r\n"), "403"));
+  }
+  for (const std::string host : {"", "Host: evil.example\r\n", "Host: localhost.evil.example\r\n", "Host: [\r\n", "Host: :80\r\n"}) {
+    assert(starts(http(port, "GET /", host), "403"));
+  }
+  assert(starts(http(port, "GET /app.js", local + "X-Forwarded-For: 10.0.0.9\r\n"), "401"));
+  assert(starts(http(port, "POST /app.js", local), "405"));
+}
+
+void wrong_pins_wait_longer_but_open_sessions_stay() {
+  using std::chrono::seconds;
+  PinLogin login;
+  assert(login.pin().size() == 6 && login.pin().find_first_not_of("0123456789") == std::string::npos);
+  const std::string wrong = login.pin() == "000000" ? "000001" : "000000";
+  auto now = PinLogin::Clock::now();
+  const auto session = login.login("10.0.0.1", login.pin(), now).session;
+  assert(session.size() == 32 && login.has_session(session) && !login.has_session("") && !login.has_session(wrong));
+
+  for (int i = 0; i < 4; ++i) assert(login.login("10.0.0.2", wrong, now).wait_s == 0);
+  assert(login.login("10.0.0.2", wrong, now).wait_s == 1);
+  const auto blocked = login.login("10.0.0.2", login.pin(), now);  // 기다리는 동안은 맞아도 열지 않는다
+  assert(!blocked.checked && blocked.session.empty() && blocked.wait_s == 1);
+  assert(login.login("10.0.0.2", wrong, now += seconds(1)).wait_s == 2);
+  assert(!login.login("10.0.0.3", login.pin(), now).session.empty());  // 다른 주소는 아직 괜찮다
+
+  for (int i = 0; i < 14; ++i) assert(login.login("10.0.1." + std::to_string(i), wrong, now).checked);  // 주소를 나눠도 전체 20 번
+  assert(!login.login("10.0.0.4", login.pin(), now).checked);
+  int checked = 0;
+  for (int i = 0; i < 24 * 3600; ++i) checked += login.login("10.1." + std::to_string(i / 250) + "." + std::to_string(i % 250), wrong, now += seconds(1)).checked;
+  assert(checked < 1500);  // 하루 내내 넣어도 백만 가지 중 이만큼
+  assert(login.has_session(session));
+  assert(!login.login("10.0.0.4", login.pin(), now + seconds(60)).session.empty());
+  std::set<std::string> pins;
+  for (int i = 0; i < 50; ++i) pins.insert(PinLogin().pin());
+  assert(pins.size() > 45);
+}
+
 }  // namespace
 
 int main() {
+  only_the_pin_page_is_served_before_login();
+  wrong_pins_wait_longer_but_open_sessions_stay();
   // 레지스트리: 추가 순서, 같은 id는 자리 그대로 바꾼다, JS 전용 add(name, title, module).
   VizWebPluginRegistry registry;
   register_web_plugins(registry, {"diagnostics", "teleop"});
@@ -252,6 +332,29 @@ int main() {
     assert(http_get(bare.port(), "/builtin_views.json").find("[]") != std::string::npos);
   }
   std::filesystem::remove_all(folder);
+
+  // /package/<패키지>/<경로>: App 의 packages 표 (Context::Options::packages) 로 URDF 메시를 준다 — 패키지 폴더 밖은 막는다
+  {
+    const auto root = std::filesystem::temp_directory_path() / "srf_viz_web_test_package";
+    std::filesystem::create_directories(root / "demo" / "meshes");
+    std::ofstream(root / "demo" / "meshes" / "part.stl", std::ios::binary) << "solid part";
+    std::ofstream(root / "secret.txt") << "secret";
+    srf_engine::Context::Options package_options;
+    package_options.packages = {{"demo", (root / "demo").string()}};
+    srf_engine::Context package_context(package_options);
+    VizWeb served(options, registry, package_context);
+    assert(served.initialize(error));
+    const std::string mesh = http_get(served.port(), "/package/demo/meshes/part.stl");
+    assert(mesh.find("200 OK") != std::string::npos && mesh.find("solid part") != std::string::npos);
+    assert(http_get(served.port(), "/package/demo/../secret.txt").find("400") != std::string::npos);
+    assert(http_get(served.port(), "/package/demo//etc/passwd").find("400") != std::string::npos);
+    assert(http_get(served.port(), "//etc/passwd").find("400") != std::string::npos);  // 정적 파일도 절대 경로로 못 나간다
+    assert(http_get(served.port(), "x/etc/passwd").find("400") != std::string::npos);
+    assert(http_get(served.port(), "/package/other/meshes/part.stl").find("404") != std::string::npos);
+    assert(http_get(served.port(), "/package/demo/").find("404") != std::string::npos);
+    assert(http_get(served.port(), "/package/demo/meshes").find("404") != std::string::npos);  // 폴더
+    std::filesystem::remove_all(root);
+  }
 
   context_link_send_reaches_only_the_chosen_robot();
   context_link_send_by_id_tag_splits_same_named_robots();

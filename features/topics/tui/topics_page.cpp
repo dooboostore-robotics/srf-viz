@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <string>
 
+#include "srf_viz/core/bus.hpp"
 #include "srf_viz/core/models/topics/pretty_json.hpp"
 #include "srf_viz/core/robots.hpp"
 #include "srf_viz/core/store.hpp"
@@ -22,55 +23,111 @@ std::string human_bytes(std::size_t bytes) {
   else std::snprintf(text, sizeof(text), "%zu B", bytes);
   return text;
 }
+
+std::string hz_text(double hz) {
+  char text[32];
+  std::snprintf(text, sizeof(text), "%.1f Hz", hz);
+  return text;
+}
 }  // namespace
 
-TopicsPage::TopicsPage(core::Store& store, core::Robots& robots, std::string watch)
+TopicsPage::TopicsPage(core::Store& store, core::Bus& bus, core::Robots& robots, std::shared_ptr<core::TopicsModel> model, std::string watch)
     : Menu("토픽", Place::Main),
-      model_(store),
+      store_(store),
+      bus_(bus),
+      model_(std::move(model)),
       robots_(robots),
       pending_watch_(std::move(watch)),
-      catalog_changed_(model_.catalog().changed.connect([this] { dirty_ = true; })) {
+      catalog_changed_(model_->catalog().changed.connect([this] { dirty_ = true; })) {
   rebuild();
 }
 
+TopicsPage::~TopicsPage() { model_->unwatch(); }
+
 void TopicsPage::tick() {
-  model_.tick();
+  model_->tick();
+  // 왼쪽 Topics 에서 고른 토픽 (목록에 들어온 뒤에). 만들 때가 아니라 여기서 — 닫히는 앞 토픽 화면이 고른 것을 놓은 다음이다
+  if (!pending_watch_.empty() && model_->catalog().find(pending_watch_) != nullptr) {
+    model_->watch(pending_watch_);
+    pending_watch_.clear();
+    dirty_ = true;
+  }
   if (dirty_) rebuild();
+  ask();
+}
+
+void TopicsPage::ask() {
+  const std::string topic = model_->watching();
+  const auto now = std::chrono::steady_clock::now();
+  if (topic.empty() || asking_ || (topic == asked_ && now - asked_at_ < core::TopicDetail::kRefresh)) return;
+  if (topic != asked_) endpoints_.reset();
+  asked_ = topic;
+  asking_ = true;
+  bus_.run([&context = store_.context(), topic] { return core::TopicDetail::ask(context, topic); }).then(lifetime_.guard(), [this](const core::Result<core::TopicDetail>& result) {
+    asking_ = false;
+    asked_at_ = std::chrono::steady_clock::now();
+    if (result && result.value().topic == asked_) endpoints_ = result.value();
+  });
+}
+
+void TopicsPage::add_endpoints(tui::Lines& lines) const {
+  if (!endpoints_) {
+    lines.push_back({.text = "발행자 · 구독자를 묻는 중", .figure = core::Flow{}});
+    return;
+  }
+  const auto add = [&lines](const std::string& title, const std::vector<core::TopicDetail::Endpoint>& endpoints) {
+    lines.push_back({title + " (" + std::to_string(endpoints.size()) + ")", core::Tone::Normal, true});
+    for (const auto& endpoint : endpoints) {
+      lines.push_back({"  " + endpoint.who});
+      lines.push_back({"    " + endpoint.qos, core::Tone::Dim});
+      if (!endpoint.stats.empty()) lines.push_back({"    " + endpoint.stats, endpoint.attention ? core::Tone::Warn : core::Tone::Dim});
+    }
+  };
+  add("발행자", endpoints_->publishers);
+  add("구독자", endpoints_->subscriptions);
+  for (const auto& app : endpoints_->unknown) lines.push_back({"? " + app + " 이 답하지 않았다 — 그 App 의 것은 모른다", core::Tone::Warn});
 }
 
 void TopicsPage::rebuild() {
   dirty_ = false;
-  if (!pending_watch_.empty() && model_.catalog().find(pending_watch_) != nullptr) {
-    model_.watch(pending_watch_);  // 왼쪽 Topics 에서 고른 토픽 (목록에 들어온 뒤에)
-    pending_watch_.clear();
-  }
   clear_items();
-  const auto& entries = model_.catalog().entries();
+  const auto& entries = model_->catalog().entries();
   if (entries.empty()) {
     add<tui::InfoItem>("토픽이 없습니다");
     return;
   }
-  const std::string watching = model_.watching();
+  const std::string watching = model_->watching();
   for (std::size_t i = 0; i < entries.size(); ++i) {
     const std::string name = entries[i].name;
-    add<tui::ActionItem>(std::to_string(i + 1), [this, name] { return name + (model_.watching() == name ? " ●" : ""); },
-                         [this, name] { model_.watch(name); });
+    add<tui::ActionItem>(std::to_string(i + 1), [this, name] { return name + (model_->watching() == name ? " ●" : ""); },
+                         [this, name] { model_->watch(name); });
     if (name == watching) menu().focus_index(i);  // 목록이 바뀌어도 고른 줄에 머문다
   }
 }
 
 tui::Lines TopicsPage::center_lines() {
-  const core::TopicProbe* probe = model_.probe();
+  const core::TopicProbe* probe = model_->probe();
   return probe == nullptr ? overview() : detail(*probe);
 }
 
 tui::Lines TopicsPage::overview() const {
-  const auto& entries = model_.catalog().entries();
+  const auto& entries = model_->catalog().entries();
   if (entries.empty()) return {{"토픽이 없습니다 — 로봇에 연결됐는지 확인", core::Tone::Dim}};
   tui::Lines lines = {{"토픽 " + std::to_string(entries.size()) + "개 — 번호 · Enter 로 고르면 그 토픽 하나만 구독합니다", core::Tone::Accent, true},
                       {""}};
   for (const auto& entry : entries) {
-    lines.push_back({entry.name + "  " + (entry.type.empty() ? "?" : entry.type) + (entry.remote ? "  · 원격" : "")});
+    const auto* stats = model_->catalog().stats(entry.name);
+    const std::string type = entry.type.empty() ? "?" : entry.type;
+    const std::string note = (entry.remote ? std::string("· 원격 ") : std::string()) + (stats ? "· " + srf_engine::to_string(*stats) : "");
+    tui::Line line{.text = std::string(model_->subscribed(entry.name) ? "● " : "○ ") + entry.name, .tone = core::Tone::Dim, .value = type, .note = note};
+    if (const auto& trail = model_->trail(entry.name); !trail.empty()) {  // 받는 토픽만 밝게
+      line.tone = core::Tone::Normal;
+      line.figure = core::Wave{trail};
+      line.value = hz_text(trail.back());
+      line.note = type + (note.empty() ? "" : " " + note);
+    }
+    if (stats && stats->attention()) line.tone = core::Tone::Warn;
+    lines.push_back(std::move(line));
   }
   return lines;
 }
@@ -85,21 +142,25 @@ tui::Lines TopicsPage::detail(const core::TopicProbe& probe) const {
     lines.push_back({"이 형식은 코덱이 없어 받을 수 없습니다 (register_topic_type 으로 등록)", core::Tone::Warn});
     return lines;
   }
+  add_endpoints(lines);
+  lines.push_back({""});
   const auto robots = probe.robots();
   if (robots.empty()) {
-    lines.push_back({"메시지를 기다리는 중…", core::Tone::Dim});
+    lines.push_back({.text = "메시지를 기다리는 중", .figure = core::Flow{}});
     return lines;
   }
   const auto shown = probe.shown_robot();
   for (const auto& robot : robots) {
     const auto sample = probe.sample_from(robot);
     if (!sample) continue;
-    char stats[96];
-    std::snprintf(stats, sizeof(stats), "  %.1f Hz · %s · %llu개", sample->hz, human_bytes(sample->bytes).c_str(),
-                  static_cast<unsigned long long>(sample->count));
     const bool fresh = sample->age && *sample->age < kFreshSec;
-    lines.push_back({std::string(shown == robot ? "● " : "○ ") + robots_.label(robot) + stats, fresh ? core::Tone::Good : core::Tone::Dim,
-                     shown == robot});
+    const auto& trail = model_->trail(probe.name(), robot);
+    lines.push_back({.text = std::string(shown == robot ? "● " : "○ ") + robots_.label(robot),
+                     .tone = fresh ? core::Tone::Normal : core::Tone::Dim,
+                     .bold = shown == robot,
+                     .figure = core::Wave{trail},
+                     .value = hz_text(trail.empty() ? sample->hz : trail.back()),
+                     .note = human_bytes(sample->bytes) + " · " + std::to_string(sample->count) + "개"});
   }
   lines.push_back({""});
   if (!probe.has_json()) {

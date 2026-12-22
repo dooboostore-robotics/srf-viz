@@ -1,5 +1,5 @@
 #pragma once
-// 왼쪽 칸 "Apps" 묶음: srf/apps 를 낸 App 마다 한 줄 "● pak(aaaaaa) 로봇 · 방금 ◀ 대상" (○ = 안 들림). Enter = AppItem 과 같다 (open_app).
+// 왼쪽 칸 "Apps" 묶음: srf/apps 를 낸 App 마다 한 줄 "● pak#aaaaaa 로봇 · 방금 ◀ 대상" (○ = 안 들림). Enter = AppItem 과 같다 (open_app).
 #include <string>
 #include <vector>
 

@@ -9,13 +9,14 @@ class Context;
 }
 namespace srf_viz::core {
 class Robots;
+class Store;
 }
 
 namespace srf_viz::tui {
 
 class TopStateBar final : public StateBar {
  public:
-  TopStateBar(srf_engine::Context& context, core::Robots& robots, std::function<void()> choose_robot);
+  TopStateBar(srf_engine::Context& context, const core::Store& store, core::Robots& robots, std::function<void()> choose_robot);
 };
 
 }  // namespace srf_viz::tui

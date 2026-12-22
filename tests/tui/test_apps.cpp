@@ -57,33 +57,33 @@ TEST(tui_apps_lists_apps_cards_and_detail_with_overlap) {
   robot.publish("srf/apps", msgs::String{report("pak", kPak, "pa23", kPa23, "out", 12.0)});
   robot.publish("srf/apps", msgs::String{report("pa23", kPa23, "pak", kPak, "in", 150.0)});
   CHECK(wait_shows(drive, "App 2개 · 대상 ★ "));  // srf/apps 로 알린 App 도 대상이 된다 (구분 없음 — 첫 App 이 ★)
-  CHECK(drive.shows("1) ● pa23(bbbbbb) · 방금"));
-  CHECK(drive.shows("● pak(aaaaaa) · 방금"));  // 왼쪽 칸 Apps 묶음
+  CHECK(drive.shows("1) ● pa23#bbbbbb · 방금"));
+  CHECK(drive.shows("● pak#aaaaaa · 방금"));  // 왼쪽 칸 Apps 묶음
   CHECK(drive.shows("▾ Apps"));
-  CHECK(drive.shows("2) ● pak(aaaaaa) · 방금"));
-  CHECK(drive.shows("← pak(aaaaaa)  150ms"));  // 고른 카드 (pa23) 의 연결
+  CHECK(drive.shows("2) ● pak#aaaaaa · 방금"));
+  CHECK(drive.shows("← pak#aaaaaa  ") && drive.shows("  150ms  왕복"));  // 고른 카드 (pa23) 의 연결
   CHECK(drive.shows("받음 :7400 · 토큰 없음 · v3"));
   drive.press("2");
-  CHECK(drive.shows("→ pa23(bbbbbb)  12ms"));
+  CHECK(drive.shows("→ pa23#bbbbbb  ") && drive.shows("  12ms  왕복"));
   CHECK(drive.shows("↑2.0K/s ↓1.0K/s"));
 
   app.robots().set_focus("pak");  // ★ 기준 (대상에도)
-  CHECK(wait_shows(drive, "pak(aaaaaa) · 방금 ◀ 대상"));
-  CHECK(drive.shows("pak(aaaaaa)  ◀ 대상"));
-  CHECK(drive.shows("대상 ★ pak(aaaaaa)"));
+  CHECK(wait_shows(drive, "pak#aaaaaa · 방금 ◀ 대상"));
+  CHECK(drive.shows("pak#aaaaaa  ◀ 대상"));
+  CHECK(drive.shows("대상 ★ pak#aaaaaa"));
 
   drive.press("enter");  // 모든 App: 고르기 창 (★ 기준 · 지도 · 상세)
   CHECK(drive.shows("★ 기준으로 (대상에도 넣는다)"));
   drive.press("down").press("down").press("enter");  // 상세 — 화면 스레드를 막지 않고 불러온다
-  CHECK(drive.shows("메인 › Apps › App · pak(aaaaaa)"));
-  CHECK(wait_shows(drive, "! cmd_vel — pa23(bbbbbb) 도"));
+  CHECK(drive.shows("메인 › Apps › App · pak#aaaaaa"));
+  CHECK(wait_shows(drive, "! cmd_vel — pa23#bbbbbb 도"));
   CHECK(drive.shows("다른 App 과 겹침 1"));
   CHECK(drive.shows("  odom"));
   CHECK(drive.shows("구독 (1)"));
   CHECK(drive.shows("  map_save"));
   drive.press("esc");
   CHECK(drive.shows("메인 › Apps"));
-  CHECK(!drive.shows("App · pak(aaaaaa)"));
+  CHECK(!drive.shows("App · pak#aaaaaa"));
 }
 
 TEST(tui_apps_robot_target_from_select) {
@@ -96,14 +96,46 @@ TEST(tui_apps_robot_target_from_select) {
   app.robots().seen("pa23");
   robot.publish("srf/apps", msgs::String{report("pak", kPak, "pa23", kPa23, "out", 12.0)});
   robot.publish("srf/apps", msgs::String{report("pa23", kPa23, "pak", kPak, "in", 15.0)});
-  CHECK(wait_shows(drive, "대상 ★ pak(aaaaaa)"));  // 머리 줄: 처음 들은 App = 대상 + ★
+  CHECK(wait_shows(drive, "대상 ★ pak#aaaaaa"));  // 머리 줄: 처음 들은 App = 대상 + ★
   drive.press("a");  // a = Apps 탭
   CHECK(drive.shows("메인 › Apps"));
-  CHECK(wait_shows(drive, "1) ● pa23(bbbbbb) · 방금"));
+  CHECK(wait_shows(drive, "1) ● pa23#bbbbbb · 방금"));
   drive.press("1").press("enter");
   CHECK(drive.shows("★ 기준으로 (대상에도 넣는다)"));
   drive.press("enter");  // ★ 기준으로
   CHECK(app.robots().focus() == "pa23");
-  CHECK(wait_shows(drive, "대상 ★ pa23(bbbbbb) +1"));
-  CHECK(drive.shows("pa23(bbbbbb) · 방금 ◀ 대상"));
+  CHECK(wait_shows(drive, "대상 ★ pa23#bbbbbb +1"));
+  CHECK(drive.shows("pa23#bbbbbb · 방금 ◀ 대상"));
+}
+
+namespace {
+class ShiftedTime final : public srf_engine::TimeSource {  // 시스템 시계가 1.2 초 앞선 PC 흉내
+ public:
+  [[nodiscard]] double now() const override { return system_.now() + 1.2; }
+  [[nodiscard]] double monotonic() const override { return system_.monotonic(); }
+  [[nodiscard]] bool realtime() const override { return true; }
+
+ private:
+  srf_engine::SystemTimeSource system_;
+};
+}  // namespace
+
+TEST(tui_apps_warns_about_a_clock_that_is_off) {
+  srf_engine::Context::Options options;
+  options.network.name = "viz";
+  options.network.host = "127.0.0.1";
+  options.network.announce = false;
+  srf_engine::Context context(options);
+  tui::App app(context, {.title = "t"});
+  app.install(std::make_unique<features::AppsTuiPlugin>());
+  tui::TuiDriver drive(app, 150, 34);
+  options.network.name = "pak";
+  options.network.host.clear();
+  options.network.servers = {"127.0.0.1:" + std::to_string(context.peer_network()->port())};
+  options.time_source = std::make_shared<ShiftedTime>();
+  srf_engine::Context robot(options);
+  drive.press("a");
+  bool warned = false;
+  for (int i = 0; i < 800 && !(warned = drive.shows("시계 +1.20 s (±") && drive.shows("시계가 어긋났다 — chrony 로 맞춘다")); ++i) std::this_thread::sleep_for(10ms);
+  CHECK(warned);
 }

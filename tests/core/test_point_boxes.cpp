@@ -1,0 +1,94 @@
+// 점 → 상자: 칸 크기 찾기 · 드러난 면 고르기 · 칠하기 · 점 풀기. 웹 쪽 (www/point_boxes.js) 은 tests/test_point_boxes.mjs 가 같은 답을 본다.
+#include <cmath>
+#include <cstring>
+
+#include "srf_viz/core/point_boxes.hpp"
+#include "support/check.hpp"
+
+using namespace srf_viz::core;
+
+namespace {
+
+void add(ColorPoints& points, double x, double y, double z, std::uint32_t rgb = 0x808080) {
+  points.xyz.insert(points.xyz.end(), {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)});
+  points.rgb.push_back(rgb);
+}
+
+// 칸 step 의 바닥 40 × 40 (점은 칸 안에서 조금씩 어긋난다)
+ColorPoints floor_points(double step) {
+  ColorPoints points;
+  for (int x = -20; x < 20; ++x)
+    for (int y = -20; y < 20; ++y) add(points, (x + 0.5 + 0.3 * std::sin(x * 7 + y)) * step, (y + 0.5 + 0.3 * std::cos(x + y * 5)) * step, 0.4 * step);
+  return points;
+}
+
+std::uint32_t color_at(PointCanvas& canvas, int x, int y) { return static_cast<std::uint32_t>(canvas.pixels[static_cast<std::size_t>(y * canvas.width + x)].load()) & 0xffffffU; }
+
+}  // namespace
+
+TEST(point_boxes_find_the_cell_size) {
+  for (const double step : {0.005, 0.02, 0.03, 0.05}) CHECK(std::abs(point_boxes(floor_points(step)).size - step) < 1e-9);
+  auto doubled = floor_points(0.03);  // 재구성처럼 한 표면 점이 1 mm 옆에 또 있어도
+  const auto one = floor_points(0.03);
+  for (std::size_t i = 0; i < one.count(); ++i) add(doubled, one.xyz[i * 3], one.xyz[i * 3 + 1], one.xyz[i * 3 + 2] + 0.001);
+  CHECK(std::abs(point_boxes(doubled).size - 0.03) < 1e-9);
+}
+
+TEST(point_boxes_keep_only_outer_faces) {
+  ColorPoints points;
+  for (int x = 0; x < 3; ++x)
+    for (int y = 0; y < 3; ++y)
+      for (int z = 0; z < 3; ++z) add(points, (x - 1) * 0.1 + 0.05, (y - 1) * 0.1 + 0.05, (z - 1) * 0.1 + 0.05);
+  CHECK(point_boxes(points, 0.1).faces.size() == 54);  // 3 × 3 × 3 의 겉면만, 가운데 칸은 없다
+
+  ColorPoints two;
+  add(two, 0.01, 0.01, 0.01, 0x100000), add(two, 0.02, 0.02, 0.02, 0x300000);  // 같은 칸 → 평균 색
+  add(two, std::nan(""), 0.0, 0.0);
+  const auto one = point_boxes(two, 0.1);
+  CHECK(one.faces.size() == 6 && (one.faces[0].rgb & 0xffffff) == 0x200000);
+  CHECK(point_boxes({}, 0.0).faces.empty());
+}
+
+TEST(point_boxes_grow_when_there_are_too_many) {
+  ColorPoints points;
+  for (int i = 0; i < 600000; ++i) add(points, (i % 1000) * 0.02, (i / 1000) * 0.02, 0.0);  // 서로 떨어진 60 만 칸 → 면 360 만
+  const auto boxes = point_boxes(points, 0.01);
+  CHECK(boxes.size > 0.015 && !boxes.faces.empty() && boxes.faces.size() <= kMaxBoxFaces);
+  add(points, 9e4, 9e4, 9e4);  // 멀리 튄 점 하나
+  CHECK(point_boxes(points, 0.005).faces.size() <= kMaxBoxFaces);
+}
+
+TEST(point_boxes_draw_without_gaps_nearest_first) {
+  auto points = floor_points(0.03);
+  add(points, 0.015, 0.015, 0.315, 0x0000ff);
+  const auto boxes = point_boxes(points, 0.03);
+  // 높이 1 m 에서 내려다본다: 픽셀 = 50 + 200 x / 거리, 거리 = 1 − z
+  const ScreenMatrix from_above{{{200, 0, -50, 50}, {0, -200, -50, 50}, {0, 0, -1, 1}}};
+  PointCanvas canvas(100, 100);
+  draw_boxes(boxes, from_above, canvas);
+  std::size_t empty = 0;
+  for (auto& pixel : canvas.pixels) empty += pixel.load() == 0 ? 1 : 0;
+  CHECK(empty == 0);                               // 1.2 m 바닥이 0.5 m 화면을 다 덮는다
+  CHECK(color_at(canvas, 54, 45) == 0x0000ff);     // 앞의 상자 윗면 (밝기 100 %)
+  CHECK(color_at(canvas, 10, 90) == 0x808080);
+}
+
+TEST(decode_points_splits_marked_points) {
+  srf_engine::msgs::PointCloud2 cloud;
+  cloud.width = 2;
+  cloud.point_step = 16;
+  cloud.fields = {{"x", 0, 7, 1}, {"y", 4, 7, 1}, {"z", 8, 7, 1}, {"rgb", 12, 6, 1}};
+  cloud.data.resize(32);
+  const float xyz[2][3] = {{1, 2, 3}, {4, 5, 6}};
+  const std::uint32_t rgb[2] = {0x00112233, 0x01445566};  // 두 번째는 맨 위 바이트 = 불러온 점
+  for (int i = 0; i < 2; ++i) {
+    std::memcpy(cloud.data.data() + i * 16, xyz[i], 12);
+    std::memcpy(cloud.data.data() + i * 16 + 12, &rgb[i], 4);
+  }
+  const auto parts = decode_points(cloud);
+  CHECK(parts.has_value());
+  CHECK((*parts)[0].count() == 1 && (*parts)[1].count() == 1);
+  CHECK((*parts)[1].xyz[2] == 6.0F && (*parts)[1].rgb[0] == 0x445566);
+  cloud.data.resize(10);
+  CHECK(!decode_points(cloud).has_value());
+}

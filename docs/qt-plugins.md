@@ -34,3 +34,13 @@ return viz.run();
 SLAM/map, goals, teleop and arm panels are all plugins.
 `Viz` owns the Context, window, plugin loading, timers, screenshots and shutdown;
 `main.cpp` only passes external parameters through `VizOptions`.
+
+## Point clouds in 3D
+
+`srf_viz::qt::PointCloudView` (`qt/point_cloud_view.hpp`) is a stand-alone widget with its own orbit camera for plugin tabs. `set_layer(i, points)` takes the points (`core::decode_points` reads a `PointCloud2`), `style_controls("settings_key")` gives the `Style` (`Points` · `Boxes`) and `Size (m)` controls, remembered in `QSettings`. Boxes fill the cells of the cloud and join without gaps; size 0 finds the cell by itself. `set_painter` adds a plugin's own style to the same picture (`Mesh` of the 3D map); `draw_solid_in` draws the same boxes or faces in the main scene through `SceneView::add_underlay` (above the floor map, below paths and robots). Drawing is on the CPU (`core/point_boxes.hpp`), like the rest of the Qt 3D view.
+
+`srf_viz::core::BlockMesh` (`core/block_mesh.hpp`) keeps an `nvblox_msgs/Mesh` (`apply(message)`, `false` = a message was lost) and paints it on the CPU: call `mesh.draw(screen, canvas, {live, loaded})` from `PointCloudView::set_painter`.
+
+`srf_viz::qt::TimeChartView` (`qt/time_chart.hpp`) draws live lines, several cells on one time axis: make a `std::shared_ptr<core::TimeChart>`, `add_cell({...})`, let the subscription callbacks `push(cell, stamp, values, TimeChartView::now())` from any thread, put `view->controls()` (10 · 30 · 60 s, pause) into the tab's toolbar and say with `set_notice(text)` why there is nothing. `srf_viz::qt::AttitudeView` (`qt/attitude_view.hpp`) draws a box with its x · y · z axes: `set(quaternion)`.
+
+`srf_viz::qt::TopicPicker` (`qt/topic_picker.hpp`) is one row that chooses a topic (RViz's Topic field): `new TopicPicker(host.model(), {"imu", "sensor_msgs/Imu", "imu/data", "iphone.imu"}, panel)` — label, type, default topic, `QSettings` key. Subscribe to `topic()` and again on `changed(topic)`; `available()` tells whether the reference robot publishes it now.

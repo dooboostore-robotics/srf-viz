@@ -31,6 +31,7 @@
 #include <set>
 #include <utility>
 
+#include "srf_engine/app_config.hpp"
 #include "srf_engine/cloud_io.hpp"
 #include "srf_engine/math.hpp"
 
@@ -661,36 +662,11 @@ void SceneView::draw_costmap(QPainter& painter, const std::shared_ptr<const srf_
   draw_grid_image(painter, *grid, image);
 }
 
-// package://<package>/<path> → a file under one of the SRF_MESH_PATH roots (':'-separated, like ROS's package path):
-// <root>/<path> or <root>/<package>/<path>. The app sets SRF_MESH_PATH to its robot description folders.
+// package://<package>/<path> → packages[<package>]/<path> from the viz App's table (Context::Options::packages, usually app.yaml).
 // Meshes that are not found fall back to the URDF collision shapes.
 std::optional<std::string> SceneView::resolve_mesh_path(const std::string& filename) const {
-  constexpr std::string_view kScheme = "package://";
-  if (filename.rfind(kScheme, 0) != 0) {
-    return std::filesystem::is_regular_file(filename) ? std::optional<std::string>(filename) : std::nullopt;
-  }
-  const std::string rest = filename.substr(kScheme.size());
-  const auto slash = rest.find('/');
-  if (slash == std::string::npos) {
-    return std::nullopt;
-  }
-  const std::string package = rest.substr(0, slash);
-  const std::string relative = rest.substr(slash + 1);
-  const char* env = std::getenv("SRF_MESH_PATH");
-  std::string roots = env == nullptr ? std::string() : std::string(env);
-  std::size_t start = 0;
-  while (start <= roots.size()) {
-    const std::size_t end = std::min(roots.find(':', start), roots.size());
-    const std::filesystem::path root = roots.substr(start, end - start);
-    start = end + 1;
-    if (root.empty()) continue;
-    for (const auto& candidate : {root / relative, root / package / relative}) {
-      if (std::filesystem::is_regular_file(candidate)) {
-        return candidate.string();
-      }
-    }
-  }
-  return std::nullopt;
+  const auto path = srf_engine::resolve_package_uri(model_.packages(), filename);
+  return path && std::filesystem::is_regular_file(*path) ? path : std::nullopt;
 }
 
 const std::vector<std::array<QVector3D, 3>>* SceneView::load_mesh(const srf_engine::UrdfGeometry& geometry) {
@@ -1221,6 +1197,16 @@ void SceneView::paintEvent(QPaintEvent* event) {
     draw_costmap(painter, model_.local_costmap(), local_costmap_image_, local_costmap_cached_, "local costmap");
     draw_voxels(painter, model_.local_costmap_voxels(), local_voxels_);
   }
+  if (const auto map = map_in_fixed(); map && !underlays_.empty()) {
+    QMatrix4x4 pose;
+    pose.translate(static_cast<float>(map->translation.x), static_cast<float>(map->translation.y), static_cast<float>(map->translation.z));
+    pose.rotate(QQuaternion(static_cast<float>(map->rotation.w), static_cast<float>(map->rotation.x), static_cast<float>(map->rotation.y), static_cast<float>(map->rotation.z)));
+    for (const auto& underlay : underlays_) {
+      painter.save();
+      underlay(painter, matrix_ * pose);
+      painter.restore();
+    }
+  }
   if (enabled("plan")) {
     draw_path(painter, model_.plan(), QColor(80, 235, 130, 230));
   }
@@ -1274,6 +1260,10 @@ void SceneView::paintEvent(QPaintEvent* event) {
 
 void SceneView::add_overlay(Overlay overlay) {
   if (overlay) overlays_.push_back(std::move(overlay));
+}
+
+void SceneView::add_underlay(Underlay underlay) {
+  if (underlay) underlays_.push_back(std::move(underlay));
 }
 
 void SceneView::pick_point(Pick pick) {

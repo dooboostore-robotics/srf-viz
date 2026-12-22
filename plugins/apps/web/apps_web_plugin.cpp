@@ -1,5 +1,6 @@
 #include "apps_web_plugin.hpp"
 
+#include <cstdio>
 #include <stdexcept>
 #include <string>
 
@@ -37,6 +38,9 @@ void AppsWebPlugin::configure(VizWebHost& host) {
     const auto* network = context.peer_network();
     out["port"] = static_cast<double>(network != nullptr ? network->port() : 0);
     out["self"] = context.name();
+    char id[17];  // 이 viz App 의 id — 그 srf/apps 에 실린 시계 차이가 화면의 기준이다
+    std::snprintf(id, sizeof(id), "%016llx", static_cast<unsigned long long>(context.id()));
+    out["self_id"] = std::string(id);
     srf_engine::Json list = srf_engine::Json::array();
     const double seconds = params["seconds"].as_double(1.5);
     if (seconds > 0.0) {

@@ -55,6 +55,7 @@ AppsView::AppsView(srf_engine::Node& node) : node_(node) {
 }
 
 std::vector<AppCard> AppsView::snapshot(Clock::time_point now) {
+  const auto clocks = core::AppClock::known(node_.context());
   std::vector<AppCard> cards;
   std::lock_guard<std::mutex> lock(mutex_);
   for (auto it = apps_.begin(); it != apps_.end();) {
@@ -72,7 +73,9 @@ std::vector<AppCard> AppsView::snapshot(Clock::time_point now) {
     card.protocol = static_cast<int>((*json)["protocol"].as_int());
     card.listen = static_cast<int>((*json)["listen"].as_int());
     card.token = (*json)["token"].as_bool();
+    card.relay = core::relay_text(*json);
     card.servers = strings((*json)["servers"]);
+    card.clock = core::AppClock::find(node_.context(), clocks, card.id);
     card.age_sec = age;
     card.stale = age > kStaleSec;
     card.fade = card.stale ? std::max(0.25, 1.0 - (age - kStaleSec) / (kForgetSec - kStaleSec) * 0.75) : 1.0;
@@ -181,7 +184,6 @@ std::string spark(const std::vector<double>& values) {
   return out;
 }
 
-std::string app_label(const std::string& app, const std::string& id) { return id.empty() ? app : app + "(" + id.substr(0, 6) + ")"; }
 
 std::vector<srf_engine::net::DiscoveredPeer> AppsView::discover_missing(const std::string& self) {
   const auto found = srf_engine::net::discover(1.5);

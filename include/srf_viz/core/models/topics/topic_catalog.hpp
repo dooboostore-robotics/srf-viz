@@ -1,10 +1,12 @@
 #pragma once
 // 그래프에 있는 토픽 목록 (이 App 에서 낸 것 + 붙은 peer 들이 알린 것) · 형식 이름. kPeriod 마다 다시 보고 peer 에게도 다시 묻는다.
 #include <chrono>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "srf_engine/topic.hpp"
 #include "srf_viz/core/signal.hpp"
 
 namespace srf_engine {
@@ -35,12 +37,15 @@ class TopicCatalog {
   // 이름순
   [[nodiscard]] const std::vector<TopicEntry>& entries() const { return entries_; }
   [[nodiscard]] const TopicEntry* find(const std::string& name) const;
+  // 이 viz 의 구독들이 센 것 (받음 · 버림 · 나이 · deadline). 구독하지 않는 토픽이면 nullptr
+  [[nodiscard]] const srf_engine::SubscriptionStats* stats(const std::string& name) const;
 
   Signal<> changed;
 
  private:
   srf_engine::Context& context_;
   std::vector<TopicEntry> entries_;
+  std::map<std::string, srf_engine::SubscriptionStats> stats_;
   std::optional<Clock::time_point> refreshed_;
 };
 

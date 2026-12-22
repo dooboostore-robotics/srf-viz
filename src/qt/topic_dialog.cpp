@@ -10,6 +10,7 @@
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSignalBlocker>
+#include <QTextBrowser>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -32,7 +33,7 @@ TopicDialog::TopicDialog(VizModel& model, std::string topic, QWidget* parent)
     : QDialog(parent), model_(model), topic_(std::move(topic)), latest_(std::make_shared<Echo>()) {
   setWindowTitle(QString::fromStdString(topic_));
   setAttribute(Qt::WA_DeleteOnClose);
-  resize(560, 620);
+  resize(640, 760);
   auto* layout = new QVBoxLayout(this);
   auto* name = new QLabel(QString::fromStdString(topic_), this);
   name->setObjectName("Title");
@@ -48,6 +49,10 @@ TopicDialog::TopicDialog(VizModel& model, std::string topic, QWidget* parent)
     emit subscribed_changed(QString::fromStdString(topic_), on);
     refresh();
   });
+
+  endpoints_ = new QTextBrowser(this);
+  endpoints_->setObjectName("topicEndpoints");
+  layout->addWidget(endpoints_, 1);
 
   auto* head = new QHBoxLayout();
   head->addWidget(new QLabel("마지막 메시지 · ", this));
@@ -120,6 +125,50 @@ void TopicDialog::watch(bool on) {
       current->latched ? srf_engine::QOS_LATCHED : srf_engine::QOS_DEFAULT);
 }
 
+void TopicDialog::show_endpoints() {
+  std::optional<core::TopicDetail> detail;
+  {
+    std::lock_guard<std::mutex> lock(asked_->mutex);
+    detail = asked_->detail;
+    if (!asked_->busy && now_sec() - asked_->at >= std::chrono::duration<double>(core::TopicDetail::kRefresh).count()) {
+      asked_->busy = model_.worker().submit([asked = asked_, &context = model_.node().context(), topic = topic_] {
+        std::optional<core::TopicDetail> answer;
+        try {
+          answer = core::TopicDetail::ask(context, topic);
+        } catch (const std::exception&) {  // 끝나는 중 — 앞의 답을 둔다
+        }
+        std::lock_guard<std::mutex> lock(asked->mutex);
+        if (answer) asked->detail = std::move(answer);
+        asked->busy = false;
+        asked->at = now_sec();
+      });
+    }
+  }
+  QString html;
+  if (!detail) {
+    html = "<span style='color:#8e9bb0'>발행자 · 구독자를 묻는 중…</span>";
+  } else {
+    const auto text = [](const std::string& value) { return QString::fromStdString(value).toHtmlEscaped(); };
+    const auto add = [&](const QString& title, const std::vector<core::TopicDetail::Endpoint>& endpoints) {
+      html += QString("<div style='color:#8e9bb0; margin-top:6px'><b>%1 (%2)</b></div>").arg(title).arg(endpoints.size());
+      for (const auto& endpoint : endpoints) {
+        html += QString("<div>%1</div><div style='color:#8e9bb0; margin-left:12px'>%2</div>").arg(text(endpoint.who), text(endpoint.qos));
+        if (!endpoint.stats.empty()) {
+          html += QString("<div style='color:%1; margin-left:12px'>%2</div>").arg(endpoint.attention ? "#ff6b6b" : "#8e9bb0", text(endpoint.stats));
+        }
+      }
+    };
+    add("발행자", detail->publishers);
+    add("구독자", detail->subscriptions);
+    for (const auto& app : detail->unknown) html += QString("<div style='color:#ffb36b'>? %1 이 답하지 않았다 — 그 App 의 것은 모른다</div>").arg(text(app));
+  }
+  if (html == endpoints_->property("shown").toString()) return;  // 고른 글자 · 보던 자리 그대로
+  endpoints_->setProperty("shown", html);
+  const int scroll = endpoints_->verticalScrollBar()->value();
+  endpoints_->setHtml(html);
+  endpoints_->verticalScrollBar()->setValue(scroll);
+}
+
 void TopicDialog::refresh() {
   const auto current = row();
   if (!current) {  // 목록에서 사라졌다 (웹도 닫는다)
@@ -131,11 +180,13 @@ void TopicDialog::refresh() {
     const QSignalBlocker blocker(subscribed_);
     subscribed_->setChecked(current->subscribed);
   }
-  info_->setText(QString("kind\t%1\nsource\t%2\nqos\t%3\nsubscribed\t%4\nrate\t%5\nreceived\t%6")
+  info_->setText(QString("kind\t%1\nsource\t%2\nviz qos\t%3\nsubscribed\t%4\nrate\t%5\nreceived\t%6\nqueue\t%7")
                      .arg(QString::fromStdString(current->type), current->core ? "core" : "App (붙은 App 이 낸다)",
                           current->latched ? "latched" : "default", current->subscribed ? "on" : "off",
                           current->count > 1 && current->hz > 0.0 ? QString("%1 Hz").arg(current->hz, 0, 'f', 1) : "-")
-                     .arg(current->count));
+                     .arg(current->count)
+                     .arg(QString::fromStdString(srf_engine::to_string(current->stats))));
+  show_endpoints();
   if (pause_->isChecked()) return;
   std::optional<std::string> json;
   {

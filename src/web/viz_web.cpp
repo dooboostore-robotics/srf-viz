@@ -1,5 +1,16 @@
 #include "srf_viz/web/viz_web.hpp"
 
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <unistd.h>
+
+#include <map>
+
+#include "srf_viz/core/models/topics/stats_text.hpp"
+#include "srf_viz/core/models/topics/topic_detail.hpp"
+
 #include <algorithm>
 #include <csignal>
 #include <set>
@@ -42,11 +53,13 @@ srf_engine::QoS qos_from_name(const std::string& name) {
   if (name == "sensor" || name == "sensor_data") return srf_engine::QOS_SENSOR_DATA;
   if (name == "latched" || name == "transient_local") return srf_engine::QOS_LATCHED;
   if (name == "command") return srf_engine::QOS_COMMAND;
+  if (name == "keep_all") return srf_engine::QOS_KEEP_ALL;  // 나눠 오는 메시 (nvblox_msgs/Mesh) 처럼 하나도 빠지면 안 되는 것
   return srf_engine::QOS_DEFAULT;
 }
 
 std::string qos_name(const srf_engine::QoS& qos) {
   if (qos.durability == srf_engine::Durability::TransientLocal) return "latched";
+  if (!qos.depth) return "keep_all";
   if (qos.depth.has_value() && *qos.depth == 5) return "sensor";
   if (qos.depth.has_value() && *qos.depth == 1) return "command";
   return "default";
@@ -107,6 +120,7 @@ bool VizWeb::initialize(std::string& error) {
     for (const auto& id : options_.builtin_views) views.push(id);
     server_->set_builtin_views(views.dump());
   }
+  server_->set_packages(context_->packages());  // /package/<패키지>/… — URDF 메시 (App 이 Context::Options::packages 로 준 표)
   link_->set_frame_handler([this](const srf_engine::net::Frame& frame) {
     server_->broadcast_binary(srf_engine::net::encode_body(frame));
   });
@@ -186,21 +200,21 @@ void VizWeb::add_www(const std::string& folder) {
 
 void VizWeb::register_topic_rpc() {
   rpc_->add("topic/list", [this](const srf_engine::Json&, const WebRpc::Notify&) { return topic_list_json(); });
+  // 토픽 하나의 발행자 · 구독자: App · 노드 · 진짜 QoS · 그 App 이 센 받음 · 버림 (브라우저가 토픽 창을 열어 둔 동안만 묻는다)
+  rpc_->add("topic/detail", [this](const srf_engine::Json& params, const WebRpc::Notify&) {
+    return core::TopicDetail::ask(*context_, params["name"].as_string()).json();
+  });
   // App 하나의 전체 소개 (내는 토픽 · 구독 · 서비스 · 직접 연결): 그 App 의 srf/apps/<id> 서비스 (srf/apps 토픽은 가볍게 목록을 뺀다).
-  //   app = 꼬리표 "이름(16 진수 id)" — App 목록에서 그 App 이 내는 토픽을 보인다
+  //   app = 꼬리표 "이름#id" (id 16 자리) — App 목록에서 그 App 이 내는 토픽을 보인다
   rpc_->add("app/info", [this](const srf_engine::Json& params, const WebRpc::Notify&) {
     const std::string tag = params["app"].as_string();
-    const auto open = tag.rfind('('), close = tag.rfind(')');
     srf_engine::Json out = srf_engine::Json::object();
-    if (open == std::string::npos || close == std::string::npos || close <= open + 1) {
-      out["error"] = "app 은 이름(id)";
-      return out;
-    }
-    const std::string hex = tag.substr(open + 1, close - open - 1);
     try {
-      const auto id = static_cast<std::uint64_t>(std::stoull(hex, nullptr, 16));
+      const auto app = srf_engine::net::parse_app(tag);
+      if (app.id_digits != 16) throw std::invalid_argument("app 은 이름#id (id 16 자리 전부)");
+      const std::string hex = tag.substr(tag.find('#') + 1);
       const auto reply = context_->services().call<srf_engine::msgs::Empty, srf_engine::msgs::String>("srf/apps/" + hex, srf_engine::msgs::Empty{},
-                                                                                                      srf_engine::net::app_id(id));
+                                                                                                      app);
       if (const auto parsed = srf_engine::Json::parse(reply.data)) return *parsed;
       out["error"] = "응답이 JSON 이 아니다";
     } catch (const std::exception& error) {
@@ -347,6 +361,8 @@ bool VizWeb::set_topic_subscription(const std::string& name, bool subscribe,
 
 srf_engine::Json VizWeb::topic_list_json() const {
   srf_engine::Json array = srf_engine::Json::array();
+  std::map<std::string, srf_engine::SubscriptionStats> counted;  // 이 게이트웨이의 구독들이 센 것
+  if (context_) for (const auto& info : context_->topics().topic_info()) counted[info.topic] = info.stats;
   {
     std::lock_guard<std::mutex> lock(topics_mutex_);
     for (const auto& [name, entry] : topics_) {
@@ -356,6 +372,9 @@ srf_engine::Json VizWeb::topic_list_json() const {
       item["source"] = entry.source;
       item["subscribed"] = entry.subscribed;
       item["qos"] = qos_name(entry.spec.qos);
+      item["stats"] = srf_engine::to_string(counted[name]);
+      item["stats_short"] = core::short_stats(counted[name]);
+      item["attention"] = counted[name].attention();
       srf_engine::Json muted = srf_engine::Json::array();  // App 단위로 끈 App 이름들
       if (link_) for (const auto& app : link_->muted_apps(name)) muted.push(app);
       item["muted"] = std::move(muted);
@@ -378,16 +397,48 @@ int VizWeb::run() {
   std::signal(SIGINT, stop_handler);
   std::signal(SIGTERM, stop_handler);
   std::printf("[viz-web] http://%s:%u/  (robot %s:%u)\n",
-              options_.bind_address == "0.0.0.0" ? "localhost" : options_.bind_address.c_str(),
+              options_.bind_address == "0.0.0.0" || options_.bind_address == "127.0.0.1" ? "localhost" : options_.bind_address.c_str(),
               static_cast<unsigned>(server_->port()), options_.robot_host.c_str(),
               static_cast<unsigned>(options_.robot_port));
   std::fflush(stdout);
+  show_pin();
 
   while (!stop_.load() && !g_stop.load()) {
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
   }
   shutdown();
   return 0;
+}
+
+// PIN 은 켠 터미널에만: stdout 은 실행 스크립트가 로그 파일로 돌리기도 해서 터미널에 바로 쓴다
+void VizWeb::show_pin() const {
+  const int terminal = ::open("/dev/tty", O_WRONLY | O_NOCTTY | O_CLOEXEC);
+  if (terminal < 0) {
+    std::printf("[viz-web] 터미널 없이 켜서 PIN 을 보일 곳이 없다 — 이 PC 에서만 볼 수 있다 (다른 기기에서 보려면 터미널에서 켠다)\n");
+    std::fflush(stdout);
+    return;
+  }
+  std::string text = "\n  \033[1;7m PIN " + server_->pin() + " \033[0m  ";
+  if (options_.bind_address.rfind("127.", 0) == 0) {
+    text += "지금은 이 PC 에서만 열린다. 다른 기기에서 보려면 --bind 0.0.0.0\n";
+  } else {
+    text += "다른 기기에서 열 때 넣는 숫자 (켤 때마다 바뀐다)\n";
+    std::vector<std::string> addresses{options_.bind_address};
+    if (ifaddrs* interfaces = nullptr; options_.bind_address == "0.0.0.0" && ::getifaddrs(&interfaces) == 0) {
+      addresses.clear();
+      for (const ifaddrs* it = interfaces; it != nullptr; it = it->ifa_next) {
+        if (it->ifa_addr == nullptr || it->ifa_addr->sa_family != AF_INET || (it->ifa_flags & IFF_LOOPBACK) != 0) continue;
+        char address[INET_ADDRSTRLEN] = {};
+        (void)::inet_ntop(AF_INET, &reinterpret_cast<const sockaddr_in*>(it->ifa_addr)->sin_addr, address, sizeof(address));
+        addresses.push_back(address);
+      }
+      ::freeifaddrs(interfaces);
+    }
+    for (const auto& address : addresses) text += "    http://" + address + ":" + std::to_string(server_->port()) + "/\n";
+  }
+  text += "\n";
+  if (::write(terminal, text.data(), text.size()) < 0) std::printf("[viz-web] PIN 을 터미널에 쓰지 못했다\n");
+  ::close(terminal);
 }
 
 void VizWeb::stop() { stop_.store(true); }

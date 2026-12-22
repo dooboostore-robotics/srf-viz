@@ -5,9 +5,14 @@
 #include <string_view>
 #include <vector>
 
+#include "srf_engine/util/json.hpp"
 #include "srf_viz/core/app_label.hpp"
+#include "srf_viz/core/models/apps/app_clock.hpp"
 
 namespace srf_viz::core {
+
+// 그 App 이 붙은 App 들 사이를 잇는가: "중계 모두" · "중계 viz" (relay_filter) · "중계 안 함"
+[[nodiscard]] std::string relay_text(const srf_engine::Json& intro);
 
 // 한 연결 (그 App 에서 본 것). dir "out" = 이 App 이 붙었다, "in" = 상대가 붙었다
 struct AppLink {
@@ -25,13 +30,16 @@ struct AppCard {
   int protocol = 0;
   int listen = 0;  // 0 = 받지 않음
   bool token = false;
+  bool receives = true;  // 구독 · 서비스가 하나라도 있다 (없으면 중계만 하는 App — 저절로 대상이 되지 않는다)
+  std::string relay;     // relay_text
   std::vector<std::string> servers;
   std::vector<AppLink> links;
   double age_sec = 0.0;  // 마지막 수신부터
   bool stale = false;    // 안 들린다 (값은 마지막 그대로)
   double fade = 1.0;     // 1 → 0.25 (안 들린 뒤 흐려지다 잊힌다)
+  AppClock clock;        // 이 viz 와의 시계 차이 (AppsModel 이 채운다)
 
-  // "앱(id 앞 6 자리)" (app_label — 이름은 겹칠 수 있어 id 를 붙인다)
+  // "앱#id" (app_label — 이름은 겹칠 수 있어 id 를 붙인다)
   [[nodiscard]] std::string label() const { return app_label(app, id); }
   // srf/apps 의 JSON 하나 → 카드. id 가 없으면 nullopt
   [[nodiscard]] static std::optional<AppCard> parse(std::string_view json);

@@ -13,6 +13,8 @@
 #include <utility>
 #include <vector>
 
+#include "srf_viz/web/web_auth.hpp"
+
 namespace srf_engine::net {
 struct Frame;
 }
@@ -36,6 +38,8 @@ class HttpServer {
 
   void start();
   [[nodiscard]] std::uint16_t port() const { return bound_port_; }
+  // 다른 기기가 넣을 숫자. 켠 터미널에만 보인다 — 로그 · 토픽 · 응답에 싣지 않는다
+  [[nodiscard]] const std::string& pin() const { return login_.pin(); }
 
   void broadcast_binary(std::vector<std::uint8_t> body);
   void broadcast_text(const std::string& text);
@@ -49,18 +53,24 @@ class HttpServer {
   }
 
   void set_builtin_views(std::string json) { builtin_views_ = std::move(json); }
+  // GET /package/<패키지>/<경로> → packages[<패키지>]/<경로> (URDF 의 package:// 메시 — 보통 context.packages()). start() 전에 부른다
+  void set_packages(std::map<std::string, std::string> packages) { packages_ = std::move(packages); }
 
  private:
   struct Client;
   void accept_loop();
-  void handle_client(int fd);
+  void handle_client(int fd, const std::string& peer);
+  bool admit(int fd, const std::string& peer, const std::string& method, const std::string& target, const HttpHeaders& headers);
   bool serve_static(int fd, const std::string& target);
+  void serve_package(int fd, const std::string& target);
   void start_websocket(int fd, const std::string& request);
 
+  PinLogin login_;
   std::string bind_address_;
   std::uint16_t port_ = 8080;
   std::uint16_t bound_port_ = 0;
   std::vector<std::string> www_roots_;
+  std::map<std::string, std::string> packages_;
   SendHandler send_frame_;
   ManifestHandler manifest_;
   TextHandler text_handler_;

@@ -23,9 +23,10 @@ int Launcher::run() {
   }
 
   srf_engine::net::PeerNetworkOptions network;
+  network.receive_from_known_apps = true;  // 보기만 하는 App: 이 viz 에 토큰이 있어도, 토큰을 아는 로봇의 지도 · 스캔을 받는다
   network.name = "srf_viz_tui";
-  network.servers = options_.robots.empty() ? std::vector<std::string>{"127.0.0.1:9000"} : options_.robots;
-  network.token = options_.token;
+  for (const auto& robot : options_.robots.empty() ? std::vector<std::string>{"127.0.0.1:9000"} : options_.robots) network.servers.emplace_back(robot, options_.token);
+  network.token = options_.peer_token;
   // 뷰어는 끝점: 로봇 여러 대에 붙어도 로봇끼리 토픽을 넘겨 주는 허브가 되지 않게 (12 MB/s 를 넘겨 조종 명령이 밀렸다).
   //   --peer-port 로 다른 앱이 이 뷰어를 거쳐 로봇에 붙을 때만 중계한다
   network.relay = options_.peer_port != 0;

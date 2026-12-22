@@ -12,6 +12,7 @@
 #include "srf_engine/net/net_peer.hpp"
 #include "srf_engine/net/origin.hpp"
 #include "srf_engine/net/topic_codec.hpp"
+#include "srf_viz/core/models/apps/app_card.hpp"
 #include "srf_viz/core/robots.hpp"
 
 namespace srf_viz::qt {
@@ -66,6 +67,13 @@ VizModel::VizModel(srf_engine::Context& context)
   subscribe_stats_only(srf_tf::TF_STATIC_TOPIC_NAME, "tf2_msgs/TFMessage", srf_engine::QOS_TF_STATIC);
   subscribe_stats_only(kRosoutTopic, "rcl_interfaces/Log", srf_engine::QOS_DEFAULT);
   node_.subscribe<srf_engine::msgs::Log>(kRosoutTopic, [this](const srf_engine::msgs::Log& log) { store_log(log); }, srf_engine::QOS_DEFAULT);
+  node_.subscribe<srf_engine::msgs::String>("srf/apps", [this](const srf_engine::msgs::String& message) {
+    const auto card = srf_viz::core::AppCard::parse(message.data);
+    if (!card) return;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (card->receives) silent_.erase(card->app);
+    else silent_.insert(card->app);
+  }, srf_engine::QOS_DEFAULT);
 }
 
 VizModel::~VizModel() {
@@ -355,6 +363,8 @@ std::vector<srf_engine::msgs::Log> VizModel::logs() const {
 
 std::vector<VizModel::TopicRow> VizModel::topic_rows() const {
   const double now = monotonic_now();
+  std::map<std::string, srf_engine::SubscriptionStats> counted;
+  for (const auto& info : context_.topics().topic_info()) counted[info.topic] = info.stats;
   std::lock_guard<std::mutex> lock(mutex_);
   std::vector<TopicRow> rows;
   rows.reserve(stats_.size());
@@ -363,11 +373,11 @@ std::vector<VizModel::TopicRow> VizModel::topic_rows() const {
     const double hz = stat.count > 1 && span > 0.0 ? static_cast<double>(stat.count - 1) / span : 0.0;
     const bool extra = extra_subscriptions_.count(topic) != 0;
     rows.push_back(TopicRow{topic, stat.type, stat.count, hz, stat.count > 0 && now - stat.last < 2.0,
-                            muted_.count(topic) == 0, !extra, stat.latched});
+                            muted_.count(topic) == 0, !extra, stat.latched, counted[topic]});
   }
   for (const auto& [topic, type] : remote_topics_) {  // 코어가 안 받는 토픽 — 웹 카탈로그처럼 꺼진 채 보인다
     if (stats_.count(topic) == 0) {
-      rows.push_back(TopicRow{topic, type, 0, 0.0, false, false, false, false});
+      rows.push_back(TopicRow{topic, type, 0, 0.0, false, false, false, false, {}});
     }
   }
   std::sort(rows.begin(), rows.end(), [](const TopicRow& a, const TopicRow& b) { return a.topic < b.topic; });
@@ -527,11 +537,11 @@ void VizModel::publish_cmd_vel(double linear, double angular, double lateral, do
   if (names.empty()) {
     if (!robots().empty()) return;  // 로봇이 붙었는데 대상이 아직 없다 (1 초 안): 모두에게 몰지 않는다
     const srf_engine::net::detail::PublishTargetScope all(srf_engine::net::AppFilter{});
-    node_.publish("cmd_vel_teleop", twist, srf_engine::QOS_COMMAND);
+    node_.publish("cmd_vel_teleop", twist, srf_engine::QOS_CMD_VEL);
     return;
   }
   for (const auto& name : names) {
-    node_.publish("cmd_vel_teleop", twist, srf_engine::QOS_COMMAND, srf_engine::net::app_named(name));
+    node_.publish("cmd_vel_teleop", twist, srf_engine::QOS_CMD_VEL, srf_engine::net::app_named(name));
   }
 }
 
@@ -742,13 +752,18 @@ void VizModel::set_targeted(const std::string& name, bool on) {
     }
   }
   if (!on) {  // 빠지는 로봇은 세운다
-    node_.publish("cmd_vel_teleop", srf_engine::msgs::Twist{}, srf_engine::QOS_COMMAND, srf_engine::net::app_named(name));
+    node_.publish("cmd_vel_teleop", srf_engine::msgs::Twist{}, srf_engine::QOS_CMD_VEL, srf_engine::net::app_named(name));
   }
   set_focus_robot(next_focus);
 }
 
 void VizModel::select_all_targets() {
-  for (const auto& row : robot_rows()) set_targeted(row.name, true);
+  std::set<std::string> silent;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    silent = silent_;
+  }
+  for (const auto& row : robot_rows()) if (silent.count(row.name) == 0) set_targeted(row.name, true);
 }
 
 void VizModel::select_no_targets() {
@@ -776,9 +791,12 @@ bool VizModel::ensure_targets() {
       if (wanted_.count(row.name) != 0) changed |= targets_.insert(row.name).second;
       if (row.name == wanted_focus_) want_focus = row.name;
     }
-    if (targets_.empty()) {
-      targets_.insert(rows.front().name);
-      changed = true;
+    // 대상이 없거나 받는 것 없는 App (router) 뿐이면: 받는 App 중 첫째 (그런 App 이 없으면 아무 App — 대상이 비면 명령이 모두에게 간다)
+    const auto silent = [this](const std::string& name) { return silent_.count(name) != 0; };
+    if (std::all_of(targets_.begin(), targets_.end(), silent)) {
+      const auto next = std::find_if(rows.begin(), rows.end(), [&](const RobotRow& row) { return !silent(row.name); });
+      if (next != rows.end()) targets_ = {next->name}, changed = true;
+      else if (targets_.empty()) targets_.insert(rows.front().name), changed = true;
     }
     if (want_focus.empty() && (focus_.empty() || targets_.count(focus_) == 0)) want_focus = *targets_.begin();
   }

@@ -1,5 +1,7 @@
 #include "srf_viz/qt/viz_window.hpp"
 
+#include "srf_viz/core/models/topics/stats_text.hpp"
+
 #include <QAbstractItemView>
 #include <QAbstractSpinBox>
 #include <QAbstractSlider>
@@ -62,7 +64,7 @@ namespace srf_viz::qt {
 
 namespace {
 
-// 헤더 대상 고르기 (웹 #target-menu 와 같다): 로봇 App 줄마다 ☑ 대상 · ★ 기준 · ●/○ 연결 · 이름(id) · rtt · 마지막 수신.
+// 헤더 대상 고르기 (웹 #target-menu 와 같다): 로봇 App 줄마다 ☑ 대상 · ★ 기준 · ●/○ 연결 · 이름#id · rtt · 마지막 수신.
 //   바깥 클릭 · Esc 로 닫힌다 (Qt::Popup). ↑↓ 줄 · Space 대상 · * / Enter 기준. 열린 동안 0.5 초마다 줄을 고친다
 class TargetMenu final : public QFrame {
  public:
@@ -660,17 +662,19 @@ void VizWindow::build_panel(QWidget* panel) {
   layout->addWidget(topics);
 
   // 웹 Topics: 붙은 App 이 내는 토픽 전부 · 칸 = 구독 on/off (끈 것은 기억) · 줄을 누르면 토픽 창 (echo)
-  table_ = new QTableWidget(0, 4, panel);
+  table_ = new QTableWidget(0, 5, panel);
   table_->setObjectName("topicsTable");
-  table_->setHorizontalHeaderLabels({"", "topic", "type", "Hz"});
+  table_->setHorizontalHeaderLabels({"", "topic", "Hz", "버림 · 나이", "type"});
   table_->horizontalHeaderItem(0)->setToolTip("구독 on/off");
   table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
-  table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+  table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
   table_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Fixed);
-  table_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);
+  table_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Interactive);
   table_->setColumnWidth(0, 26);
-  table_->setColumnWidth(2, 64);  // 좁은 dock 에서 이름이 먼저 보이게 — 전체 타입은 칸 툴팁 · 토픽 창에
-  table_->setColumnWidth(3, 42);
+  table_->setColumnWidth(1, 118);
+  table_->setColumnWidth(2, 42);
+  table_->setColumnWidth(3, 84);  // 이 viz 의 구독이 센 것 — 전체 글은 칸 툴팁 · 토픽 창에. 타입은 옆으로 넘겨 본다
+  table_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
   for (const auto& topic : settings.value("topics_off").toStringList()) topics_off_.insert(topic);
   connect(table_, &QTableWidget::itemChanged, this, [this](QTableWidgetItem* item) {
     if (item->column() != 0) return;
@@ -930,15 +934,20 @@ void VizWindow::refresh_topics() {
     topic_item->setToolTip(QString("%1\n%2 · %3 · %4 — 누르면 토픽 창")
                                .arg(name, QString::fromStdString(row.type), row.core ? "core" : "App", latched ? "latched" : "default"));
     type_item->setToolTip(QString::fromStdString(row.type));
-    hz_item->setToolTip(QString("%1 messages").arg(row.count));
+    const QString counted = QString::fromStdString(srf_engine::to_string(row.stats));  // 받음 · 버림 · 나이 · deadline
+    hz_item->setToolTip(counted);
+    auto* stats_item = new QTableWidgetItem(QString::fromStdString(core::short_stats(row.stats)));
+    stats_item->setToolTip(counted);
+    stats_item->setForeground(row.stats.attention() ? QColor("#ff6b6b") : QColor(130, 140, 158));
     const QColor color = !row.subscribed ? QColor(90, 98, 112) : row.recent ? QColor(110, 230, 165) : QColor(125, 135, 150);
     topic_item->setForeground(color);
     type_item->setForeground(QColor(130, 140, 158));
     hz_item->setForeground(color);
     table_->setItem(i, 0, check_item);
     table_->setItem(i, 1, topic_item);
-    table_->setItem(i, 2, type_item);
-    table_->setItem(i, 3, hz_item);
+    table_->setItem(i, 2, hz_item);
+    table_->setItem(i, 3, stats_item);
+    table_->setItem(i, 4, type_item);
   }
   std::size_t live = 0;
   for (const auto& row : rows) {

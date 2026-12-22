@@ -3,10 +3,12 @@
 A viewer you can use over SSH on the robot, or on a device without a desktop. It is built on [FTXUI](https://github.com/ArthurSonzogni/FTXUI) with the OOP framework described in [architecture.md](architecture.md) (App · Window · Page · Menu · Dialog · View), and **every feature is a plugin**.
 
 ```bash
-./build/tui/srf_viz_tui --robot 127.0.0.1:9000 [--robot HOST:PORT]... [--token T] [--plugins map,teleop,topics] [--title T] [--fixed-frame F]
+./build/tui/srf_viz_tui --robot 127.0.0.1:9000 [--robot HOST:PORT]... [--token-file FILE] [--plugins map,teleop,topics] [--title T] [--fixed-frame F]
 ```
 
-`?` shows the keys of the current screen; `q` · Ctrl+C quits (engine logs go to `$TMPDIR/srf_viz_tui.log` while it runs).
+`?` shows the keys of the current screen; `q` · Ctrl+C quits (engine logs go to `$TMPDIR/srf_viz_tui.log` while it runs). `Ctrl+L` redraws everything if the terminal got garbled.
+
+Only the cells that changed are written, at most ten times a second (plus once per key), and nothing when nothing changed — it is meant to be watched over SSH. If the locale says the terminal is not UTF-8 (`LANG=C`) or `TERM=dumb`, bars and boxes are drawn in ASCII; terminals without colour keep bold and inverse. Korean text is sent as it is.
 
 ## Default plugins (features/)
 
@@ -43,6 +45,25 @@ class OpenCrTuiPlugin final : public srf_viz::tui::Plugin {
 ```
 
 Keep parsing and computation in a `core` class (no FTXUI) so the Qt panel and tests can use it; the page only draws.
+
+### Bars, waves and other small figures
+
+A `core::Line` may carry a value and a small figure next to its text. Put in the numbers; the viewer picks the width and lines up the columns of the whole page (never pad labels with spaces):
+
+```cpp
+lines.push_back({.text = "배터리", .figure = core::Progress{0.73}, .value = core::percent(0.73), .note = "11.8 V"});
+// 배터리  ██████████████▌·····  73%  11.8 V
+```
+
+| Figure | Use it for | Looks like |
+|---|---|---|
+| `Progress{ratio}` | work or a level with a known end (battery, CPU, memory) | `█████▎····` |
+| `Flow{}` | waiting for something with no known end; the only figure that moves by itself | `··░▒▓██···` |
+| `Wave{values, top}` | a value whose recent course matters (Hz, latency, speed); `top = 0` puts the usual value in the middle | `▄▄▅▄▁▄▄█▄` |
+| `Lights{tones}` | many things that are on or off; `Dim` is off | `● ● ○ ●` |
+| `Journey{ratio}` | a robot on its way to a goal | `━━━●▸────○` |
+
+`NaN` means unknown. `core::Trail` keeps the last 60 values for a wave, and `core::DeviceStatus::history(key)` already has them for every numeric diagnostics value of a device. For a counter that only grows, wave `core::steps(history)`.
 
 ### Adding to a project app
 

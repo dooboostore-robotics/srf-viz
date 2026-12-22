@@ -1,6 +1,7 @@
 // Qt 뷰어 순수 논리 시험: 토픽 창 글 (echo_text) · VizModel 토픽 구독 끄기 / 켜기 · 가운데 보기 탭 닫기 / "+ ▾" 다시 열기 (offscreen).
 #include <QAction>
 #include <QApplication>
+#include <QComboBox>
 #include <QMenu>
 #include <QSettings>
 #include <QTabBar>
@@ -17,7 +18,9 @@
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/net/origin.hpp"
 #include "srf_engine/node.hpp"
+#include "srf_viz/qt/point_cloud_view.hpp"
 #include "srf_viz/qt/topic_echo.hpp"
+#include "srf_viz/qt/topic_picker.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/qt/viz_window.hpp"
 #include "apps_view.hpp"
@@ -144,7 +147,29 @@ TEST(model_keeps_last_values_per_robot_and_restores_on_focus) {
   node.shutdown();
 }
 
-// 모든 목록의 꼴 "이름(id6)" (보낸 App 의 id 를 메시지에서 안다) · Apps 탭 모델: 다시 켠 App 의 옛 id 는 새 id 에 합친다
+// 받는 것 (구독 · 서비스) 이 없는 App (중계만 하는 router) 은 이름순으로 앞이어도 저절로 대상이 되지 않고, 모두 선택에도 안 든다
+TEST(model_does_not_target_an_app_that_receives_nothing) {
+  srf_engine::Context context;
+  srf_viz::qt::VizModel model(context);
+  srf_engine::Node node(context, "pub");
+  const auto introduce = [&](std::uint64_t id, const std::string& name, int receives) {
+    srf_engine::net::detail::remember_app(id, name);
+    srf_engine::net::detail::receiving_origin() = id;
+    node.publish("tf", srf_engine::msgs::TFMessage{}, srf_engine::QOS_TF);
+    node.publish("srf/apps", srf_engine::msgs::String{R"({"app":")" + name + R"(","id":"00000000000000aa","receives":)" + std::to_string(receives) + "}"});
+    srf_engine::net::detail::receiving_origin() = 0;
+  };
+  introduce(201, "a_router", 0);
+  CHECK(wait_for([&] { return model.ensure_targets() || !model.targets().empty(); }));
+  CHECK(model.targets() == std::vector<std::string>{"a_router"});  // 혼자면 남긴다 (비면 명령이 모두에게 간다)
+  introduce(202, "t1", 3);
+  introduce(203, "t2", 3);
+  CHECK(wait_for([&] { model.ensure_targets(); return model.targets() == std::vector<std::string>{"t1"} && model.focus_robot() == "t1"; }));
+  CHECK(wait_for([&] { model.select_all_targets(); return model.targets() == std::vector<std::string>({"t1", "t2"}); }));
+  node.shutdown();
+}
+
+// 모든 목록의 꼴 "이름#id" (보낸 App 의 id 를 메시지에서 안다) · Apps 탭 모델: 다시 켠 App 의 옛 id 는 새 id 에 합친다
 TEST(model_app_label_and_apps_view_merges_restarted_app) {
   srf_engine::Context context;
   srf_viz::qt::VizModel model(context);
@@ -154,8 +179,8 @@ TEST(model_app_label_and_apps_view_merges_restarted_app) {
   srf_engine::net::detail::receiving_origin() = 0x00f7d6c3aaaaaaaaULL;
   node.publish("tf", srf_engine::msgs::TFMessage{}, srf_engine::QOS_TF);
   srf_engine::net::detail::receiving_origin() = 0;
-  CHECK(wait_for([&] { return model.app_label("pak") == "pak(00f7d6)"; }));
-  CHECK(srf_viz::app_label("probe", "") == "probe" && srf_viz::app_label("viz", "0123456789abcdef") == "viz(012345)");
+  CHECK(wait_for([&] { return model.app_label("pak") == "pak#00f7d6"; }));
+  CHECK(srf_viz::app_label("probe", "") == "probe" && srf_viz::app_label("viz", "0123456789abcdef") == "viz#012345");
 
   srf_viz::AppsView view(node);
   const auto report = [&](const std::string& app, const std::string& id) {
@@ -218,4 +243,86 @@ TEST(window_view_tabs_close_and_reopen) {
     CHECK(menu_titles(window.findChild<QToolButton*>("viewAdd")) == QStringList({"Map"}));
   }
   QSettings("srf", "viz").remove("closed_views");
+}
+
+TEST(point_cloud_view_remembers_style_and_draws_boxes) {
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  QSettings("srf", "viz").remove("test_cloud");
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  {
+    srf_viz::qt::PointCloudView view;
+    auto* style = view.style_controls("test_cloud")->findChild<QComboBox*>();
+    CHECK(view.style_name() == "Points");  // 처음 = 첫째
+    style->setCurrentText("Boxes");
+  }
+  {
+    srf_viz::qt::PointCloudView view;
+    view.resize(400, 300);
+    view.style_controls("test_cloud");
+    CHECK(view.style_name() == "Boxes");
+    srf_viz::core::ColorPoints points;
+    for (int i = 0; i < 400; ++i) {
+      points.xyz.insert(points.xyz.end(), {static_cast<float>(i % 20) * 0.05F + 0.02F, static_cast<float>(i / 20) * 0.05F + 0.02F, 0.02F});
+      points.rgb.push_back(0xff0000);
+    }
+    view.set_layer(0, points);
+    for (int i = 0; i < 500 && !view.solid_ready(); ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      QCoreApplication::processEvents();
+    }
+    CHECK(view.solid_ready());
+    const QImage image = view.grab().toImage();
+    int red = 0;
+    for (int y = 0; y < image.height(); ++y)
+      for (int x = 0; x < image.width(); ++x) red += qRed(image.pixel(x, y)) > 150 && qGreen(image.pixel(x, y)) < 20 ? 1 : 0;
+    CHECK(red > 10000);  // 1 m 바닥이 빈틈없이 (점 400 개면 1600 픽셀뿐이다)
+    view.style_controls("test_cloud", {"Mesh", "Points"});
+    CHECK(view.style_name() == "Mesh");  // 저장한 말이 목록에 없으면 첫째
+  }
+  QSettings("srf", "viz").remove("test_cloud");
+}
+
+TEST(topic_picker_lists_remembers_and_says_what_is_missing) {
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  QSettings("srf", "viz").remove("topics/test.imu");
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  srf_engine::Context context;
+  srf_engine::Node node(context, "phone");
+  const auto imu = node.create_publisher<srf_engine::msgs::Imu>("phone/imu");
+  srf_viz::qt::VizModel model(context);
+  const srf_viz::qt::TopicPickerSpec spec{"imu", "sensor_msgs/Imu", "imu/none", "test.imu"};
+  const auto wait = [](const srf_viz::qt::TopicPicker& picker, bool wanted) {
+    for (int i = 0; i < 300 && picker.available() != wanted; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      QCoreApplication::processEvents();
+    }
+    return picker.available() == wanted;
+  };
+  {
+    srf_viz::qt::TopicPicker picker(model, spec);
+    CHECK(picker.topic() == "imu/none");
+    CHECK(wait(picker, false));  // 기본 이름을 내는 곳이 없다
+    auto* box = picker.findChild<QComboBox*>();
+    CHECK(box->findData("phone/imu") >= 0 && box->findData("imu/none") >= 0);
+    QString heard;
+    QObject::connect(&picker, &srf_viz::qt::TopicPicker::changed, [&](const QString& topic) { heard = topic; });
+    picker.choose("phone/imu");
+    CHECK(heard == "phone/imu" && picker.available() == true);
+  }
+  {
+    srf_viz::qt::TopicPicker picker(model, spec);
+    CHECK(picker.topic() == "phone/imu");  // 고른 것이 기본 이름을 이긴다
+    CHECK(wait(picker, true));
+    picker.choose("");
+    CHECK(picker.topic() == "imu/none");
+  }
+  CHECK(!QSettings("srf", "viz").contains("topics/test.imu"));  // 기본으로 돌리면 남기지 않는다
 }

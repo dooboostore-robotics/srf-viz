@@ -10,10 +10,12 @@ namespace srf_viz::tui {
 
 class TextState final : public State {
  public:
-  TextState(std::function<std::string()> text, std::function<core::Tone()> tone = {}, std::function<void()> on_activate = {})
-      : text_(std::move(text)), tone_(std::move(tone)), activate_(std::move(on_activate)) {}
+  TextState(std::function<std::string()> text, std::function<core::Tone()> tone = {}, std::function<void()> on_activate = {},
+            std::function<Lines()> summary = {})
+      : text_(std::move(text)), tone_(std::move(tone)), activate_(std::move(on_activate)), summary_(std::move(summary)) {}
   [[nodiscard]] std::string text() const override { return text_ ? text_() : std::string(); }
   [[nodiscard]] core::Tone tone() const override { return tone_ ? tone_() : core::Tone::Normal; }
+  [[nodiscard]] Lines summary() const override { return summary_ ? summary_() : State::summary(); }
   [[nodiscard]] bool focusable() const override { return static_cast<bool>(activate_); }
   void activate() override {
     if (activate_) activate_();
@@ -23,6 +25,7 @@ class TextState final : public State {
   std::function<std::string()> text_;
   std::function<core::Tone()> tone_;
   std::function<void()> activate_;
+  std::function<Lines()> summary_;
 };
 
 }  // namespace srf_viz::tui

@@ -35,6 +35,8 @@ class Robots {
   void seen(const std::string& name);
   // 그 이름의 App id (srf/apps · peer hello). 다시 켠 App 은 새 id 로 바뀐다 (어느 스레드든)
   void identify(const std::string& name, const std::string& id);
+  // 그 App 이 받는 것 (구독 · 서비스) 이 있나 (srf/apps). 없으면 (중계만 하는 router) 저절로 대상이 되지 않고 모두 선택에도 안 든다 (어느 스레드든)
+  void receives(const std::string& name, bool any);
   // 그 로봇에게서 마지막으로 들은 뒤 [s] (못 들었으면 nullopt) · 지금 peer 로 붙어 있나 (화면 스레드)
   [[nodiscard]] std::optional<double> last_seen_sec(const std::string& name, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) const;
   [[nodiscard]] bool connected(const std::string& name) const { return peers_.count(name) != 0; }
@@ -59,13 +61,13 @@ class Robots {
   void select_none();
   // 저장해 둔 고름 (이름 — 웹 localStorage · Qt QSettings · TUI 세션). 그 이름의 로봇이 붙으면 대상 · 기준이 된다
   void prefer(std::vector<std::string> targets, const std::string& reference);
-  // 보이는 꼴 "이름(id6)" (app_label · id 를 모르면 이름, 이름이 비면 "이 App")
+  // 보이는 꼴 "이름#id" (app_label · id 를 모르면 이름, 이름이 비면 "이 App")
   [[nodiscard]] std::string label(const std::string& name) const;
   // 기준에게만 보낼 필터 (기준이 없으면 모두)
   [[nodiscard]] srf_engine::net::AppFilter target() const;
   // 대상 모두에게 보낼 필터들 (대상이 없으면 {모두} 하나)
   [[nodiscard]] std::vector<srf_engine::net::AppFilter> target_filters() const;
-  // 대상 고르기 (웹 팝업 · Qt 팝업 · TUI 창) 의 줄: 로봇마다 ☑ 대상 · ★ 기준 · ● 살아 있음 · "이름(id6)" · 마지막 수신
+  // 대상 고르기 (웹 팝업 · Qt 팝업 · TUI 창) 의 줄: 로봇마다 ☑ 대상 · ★ 기준 · ● 살아 있음 · "이름#id" · 마지막 수신
   struct Row {
     std::string name;
     std::string label;
@@ -76,13 +78,15 @@ class Robots {
   };
   static constexpr double kLiveSec = 5.0;
   [[nodiscard]] std::vector<Row> rows(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) const;
-  // 헤더 · 패널의 한 줄: "★ pak(00f7d6) +1" (로봇이 없으면 "")
+  // 헤더 · 패널의 한 줄: "★ pak#00f7d6 +1" (로봇이 없으면 "")
   [[nodiscard]] std::string targets_text() const;
 
   Signal<> changed;
 
  private:
   void notify();
+  // 대상이 받는 것 없는 App 뿐이고 받는 App 이 있으면 그 App 을 대상으로 (mutex_ 를 잡고 부른다). 바뀌었으면 true
+  bool leave_silent_targets();
 
   srf_engine::Context& context_;
   Dispatcher& dispatcher_;
@@ -93,6 +97,7 @@ class Robots {
   std::set<std::string> targets_;  // mutex_ · 대상 (기준 포함)
   std::set<std::string> wanted_;   // mutex_ · prefer 한 대상 이름 (아직 안 붙은 것도)
   std::string wanted_focus_;       // mutex_
+  std::set<std::string> silent_;   // mutex_ · 받는 것이 없는 App
   std::map<std::string, std::string> ids_;  // mutex_ · 이름 → 지금 id
   Lifetime lifetime_;
 };

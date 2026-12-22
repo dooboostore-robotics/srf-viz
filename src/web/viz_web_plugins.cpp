@@ -16,6 +16,11 @@ std::string manifest_json(const std::vector<std::unique_ptr<IVizWebPlugin>>& plu
     entry["name"] = info.name;
     entry["title"] = info.title;
     entry["module"] = info.module;
+    if (!info.options.empty()) {
+      srf_engine::Json options = srf_engine::Json::object();
+      for (const auto& [name, value] : info.options) options[name] = value;
+      entry["options"] = std::move(options);
+    }
     list.push(std::move(entry));
   }
   return list.dump();

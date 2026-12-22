@@ -1,5 +1,5 @@
 #pragma once
-// 처리 중 창 그리기 (View): 돌기 · 무엇을 · 진행 글. 키로 닫히지 않는다 (core::BusyDialogModel).
+// 처리 중 창 그리기 (View): 무엇을 · 흐르는 막대 · 진행 글. 키로 닫히지 않는다 (core::BusyDialogModel).
 #include <functional>
 #include <optional>
 #include <string>

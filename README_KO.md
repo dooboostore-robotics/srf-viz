@@ -12,20 +12,20 @@
 
 ### 1. 준비물
 
-CMake 3.25 이상, C++20 컴파일러, git, zlib(srf-engine 용). 웹 뷰어와 터미널 뷰어는 그 밖에 필요한 게 없다. Qt 뷰어는 Qt 6.4 이상이 필요하고, 없으면 건너뛴다.
+CMake 3.25 이상, C++20 컴파일러, git, zlib · zstd(srf-engine 용). 웹 뷰어와 터미널 뷰어는 그 밖에 필요한 게 없다. Qt 뷰어는 Qt 6.4 이상이 필요하고, 없으면 건너뛴다.
 
 **macOS** — Xcode Command Line Tools(컴파일러, git, zlib)와 [Homebrew](https://brew.sh):
 
 ```bash
 xcode-select --install
-brew install cmake
+brew install cmake zstd
 brew install qt        # optional: the Qt viewer
 ```
 
 **Ubuntu 24.04 / 26.04**:
 
 ```bash
-sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev
+sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev
 sudo apt install -y qt6-base-dev        # optional: the Qt viewer
 ```
 
@@ -118,7 +118,7 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 - **`srf-viz: Qt6 not found — skipping the Qt viewer`** — Qt 를 설치하고(`brew install qt` / `sudo apt install qt6-base-dev`) 다시 configure 한다. Homebrew 가 아닌 CMake 를 쓰면 Qt 위치를 알려 준다: `-DCMAKE_PREFIX_PATH="$(brew --prefix qt)"`.
 - **첫 configure 가 `srf_engine` 이나 `ftxui` 에서 멈추거나 실패한다** — GitHub 에서 clone 하는 중이다. 네트워크/proxy 를 확인하거나, srf-engine checkout 을 이 repo 옆에 둔다(`git clone https://github.com/dooboostore-robotics/srf-engine.git ../srf-engine`).
 - **`web: bind 실패` 로 종료된다** — 8080 포트를 이미 누가 쓰고 있다. `--port 8081` 을 쓴다.
-- **`--robot` 을 줬는데 페이지가 뜨고 계속 비어 있다** — 로봇이 그 주소에서 listen 하고 있지 않거나(서버 포트가 필요하다, 예: 시뮬레이터의 `--server 9000`), token 을 쓰고 있다(`--token`).
+- **`--robot` 을 줬는데 페이지가 뜨고 계속 비어 있다** — 로봇이 그 주소에서 listen 하고 있지 않거나(서버 포트가 필요하다, 예: 시뮬레이터의 `--server 9000`), token 을 쓰고 있다(`--token-file`).
 - **`CMake 3.25 or higher is required`** — [Kitware 의 APT 저장소](https://apt.kitware.com/)나 `pip install cmake` 로 더 새 CMake 를 설치한다.
 - **빌드 중에 머신이 극도로 느려지거나 컴파일러가 kill 된다** — 기본 Makefile generator 에서 숫자 없는 `-j` 는 모든 컴파일 작업을 한꺼번에 시작한다. 그래서 여기 빌드 명령은 `-j 4` 로 적었다. 코어와 RAM 이 더 있으면 숫자를 올리거나(작업당 약 1 GB), 알아서 적당한 수를 고르는 `-G Ninja` 로 configure 한다.
 
@@ -154,15 +154,17 @@ costmap 표시를 켜면 `<global|local>_costmap/costmap_voxels`(`PointCloud2`)�
 # browser: http://localhost:8080/
 ```
 
+기본은 이 PC 에서만 열린다. 휴대폰이나 다른 PC 에서 보려면 `--bind 0.0.0.0` 을 더하고, 터미널에 나온 주소를 열어 PIN 6 자리를 넣는다 (켤 때마다 바뀐다). 암호화하지 않는 HTTP 라 같은 망에서 엿들을 수 있다: 믿지 못하는 망에서는 SSH 터널을 쓴다 — [docs/web.md](docs/web.md#opening-it-from-another-device).
+
 ![웹 뷰어 2D: 구역·마커가 있는 recycling-ws 지도, 로봇, scan, plugin 패널](docs/images/web-2d.jpg)
 
 ![웹 뷰어 3D: 같은 로봇의 URDF mesh, TF, 지도 점](docs/images/web-3d.jpg)
 
-**로봇 여러 대를 한 뷰어에서**: `이름(id)` 꼬리표가 붙은 로봇마다 상태를 따로 들고, 패널은 고른 로봇을 따라가며, **2D 맵 / 3D 맵** 화면은 모든 로봇을 지도 하나 위에 그린다. 왼쪽 아래 로봇 표에서 로봇마다 TF · Scan · Points · 모델 · Plan · Local · Trail · 마커를 따로 켜고 끈다 — [docs/web.md](docs/web.md#multiple-robots-2d-맵--3d-맵), [multi-control-ws](https://github.com/dooboostore-robotics/srf-examples/tree/main/multi-control-ws).
+**로봇 여러 대를 한 뷰어에서**: `이름#id` 꼬리표가 붙은 로봇마다 상태를 따로 들고, 패널은 고른 로봇을 따라가며, **2D 맵 / 3D 맵** 화면은 모든 로봇을 지도 하나 위에 그린다. 왼쪽 아래 로봇 표에서 로봇마다 TF · Scan · Points · 모델 · Plan · Local · Trail · 마커를 따로 켜고 끈다 — [docs/web.md](docs/web.md#multiple-robots-2d-맵--3d-맵), [multi-control-ws](https://github.com/dooboostore-robotics/srf-examples/tree/main/multi-control-ws).
 
 ![웹 뷰어: 지도 하나 위의 두 로봇과 로봇별 표시 표](docs/images/multi-robot-2d.png)
 
-웹의 3D 점(지도, 3D 지도 표면, 포인트 클라우드)은 WebGL(GPU)로 그리고, WebGL 이 없으면 Canvas 2D 로 그린다. `teleop` 패널 하나로 바퀴 로봇 · 드론을 다 몬다 (옆 `U`/`O`, 위아래 `I`/`K` — 바퀴 로봇은 무시). 웹의 `teleop_drone` 은 속도 한계만 1.0 m/s 로 올린다.
+웹의 3D 점(지도, 3D 지도 표면, 포인트 클라우드)은 WebGL(GPU)로 그리고, WebGL 이 없으면 Canvas 2D 로 그린다. 3D 지도는 칸을 채운 상자나 면으로도 볼 수 있다 (`Style`: `Points` · `Boxes` · `Mesh`, `Size (m)`). `teleop` 패널 하나로 바퀴 로봇 · 드론을 다 몬다 (옆 `U`/`O`, 위아래 `I`/`K` — 바퀴 로봇은 무시). 웹의 `teleop_drone` 은 속도 한계만 1.0 m/s 로 올린다.
 
 작은 C++ gateway(Qt 없음)가 페이지를 서비스하고, topic·명령·JSON RPC 를 WebSocket 으로 중계한다. 모든 패널은 JS plugin(`www/plugins/*.js`)이고 C++ 쪽 짝인 `srf_viz::web::VizWebPlugin` 이 있다. 이 클래스의 `configure()` 가 패널에 필요한 topic, RPC, static 폴더를 추가한다 — Qt plugin, 터미널 plugin 과 같은 구조다. 자세한 내용: [docs/web.md](docs/web.md#the-c-side--vizwebplugin).
 
@@ -204,7 +206,9 @@ costmap 표시를 켜면 `<global|local>_costmap/costmap_voxels`(`PointCloud2`)�
 
 ### Apps 패널 (Qt · 터미널 · 웹)
 
-`srf/apps` 를 내는 App 마다(srf app 은 2 초마다 자기 소개를 한다) 카드 하나가 생긴다: 이름, id, 포트, 붙는 곳, 마지막 수신, 연결마다 왕복 지연, rate, 큐, 버림, 1 분 추이. 안 들리는 App 은 흐려지다 사라진다. App 을 고르면 그 App 이 내는 topic · 구독 · 제공하는 service 가 보인다. 여러 App 이 같이 내는 topic 이나 주인이 둘인 service 에는 `!` 가 붙는다(같은 App 을 두 번 띄운 실수). viz 자신도 App 으로 나온다. 관련 코드는 모두 [plugins/apps/](plugins/apps) (`qt/`, `web/`) 와 [features/apps](features/apps) (터미널) 에 있다:(C++ plugin 과 `www/plugins/apps.js`), 그리고 모델 `srf_viz::apps`(`apps_view.hpp`, target `srf_viz::apps`). 패널은 Qt 뷰어, 웹 뷰어, 터미널 뷰어의 기본 plugin 목록에 들어 있다.
+`srf/apps` 를 내는 App 마다(srf app 은 2 초마다 자기 소개를 한다) 카드 하나가 생긴다: 이름, id, 포트, 붙는 곳, 마지막 수신, 연결마다 왕복 지연, rate, 큐, 버림, 1 분 추이, 그리고 이 viz 와의 시계 차이(어긋나면 빨강 — [clock-sync](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/clock-sync.md)). 안 들리는 App 은 흐려지다 사라진다. App 을 고르면 그 App 이 내는 topic · 구독 · 제공하는 service 가 보인다. 여러 App 이 같이 내는 topic 이나 주인이 둘인 service 에는 `!` 가 붙는다(같은 App 을 두 번 띄운 실수). viz 자신도 App 으로 나온다. 관련 코드는 모두 [plugins/apps/](plugins/apps) (`qt/`, `web/`) 와 [features/apps](features/apps) (터미널) 에 있다:(C++ plugin 과 `www/plugins/apps.js`), 그리고 모델 `srf_viz::apps`(`apps_view.hpp`, target `srf_viz::apps`). 패널은 Qt 뷰어, 웹 뷰어, 터미널 뷰어의 기본 plugin 목록에 들어 있다.
+
+토픽을 열면 (웹 · Qt · 터미널) `ros2 topic info -v` 와 같은 내용이 나온다: 모든 App 의 발행자 · 구독자와 그 노드 · QoS, 구독자마다 그 App 이 받은 수 · 버린 수 (큐 넘침 / 늦음) · 마지막 메시지의 나이 · deadline 어김. `?` 는 그 App 이 알려 주지 않았거나 답하지 않았다는 뜻이다. 토픽을 열어 둔 동안만 묻는다.
 
 ## 프로젝트 플러그인
 
@@ -224,7 +228,7 @@ cmake -S srf-viz -B build -DSRF_VIZ_WEB_PROJECT_DIR=/path/to/my-ws/viz/web
 
 ## 로봇 mesh
 
-Qt 뷰어는 `package://<package>/<path>` 로 주어진 URDF mesh 를 그린다. `SRF_MESH_PATH` 환경 변수에 있는 폴더들(ROS 의 package path 처럼 `:` 로 구분)에서 `<root>/<path>` 또는 `<root>/<package>/<path>` 로 찾는다. 찾지 못한 mesh 는 URDF collision 모양으로 그린다. 앱은 이 변수를 자기 robot description 폴더로 설정한다(예: `default-ws/paths.sh`).
+Qt · 웹 뷰어는 `package://<package>/<path>` 로 주어진 URDF mesh 를 viz App 의 표 (`Context::Options::packages` — App 이 자기 app.yaml 을 `srf_engine::AppConfig::load(path).packages()` 로 읽어 넣는다) 에서 `packages[<package>]/<path>` 로 찾는다. 웹 뷰어는 `GET /package/<package>/<path>` 로 받고, 패키지 폴더 밖으로 나가는 경로는 거절한다. 찾지 못한 mesh 는 URDF collision 모양으로 그린다. 환경 변수는 보지 않는다.
 
 ## 구성
 

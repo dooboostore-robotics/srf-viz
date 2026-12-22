@@ -20,7 +20,7 @@ class TeleopChannel {
   TeleopChannel& operator=(const TeleopChannel&) = delete;
 
   void send(const TeleopCommand& command);
-  [[nodiscard]] std::string route_text() const;  // "→ pak(00f7d6), pa23(…)" · "→ 이 App"
+  [[nodiscard]] std::string route_text() const;  // "→ pak#00f7d6, pa23#…" · "→ 이 App"
   [[nodiscard]] const std::string& topic() const { return topic_; }
 
  private:

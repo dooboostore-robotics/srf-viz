@@ -1,0 +1,72 @@
+#include "srf_viz/core/models/topics/topic_detail.hpp"
+
+#include <cstdio>
+
+#include "srf_viz/core/app_label.hpp"
+
+namespace srf_viz::core {
+
+namespace {
+
+std::string seconds(double value) {
+  if (!(value > 0.0)) return "없음";
+  char text[32];
+  std::snprintf(text, sizeof(text), "%g s", value);
+  return text;
+}
+
+std::string qos_text(const srf_engine::QoS& qos) {
+  return std::string("depth ") + (qos.depth ? std::to_string(*qos.depth) : "제한 없음") + (qos.latched() ? " · transient_local" : " · volatile") +
+         " · lifespan " + seconds(qos.lifespan) + " · deadline " + seconds(qos.deadline);
+}
+
+std::string stats_text(const srf_engine::SubscriptionStats& stats) {
+  char age[32] = "?";  // 아직 못 받았거나 시계 차이를 모른다
+  if (stats.age >= 0.0) std::snprintf(age, sizeof(age), stats.age < 0.01 ? "%.1f ms" : stats.age < 1.0 ? "%.0f ms" : "%.2f s", stats.age < 1.0 ? stats.age * 1e3 : stats.age);
+  return "받음 " + std::to_string(stats.received) + " · 버림 " + std::to_string(stats.dropped + stats.expired) + " (큐 넘침 " + std::to_string(stats.dropped) +
+         " · 늦음 " + std::to_string(stats.expired) + ") · 나이 " + age + " · deadline 어김 " + std::to_string(stats.deadline_missed) + (stats.late ? " (지금 안 온다)" : "") +
+         " · 안 맞음 " + std::to_string(stats.incompatible);
+}
+
+srf_engine::Json list(const std::vector<TopicDetail::Endpoint>& endpoints) {
+  auto out = srf_engine::Json::array();
+  for (const auto& endpoint : endpoints) {
+    auto json = srf_engine::Json::object();
+    json["who"] = endpoint.who;
+    json["qos"] = endpoint.qos;
+    json["stats"] = endpoint.stats;
+    json["attention"] = endpoint.attention;
+    out.push(std::move(json));
+  }
+  return out;
+}
+
+}  // namespace
+
+TopicDetail TopicDetail::ask(srf_engine::Context& context, const std::string& topic) { return from(srf_engine::net::topic_detail(context, topic)); }
+
+TopicDetail TopicDetail::from(const srf_engine::net::TopicDetail& detail) {
+  TopicDetail out{detail.topic, detail.type.empty() ? "?" : detail.type, {}, {}, detail.unknown};
+  const auto who = [](const srf_engine::net::AppEndpoint& endpoint) {
+    return app_label(endpoint.app, endpoint.app_id) + " · " + (endpoint.node.empty() ? "노드 ?" : endpoint.node);
+  };
+  for (const auto& endpoint : detail.publishers) out.publishers.push_back({who(endpoint), qos_text(endpoint.qos), "", false});
+  for (const auto& endpoint : detail.subscriptions) {
+    out.subscriptions.push_back({who(endpoint), qos_text(endpoint.qos), stats_text(endpoint.stats), endpoint.stats.attention()});
+  }
+  return out;
+}
+
+srf_engine::Json TopicDetail::json() const {
+  auto out = srf_engine::Json::object();
+  out["topic"] = topic;
+  out["type"] = type;
+  out["publishers"] = list(publishers);
+  out["subscriptions"] = list(subscriptions);
+  auto silent = srf_engine::Json::array();
+  for (const auto& app : unknown) silent.push(app);
+  out["unknown"] = std::move(silent);
+  return out;
+}
+
+}  // namespace srf_viz::core

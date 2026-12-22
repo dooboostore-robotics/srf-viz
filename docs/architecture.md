@@ -51,7 +51,7 @@ Web 은 기존 www/app.js · 게이트웨이 (C++ `srf_viz::web`) 를 그대로 
 | `App` | 조립 루트. Store · Bus · Robots · Navigator · Ui · Window · 플러그인을 만들고 잇는다. 플러그인에 주는 유일한 입구 | Composition Root · Facade · Mediator |
 | `Store` | 구독한 최신 값 보관. 같은 토픽은 한 번만 구독하고 `TopicSlot<T>` 를 나눠 준다. 로봇(출처)별로 따로 보관 | Repository · Flyweight · Observer |
 | `TopicSlot<T>` | 토픽 하나의 최신 값(로봇별) · 받은 빈도(`Rate`) · 판(version) · `changed` 신호 | Observer |
-| `Robots` | 붙은 로봇(App) 목록 · 대상(focus) · App id → "이름(id6)" (app_label) | Observer |
+| `Robots` | 붙은 로봇(App) 목록 · 대상(focus) · App id → "이름#id" (app_label) | Observer |
 | `Bus` | 모든 명령. 발행(publisher 캐시) · 서비스 호출(`Task<T>`) · 파라미터 · 컨트롤러 전환. 대상 로봇에게 보낸다 | Command · Gateway · Flyweight |
 | `Task<T>` | 작업 스레드에서 도는 일 하나의 결과. `then` 콜백은 화면 스레드에서, 주인이 사라졌으면 부르지 않는다 | Future/Promise |
 | `Navigator` | 이름으로 화면 열기 `navigate("map", {mode: "goal"})`. 플러그인이 경로를 등록 | Registry · Factory Method |

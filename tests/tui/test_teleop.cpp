@@ -60,6 +60,7 @@ TEST(tui_teleop_dialog_drives_and_stops_on_close) {
     }
     auto got = log.snapshot();
     CHECK(got.size() >= 3 && got.back().linear.x > 0.14);
+    CHECK(sub.base()->last_had_lifespan());  // 늦은 속도 명령은 버린다 (QOS_CMD_VEL)
     drive.press("q");  // 창 안에서 q 는 사선 (끝내기 X)
     CHECK(!app.window().quit_requested());
     drive.press("esc");

@@ -17,7 +17,7 @@ App::App(srf_engine::Context& context, AppOptions options)
       frames_(store_, robots_),
       bus_(context, dispatcher_, robots_),
       window_(navigator_, options.title, std::make_unique<MainMenu>(context, robots_, [this] { return window_.state_bar().lines(); }),
-              std::make_unique<TopStateBar>(context, robots_, [this] { open_targets(); }), std::make_unique<MapView>(map_)),
+              std::make_unique<TopStateBar>(context, store_, robots_, [this] { open_targets(); }), std::make_unique<MapView>(map_)),
       ui_(window_) {
   frames_.set_fixed_frame(options.fixed_frame);
   map_.set_crosshair(true);  // 키로 찍는 화면

@@ -191,9 +191,9 @@ TEST(robots_focus_and_label) {
   CHECK(robots.target().name == "pak");
   CHECK(robots.label("pak") == "pak");  // id 를 모르면 이름만
   robots.identify("pak", "00f7d6c3aaaaaaaa");
-  CHECK(robots.label("pak") == "pak(00f7d6)");  // "이름(id6)" — 별칭 없음
+  CHECK(robots.label("pak") == "pak#00f7d6");  // "이름#id" — 별칭 없음
   CHECK(robots.label("") == "이 App");
-  CHECK(app_label("probe", "") == "probe" && app_label("viz", "0123456789abcdef") == "viz(012345)");
+  CHECK(app_label("probe", "") == "probe" && app_label("viz", "0123456789abcdef") == "viz#012345");
 }
 
 // 대상 (명령을 같이 받는 로봇들) · 기준 ★ (하나, 대상 안) · 저장한 고름 (이름) · 보낼 필터
@@ -224,6 +224,19 @@ TEST(robots_targets_and_reference) {
   CHECK(robots.targeted("robot1") && robots.focus() == "robot1");
   const auto rows = robots.rows();
   CHECK(rows.size() == 2 && rows[0].reference && rows[0].targeted && rows[0].live && rows[1].targeted && !rows[1].reference);
+
+  // 받는 것 (구독 · 서비스) 이 없는 App (중계만 하는 router): 먼저 붙었어도 로봇이 있으면 대상이 아니고, 모두 선택에도 안 든다
+  {
+    Robots through(context, dispatcher);
+    through.seen("router");
+    through.receives("router", false);
+    CHECK(through.targets() == (std::vector<std::string>{"router"}));  // 혼자면 남긴다 (대상이 비면 명령이 모두에게 간다)
+    through.seen("t1");
+    CHECK(through.targets() == (std::vector<std::string>{"t1"}) && through.focus() == "t1");
+    through.seen("t2");
+    through.select_all();
+    CHECK(through.targets() == (std::vector<std::string>{"t1", "t2"}));
+  }
 
   // 저장한 고름 (이름): 아직 안 붙은 로봇도 붙으면 대상 · 기준이 된다
   Robots later(context, dispatcher);

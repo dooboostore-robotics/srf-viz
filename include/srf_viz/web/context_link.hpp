@@ -19,9 +19,6 @@ namespace srf_viz::web {
 // 브라우저 프레임 프로토콜과 로컬 Context 토픽을 잇는 웹 Viz 전용 브리지.
 // 어떤 토픽을 브라우저로 보낼지는 subscribe()로 VizWeb/플러그인이 정한다.
 // 코어(engine)는 이 클래스를 모른다.
-// 브라우저가 고른 App: "이름(16자리 id)" (토픽 꼬리표 그대로) 면 그 실행 하나, 이름뿐이면 그 이름의 App 모두 — 같은 이름의 로봇을 가른다
-[[nodiscard]] srf_engine::net::AppFilter app_filter_from_tag(const std::string& tag);
-
 class ContextLink {
  public:
   struct TopicSpec {

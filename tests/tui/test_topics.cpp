@@ -61,6 +61,9 @@ bool draw_until(tui::TuiDriver& drive, Pred pred, std::chrono::milliseconds limi
   return pred();
 }
 
+// 왼쪽 칸에 "○ cmd_vel" 만 있나 (빈도 없이 바로 칸막이 — 시험 화면 글에는 빈칸이 안 나온다)
+bool off(const std::string& screen) { return screen.find("○ cmd_vel│") != std::string::npos; }
+
 std::size_t subscribers(srf_engine::Context& context, const std::string& name) {
   for (const auto& info : context.topics().topic_info()) {
     if (info.topic == name) return info.subscribers;
@@ -81,7 +84,7 @@ TEST(tui_topics_lists_picks_and_shows_per_robot) {
   drive.press("t");  // 탭 글자 = 바로 그 탭
   CHECK(drive.shows("메인 › 토픽"));
   CHECK(drive.shows("1) cmd_vel"));
-  CHECK(drive.shows("cmd_vel  geometry_msgs/Twist"));
+  CHECK(drive.shows("○ cmd_vel ") && drive.shows("  geometry_msgs/Twist"));
   CHECK(subscribers(context, "cmd_vel") == 0);  // 고르기 전에는 구독하지 않는다
   drive.press("1").press("enter");
   CHECK(drive.shows("메시지를 기다리는 중"));
@@ -89,8 +92,7 @@ TEST(tui_topics_lists_picks_and_shows_per_robot) {
   robot.publish("cmd_vel", twist(0.25));
   CHECK(draw_until(drive, [&] { return drive.last().find("이 App의 마지막") != std::string::npos || drive.last().find("이 App 의 마지막") != std::string::npos; }));
   CHECK(drive.shows("● 이 App"));
-  CHECK(drive.shows("1개"));
-  CHECK(drive.shows("\"linear\": {"));
+  CHECK(drive.shows("1개"));  CHECK(drive.shows("\"linear\": {"));
   CHECK(drive.shows("\"x\": 0.25"));
   {
     AsRobot pak(9201, "pak");
@@ -125,7 +127,7 @@ TEST(tui_topics_no_codec_and_no_json_states) {
   app.install(std::make_unique<features::TopicsTuiPlugin>("t"));
   tui::TuiDriver drive(app, 120, 40);
   drive.press("t");
-  CHECK(drive.shows("a_no_codec  topics_test/NoCodec"));
+  CHECK(drive.shows("○ a_no_codec ") && drive.shows("  topics_test/NoCodec"));
   drive.press("1").press("enter");
   CHECK(drive.shows("코덱이 없어 받을 수 없습니다"));
   drive.press("2").press("enter");
@@ -142,7 +144,7 @@ TEST(tui_topics_left_section_opens_topic_in_main) {
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::TopicsTuiPlugin>("t"));
   tui::TuiDriver drive(app, 160, 40);
-  CHECK(draw_until(drive, [&] { return drive.last().find("○ cmd_vel - · Twist") != std::string::npos; }));  // 왼쪽 칸 Topics (구독 안 함 = 빈도 -)
+  CHECK(draw_until(drive, [&] { return off(drive.last()); }));  // 왼쪽 칸 Topics (구독 안 함 = 이름만)
   CHECK(drive.shows("▾ Topics"));
   drive.press("shift+tab").press("shift+tab");  // 오른쪽 → 가운데 → 왼쪽
   CHECK(app.window().focus() == tui::Window::Focus::Left);
@@ -154,7 +156,7 @@ TEST(tui_topics_left_section_opens_topic_in_main) {
   for (int i = 0; i < 3 && app.window().focus() != tui::Window::Focus::Left; ++i) drive.press("shift+tab");
   drive.press("up").press("enter");  // 머리 줄에서 Enter = 접기 (기억)
   CHECK(drive.shows("▸ Topics"));
-  CHECK(!drive.shows("cmd_vel - · Twist"));
+  CHECK(!off(drive.draw()));
 }
 
 TEST(tui_topics_left_section_space_subscribes_and_shows_hz) {
@@ -164,16 +166,66 @@ TEST(tui_topics_left_section_space_subscribes_and_shows_hz) {
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::TopicsTuiPlugin>("t"));
   tui::TuiDriver drive(app, 160, 40);
-  CHECK(draw_until(drive, [&] { return drive.last().find("○ cmd_vel - · Twist") != std::string::npos; }));
+  CHECK(draw_until(drive, [&] { return off(drive.last()); }));
   drive.press("shift+tab").press("shift+tab").press("down").press("space");  // 첫 토픽에서 Space = 구독 켜기
   CHECK(draw_until(drive, [&] { return subscribers(context, "cmd_vel") == 1; }));
   for (int i = 0; i < 5; ++i) {
     robot.publish("cmd_vel", twist(0.5));
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
-  CHECK(draw_until(drive, [&] { return drive.last().find("● cmd_vel ") != std::string::npos && drive.last().find("Hz · Twist") != std::string::npos; }));
+  CHECK(draw_until(drive, [&] { return drive.last().find("● cmd_vel ") != std::string::npos && drive.last().find("Hz") != std::string::npos; }));
   CHECK(!drive.shows("메인 › 토픽"));  // Space 는 열지 않는다
   drive.press("space");  // 다시 Space = 끄기
   CHECK(draw_until(drive, [&] { return subscribers(context, "cmd_vel") == 0; }));
-  CHECK(drive.shows("○ cmd_vel - · Twist"));
+  CHECK(off(drive.draw()));
+}
+
+TEST(tui_topics_shows_dropped_age_and_deadline) {
+  auto time = std::make_shared<srf_engine::SimulatedTimeSource>(1.0);
+  srf_engine::Context::Options options;
+  options.time_source = time;
+  srf_engine::Context context(options);
+  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
+  srf_engine::QoS qos = srf_engine::QOS_LATCHED;
+  qos.lifespan = 0.5;
+  robot.publish("goal", twist(1.0), qos);
+  auto first = robot.subscribe<srf_engine::msgs::Twist>("goal", [](const srf_engine::msgs::Twist&) {});
+  time->advance(1.0);
+  auto late = robot.subscribe<srf_engine::msgs::Twist>("goal", [](const srf_engine::msgs::Twist&) {}, srf_engine::QOS_LATCHED);  // 지난 값은 안 준다
+  tui::App app(context, {.title = "t"});
+  app.install(std::make_unique<features::TopicsTuiPlugin>("t"));
+  tui::TuiDriver drive(app, 140, 40);
+  drive.press("t");
+  CHECK(drive.shows("○ goal ") && drive.shows("geometry_msgs/Twist  · 받음 0 · 버림 1 (늦음 1)"));
+}
+
+TEST(tui_topics_shows_publishers_and_subscribers_of_other_apps) {
+  srf_engine::Context::Options options;
+  options.network.name = "viz";
+  options.network.host = "127.0.0.1";
+  options.network.announce = false;
+  srf_engine::Context context(options);
+  options.network.name = "pak";
+  options.network.host.clear();
+  options.network.servers = {"127.0.0.1:" + std::to_string(context.peer_network()->port())};
+  srf_engine::Context pak(options);
+  srf_engine::Node mux(pak, "twist_mux"), nav(pak, "nav");
+  auto subscription = mux.subscribe<srf_engine::msgs::Twist>("cmd_vel_teleop", [](const srf_engine::msgs::Twist&) {}, srf_engine::QOS_COMMAND);
+  tui::App app(context, {.title = "t"});
+  app.install(std::make_unique<features::TopicsTuiPlugin>("t"));
+  tui::TuiDriver drive(app, 150, 45);
+  nav.publish("cmd_vel_teleop", twist(0.5), srf_engine::QOS_CMD_VEL);
+  drive.press("t");
+  std::string row;
+  CHECK(draw_until(drive, [&] {
+    for (int i = 1; i < 30 && row.empty(); ++i) if (drive.last().find(std::to_string(i) + ") cmd_vel_teleop") != std::string::npos) row = std::to_string(i);
+    return !row.empty();
+  }, 8000ms));
+  drive.press(row).press("enter");
+  CHECK(draw_until(drive, [&] { return drive.last().find("구독자 (2)") != std::string::npos; }, 8000ms));  // 로봇의 twist_mux + 이 화면이 내용을 보려고 건 구독
+  CHECK(drive.shows("발행자 (1)"));
+  CHECK(drive.shows(" · nav"));
+  CHECK(drive.shows("depth 1 · volatile · lifespan 0.3 s · deadline 없음"));
+  CHECK(drive.shows(" · twist_mux"));
+  CHECK(drive.shows("받음 1 · 버림 0 (큐 넘침 0 · 늦음 0)"));
 }

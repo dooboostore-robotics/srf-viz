@@ -26,7 +26,7 @@ void TeleopChannel::refresh() {
     names_ = std::move(names);
     text_ = std::move(text);
   }
-  if (!dropped.empty()) bus_.publish_to(dropped, topic_, srf_engine::msgs::Twist{});  // 빠진 로봇은 세운다
+  if (!dropped.empty()) bus_.publish_to(dropped, topic_, srf_engine::msgs::Twist{}, srf_engine::QOS_CMD_VEL);  // 빠진 로봇은 세운다
 }
 
 void TeleopChannel::send(const TeleopCommand& command) {
@@ -40,7 +40,7 @@ void TeleopChannel::send(const TeleopCommand& command) {
   twist.linear.y = command.lateral;
   twist.linear.z = command.vertical;
   twist.angular.z = command.angular;
-  bus_.publish_to(names, topic_, twist);  // 비면 Bus 기본 (로봇 없음 = 모두)
+  bus_.publish_to(names, topic_, twist, srf_engine::QOS_CMD_VEL);  // 비면 Bus 기본 (로봇 없음 = 모두)
 }
 
 std::string TeleopChannel::route_text() const {

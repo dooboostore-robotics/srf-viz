@@ -8,13 +8,24 @@ Decorator tone_style(core::Tone tone) {
   switch (tone) {
     case core::Tone::Normal: return nothing;
     case core::Tone::Dim: return dim;
-    case core::Tone::Good: return color(Color::Green);
-    case core::Tone::Info: return color(Color::Cyan);
-    case core::Tone::Warn: return color(Color::Yellow);
-    case core::Tone::Error: return color(Color::Red) | bold;
-    case core::Tone::Accent: return color(Color::Cyan) | bold;
+    case core::Tone::Good:
+    case core::Tone::Info:
+    case core::Tone::Warn: return color(tone_color(tone));
+    case core::Tone::Error:
+    case core::Tone::Accent: return color(tone_color(tone)) | bold;
   }
   return nothing;
+}
+
+Color tone_color(core::Tone tone) {
+  switch (tone) {
+    case core::Tone::Good: return Color::Green;
+    case core::Tone::Info:
+    case core::Tone::Accent: return Color::Cyan;
+    case core::Tone::Warn: return Color::Yellow;
+    case core::Tone::Error: return Color::Red;
+    default: return Color::Default;
+  }
 }
 
 Element render_line(const Line& line) {

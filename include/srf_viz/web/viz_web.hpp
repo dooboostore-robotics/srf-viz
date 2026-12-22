@@ -27,8 +27,12 @@ class HttpServer;
 struct VizWebOptions {
   std::string robot_host = "127.0.0.1";
   std::uint16_t robot_port = 9000;
-  std::string token;  // 로봇이 토큰 인증을 걸었을 때 (--token)
-  std::string bind_address = "0.0.0.0";
+  std::string token;       // 붙을 로봇의 토큰 (--token-file)
+  std::string peer_token;  // 이 게이트웨이의 토큰: --peer-port 로 붙어 오려면 알아야 한다 (--peer-token-file)
+  // App 설정 파일 (--config, 보통 <App 폴더>/configs/app.yaml). VizWeb 은 읽지 않는다 — App main 이 AppConfig::load 로 읽어
+  //   packages 를 Context::Options::packages 에 넣는다 (/package/… 메시). 비우면 설정 없음
+  std::string config;
+  std::string bind_address = "127.0.0.1";  // 이 PC 만. 다른 기기에도 열려면 0.0.0.0 (--bind) — 다른 기기는 PIN 을 넣는다
   std::uint16_t port = 8080;
   // 다른 srf 앱 (object-detector 등) 이 이 게이트웨이에 붙을 peer 포트 (--peer-port, 0 = 받지 않는다). 붙은 앱은 로봇 토픽 · 서비스 · 액션을
   //   이 게이트웨이를 거쳐 받는다 (srf-engine 중계) — 로봇은 PC 쪽으로 한 번만 보낸다
@@ -80,6 +84,7 @@ class VizWeb final : private VizWebHost {
   void add_www(const std::string& folder) override;
 
   void shutdown();
+  void show_pin() const;
   void register_topic_rpc();
   bool register_topic(const ContextLink::TopicSpec& spec, const std::string& source,
                       bool subscribe, std::string& error);

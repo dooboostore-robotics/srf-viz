@@ -10,6 +10,8 @@
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/net/net_peer.hpp"
 #include "srf_engine/node.hpp"
+#include "srf_viz/core/models/apps/app_card.hpp"
+#include "srf_viz/core/models/apps/app_clock.hpp"
 
 namespace srf_viz {
 
@@ -28,11 +30,13 @@ struct AppCard {
   std::string app, id;
   int protocol = 0, listen = 0;
   bool token = false;
+  std::string relay;     // core::relay_text
   std::vector<std::string> servers;
   std::vector<AppLink> links;
   double age_sec = 0.0;  // 마지막 수신부터
   bool stale = false;    // kStaleSec 넘게 안 들린다 (값은 마지막 그대로)
   double fade = 1.0;     // 1 → 0.25 (안 들린 뒤 흐려지다 kForgetSec 에 사라진다)
+  core::AppClock clock;  // 이 viz 와의 시계 차이
 };
 
 // srf/apps/<id> (그 App 이 내는 토픽 · 구독 · 서비스). shared_*: 다른 App 도 같이 내는 것 → 그 App 들
@@ -82,7 +86,6 @@ class AppsView {
 [[nodiscard]] std::string rtt_text(double rtt_ms);
 // 값들의 작은 막대 그래프 "▁▂▅▇" (음수는 건너뛴다)
 [[nodiscard]] std::string spark(const std::vector<double>& values);
-// "앱(id 앞 6 자리)" — 모든 목록 · 이름표의 꼴 (core::app_label 과 같다)
-[[nodiscard]] std::string app_label(const std::string& app, const std::string& id);
+using core::app_label;
 
 }  // namespace srf_viz

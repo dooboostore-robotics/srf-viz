@@ -84,6 +84,9 @@ class SceneView : public QWidget {
   // 플러그인 그림 (웹 host.addOverlay 의 3D 쪽): at(x, y, z) = map 좌표 → 화면 점 (카메라 뒤 · TF 없음이면 nullopt)
   using Overlay = std::function<void(QPainter& painter, const std::function<std::optional<QPointF>(double, double, double)>& at)>;
   void add_overlay(Overlay overlay);
+  // 지도처럼 화면을 덮는 그림: 바닥 지도 바로 위 · 경로와 로봇 아래에 그린다. map_to_clip = 지도 좌표 → OpenGL 클립 좌표
+  using Underlay = std::function<void(QPainter& painter, const QMatrix4x4& map_to_clip)>;
+  void add_underlay(Underlay underlay);
   // 바닥 한 점 찍기: 다음 왼쪽 클릭이 닿은 바닥의 map 좌표를 한 번 넘긴다. Esc · 새 pick 이면 취소 (nullopt)
   using Pick = std::function<void(std::optional<QPointF> map_point)>;
   void pick_point(Pick pick);
@@ -220,6 +223,7 @@ class SceneView : public QWidget {
   double last_angular_ = 0.0;
   QTimer* teleop_timer_ = nullptr;
   std::vector<Overlay> overlays_;
+  std::vector<Underlay> underlays_;
   Pick pick_;
 };
 

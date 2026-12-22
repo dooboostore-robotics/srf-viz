@@ -225,7 +225,7 @@ struct WebRpc::Impl {
             reply(message.dump());
           };
           std::optional<srf_engine::net::detail::PublishTargetScope> target;
-          if (!task.app.empty()) target.emplace(app_filter_from_tag(task.app));
+          if (!task.app.empty()) target.emplace(srf_engine::net::parse_app(task.app));
           srf_engine::Json result = handler(task.params, notify);
           response["ok"] = true;
           response["result"] = std::move(result);

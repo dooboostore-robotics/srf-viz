@@ -16,7 +16,9 @@ class VizWindow;
 
 struct VizOptions {
   std::string server;              // HOST[:PORT], 비어 있으면 로컬
-  std::string token;               // 로봇이 토큰 인증을 걸었을 때
+  std::string token;               // 붙을 로봇의 토큰 (--token-file)
+  std::string peer_token;          // 이 뷰어의 토큰: --peer-port 로 붙어 오려면 알아야 한다 (--peer-token-file)
+  std::string config;              // App 설정 파일 (--config) — App main 이 AppConfig::load 로 읽어 packages 를 Context::Options 에 넣는다. 비우면 없음
   std::string fixed_frame = "odom";
   std::string tab = "3d";
   std::string screenshot;          // 비어 있으면 스크린샷 없음

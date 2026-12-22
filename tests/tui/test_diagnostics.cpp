@@ -110,6 +110,6 @@ TEST(tui_diagnostics_groups_by_robot_and_follows_focus) {
   CHECK(!drive.shows("pa23 모터"));
   CHECK(drive.shows("── pak ──"));
   CHECK(drive.shows("진단 OK(1)"));  // pak 은 agg — 그룹 요약 줄은 세지 않는다
-  app.robots().identify("pak", "00f7d6c3aaaaaaaa");  // "이름(id6)"
-  CHECK(wait_shows(drive, "── pak(00f7d6) ──"));
+  app.robots().identify("pak", "00f7d6c3aaaaaaaa");  // "이름#id"
+  CHECK(wait_shows(drive, "── pak#00f7d6 ──"));
 }

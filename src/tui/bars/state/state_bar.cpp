@@ -66,7 +66,7 @@ Lines StateBar::lines() const {
   Lines out;
   for (const auto& row : rows_) {
     for (const auto& state : row) {
-      if (std::string label = state->text(); !label.empty()) out.push_back({std::move(label), state->tone()});
+      for (auto& line : state->summary()) out.push_back(std::move(line));
     }
   }
   return out;

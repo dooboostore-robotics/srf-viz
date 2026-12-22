@@ -1,6 +1,6 @@
 import { element, button } from './util.js';
 
-// Apps 탭 (대시보드): srf/apps 를 낸 모든 App 마다 카드 하나 — "이름(id)" · 포트 · 붙는 곳 · 마지막 수신 · 연결마다 왕복 지연 · 속도 · 큐 · 버림 · 1 분 추이.
+// Apps 탭 (대시보드): srf/apps 를 낸 모든 App 마다 카드 하나 — "이름#id" · 포트 · 붙는 곳 · 마지막 수신 · 연결마다 왕복 지연 · 속도 · 큐 · 버림 · 1 분 추이.
 //   srf 의 모든 것은 App 이다 — 구분 없이 카드마다 대상으로 · ★ 기준 · 2D / 3D 열기 · 그리기 켜고 끄기 (데이터가 없는 App 은 그냥 비어 있다).
 //   다시 켠 App (같은 이름의 새 id) 의 옛 카드는 멈추는 즉시 새 것으로 합친다. 안 들리는 App 은 그 자리에 멈춘 채 흐려지다 사라진다.
 //   App 찾기 = 같은 네트워크의 비콘 중 이 viz 에 안 붙은 App. 코어 2D · 3D 가 없는 ws (멀티 로봇) 는 여기서 "2D 맵" · "3D 맵" 을 등록한다.
@@ -55,7 +55,7 @@ const human = (bytes) => {
   return unit ? `${value.toFixed(1)}${units[unit]}` : `${Math.round(value)}${units[unit]}`;
 };
 const ms = (value) => (value < 0 || value === undefined ? 'rtt -' : value < 10 ? `${value.toFixed(1)}ms` : `${Math.round(value)}ms`);
-const short = (info) => `${info.app}(${String(info.id).slice(0, 6)})`;  // host.robotLabel 과 같은 꼴
+const originOf = (info) => `${info.app}#${info.id}`;  // 게이트웨이의 꼬리표 (이름#id 16 자리)
 
 // 최근 값들의 작은 선 그래프 (SVG)
 function spark(values, color) {
@@ -104,13 +104,14 @@ export function init(host) {
   // ---- App 찾기 · 안내 (로봇이 붙어 올 이 viz 의 자리는 게이트웨이가 알려 준다) ----
   let peerPort = 0;
   let self = 'viz';
+  let selfId = '';  // 이 viz App 의 id: 시계 차이는 이 App 이 잰 것을 쓴다
   const showHint = () => {
     hint.textContent = (peerPort
       ? `로봇은 이 PC 의 :${peerPort} 로 붙어 온다 (로봇의 SRF_VIZ_SERVER). 안 보이면 로봇 엔진 · 와이파이 · PC 방화벽을 본다. `
       : '이 viz 는 로봇 쪽 자리로 붙는다 (--robot). ') +
       '헤더 왼쪽 "대상" (여기 · 2D/3D 의 App 표와 같은 값): ☑ 대상 = 텔레옵 · 정지 · SLAM · 지도 load 를 같이 받음, ★ 기준 = 화면 · 목표 · initialpose 를 받는 한 대.';
   };
-  host.rpc('apps/discover', { seconds: 0 }).then((reply) => { peerPort = reply?.port || 0; self = reply?.self || self; showHint(); }).catch(() => showHint());
+  host.rpc('apps/discover', { seconds: 0 }).then((reply) => { peerPort = reply?.port || 0; self = reply?.self || self; selfId = reply?.self_id || ''; showHint(); }).catch(() => showHint());
   showHint();
   const findButton = button(bar, 'App 찾기', async () => {
     findButton.disabled = true;
@@ -177,7 +178,7 @@ export function init(host) {
   let pressing = false;  // 누르는 동안 다시 그리지 않는다 (버튼이 바뀌어 누름이 사라지지 않게)
   grid.addEventListener('pointerdown', () => { pressing = true; });
   window.addEventListener('pointerup', () => { pressing = false; });
-  const originOf = (info) => `${info.app}(${info.id})`;  // 게이트웨이의 꼬리표 (이름(id 16 자리))
+  const short = (info) => host.robotLabel(originOf(info));
   function renderCards() {
     if (pressing) return;
     const now = Date.now();
@@ -232,9 +233,14 @@ export function init(host) {
         info.servers?.length ? `붙는 곳 ${info.servers.join(', ')}` : '',
         info.token ? '토큰' : '토큰 없음',
         `v${info.protocol}`,
+        info.relay === false ? '중계 안 함' : `중계 ${info.relay_filter?.length ? info.relay_filter.join(', ') : '모두'}`,
       ].filter(Boolean).join(' · '));
       const heard = element('div', live ? 'heard' : 'heard apps-bad',
         `마지막 수신 ${age < 1000 ? '방금' : `${(age / 1000).toFixed(age < 10000 ? 1 : 0)}초 전`} (${new Date(at).toLocaleTimeString()})`);
+      // 그 App 의 시계 − 이 viz 의 시계 (이 viz 의 srf/apps 에 실려 온다, 문턱도 그쪽이 정한다)
+      const clock = apps.get(selfId)?.info.clocks?.find((entry) => entry.id === id);
+      const clockLine = element('div', clock?.off ? 'heard apps-bad' : 'heard',
+        id === selfId ? '시계 기준 (이 viz)' : clock ? `시계 ${clock.text}${clock.off ? ' · 시계가 어긋났다 — chrony 로 맞춘다' : ''}` : '시계 모름');
       const links = element('div', 'links');
       for (const link of info.links || []) {
         const other = apps.get(link.id)?.info;
@@ -245,7 +251,7 @@ export function init(host) {
         links.append(line);
       }
       if (!(info.links || []).length) links.append(element('div', 'muted', '연결 없음'));
-      card.replaceChildren(head, meta, heard, links);
+      card.replaceChildren(head, meta, heard, clockLine, links);
       if (robot) {  // 대상 · 2D / 3D · 그리기 (누르면 상세가 열리지 않게)
         const actions = element('div', 'actions');
         actions.addEventListener('click', (event) => event.stopPropagation());

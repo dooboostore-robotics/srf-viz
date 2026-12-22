@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "srf_viz/tui/views/figure_view.hpp"
+
 namespace srf_viz::tui {
 
 using namespace ftxui;
@@ -21,6 +23,7 @@ bool TextView::on_key(const core::Key& key) {
 
 Element TextView::render(const RenderContext& context) {
   const Lines lines = source_ ? source_() : Lines{};
+  const LineColumns columns(lines);
   const int height = std::max(1, context.height);
   page_ = std::max(1, height - 1);
   overflow_ = static_cast<int>(lines.size()) > height;
@@ -29,7 +32,7 @@ Element TextView::render(const RenderContext& context) {
   Elements rows;
   const int shown = overflow_ ? height - 1 : height;
   for (int i = scroll_; i < static_cast<int>(lines.size()) && static_cast<int>(rows.size()) < shown; ++i) {
-    rows.push_back(render_line(lines[static_cast<std::size_t>(i)]));
+    rows.push_back(columns.render(lines[static_cast<std::size_t>(i)], context.width));
   }
   if (overflow_) {
     const int below = static_cast<int>(lines.size()) - scroll_ - shown;

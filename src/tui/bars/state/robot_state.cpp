@@ -4,7 +4,7 @@
 
 namespace srf_viz::tui {
 
-// "대상 ★ 이름(id) +N" (Enter = 대상 고르기 창)
+// "대상 ★ 이름#id +N" (Enter = 대상 고르기 창)
 std::string RobotState::text() const {
   const std::string text = robots_.targets_text();
   return text.empty() ? std::string("App 없음") : "대상 " + text;

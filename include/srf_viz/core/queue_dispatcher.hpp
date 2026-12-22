@@ -14,11 +14,6 @@ class QueueDispatcher final : public Dispatcher {
  public:
   explicit QueueDispatcher(std::function<void()> wake = {}) : wake_(std::move(wake)) {}
 
-  void set_wake(std::function<void()> wake) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    wake_ = std::move(wake);
-  }
-
   void post(std::function<void()> fn) override {
     std::function<void()> wake;
     {

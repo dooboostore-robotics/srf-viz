@@ -9,6 +9,7 @@ std::string key_help(std::string_view extra_line, std::string_view focused_hints
       "  화면       왼쪽 = 토픽 · App (· 지도 겹침) │ 가운데 = 보기 탭 (지도 2D · 플러그인의 큰 보기) │ 오른쪽 = 플러그인 탭 · 패널\n"
       "  어디서나   Tab / Shift+Tab  왼쪽 → 가운데 → 오른쪽 → 상태바 · 플러그인 글자 = 오른쪽 탭 · m 개요 · b 뒤로\n"
       "             [ / ] 왼쪽 / 오른쪽 칸 접기 · < / > 가운데 보기 바꾸기 · r 로봇 따라가기 · ? 도움말 · q 끝\n"
+      "             Ctrl+L 화면이 깨지면 전부 다시 그리기 (터미널)\n"
       "             Ctrl+W 가운데 보기 탭 닫기 (지도 빼고) · Ctrl+T 닫은 보기 다시 열기 (Qt · 웹: 탭의 × · 탭 줄 끝 + ▾)\n"
       "  왼쪽       ↑↓ 이동 · Enter 열기 (토픽 = 내용 · App = 상세) · 묶음 머리에서 Enter/Space 접고 펴기 · Esc 오른쪽으로\n"
       "  오른쪽     ↑↓ 이동 · Enter 실행 · 항목 키 (숫자 · 글자) · Space 패널 접기 · Esc/←/b 뒤로\n"

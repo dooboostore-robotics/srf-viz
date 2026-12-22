@@ -56,7 +56,7 @@ void AppDetailPage::request() {
 tui::Lines AppDetailPage::center_lines() {
   tui::Lines lines;
   if (!detail_) {
-    lines.push_back({"불러오는 중…", core::Tone::Dim});
+    lines.push_back({.text = "불러오는 중", .figure = core::Flow{}});
     return lines;
   }
   if (!detail_->error.empty()) {

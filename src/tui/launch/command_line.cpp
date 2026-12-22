@@ -4,6 +4,8 @@
 #include <sstream>
 #include <string_view>
 
+#include "srf_engine/net/net_peer.hpp"
+
 namespace srf_viz::tui {
 
 namespace {
@@ -46,8 +48,13 @@ CommandLine::Result CommandLine::parse(int argc, const char* const* argv) {
         return r;
       }
       r.options.robots.push_back(host + ":" + std::to_string(*port));
-    } else if (arg == "--token") {
-      r.options.token = value;
+    } else if (arg == "--token-file" || arg == "--peer-token-file") {
+      try {
+        (arg == "--token-file" ? r.options.token : r.options.peer_token) = srf_engine::net::read_token_file(value);
+      } catch (const std::exception& error) {
+        r.error = error.what();
+        return r;
+      }
     } else if (arg == "--peer-port") {
       const auto port = port_of(value);
       if (!port) {
@@ -71,7 +78,7 @@ CommandLine::Result CommandLine::parse(int argc, const char* const* argv) {
 
 std::string CommandLine::usage(const std::string& program) {
   return "usage: " + program +
-         " [--robot HOST[:PORT]]... [--token TOKEN] [--peer-port PORT] [--plugins a,b] [--title T] [--fixed-frame F]\n"
+         " [--robot HOST[:PORT]]... [--token-file FILE] [--peer-port PORT] [--peer-token-file FILE] [--plugins a,b] [--title T] [--fixed-frame F]\n"
          "  --robot 을 여러 번 주면 로봇 여러 대에 같이 붙는다 (기본 127.0.0.1:9000)\n";
 }
 

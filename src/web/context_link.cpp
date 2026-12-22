@@ -7,20 +7,10 @@
 #include <chrono>
 #include <cstdio>
 #include <map>
+#include <stdexcept>
 #include <utility>
 
 namespace srf_viz::web {
-
-srf_engine::net::AppFilter app_filter_from_tag(const std::string& tag) {
-  constexpr std::size_t kId = 16;
-  if (tag.size() > kId + 2 && tag.back() == ')' && tag[tag.size() - kId - 2] == '(') {
-    const std::string hex = tag.substr(tag.size() - kId - 1, kId);
-    if (hex.find_first_not_of("0123456789abcdef") == std::string::npos) {
-      return srf_engine::net::app_id(std::stoull(hex, nullptr, 16));
-    }
-  }
-  return srf_engine::net::app_named(tag);
-}
 
 struct ContextLink::Impl {
   explicit Impl(srf_engine::Context& context_value) : context(context_value) {}
@@ -64,12 +54,10 @@ struct ContextLink::Impl {
             }
             srf_engine::net::RpcWriter writer;
             codec->encode(writer, message);
-            // 로봇 둘이 같은 이름의 토픽을 내도 브라우저가 가를 수 있게, 낸 앱을 "토픽\0이름(id)" 로 붙인다 (이 App 안에서 낸 것은 그대로)
+            // 로봇 둘이 같은 이름의 토픽을 내도 브라우저가 가를 수 있게, 낸 앱을 "토픽\0이름#id" 로 붙인다 (이 App 안에서 낸 것은 그대로)
             std::string wire_name = name;
             if (from.remote()) {
-              char id[17];
-              std::snprintf(id, sizeof(id), "%016llx", static_cast<unsigned long long>(from.id));
-              wire_name += '\0' + from.name + "(" + id + ")";  // 16자리 전부 — 같은 이름의 로봇을 브라우저가 가르고 그 하나에게 보낸다
+              wire_name += '\0' + srf_engine::net::app_tag(from.name, from.id, 16);  // 16자리 전부 — 같은 이름의 로봇을 브라우저가 가르고 그 하나에게 보낸다
             }
             handler(srf_engine::net::Frame{srf_engine::net::kFrameTopic, std::move(wire_name), kind, std::move(writer.data)});
           },
@@ -175,7 +163,7 @@ struct ContextLink::Impl {
       return false;
     }
     // 문자열 (터미널 입력 같은 명령) 은 버리지 않는다 — KEEP_LAST 면 선이 막힐 때 오래된 것부터 버려 글자가 빠진다
-    const srf_engine::QoS qos = frame.kind == srf_engine::net::Kind::Twist ? srf_engine::QOS_COMMAND : frame.kind == srf_engine::net::Kind::String ? srf_engine::QOS_KEEP_ALL : srf_engine::QOS_DEFAULT;
+    const srf_engine::QoS qos = frame.kind == srf_engine::net::Kind::Twist ? srf_engine::QOS_CMD_VEL : frame.kind == srf_engine::net::Kind::String ? srf_engine::QOS_KEEP_ALL : srf_engine::QOS_DEFAULT;
     // 토픽 "이름\0a,b": 연결된 App a · b 에게만 (publish to). 이름뿐이면 지금까지처럼 모두에게
     const auto nul = frame.topic.find('\0');
     const std::string topic = frame.topic.substr(0, nul);
@@ -187,7 +175,13 @@ struct ContextLink::Impl {
       std::size_t end = frame.topic.find(',', begin);
       if (end == std::string::npos) end = frame.topic.size();
       if (end > begin) {
-        const srf_engine::net::detail::PublishTargetScope target(app_filter_from_tag(frame.topic.substr(begin, end - begin)));
+        srf_engine::net::AppFilter app;
+        try {
+          app = srf_engine::net::parse_app(frame.topic.substr(begin, end - begin));
+        } catch (const std::invalid_argument&) {
+          return false;  // 브라우저가 준 글이다
+        }
+        const srf_engine::net::detail::PublishTargetScope target(app);
         codec->publish(context.topics(), topic, message, qos);
       }
       begin = end + 1;

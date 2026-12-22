@@ -3,10 +3,12 @@
 // 드라이버 화면 (OpenCR · LDS-03 · RealSense · 자원) 이 같이 쓴다. 노드마다 따로 내는 배열을 놓치지 않게 TopicInbox 로 받는다.
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <map>
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/node.hpp"
@@ -15,6 +17,7 @@
 #include "srf_viz/core/signal.hpp"
 #include "srf_viz/core/store.hpp"
 #include "srf_viz/core/topic_inbox.hpp"
+#include "srf_viz/core/trail.hpp"
 
 namespace srf_viz::core {
 
@@ -48,15 +51,7 @@ class DeviceStatus {
 
   // 신선함과 상관없이 마지막으로 들은 것과 그 나이 (끊김 표시용)
   [[nodiscard]] std::optional<Seen> last(Clock::time_point now = Clock::now()) const {
-    const Heard* pick = nullptr;
-    if (const std::string focus = robots_.focus(); !focus.empty()) {
-      const auto found = by_robot_.find(focus);
-      if (found != by_robot_.end()) pick = &found->second;
-    } else {
-      for (const auto& [robot, heard] : by_robot_) {
-        if (pick == nullptr || heard.sequence > pick->sequence) pick = &heard;
-      }
-    }
+    const Heard* pick = shown();
     if (pick == nullptr) return std::nullopt;
     return Seen{pick->status, now - pick->at};
   }
@@ -70,6 +65,14 @@ class DeviceStatus {
     return fallback;
   }
 
+  // 숫자 값 하나의 최근 기록 (진단이 올 때마다 하나, Trail::kKeep 개) — 보는 로봇 것. 숫자가 아니거나 없으면 비어 있다
+  [[nodiscard]] std::vector<double> history(const std::string& key) const {
+    const Heard* heard = shown();
+    if (heard == nullptr) return {};
+    const auto found = heard->trails.find(key);
+    return found == heard->trails.end() ? std::vector<double>{} : found->second.values();
+  }
+
   // 이 항목이 새로 왔다 (화면 스레드, 보낸 App 이름 · 상태)
   Signal<const std::string&, const srf_engine::msgs::DiagnosticStatus&> updated;
 
@@ -78,14 +81,36 @@ class DeviceStatus {
     srf_engine::msgs::DiagnosticStatus status;
     Clock::time_point at;
     std::uint64_t sequence = 0;
+    std::map<std::string, Trail> trails;  // 숫자 값마다
   };
+
+  // 보는 로봇 (없으면 가장 최근에 보낸 로봇) 의 것
+  [[nodiscard]] const Heard* shown() const {
+    if (const std::string focus = robots_.focus(); !focus.empty()) {
+      const auto found = by_robot_.find(focus);
+      return found == by_robot_.end() ? nullptr : &found->second;
+    }
+    const Heard* pick = nullptr;
+    for (const auto& [robot, heard] : by_robot_) {
+      if (pick == nullptr || heard.sequence > pick->sequence) pick = &heard;
+    }
+    return pick;
+  }
 
   void collect() {
     const auto now = Clock::now();
     for (const auto& letter : inbox_.drain()) {
       for (const auto& status : letter.message->status) {
         if (status.name != name_) continue;
-        by_robot_[letter.origin] = Heard{status, now, ++sequence_};
+        Heard& heard = by_robot_[letter.origin];
+        heard.status = status;
+        heard.at = now;
+        heard.sequence = ++sequence_;
+        for (const auto& entry : status.values) {
+          char* end = nullptr;
+          const double value = std::strtod(entry.value.c_str(), &end);
+          if (end != entry.value.c_str() && *end == '\0') heard.trails[entry.key].push(value);
+        }
         updated.emit(letter.origin, status);
       }
     }

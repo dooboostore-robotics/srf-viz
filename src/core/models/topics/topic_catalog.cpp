@@ -15,7 +15,9 @@ void TopicCatalog::refresh(Clock::time_point now) {
   refreshed_ = now;
   std::map<std::string, TopicEntry> found;
   // 이 App 안: 한 번이라도 발행된 것만 (구독만 걸린 빈 통로는 토픽이 아니다)
+  stats_.clear();
   for (const auto& info : context_.topics().topic_info()) {
+    if (info.subscribers > 0) stats_[info.topic] = info.stats;
     if (info.messages > 0) found[info.topic] = {info.topic, info.type, false};
   }
   if (auto* network = context_.peer_network(); network != nullptr) {
@@ -33,6 +35,11 @@ void TopicCatalog::refresh(Clock::time_point now) {
   if (next == entries_) return;
   entries_ = std::move(next);
   changed.emit();
+}
+
+const srf_engine::SubscriptionStats* TopicCatalog::stats(const std::string& name) const {
+  const auto found = stats_.find(name);
+  return found == stats_.end() ? nullptr : &found->second;
 }
 
 const TopicEntry* TopicCatalog::find(const std::string& name) const {

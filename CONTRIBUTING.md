@@ -29,7 +29,7 @@ cd srf-viz
 
 ## Building and running the tests
 
-Requirements: CMake ≥ 3.25, a C++20 compiler (GCC 12+ / Clang 15+), Ninja (optional), zlib (for srf-engine), git (the terminal viewer downloads FTXUI 6 with FetchContent if it is not installed). Qt 6.4+ Widgets for the Qt viewer (skipped when Qt is not found).
+Requirements: CMake ≥ 3.25, a C++20 compiler (GCC 12+ / Clang 15+), Ninja (optional), zlib and zstd (for srf-engine), git (the terminal viewer downloads FTXUI 6 with FetchContent if it is not installed). Qt 6.4+ Widgets for the Qt viewer (skipped when Qt is not found).
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo

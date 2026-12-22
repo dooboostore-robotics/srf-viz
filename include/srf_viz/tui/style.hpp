@@ -12,6 +12,7 @@ namespace srf_viz::tui {
 using Line = core::Line;
 using Lines = core::Lines;
 
+[[nodiscard]] ftxui::Color tone_color(core::Tone tone);
 [[nodiscard]] ftxui::Decorator tone_style(core::Tone tone);
 [[nodiscard]] ftxui::Element render_line(const Line& line);
 [[nodiscard]] ftxui::Color to_color(const core::Color& c);

@@ -23,7 +23,7 @@ Element Dialog::render(const RenderContext& context) {
     rows.push_back(separatorLight());
     rows.push_back(paragraph(foot) | dim);
   }
-  return vbox(std::move(rows)) | size(WIDTH, EQUAL, width) | borderRounded | tone_style(tone) | clear_under | center;
+  return vbox(std::move(rows)) | size(WIDTH, EQUAL, width) | borderStyled(ROUNDED, tone_color(tone)) | clear_under | center;
 }
 
 }  // namespace srf_viz::tui

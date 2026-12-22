@@ -51,7 +51,7 @@ TEST(apps_card_parse_and_history) {
   CHECK(!AppCard::parse("not json"));
   CHECK(!AppCard::parse("{\"app\":\"x\"}"));  // id 없음
   auto card = AppCard::parse(report("pak", kPak, "pa23", kPa23, "out", 12.0, 0));
-  CHECK(card && card->label() == "pak(aaaaaa)" && card->listen == 7400 && card->token && card->servers.size() == 1);
+  CHECK(card && card->label() == "pak#aaaaaa" && card->listen == 7400 && card->token && card->servers.size() == 1);
   CHECK(card->links.size() == 1 && card->links[0].rtt_ms == 12.0 && card->links[0].queued == 1);
 
   LinkHistory history;
@@ -74,8 +74,8 @@ TEST(apps_detail_overlap_rules) {
   replies.emplace(kPa23, *AppInterfaces::parse(kPa23, R"({"app":"pa23","publishes":["scan","rosout"],"subscribes":[],"services":["map_save"]})"));
   const auto d = AppDetail::compose(kPak, replies);
   CHECK(d.error.empty() && d.publishes.size() == 3 && d.subscribes.size() == 1);
-  CHECK(d.shared_topics.size() == 1 && d.shared_topics.at("scan") == std::vector<std::string>({"pa23(bbbbbb)"}));  // rosout 은 겹침 아님
-  CHECK(d.shared_services.at("map_save") == std::vector<std::string>({"pa23(bbbbbb)"}));
+  CHECK(d.shared_topics.size() == 1 && d.shared_topics.at("scan") == std::vector<std::string>({"pa23#bbbbbb"}));  // rosout 은 겹침 아님
+  CHECK(d.shared_services.at("map_save") == std::vector<std::string>({"pa23#bbbbbb"}));
   CHECK(AppDetail::compose("cccccccccccccccc", replies).error == "응답이 없다 (끊겼다)");
   CHECK(AppDetail::compose("cccccccccccccccc", replies, "시간 초과").error == "시간 초과");
   CHECK(!AppInterfaces::parse(kPak, "[1,2"));
@@ -84,7 +84,6 @@ TEST(apps_detail_overlap_rules) {
 TEST(apps_format_text) {
   CHECK(AppsFormat::bytes(12) == "12B" && AppsFormat::bytes(1536) == "1.5K" && AppsFormat::bytes(3.0 * 1024 * 1024) == "3.0M");
   CHECK(AppsFormat::rtt(-1) == "rtt -" && AppsFormat::rtt(0.42) == "0.4ms" && AppsFormat::rtt(12.4) == "12ms");
-  CHECK(AppsFormat::spark({0, -1, 7}) == "▁█" && AppsFormat::spark({}).empty());
   CHECK(AppsFormat::age(0.3) == "방금" && AppsFormat::age(12.2) == "12초 전");
 }
 
@@ -156,18 +155,57 @@ TEST(apps_model_merges_restarted_app_and_marks_robots) {
   const auto old_heard = std::chrono::steady_clock::now();  // 옛 pak · probe 는 이때까지 들었다
   auto cards = model.cards();
   CHECK(cards[0].app == "pak" && cards[1].app == "probe");
-  CHECK(robots.label("pak") == "pak(aaaaaa)");  // srf/apps 의 id 로 모든 목록이 "이름(id6)"
+  CHECK(robots.label("pak") == "pak#aaaaaa");  // srf/apps 의 id 로 모든 목록이 "이름#id"
 
   // pak 을 다시 켰다: 새 id 로 들린다
   std::this_thread::sleep_for(50ms);
   const auto new_heard = std::chrono::steady_clock::now();
   robot.publish(AppsModel::kTopic, msgs::String{report("pak", "cccccccccccccccc", "pa23", kPa23, "out", 12.0, 0)});
   CHECK(pump_until(dispatcher, [&] { return model.cards().size() == 3; }));  // 옛 것도 아직 5 초 안
-  CHECK(robots.label("pak") == "pak(cccccc)");
+  CHECK(robots.label("pak") == "pak#cccccc");
   // 새 pak 은 아직 들리고 (5 초 안) 옛 것은 멈췄을 때: 옛 pak 은 새 pak 에 합쳐지고, 같은 이름이 없는 probe 는 흐린 채 남는다
   const auto at = new_heard + 4990ms;
   CHECK(at - old_heard > 5s);
   cards = model.cards(at);
   CHECK(cards.size() == 2 && cards[0].app == "pak" && cards[0].id == "cccccccccccccccc" && !cards[0].stale);
   CHECK(cards[1].app == "probe" && cards[1].stale);
+}
+
+namespace {
+class ShiftedTime final : public srf_engine::TimeSource {  // 시스템 시계가 1.2 초 앞선 PC 흉내
+ public:
+  [[nodiscard]] double now() const override { return system_.now() + 1.2; }
+  [[nodiscard]] double monotonic() const override { return system_.monotonic(); }
+  [[nodiscard]] bool realtime() const override { return true; }
+
+ private:
+  srf_engine::SystemTimeSource system_;
+};
+}  // namespace
+
+TEST(apps_model_shows_clock_offset_of_each_app) {
+  srf_engine::Context::Options options;
+  options.network.name = "viz";
+  options.network.host = "127.0.0.1";
+  options.network.announce = false;
+  srf_engine::Context context(options);
+  QueueDispatcher dispatcher;
+  Robots robots(context, dispatcher);
+  Store store(context, dispatcher, robots);
+  Bus bus(context, dispatcher, robots);
+  AppsModel model(store, bus);
+  options.network.name = "pak";
+  options.network.host.clear();
+  options.network.servers = {"127.0.0.1:" + std::to_string(context.peer_network()->port())};
+  options.time_source = std::make_shared<ShiftedTime>();
+  srf_engine::Context robot(options);
+  std::map<std::string, AppClock> clocks;
+  CHECK(pump_until(dispatcher, [&] {
+    clocks.clear();
+    for (const auto& card : model.cards()) clocks[card.app] = card.clock;
+    return clocks.count("pak") != 0 && clocks.count("viz") != 0 && clocks["pak"].off;
+  }, 8000ms));
+  CHECK(clocks["pak"].text.rfind("시계 +1.20 s (±", 0) == 0);
+  CHECK(clocks["viz"].text == "시계 기준 (이 viz)" && !clocks["viz"].off);
+  CHECK(AppClock::find(context, {}, "aaaaaaaaaaaaaaaa").text == "시계 모름");
 }

@@ -9,28 +9,30 @@
 namespace srf_viz::features {
 
 namespace {
-std::string rate(std::optional<double> hz) {
-  if (!hz) return "-";
+std::string rate(double hz) {
   char text[32];
-  std::snprintf(text, sizeof(text), *hz >= 10.0 ? "%.0fHz" : "%.1fHz", *hz);
+  std::snprintf(text, sizeof(text), hz >= 10.0 ? "%.0fHz" : "%.1fHz", hz);
   return text;
 }
 }  // namespace
 
 tui::Lines TopicsSection::rows() {
   tui::Lines out;
-  for (const auto& e : model_.catalog().entries()) {
-    const auto slash = e.type.rfind('/');
-    const std::string type = e.type.empty() ? "?" : slash == std::string::npos ? e.type : e.type.substr(slash + 1);
-    const bool on = model_.subscribed(e.name);
-    out.push_back({std::string(on ? "● " : "○ ") + e.name + " " + rate(model_.hz(e.name)) + " · " + type});
+  for (const auto& e : model_->catalog().entries()) {
+    tui::Line line{.text = std::string(model_->subscribed(e.name) ? "● " : "○ ") + e.name, .tone = core::Tone::Dim};
+    if (const auto& trail = model_->trail(e.name); !trail.empty()) {
+      line.tone = core::Tone::Normal;
+      line.figure = core::Wave{trail};
+      line.value = rate(trail.back());
+    }
+    out.push_back(std::move(line));
   }
   if (out.empty()) out.push_back({"토픽이 없습니다", core::Tone::Dim});
   return out;
 }
 
 void TopicsSection::activate(std::size_t row) {
-  const auto& entries = model_.catalog().entries();
+  const auto& entries = model_->catalog().entries();
   if (row >= entries.size()) return;
   window_.home();  // 오른쪽에 쌓인 화면 위가 아니라 새로 (b · m 으로 개요)
   window_.navigate("topics", core::Params().set("name", entries[row].name));
@@ -38,14 +40,14 @@ void TopicsSection::activate(std::size_t row) {
 
 void TopicsSection::tick() {
   // 모델은 만들 때 (플러그인 설치 = 아직 아무것도 안 낸 때) 한 번 봤다 — 첫 tick 에 바로 다시 봐서 kPeriod 를 기다리지 않게
-  if (std::exchange(first_tick_, false)) model_.catalog().refresh();
-  model_.tick();
+  if (std::exchange(first_tick_, false)) model_->catalog().refresh();
+  model_->tick();
 }
 
 bool TopicsSection::toggle(std::size_t row) {
-  const auto& entries = model_.catalog().entries();
+  const auto& entries = model_->catalog().entries();
   if (row >= entries.size()) return false;
-  model_.toggle_subscribed(entries[row].name);
+  model_->toggle_subscribed(entries[row].name);
   return true;
 }
 

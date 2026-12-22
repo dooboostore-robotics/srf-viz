@@ -1,8 +1,14 @@
 #include "srf_viz/core/models/apps/app_card.hpp"
 
-#include "srf_engine/util/json.hpp"
-
 namespace srf_viz::core {
+
+std::string relay_text(const srf_engine::Json& intro) {
+  if (!intro["relay"].as_bool(true)) return "중계 안 함";
+  std::string out;
+  if (intro["relay_filter"].is_array())
+    for (const auto& app : intro["relay_filter"].as_array()) out += (out.empty() ? "중계 " : ", ") + app.as_string();
+  return out.empty() ? "중계 모두" : out;
+}
 
 std::optional<AppCard> AppCard::parse(std::string_view text) {
   const auto json = srf_engine::Json::parse(text);
@@ -14,6 +20,8 @@ std::optional<AppCard> AppCard::parse(std::string_view text) {
   card.protocol = static_cast<int>(j["protocol"].as_int());
   card.listen = static_cast<int>(j["listen"].as_int());
   card.token = j["token"].as_bool();
+  card.receives = j["receives"].as_int(1) > 0;
+  card.relay = relay_text(j);
   if (j["servers"].is_array()) {
     for (const auto& s : j["servers"].as_array()) card.servers.push_back(s.as_string());
   }

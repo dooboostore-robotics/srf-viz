@@ -17,6 +17,7 @@
 #include "srf_engine/net/origin.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_engine/qos.hpp"
+#include "srf_viz/core/worker.hpp"
 #include "srf_tf/buffer.hpp"
 #include "srf_tf/tf_topics.hpp"
 
@@ -35,6 +36,7 @@ class VizModel {
     bool subscribed = true;  // 이 viz 가 받는 중 (끄면 받은 것을 버린다 — 웹 Topics 체크박스)
     bool core = true;        // 코어가 늘 받는 토픽 (아니면 붙은 App 이 알린 토픽 — 켜면 주기만 센다)
     bool latched = false;
+    srf_engine::SubscriptionStats stats{};  // 이 viz 의 구독들이 센 것 (받음 · 버림 · 나이 · deadline)
   };
 
   explicit VizModel(srf_engine::Context& context);
@@ -44,6 +46,8 @@ class VizModel {
   VizModel& operator=(const VizModel&) = delete;
 
   [[nodiscard]] srf_engine::Node& node() { return node_; }
+  // URDF package:// 메시를 푸는 표 (viz App 의 Context::Options::packages)
+  [[nodiscard]] const std::map<std::string, std::string>& packages() const { return context_.packages(); }
   [[nodiscard]] srf_tf::Buffer& tf_buffer() { return buffer_; }
 
   void set_fixed_frame(std::string frame);
@@ -66,7 +70,9 @@ class VizModel {
   bool ensure_targets();
   // 대상 모두에게 보낼 필터 (대상이 없으면 {모두} 하나) — PublishTargetScope 로 하나씩 걸고 부른다
   [[nodiscard]] std::vector<srf_engine::net::AppFilter> target_filters() const;
-  // "★ pak(00f7d6) +1" (로봇이 없으면 "")
+  // 막히는 일 (토픽 상세를 다른 App 에게 묻기) 을 화면 스레드 밖에서
+  [[nodiscard]] core::Worker& worker() { return worker_; }
+  // "★ pak#00f7d6 +1" (로봇이 없으면 "")
   [[nodiscard]] std::string targets_text() const;
   // 헤더 대상 고르기의 rtt 칸 (Apps 플러그인이 srf/apps 링크에서 넣는다 · 음수 = 모름)
   void set_robot_rtt(const std::string& name, double ms);
@@ -83,7 +89,7 @@ class VizModel {
     bool connected = false;  // 지금 peer 로 붙어 있다
   };
   [[nodiscard]] std::vector<RobotRow> robot_rows() const;
-  // 보이는 꼴 "이름(id6)" (core::app_label — 보낸 App 의 id 를 메시지에서 안다. 모르면 이름만)
+  // 보이는 꼴 "이름#id" (core::app_label — 보낸 App 의 id 를 메시지에서 안다. 모르면 이름만)
   [[nodiscard]] std::string app_label(const std::string& name) const;
   // 로봇 (보낸 App) 마다 마지막 값 — 여러 로봇을 한 화면에 겹쳐 그린다 (웹 robots Map · App 표). 보는 로봇도 들어 있다
   struct RobotSnapshot {
@@ -231,6 +237,7 @@ class VizModel {
   std::set<std::string> wanted_;             // mutex_ · 저장한 고름 (prefer_targets)
   std::string wanted_focus_;                 // mutex_
   std::map<std::string, double> rtt_;        // mutex_
+  std::set<std::string> silent_;             // mutex_ · 받는 것 (구독 · 서비스) 이 없는 App (srf/apps) — 저절로 대상이 되지 않는다 (core::Robots 와 같다)
   std::set<std::string> applied_;            // mutex_ · 저장한 고름을 이미 적용한 이름
   mutable std::mutex mutex_;
   std::map<std::string, Stat> stats_;
@@ -267,6 +274,7 @@ class VizModel {
   std::map<std::string, std::string> remote_topics_;
   double remote_requested_ = -1e9;
   std::string fixed_frame_ = "map";
+  core::Worker worker_{1};  // 맨 뒤 — 먼저 사라지며 도는 일을 기다린다
 };
 
 }  // namespace srf_viz::qt

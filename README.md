@@ -12,20 +12,20 @@ Copy the blocks in order. Each one was run as written on macOS and on clean Ubun
 
 ### 1. Prerequisites
 
-CMake 3.25 or newer, a C++20 compiler, git and zlib (for srf-engine). The web and terminal viewers need nothing else; the Qt viewer needs Qt 6.4 or newer and is skipped without it.
+CMake 3.25 or newer, a C++20 compiler, git, zlib and zstd (for srf-engine). The web and terminal viewers need nothing else; the Qt viewer needs Qt 6.4 or newer and is skipped without it.
 
 **macOS** — the Xcode Command Line Tools (compiler, git, zlib) and [Homebrew](https://brew.sh):
 
 ```bash
 xcode-select --install
-brew install cmake
+brew install cmake zstd
 brew install qt        # optional: the Qt viewer
 ```
 
 **Ubuntu 24.04 / 26.04**:
 
 ```bash
-sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev
+sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev
 sudo apt install -y qt6-base-dev        # optional: the Qt viewer
 ```
 
@@ -118,7 +118,7 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 - **`srf-viz: Qt6 not found — skipping the Qt viewer`** — install Qt (`brew install qt` / `sudo apt install qt6-base-dev`) and configure again. With a CMake that is not from Homebrew, point it at Qt: `-DCMAKE_PREFIX_PATH="$(brew --prefix qt)"`.
 - **The first configure hangs or fails at `srf_engine` or `ftxui`** — it is cloning them from GitHub. Check the network/proxy, or put a srf-engine checkout next to this repo (`git clone https://github.com/dooboostore-robotics/srf-engine.git ../srf-engine`).
 - **It exits with `web: bind 실패` (bind failed)** — port 8080 is taken; use `--port 8081`.
-- **The page loads but stays empty with `--robot`** — the robot is not listening at that address (it needs a server port, e.g. the simulator's `--server 9000`), or it uses a token (`--token`).
+- **The page loads but stays empty with `--robot`** — the robot is not listening at that address (it needs a server port, e.g. the simulator's `--server 9000`), or it uses a token (`--token-file`).
 - **`CMake 3.25 or higher is required`** — install a newer CMake from [Kitware's APT repository](https://apt.kitware.com/) or with `pip install cmake`.
 - **The machine slows to a crawl or the compiler gets killed during the build** — with the default Makefile generator, `-j` without a number starts every compile job at once, which is why the build commands here say `-j 4`. Raise the number if you have more cores and RAM (about 1 GB per job), or configure with `-G Ninja`, which picks a sensible number by itself.
 
@@ -154,15 +154,17 @@ Panels: [docs/qt-plugins.md](docs/qt-plugins.md).
 # browser: http://localhost:8080/
 ```
 
+Only this PC can open it. For a phone or another PC add `--bind 0.0.0.0`, then open the address and enter the 6-digit PIN the terminal shows (new at every start). It is plain HTTP: on a network you do not trust use an SSH tunnel instead — [docs/web.md](docs/web.md#opening-it-from-another-device).
+
 ![Web viewer, 2D: the recycling-ws map with zones and markers, the robot, the scan and plugin panels](docs/images/web-2d.jpg)
 
 ![Web viewer, 3D: the same robot with its URDF mesh, TF and map points](docs/images/web-3d.jpg)
 
-**Several robots in one viewer**: robots tagged `name(id)` get their own state, panels follow the focused robot, and the **2D 맵 / 3D 맵** views draw all of them over one floor map with a per-robot table of displays (TF · Scan · Points · Model · Plan · Local · Trail · Markers) — see [docs/web.md](docs/web.md#multiple-robots-2d-맵--3d-맵) and [multi-control-ws](https://github.com/dooboostore-robotics/srf-examples/tree/main/multi-control-ws).
+**Several robots in one viewer**: robots tagged `name#id` get their own state, panels follow the focused robot, and the **2D 맵 / 3D 맵** views draw all of them over one floor map with a per-robot table of displays (TF · Scan · Points · Model · Plan · Local · Trail · Markers) — see [docs/web.md](docs/web.md#multiple-robots-2d-맵--3d-맵) and [multi-control-ws](https://github.com/dooboostore-robotics/srf-examples/tree/main/multi-control-ws).
 
 ![Web viewer, two robots on one floor map with a per-robot display table](docs/images/multi-robot-2d.png)
 
-3D points (map, 3D map surface, point clouds) are drawn with WebGL on the GPU, falling back to Canvas 2D. The `teleop` panel drives both wheeled and flying robots (sideways `U`/`O`, up/down `I`/`K`; wheeled robots ignore them). The web-only `teleop_drone` just raises the speed limit to 1.0 m/s.
+3D points (map, 3D map surface, point clouds) are drawn with WebGL on the GPU, falling back to Canvas 2D; the 3D map can also be drawn as boxes or faces (`Style`: `Points` · `Boxes` · `Mesh`, `Size (m)`). The `teleop` panel drives both wheeled and flying robots (sideways `U`/`O`, up/down `I`/`K`; wheeled robots ignore them). The web-only `teleop_drone` just raises the speed limit to 1.0 m/s.
 
 A small C++ gateway (no Qt) serves the page and relays topics, commands and JSON RPC over WebSocket; every panel is a JS plugin (`www/plugins/*.js`) with a C++ side, `srf_viz::web::VizWebPlugin`, whose `configure()` adds the topics, RPCs and static folder the panel needs — the same shape as the Qt and terminal plugins. Details: [docs/web.md](docs/web.md#the-c-side--vizwebplugin).
 
@@ -205,7 +207,9 @@ All three viewers have a `diagnostics` panel. It shows `diagnostics_toplevel_sta
 
 ### Apps panel (Qt · terminal · web)
 
-Every App that publishes `srf/apps` (each srf app introduces itself every 2 s) gets a card: name, id, port, where it connects, when it was last heard, round-trip time per connection, rate, queue, drops and a one-minute trend. An App that goes silent fades out and disappears. Select an App to see the topics it publishes and subscribes to and the services it serves; a `!` marks a topic that several Apps publish or a service with two owners (usually the same App started twice). The viz itself is listed as an App too. Everything for it is in [plugins/apps/](plugins/apps) (`qt/`, `web/`) and [features/apps](features/apps) (terminal): (the C++ plugin and `www/plugins/apps.js`) and the model `srf_viz::apps` (`apps_view.hpp`, target `srf_viz::apps`). The panel is in the default plugin lists of the Qt viewer, the web viewer and the terminal viewer.
+Every App that publishes `srf/apps` (each srf app introduces itself every 2 s) gets a card: name, id, port, where it connects, when it was last heard, round-trip time per connection, rate, queue, drops and a one-minute trend, and how far its clock is from the viewer's (red when it is off — [clock-sync](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/clock-sync.md)). An App that goes silent fades out and disappears. Select an App to see the topics it publishes and subscribes to and the services it serves; a `!` marks a topic that several Apps publish or a service with two owners (usually the same App started twice). The viz itself is listed as an App too. Everything for it is in [plugins/apps/](plugins/apps) (`qt/`, `web/`) and [features/apps](features/apps) (terminal): (the C++ plugin and `www/plugins/apps.js`) and the model `srf_viz::apps` (`apps_view.hpp`, target `srf_viz::apps`). The panel is in the default plugin lists of the Qt viewer, the web viewer and the terminal viewer.
+
+Opening a topic (web, Qt, terminal) shows what `ros2 topic info -v` shows: its publishers and subscribers in every App with node and QoS, and for each subscriber what that App received and dropped (queue full / too late), the age of the last message and missed deadlines. `?` means the App did not say or did not answer. It is asked only while the topic is open.
 
 ## Project plugins
 
@@ -225,7 +229,7 @@ Examples: [docs/web.md › Building a project gateway](docs/web.md#building-a-pr
 
 ## Robot meshes
 
-The Qt viewer draws URDF meshes given as `package://<package>/<path>`. It looks for them under the folders in the `SRF_MESH_PATH` environment variable (`:`-separated, like ROS's package path), as `<root>/<path>` or `<root>/<package>/<path>`; meshes it can't find are drawn with the URDF collision shapes. Apps set it to their robot description folders (e.g. `default-ws/paths.sh`).
+The Qt and web viewers draw URDF meshes given as `package://<package>/<path>`, found as `packages[<package>]/<path>` in the viz App's own table (`Context::Options::packages`, which the App fills from its app.yaml with `srf_engine::AppConfig::load(path).packages()`). The web viewer fetches them from `GET /package/<package>/<path>`; paths that leave the package folder are refused. Meshes that can't be found are drawn with the URDF collision shapes. Nothing is read from the environment.
 
 ## Layout
 

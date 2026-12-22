@@ -24,10 +24,32 @@ void Robots::seen(const std::string& name) {
     // 새 App: 고른 적 있으면 (prefer) 대상 · 기준으로, 대상이 하나도 없으면 첫 App 이 대상 + 기준
     if (wanted_.count(name) != 0 || targets_.empty()) targets_.insert(name);
     if (targets_.count(name) != 0 && (focus_.empty() || name == wanted_focus_)) focus_ = name;
+    (void)leave_silent_targets();
   }
   dispatcher_.post([this, guard = lifetime_.guard()] {
     if (guard.alive()) changed.emit();
   });
+}
+
+void Robots::receives(const std::string& name, bool any) {
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (any ? silent_.erase(name) == 0 : !silent_.insert(name).second) return;
+    if (!leave_silent_targets()) return;
+  }
+  dispatcher_.post([this, guard = lifetime_.guard()] {
+    if (guard.alive()) changed.emit();
+  });
+}
+
+bool Robots::leave_silent_targets() {
+  const auto silent = [this](const std::string& name) { return silent_.count(name) != 0; };
+  if (targets_.empty() || !std::all_of(targets_.begin(), targets_.end(), silent)) return false;
+  const auto next = std::find_if(seen_.begin(), seen_.end(), [&](const auto& entry) { return !silent(entry.first); });
+  if (next == seen_.end()) return false;
+  targets_ = {next->first};
+  focus_ = next->first;
+  return true;
 }
 
 void Robots::identify(const std::string& name, const std::string& id) {
@@ -109,7 +131,7 @@ void Robots::select_all() {
   {
     std::lock_guard<std::mutex> lock(mutex_);
     const auto before = targets_.size();
-    for (const auto& [name, at] : seen_) targets_.insert(name);
+    for (const auto& [name, at] : seen_) if (silent_.count(name) == 0) targets_.insert(name);
     if (focus_.empty() && !targets_.empty()) focus_ = *targets_.begin();
     if (targets_.size() == before) return;
   }

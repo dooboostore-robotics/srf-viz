@@ -15,7 +15,7 @@ constexpr double kSlowRttMs = 100.0;
 }
 
 std::string app_row(const core::AppCard& card, bool target) {
-  return std::string(card.stale ? "○ " : "● ") + card.label() + " · " + AppsFormat::age(card.age_sec) + (target ? " ◀ 대상" : "");
+  return std::string(card.stale ? "○ " : "● ") + card.label() + " · " + AppsFormat::age(card.age_sec) + (card.clock.off ? " · " + card.clock.text : "") + (target ? " ◀ 대상" : "");
 }
 
 void open_app(const core::AppCard& card, core::Robots& robots, tui::Window& window, core::UiPort& ui) {
@@ -49,22 +49,29 @@ tui::Lines AppItem::card_lines() const {
   }
   meta += c.token ? " · 토큰" : " · 토큰 없음";
   meta += " · v" + std::to_string(c.protocol);
+  meta += " · " + c.relay;
   tui::Lines lines = {{c.label() + (target_ ? "  ◀ 대상" : ""), core::Tone::Accent, true},
                       {meta},
                       {"마지막 수신 " + AppsFormat::age(c.age_sec) + (c.stale ? " — 안 들림" : ""), c.stale ? core::Tone::Error : core::Tone::Dim},
+                      {c.clock.text + (c.clock.off ? std::string(" · ") + core::AppClock::kOffReason : ""), c.clock.off ? core::Tone::Error : core::Tone::Dim},
                       {""},
                       {"연결 (" + std::to_string(c.links.size()) + ")", core::Tone::Normal, true}};
   if (c.links.empty()) lines.push_back({"  연결 없음", core::Tone::Dim});
   for (const auto& l : c.links) {
-    std::string row = std::string(l.dir == "out" ? "  → " : "  ← ") + core::app_label(l.app, l.id) + "  " + AppsFormat::rtt(l.rtt_ms);
-    const std::string rtt_spark = AppsFormat::spark(l.rtt_history);
-    if (!rtt_spark.empty()) row += " " + rtt_spark;
-    row += "  ↑" + AppsFormat::bytes(l.tx_rate) + "/s ↓" + AppsFormat::bytes(l.rx_rate) + "/s";
-    const std::string rate_spark = AppsFormat::spark(l.rate_history);
-    if (!rate_spark.empty()) row += " " + rate_spark;
-    row += "  큐 " + std::to_string(l.queued) + " (" + AppsFormat::bytes(l.queued_bytes) + ")  버림 " + std::to_string(l.dropped);
-    const bool bad = l.rtt_ms >= kSlowRttMs || l.dropping;
-    lines.push_back({row, c.stale ? core::Tone::Dim : bad ? core::Tone::Error : core::Tone::Normal});
+    // 연결마다: 왕복 지연의 물결 · 오간 양의 물결 (최근 1 분) · 숫자
+    const auto tone = [&c](bool bad) { return c.stale ? core::Tone::Dim : bad ? core::Tone::Error : core::Tone::Normal; };
+    lines.push_back({.text = std::string(l.dir == "out" ? "  → " : "  ← ") + core::app_label(l.app, l.id),
+                     .tone = tone(l.rtt_ms >= kSlowRttMs),
+                     .figure = core::Wave{l.rtt_history},
+                     .value = AppsFormat::rtt(l.rtt_ms),
+                     .note = "왕복"});
+    lines.push_back({.tone = tone(l.dropping),
+                     .figure = core::Wave{l.rate_history},
+                     .value = AppsFormat::bytes(l.tx_rate + l.rx_rate) + "/s",
+                     .note = "오감"});
+    lines.push_back({"    ↑" + AppsFormat::bytes(l.tx_rate) + "/s ↓" + AppsFormat::bytes(l.rx_rate) + "/s · 큐 " + std::to_string(l.queued) + " (" +
+                         AppsFormat::bytes(l.queued_bytes) + ") · 버림 " + std::to_string(l.dropped),
+                     l.dropping ? core::Tone::Error : core::Tone::Dim});
   }
   lines.push_back({""});
   lines.push_back({"Enter = ★ 기준으로 · 지도에서 보기 · 토픽 · 서비스 (다른 App 과 겹치면 !)", core::Tone::Dim});

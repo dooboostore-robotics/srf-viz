@@ -2,6 +2,8 @@
 list(APPEND SRF_VIZ_CORE_FEATURE_SOURCES
   src/core/models/topics/pretty_json.cpp
   src/core/models/topics/topic_catalog.cpp
+  src/core/models/topics/topic_detail.cpp
+  src/core/models/topics/topic_choice.cpp
   src/core/models/topics/topic_probe.cpp
   src/core/models/topics/topics_model.cpp)
 list(APPEND SRF_VIZ_CORE_FEATURE_TESTS tests/core/test_topics.cpp)

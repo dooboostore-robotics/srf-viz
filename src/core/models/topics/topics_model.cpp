@@ -15,12 +15,34 @@ bool TopicsModel::toggle_subscribed(const std::string& name) {
   if (const auto found = subscribed_.find(name); found != subscribed_.end()) {
     found->second->stop();
     subscribed_.erase(found);
+    if (!hz(name)) trails_.erase({name, ""});  // 더 안 받는다 — 물결도 바로 걷는다
     return false;
   }
   const TopicEntry* entry = catalog_.find(name);
   if (entry == nullptr) return false;
   subscribed_.emplace(name, TopicProbe::open(store_.context(), store_.dispatcher(), store_.robots(), entry->name, entry->type));
   return true;
+}
+
+void TopicsModel::tick(Trail::Clock::time_point now) {
+  catalog_.tick();
+  if (sampled_ && now - *sampled_ < Trail::kEvery) return;
+  sampled_ = now;
+  std::erase_if(trails_, [this](const auto& entry) { return catalog_.find(entry.first.first) == nullptr; });  // 사라진 토픽
+  for (const auto& entry : catalog_.entries()) {
+    if (const auto rate = hz(entry.name)) trails_[{entry.name, ""}].push(*rate);
+    else trails_.erase({entry.name, ""});
+  }
+  if (!probe_) return;
+  for (const auto& robot : probe_->robots()) {
+    if (const auto sample = probe_->sample_from(robot)) trails_[{probe_->name(), robot}].push(sample->hz);
+  }
+}
+
+const std::vector<double>& TopicsModel::trail(const std::string& name, const std::string& robot) const {
+  static const std::vector<double> kNone;
+  const auto found = trails_.find({name, robot});
+  return found == trails_.end() ? kNone : found->second.values();
 }
 
 std::optional<double> TopicsModel::hz(const std::string& name) const {
@@ -44,6 +66,7 @@ void TopicsModel::unwatch() {
   if (!probe_) return;
   probe_changed_.disconnect();
   probe_->stop();
+  std::erase_if(trails_, [this](const auto& entry) { return entry.first.first == probe_->name() && !entry.first.second.empty(); });
   probe_.reset();
   changed.emit();
 }

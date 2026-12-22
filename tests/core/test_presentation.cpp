@@ -127,12 +127,9 @@ TEST(presentation_pager_scrolls_and_clamps) {
   CHECK(empty.lines() == std::vector<std::string>({"(출력 없음)"}) && !empty.scrollable());
 }
 
-TEST(presentation_busy_ignores_keys_and_spins) {
+TEST(presentation_busy_ignores_keys) {
   BusyDialogModel d("지도 저장");
   CHECK(press(d, "esc") == Outcome::Continue);
-  const std::string first = d.spinner();
-  d.on_tick();
-  CHECK(d.spinner() != first);
   d.set_progress("1/2");
   CHECK(d.progress() == "1/2" && d.title() == "처리 중");
 }

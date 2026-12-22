@@ -17,7 +17,7 @@ export function init(host) {
   body.append(summary, list);
 
   // diagnostics 는 노드 · 드라이버마다 따로 오므로 status.name 별 최신 값을 합친다.
-  // 로봇이 여럿이면 같은 이름이 겹치니 낸 App ("이름(id)", 이 App 안에서 낸 것은 '') 별로 따로 모은다
+  // 로봇이 여럿이면 같은 이름이 겹치니 낸 App ("이름#id", 이 App 안에서 낸 것은 '') 별로 따로 모은다
   const raw = new Map();          // origin → (name → { status, at })
   const aggregated = new Map();   // origin → { message, at }
   const toplevel = new Map();     // origin → { status, at }
@@ -52,7 +52,7 @@ export function init(host) {
       const top = toplevel.get(origin);
       const name = origin ? host.robotLabel?.(origin) || origin : '';
       parts.push(`${name || '전체'}: ${top && now - top.at < AGG_FRESH_MS ? LEVELS[top.status.level] ?? top.status.level : '상태 없음'} (${useAgg ? 'agg' : '직접 모음'})`);
-      if (origin) list.append(element('div', 'muted', `${name} (${origin.slice(origin.lastIndexOf('(') + 1, -1).slice(0, 6)})`));  // 로봇 구분 머리글: 이름 (id)
+      if (origin) list.append(element('div', 'muted', host.robotLabel(origin)));  // 로봇 구분 머리글: 이름#id
       if (useAgg) {
         // "/<그룹>" 요약 다음에 "/<그룹>/<이름>" 항목들
         let group = '';

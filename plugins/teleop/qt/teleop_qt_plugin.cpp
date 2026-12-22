@@ -118,7 +118,7 @@ void TeleopPlugin::initialize(VizHost& host) {
   layout->addWidget(stop_all_);
   connect(stop_all_, &QPushButton::clicked, this, [this] {
     for (const auto& row : host_->model().robot_rows()) {
-      host_->model().node().publish("cmd_vel_teleop", srf_engine::msgs::Twist{}, srf_engine::QOS_COMMAND, srf_engine::net::app_named(row.name));
+      host_->model().node().publish("cmd_vel_teleop", srf_engine::msgs::Twist{}, srf_engine::QOS_CMD_VEL, srf_engine::net::app_named(row.name));
     }
   });
   layout->addStretch(1);  // 패드 · 속도를 위로 붙인다

@@ -60,12 +60,15 @@ endforeach()
 
 # core (srf_viz::core): 프레임워크를 모르는 공용층 — Store · Bus · Robots · Frames · Task · 지도 계산 (docs/architecture.md)
 add_library(srf_viz_core STATIC
+  src/core/point_boxes.cpp
+  src/core/block_mesh.cpp
   src/core/worker.cpp
   src/core/robots.cpp
   src/core/store.cpp
   src/core/bus.cpp
   src/core/frames.cpp
   src/core/static_transforms.cpp
+  src/core/time_chart.cpp
   src/core/map/grid_frame.cpp
   src/core/map/map_grid.cpp
   src/core/map/cost_grid.cpp
@@ -90,8 +93,8 @@ add_library(srf_viz_core STATIC
   src/core/presentation/dialogs/select_dialog_model.cpp
   src/core/presentation/dialogs/multi_select_dialog_model.cpp
   src/core/presentation/dialogs/pager_dialog_model.cpp
-  src/core/presentation/dialogs/busy_dialog_model.cpp
   src/core/presentation/dialogs/form_dialog_model.cpp
+  src/core/presentation/figure.cpp
   src/core/presentation/menus/menu_cursor.cpp
   src/core/presentation/pages/main_menu_model.cpp
   src/core/presentation/window/key_help.cpp
@@ -105,10 +108,17 @@ target_link_libraries(srf_viz_core PUBLIC srf_engine::srf_engine srf_tf::srf_tf 
 target_compile_options(srf_viz_core PRIVATE -Wall -Wextra -Wpedantic)
 install(TARGETS srf_viz_core ARCHIVE DESTINATION lib)
 if(SRF_BUILD_TESTS)
-  add_executable(srf_viz_core_tests tests/core/test_core.cpp tests/core/test_map.cpp tests/core/test_presentation.cpp ${SRF_VIZ_CORE_FEATURE_TESTS} tests/core/main.cpp)
+  add_executable(srf_viz_core_tests tests/core/test_core.cpp tests/core/test_map.cpp tests/core/test_point_boxes.cpp tests/core/test_block_mesh.cpp tests/core/test_presentation.cpp tests/core/test_time_chart.cpp ${SRF_VIZ_CORE_FEATURE_TESTS} tests/core/main.cpp)
   target_include_directories(srf_viz_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
   target_link_libraries(srf_viz_core_tests PRIVATE srf_viz::core)
   add_test(NAME srf_viz_core_tests COMMAND srf_viz_core_tests)
+  find_program(NODE_EXECUTABLE node)  # 웹의 상자 셈 (www/point_boxes.js) 도 같은 답인지. node 가 없으면 건너뛴다
+  if(NODE_EXECUTABLE)
+    add_test(NAME srf_viz_point_boxes_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_point_boxes.mjs)
+    add_test(NAME srf_viz_time_chart_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_time_chart.mjs)
+    add_test(NAME srf_viz_mesh3d_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mesh3d.mjs)
+    add_test(NAME srf_viz_topic_picker_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_topic_picker.mjs)
+  endif()
 endif()
 
 
@@ -135,28 +145,34 @@ if(SRF_BUILD_VIZ)
       src/qt/viz_cli.cpp
       src/qt/map_view.cpp
       src/qt/scene_view.cpp
+      src/qt/point_cloud_view.cpp
       src/qt/key_bindings.cpp
       src/qt/costmap_color.cpp
       src/qt/viz_plugin.cpp
       src/qt/topic_echo.cpp
       src/qt/robot_overlays.cpp
+      src/qt/time_chart.cpp
+      src/qt/attitude_view.cpp
       src/qt/topic_dialog.cpp
+      src/qt/topic_picker.cpp
       include/srf_viz/qt/topic_echo.hpp
       include/srf_viz/qt/robot_overlays.hpp
       include/srf_viz/qt/topic_dialog.hpp
+      include/srf_viz/qt/topic_picker.hpp
       include/srf_viz/qt/viz_model.hpp
       include/srf_viz/qt/viz_window.hpp
       include/srf_viz/qt/viz.hpp
       include/srf_viz/qt/viz_cli.hpp
       include/srf_viz/qt/map_view.hpp
       include/srf_viz/qt/scene_view.hpp
+      include/srf_viz/qt/point_cloud_view.hpp
       include/srf_viz/qt/key_bindings.hpp
       include/srf_viz/qt/costmap_color.hpp
       include/srf_viz/qt/viz_plugin.hpp)
     add_library(srf_viz::qt ALIAS srf_viz_qt)
     set_target_properties(srf_viz_qt PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON)
     target_include_directories(srf_viz_qt PUBLIC ${SRF_VIZ_INCLUDE})
-    target_link_libraries(srf_viz_qt PUBLIC srf_engine::srf_engine srf_tf::srf_tf Qt6::Core Qt6::Gui Qt6::Widgets)
+    target_link_libraries(srf_viz_qt PUBLIC srf_viz::core srf_engine::srf_engine srf_tf::srf_tf Qt6::Core Qt6::Gui Qt6::Widgets)
     target_compile_options(srf_viz_qt PRIVATE -Wall -Wextra -Wpedantic)
 
 
@@ -202,11 +218,12 @@ if(SRF_BUILD_VIZ_WEB)
     src/web/viz_web_plugins.cpp
     src/web/context_link.cpp
     src/web/http_server.cpp
+    src/web/web_auth.cpp
     src/web/web_rpc.cpp
     src/web/websocket.cpp)
   add_library(srf_viz::web ALIAS srf_viz_web_core)
   target_include_directories(srf_viz_web_core PUBLIC ${SRF_VIZ_INCLUDE})
-  target_link_libraries(srf_viz_web_core PUBLIC Threads::Threads srf_engine::srf_engine)
+  target_link_libraries(srf_viz_web_core PUBLIC Threads::Threads srf_engine::srf_engine srf_viz::core)
   target_compile_definitions(srf_viz_web_core PUBLIC SRF_VIZ_WEB_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/www")
   target_compile_options(srf_viz_web_core PRIVATE -Wall -Wextra -Wpedantic)
 
@@ -232,9 +249,9 @@ if(SRF_BUILD_VIZ_WEB)
 endif()
 
 # ---------------------------------------------------------------------------
-# Terminal viewer (FTXUI 6+: an installed one first, else a pinned version is fetched)
+# Terminal viewer (FTXUI 6.1.9: an installed one first, else it is fetched)
 if(SRF_BUILD_VIZ_TUI)
-  find_package(ftxui 6 CONFIG QUIET)  # 6+ for OnRender() (Ubuntu 26.04 apt ships 5.0, so it gets fetched)
+  find_package(ftxui 6.1.9 EXACT CONFIG QUIET)  # exact: src/tui/terminal.cpp relies on this version writing the frame only after Render()
   if(NOT ftxui_FOUND)
     include(FetchContent)
     FetchContent_Declare(ftxui
@@ -251,6 +268,8 @@ if(SRF_BUILD_VIZ_TUI)
   # TUI 프레임워크 (srf_viz::tui, docs/architecture.md) — App · Window · Component · Bar · State · Dialog · Page · View
   add_library(srf_viz_tui STATIC
     src/tui/style.cpp
+    src/tui/frame_patch.cpp
+    src/tui/views/figure_view.cpp
     src/tui/bars/state/state.cpp
     src/tui/bars/state/connection_state.cpp
     src/tui/bars/state/robot_state.cpp
@@ -298,7 +317,7 @@ if(SRF_BUILD_VIZ_TUI)
   target_link_libraries(srf_viz_features_tui PUBLIC srf_viz::tui)
   target_compile_options(srf_viz_features_tui PRIVATE -Wall -Wextra -Wpedantic)
   if(SRF_BUILD_TESTS)
-    add_executable(srf_viz_tui_tests tests/tui/test_framework.cpp tests/tui/test_launch.cpp ${SRF_VIZ_TUI_FEATURE_TESTS} tests/core/main.cpp)
+    add_executable(srf_viz_tui_tests tests/tui/test_framework.cpp tests/tui/test_figures.cpp tests/tui/test_launch.cpp ${SRF_VIZ_TUI_FEATURE_TESTS} tests/core/main.cpp)
     target_include_directories(srf_viz_tui_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_link_libraries(srf_viz_tui_tests PRIVATE srf_viz::tui srf_viz::features_tui)
     add_test(NAME srf_viz_tui_tests COMMAND srf_viz_tui_tests)
