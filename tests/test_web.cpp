@@ -323,6 +323,14 @@ int main() {
   assert(manifest.find(R"("name":"probe")") != std::string::npos && manifest.find("/plugins/drive.js") != std::string::npos);
   assert(http_get(web.port(), "/plugins/none.js").find("404") != std::string::npos);
   assert(http_get(web.port(), "/builtin_views.json").find(R"(["map","3d"])") != std::string::npos);  // 기본: 코어가 2D · 3D 를 만든다
+  // www 폴더 밖의 파일은 어떤 꼴의 주소로도 주지 않는다 ("x/tmp/…" 는 첫 글자를 떼면, "//tmp/…" 는 root 에 이으면 절대 경로가 된다)
+  const std::string outside = (std::filesystem::temp_directory_path() / "srf_viz_web_test_outside.txt").string();
+  std::ofstream(outside) << "OUTSIDE";
+  for (const std::string& target : {"x" + outside, "/" + outside, std::string("/../srf_viz_web_test_outside.txt"), "x" + outside + "?a=/b"}) {
+    const std::string answer = http_get(web.port(), target);
+    assert(answer.find("OUTSIDE") == std::string::npos && answer.find("400 Bad Request") != std::string::npos);
+  }
+  std::filesystem::remove(outside);
   {
     srf_engine::Context no_views_context;
     VizWebOptions no_views = options;

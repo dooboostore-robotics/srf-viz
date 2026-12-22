@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- The web viewer could be made to send any file its user can read: a request target without a leading slash (`GET x/etc/passwd`) or with a double one (`GET //etc/passwd`) left the static folders. Such targets are now refused (400). The gateway listens on all interfaces by default, so update if others can reach yours.
+
 ### Added
 
 - 3D point clouds as boxes (web and Qt), with the words of RViz's PointCloud2 display: `Style` `Points` · `Boxes`, `Size (m)` (automatic by default). Web: `info.drawPoints({style, boxSize})`, also for a plugin's own canvas (`www/points3d.js`), `pointStyle` in `util.js`, `addSceneControl(element, '3d')`. Qt: `PointCloudView` widget and `SceneView::add_underlay`. `VizWebPluginInfo::options` carries values an app sets to the plugin's JS (`init(host, entry)`, `entry.options`).
