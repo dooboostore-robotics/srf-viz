@@ -2,28 +2,29 @@
 //   const mesh = new BlockMesh(); mesh.apply(온 메시지); mesh.clear();
 //   drawMesh(context2d, mesh, info, look) → false (WebGL 이 없다 — 부른 쪽이 점으로 그린다) | true
 //     info: { camera: { yaw, pitch, distance, tx, ty, tz }, width, height (CSS px) } — drawPoints 와 같다
-//     look: { frame: {x, y, z, yaw} (없으면 0), live, loaded (지금 쌓은 면 · 불러온 면), — 기본 true, loadedFilled (불러온 지도의 채운 조각을 지름 몇 m 까지 — 기본 Infinity) }
+//     look: { frame: {x, y, z, yaw} (없으면 0), live, loaded (지금 쌓은 면 · 불러온 면), — 기본 true }
+//   mesh.fill(지름 m) → 남은 구멍을 그만큼 메워 같이 그린다 (hole_fill.js 를 Worker 로. 0 = 온 그대로)
 // 규칙은 C++ core/block_mesh.cpp (Qt) 와 같다: 블록을 2 m 쯤의 덩이로 묶어 GPU 버퍼 하나에 두고, 블록이 바뀌면 그 덩이만 다시 올린다. 양면을 다 그리고 (채운 면은 앞만. 보는 쪽으로 법선을 뒤집어) 약한 방향 빛을 준다.
 import { PROJECT } from './points3d.js';
 
 const CHUNK_METERS = 2;
-const UNSIZED = 102;  // 불러온 채운 면의 a (0.4): 지름을 모르거나 10 m 가 넘는다
+const QUIET_MS = 1000;  // 면이 여러 장으로 나뉘어 온다: 이만큼 조용하면 다 온 것으로 보고 구멍을 찾는다
 const STRIDE = 20;  // 자리 f32 × 3 · 법선 i8 × 4 · 색 u8 × 4
 
 const VERTEX = `
 attribute vec3 position;
 attribute vec3 normal;
-attribute vec4 color;   // a = 종류: 지금 본 1.0 · 불러온 0.9 · 지금 채운 0.5 · 불러온 지도의 채운 0.4 아래 (구멍의 지름: holeAlpha)
+attribute vec4 color;   // a = 종류: 지금 본 1.0 · 불러온 0.9 · 지금 채운 0.5 · 불러온 지도의 채운 0.4 아래
 ${PROJECT}
 uniform vec3 eye;
-uniform vec3 show;      // 지금 쌓은 면 · 불러온 면 (0 숨김) · 불러온 채운 면은 a 가 이것까지
+uniform vec2 show;      // 지금 쌓은 면 · 불러온 면 (0 숨김)
 varying vec3 normal_, view_;
 varying float shown, filled;
 void main() {
   gl_Position = project(position);
   filled = color.a < 0.7 ? 1.0 : 0.0;
   tint = vec4(color.rgb, 1.0);
-  shown = color.a < 0.45 ? (color.a < show.z + 0.002 ? show.y : 0.0) : color.a >= 0.7 && color.a < 0.95 ? show.y : show.x;
+  shown = color.a < 0.45 || (color.a >= 0.7 && color.a < 0.95) ? show.y : show.x;
   normal_ = normal;
   view_ = eye - position;
 }`;
@@ -102,22 +103,56 @@ function normalsOf(position, triangles) {
   return normal;
 }
 
-// 불러온 채운 면의 a = 그 조각의 지름 (srf-engine nvblox_msgs.cpp hole_alpha 와 같다): 1 cm – 10 m 를 100 단계 (한 단계 7 %) 로. 지름 d 까지 그릴 때의 a
-export function holeAlpha(d) {
-  if (!(d > 0)) return -1;
-  return (d >= 10 ? UNSIZED : Math.max(1, 2 + Math.floor(100 * Math.log10(d / 0.01) / 3 + 1e-6))) / 255;
-}
-
 // 블록: { index: [x, y, z], position: Float32Array (m), normal: Int8Array (꼭짓점마다 4, 127 = 1), color: Uint8Array (r g b a — a 는 면의 종류), triangles: Uint32Array }
 export class BlockMesh {
-  // filled: 채운 삼각형의 수, sizes: 불러온 채운 면에 지름이 적혀 있다
-  constructor() { this.chunks = new Map(); this.triangles = this.filled = 0; this.sizes = false; this.seq = 0; }  // chunks: "x,y,z" → { blocks, dirty, vertices · indices (GPU), count }
+  #changed = 0; #filling = ''; #worker = null;
+  // chunks: "x,y,z" → { blocks, dirty, vertices · indices (GPU), count }, 메운 조각은 'holes' 한 덩이. holes: 메운 구멍의 수 (null = 안 메웠거나 메우는 중)
+  constructor() { this.chunks = new Map(); this.triangles = this.seq = 0; this.holes = null; }
 
   clear() {
     for (const chunk of this.chunks.values()) renderer?.free(chunk);
     this.chunks.clear();
-    this.triangles = this.filled = 0;
-    this.sizes = false;
+    this.triangles = 0;
+    this.#touch();
+  }
+
+  // 면이 바뀌었다: 메운 조각은 옛 면의 것이다
+  #touch() {
+    this.#changed = performance.now();
+    this.#unfill();
+  }
+  #unfill() {
+    this.#worker?.terminate();
+    this.#worker = this.holes = null;
+    this.#filling = '';
+    if (this.chunks.has('holes')) { renderer?.free(this.chunks.get('holes')); this.chunks.delete('holes'); }
+  }
+  // 남은 구멍 가운데 지름 diameter (m) 까지를 메워 같이 그린다 (0 = 온 그대로). 자주 불러도 된다: 면이나 지름이 바뀐 때만 Worker 에 시킨다
+  fill(diameter) {
+    if (!(diameter > 0) || !this.triangles) { if (this.#filling) this.#unfill(); return; }
+    if (this.#filling === String(diameter) || performance.now() - this.#changed < QUIET_MS) return;
+    this.#unfill();
+    this.#filling = String(diameter);
+    const order = (a, b) => a.index[0] - b.index[0] || a.index[1] - b.index[1] || a.index[2] - b.index[2];  // C++ 의 gather 와 같은 차례
+    const blocks = [...this.chunks.values()].flatMap((chunk) => [...chunk.blocks.values()]).sort(order);
+    const count = blocks.reduce((sum, block) => sum + block.position.length / 3, 0), xyz = new Float32Array(count * 3), color = new Uint8Array(count * 4), triangles = new Uint32Array(this.triangles * 3);
+    let v = 0, t = 0;
+    for (const block of blocks) {
+      xyz.set(block.position, v * 3);
+      color.set(block.color, v * 4);
+      for (const i of block.triangles) triangles[t++] = v + i;
+      v += block.position.length / 3;
+    }
+    const worker = this.#worker = new Worker(new URL('./hole_fill.js', import.meta.url), { type: 'module' });
+    worker.onerror = (event) => console.warn('3D 메시: 구멍을 못 메웠다', event.message);
+    worker.onmessage = ({ data }) => {
+      worker.terminate();
+      if (worker !== this.#worker) return;
+      this.#worker = null;
+      this.holes = data.holes;
+      if (data.triangles.length) this.chunks.set('holes', { blocks: new Map([['holes', data]]), dirty: true, count: 0 });
+    };
+    worker.postMessage({ xyz, color, triangles, diameter }, [xyz.buffer, color.buffer, triangles.buffer]);
   }
 
   // 온 메시지 (decodeMesh) 하나를 넣는다 (clear 면 다 버리고 받는다). 메시지가 빠졌으면 (seq 가 건너뛰었다) false — 전체를 다시 달라고 해야 한다
@@ -136,21 +171,14 @@ export class BlockMesh {
     let chunk = this.chunks.get(key);
     if (!chunk) this.chunks.set(key, (chunk = { blocks: new Map(), count: 0 }));
     this.triangles -= (chunk.blocks.get(id)?.triangles.length ?? 0) / 3;
-    this.filled -= chunk.blocks.get(id)?.filled ?? 0;
     chunk.blocks.delete(id);
     const vertices = block.position.length / 3;
     if (vertices && block.triangles.length && block.triangles.length % 3 === 0 && block.triangles.every((i) => i < vertices)) {  // 남이 준 번호다
       chunk.blocks.set(id, block);
       this.triangles += block.triangles.length / 3;
-      block.filled = 0;
-      for (let i = 0; i < block.triangles.length; i += 3) {
-        const a = block.color[block.triangles[i] * 4 + 3];
-        if (a < 178) ++block.filled;
-        if (a < UNSIZED) this.sizes = true;
-      }
-      this.filled += block.filled;
     }
     chunk.dirty = true;
+    this.#touch();
     if (!chunk.blocks.size) { renderer?.free(chunk); this.chunks.delete(key); }
   }
 
@@ -237,7 +265,7 @@ function createRenderer() {
       gl.uniform4f(u.lens, camera.distance, Math.min(width, height) * 0.95, width, height);
       const ex = camera.tx + sy * sp * camera.distance - (f.x || 0), ey = camera.ty - cy * sp * camera.distance - (f.y || 0);  // 카메라 자리를 메시의 frame 으로
       gl.uniform3f(u.eye, Math.cos(fyaw) * ex + Math.sin(fyaw) * ey, -Math.sin(fyaw) * ex + Math.cos(fyaw) * ey, (camera.tz || 0) + cp * camera.distance - (f.z || 0));
-      gl.uniform3f(u.show, look.live === false ? 0 : 1, look.loaded === false ? 0 : 1, holeAlpha(look.loadedFilled ?? Infinity));
+      gl.uniform2f(u.show, look.live === false ? 0 : 1, look.loaded === false ? 0 : 1);
       for (const location of Object.values(at)) gl.enableVertexAttribArray(location);
       for (const chunk of mesh.chunks.values()) {
         if (chunk.dirty || chunk.era !== era) upload(chunk);

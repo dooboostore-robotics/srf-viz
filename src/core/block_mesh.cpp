@@ -52,13 +52,6 @@ std::array<double, 3> camera_position(const ScreenMatrix& m) {
   return {det(t, y, z) / all, det(x, t, z) / all, det(x, y, t) / all};
 }
 
-constexpr int kUnsized = 102;  // 불러온 채운 면의 a (0.4): 지름을 모르거나 거의 10 m 부터
-// 지름 d (m) 까지 그릴 때의 a × 255 — 웹 mesh3d.js holeAlpha
-int hole_limit(double d) {
-  if (!(d > 0.0)) return -1;
-  return d >= 10.0 ? kUnsized : std::max(1, 2 + static_cast<int>(std::floor(100.0 * std::log10(d / 0.01) / 3.0 + 1e-6)));
-}
-
 std::int32_t floor_div(std::int32_t a, std::int32_t b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 }  // namespace
 
@@ -87,7 +80,7 @@ bool BlockMesh::apply(const srf_engine::msgs::nvblox_msgs::Mesh& message) {
       }
       const auto& color = block.colors[i];
       for (const float channel : {color.r, color.g, color.b}) v.rgb = v.rgb << 8 | static_cast<std::uint32_t>(std::clamp(channel, 0.0F, 1.0F) * 255.0F + 0.5F);
-      v.loaded = loaded_face(color.a), v.filled = filled_face(color.a), v.hole = static_cast<std::uint8_t>(std::clamp(color.a, 0.0F, 1.0F) * 255.0F + 0.5F);
+      v.loaded = loaded_face(color.a), v.filled = filled_face(color.a);
     }
     std::vector<std::uint32_t> triangles(block.triangles.begin(), block.triangles.end());  // 음수는 큰 수가 되어 set_block 이 거른다
     if (block.normals.size() != vertices.size()) add_normals(vertices, triangles);
@@ -105,11 +98,7 @@ void BlockMesh::set_block(const Index& index, double block_size, std::vector<Mes
   if (const auto old = chunk.blocks.find(index); old != chunk.blocks.end()) triangles_ -= old->second.triangles.size() / 3, chunk.blocks.erase(old);
   if (!vertices.empty() && !triangles.empty()) {
     triangles_ += triangles.size() / 3;
-    std::size_t filled = 0;
-    bool sizes = false;
-    for (std::size_t t = 0; t < triangles.size(); t += 3)
-      if (const auto& v = vertices[triangles[t]]; v.filled) ++filled, sizes = sizes || v.hole < kUnsized;
-    chunk.blocks[index] = Block{std::move(vertices), std::move(triangles), filled, sizes};
+    chunk.blocks[index] = Block{std::move(vertices), std::move(triangles)};
   }
   if (chunk.blocks.empty()) {
     chunks_.erase(at);
@@ -129,15 +118,18 @@ std::optional<std::pair<std::array<float, 3>, std::array<float, 3>>> BlockMesh::
   return std::pair{low, high};
 }
 
-std::size_t BlockMesh::filled() const {
-  std::size_t sum = 0;
+std::pair<std::vector<MeshVertex>, std::vector<std::uint32_t>> BlockMesh::gather() const {
+  std::map<Index, const Block*> blocks;
   for (const auto& [at, chunk] : chunks_)
-    for (const auto& [index, block] : chunk.blocks) sum += block.filled;
-  return sum;
-}
-
-bool BlockMesh::sizes() const {
-  return std::any_of(chunks_.begin(), chunks_.end(), [](const auto& chunk) { return std::any_of(chunk.second.blocks.begin(), chunk.second.blocks.end(), [](const auto& block) { return block.second.sizes; }); });
+    for (const auto& [index, block] : chunk.blocks) blocks[index] = &block;
+  std::pair<std::vector<MeshVertex>, std::vector<std::uint32_t>> out;
+  auto& [vertices, triangles] = out;
+  for (const auto& [index, block] : blocks) {
+    const auto first = static_cast<std::uint32_t>(vertices.size());
+    vertices.insert(vertices.end(), block->vertices.begin(), block->vertices.end());
+    for (const auto i : block->triangles) triangles.push_back(first + i);
+  }
+  return out;
 }
 
 void BlockMesh::draw(const ScreenMatrix& m, PointCanvas& canvas, const MeshLook& look) const {
@@ -176,9 +168,8 @@ void BlockMesh::draw(const ScreenMatrix& m, PointCanvas& canvas, const MeshLook&
       }
     }
   });
-  const int largest = hole_limit(look.loaded_filled);
-  const auto shown = [&look, largest](const MeshVertex& v) { return v.loaded ? look.loaded && (!v.filled || v.hole <= largest) : look.live; };
-  const bool all_shown = look.live && look.loaded && largest >= kUnsized;
+  const auto shown = [&look](const MeshVertex& v) { return v.loaded ? look.loaded : look.live; };
+  const bool all_shown = look.live && look.loaded;
   // 3) 삼각형: 블록을 나눠 (PointCanvas::put 은 여러 스레드가 같이 불러도 된다)
   in_parallel(workers, [&](std::size_t worker) {
     for (std::size_t b = worker; b < visible.size(); b += workers) {

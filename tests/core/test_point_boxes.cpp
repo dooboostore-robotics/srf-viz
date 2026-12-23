@@ -49,6 +49,40 @@ TEST(point_boxes_keep_only_outer_faces) {
   CHECK(point_boxes({}, 0.0).faces.empty());
 }
 
+TEST(point_boxes_keep_only_cells_with_enough_points) {
+  ColorPoints points;
+  add(points, -0.35, 0, 0, 0xff0000), add(points, 0.01, 0.01, 0.01, 0x100000), add(points, 0.02, 0.02, 0.02, 0x300000), add(points, 0.15, 0.01, 0.01, 0xff0000), add(points, 0.95, 0, 0, 0xff0000);
+  const auto two = point_boxes(points, 0.1, 2);
+  CHECK(two.faces.size() == 6 && (two.faces[0].rgb & 0xffffff) == 0x200000 && two.faces[0].cell == (std::array<std::int32_t, 3>{0, 0, 0}));  // 뺀 칸의 색이 섞이지 않는다
+  CHECK(point_boxes(points, 0.1, 3).faces.empty());
+}
+
+TEST(point_boxes_are_the_same_as_on_the_web) {
+  std::uint32_t seed = 1;
+  const auto random = [&seed] { return (seed = seed * 1103515245U + 12345U) >> 16; };
+  ColorPoints points;
+  for (int i = 0; i < 20000; ++i) {
+    const double x = random() / 32768.0 - 1, y = random() / 32768.0 - 1, z = random() / 131072.0 - 0.25;
+    const std::uint32_t r = random() & 255U, g = random() & 255U, b = random() & 255U;
+    add(points, x, y, z, (r << 16) | (g << 8) | b);
+  }
+  const auto same = [&](double size, std::size_t min_points, std::size_t count, std::uint32_t digest) {  // 숫자는 tests/test_point_boxes.mjs 와 같다
+    const auto boxes = point_boxes(points, size, min_points);
+    std::uint32_t hash = 2166136261U;
+    const auto take = [&hash](std::uint32_t v) { hash = (hash ^ v) * 16777619U; };
+    for (const auto& face : boxes.faces) {
+      for (const auto c : face.cell) take(static_cast<std::uint32_t>(c));
+      take((face.rgb >> 16) & 255U), take((face.rgb >> 8) & 255U), take(face.rgb & 255U), take(face.rgb >> 24);
+    }
+    return boxes.faces.size() == count && hash == digest;
+  };
+  CHECK(same(0.05, 1, 22168, 1155353276U));
+  CHECK(same(0.05, 3, 11132, 2962723497U));
+  CHECK(same(0.1, 1, 1300, 675152755U));
+  CHECK(same(0.1, 20, 18, 738498846U));
+  CHECK(same(0.0, 2, 22662, 3745245415U));
+}
+
 TEST(point_boxes_grow_when_there_are_too_many) {
   ColorPoints points;
   for (int i = 0; i < 600000; ++i) add(points, (i % 1000) * 0.02, (i / 1000) * 0.02, 0.0);  // 서로 떨어진 60 만 칸 → 면 360 만
@@ -70,7 +104,16 @@ TEST(point_boxes_draw_without_gaps_nearest_first) {
   for (auto& pixel : canvas.pixels) empty += pixel.load() == 0 ? 1 : 0;
   CHECK(empty == 0);                               // 1.2 m 바닥이 0.5 m 화면을 다 덮는다
   CHECK(color_at(canvas, 54, 45) == 0x0000ff);     // 앞의 상자 윗면 (밝기 100 %)
-  CHECK(color_at(canvas, 10, 90) == 0x808080);
+  CHECK(color_at(canvas, 10, 90) == 0x808080 && color_at(canvas, 56, 90) == 0x808080);
+  // Voxels 의 테두리: 칸 한가운데는 그대로, 칸과 칸 사이 (칸 = 6.2 px, x = 0.03 m 는 픽셀 56.2) 는 35 % 어둡다
+  PointCanvas rimmed(100, 100);
+  draw_boxes(boxes, from_above, rimmed, true);
+  CHECK(color_at(rimmed, 10, 90) == 0x808080 && color_at(rimmed, 56, 90) == 0x535353);
+  // 높이 4 m 에서는 칸이 1.5 px: 테두리 없이 (그리면 지도가 통째로 어두워진다)
+  const ScreenMatrix far_above{{{200, 0, -50, 200}, {0, -200, -50, 200}, {0, 0, -1, 4}}};
+  PointCanvas small(100, 100);
+  draw_boxes(boxes, far_above, small, true);
+  CHECK(color_at(small, 40, 40) == 0x808080 && color_at(small, 41, 41) == 0x808080 && color_at(small, 42, 42) == 0x808080);
 }
 
 TEST(decode_points_splits_marked_points) {

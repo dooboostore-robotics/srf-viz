@@ -3,7 +3,6 @@
 //   블록은 2 m 쯤의 덩이로 묶어 덩이째 화면 밖을 거른다. 양면을 다 그리고 (채운 면은 앞만. 보는 쪽으로 법선을 뒤집어) 약한 방향 빛을 준다.
 #include <array>
 #include <cstdint>
-#include <limits>
 #include <map>
 #include <optional>
 #include <utility>
@@ -20,15 +19,13 @@ struct MeshVertex {
   std::uint32_t rgb = 0;          // 0xRRGGBB
   bool loaded = false;            // 불러온 지도의 면
   bool filled = false;            // 채운 면 (본 적 없다) — 앞에서만 보인다: 뒤에서 보면 뚜껑 · 바깥 껍데기가 방 안을 가린다
-  std::uint8_t hole = 0;          // 불러온 채운 면: 그 구멍의 지름 (a × 255, srf-engine nvblox_msgs.hpp)
 };
-// 노드가 색의 a 에 적은 종류: 지금 본 면 1.0 · 불러온 면 0.9 · 지금 채운 면 0.5 · 불러온 지도의 채운 면 0.4 아래 (구멍의 지름)
+// 노드가 색의 a 에 적은 종류: 지금 본 면 1.0 · 불러온 면 0.9 · 지금 채운 면 0.5 · 불러온 지도의 채운 면 0.4 아래
 [[nodiscard]] bool loaded_face(float alpha);
 [[nodiscard]] inline bool filled_face(float alpha) { return alpha < 0.7F; }
 
 struct MeshLook {
   bool live = true, loaded = true;  // 지금 쌓은 면 · 불러온 면
-  double loaded_filled = std::numeric_limits<double>::infinity();  // 불러온 면 가운데 채운 조각은 지름 몇 m 까지 (0 = 숨긴다)
 };
 
 class BlockMesh {
@@ -41,11 +38,12 @@ class BlockMesh {
   // 그 번호의 옛 블록을 통째로 바꾼다. 꼭짓점이 없으면 지운다
   void set_block(const Index& index, double block_size, std::vector<MeshVertex> vertices, std::vector<std::uint32_t> triangles);
   [[nodiscard]] std::size_t triangles() const { return triangles_; }
-  [[nodiscard]] std::size_t filled() const;  // 그 가운데 채운 것
-  [[nodiscard]] bool sizes() const;           // 불러온 채운 면에 구멍의 지름이 적혀 있다 (10 m 보다 작은 것이 있다)
   [[nodiscard]] bool empty() const { return triangles_ == 0; }
   // {낮은 모서리, 높은 모서리}. 비었으면 nullopt
   [[nodiscard]] std::optional<std::pair<std::array<float, 3>, std::array<float, 3>>> bounds() const;
+
+  // 모든 블록을 한 벌로, 블록 번호 차례로 (꼭짓점은 블록마다 따로라 겹친다): hole_fill.hpp 가 쓴다
+  [[nodiscard]] std::pair<std::vector<MeshVertex>, std::vector<std::uint32_t>> gather() const;
 
   void draw(const ScreenMatrix& screen, PointCanvas& canvas, const MeshLook& look = {}) const;
 
@@ -53,8 +51,6 @@ class BlockMesh {
   struct Block {
     std::vector<MeshVertex> vertices;
     std::vector<std::uint32_t> triangles;
-    std::size_t filled = 0;
-    bool sizes = false;
   };
   struct Chunk {
     std::map<Index, Block> blocks;

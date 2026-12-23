@@ -1,5 +1,5 @@
 #pragma once
-// 색 점들을 상자로 (RViz PointCloud2 Style 'Boxes'): 점 → 칸 (floor(좌표 / 칸)) → 밖에 드러난 면만 (이웃 칸과 맞닿은 면은 뺀다).
+// 색 점들을 상자로 (Style 'Boxes' · 'Voxels'): 점 → 칸 (floor(좌표 / 칸)) → 밖에 드러난 면만 (이웃 칸과 맞닿은 면은 뺀다).
 // 상자는 점 자리가 아니라 칸에 맞춰 두어 서로 빈틈없이 붙는다. 웹 www/point_boxes.js 와 같은 규칙.
 #include <array>
 #include <atomic>
@@ -35,8 +35,8 @@ struct PointBoxes {
 inline constexpr double kMinBoxSize = 0.005;
 inline constexpr std::size_t kMaxBoxFaces = 3000000;  // 넘으면 칸을 두 배씩 키운다 (굵어져도 빈틈없이, 화면은 멈추지 않게)
 
-// size 0 = 자동: 메시지에 칸 크기가 없어 점에서 찾는다 (point_boxes.cpp)
-[[nodiscard]] PointBoxes point_boxes(const ColorPoints& points, double size = 0.0);
+// size 0 = 자동: 메시지에 칸 크기가 없어 점에서 찾는다 (point_boxes.cpp). min_points: 점이 이만큼 든 칸만 (홀로 뜬 잡음을 거른다)
+[[nodiscard]] PointBoxes point_boxes(const ColorPoints& points, double size = 0.0, std::size_t min_points = 1);
 
 // 그림: 픽셀마다 (1 / 거리) << 32 | 0xAARRGGBB — 큰 값이 가깝다. 0 = 빈 자리. 스레드 여럿이 같이 칠한다
 struct PointCanvas {
@@ -52,7 +52,7 @@ struct PointCanvas {
 };
 // 지도 좌표 → 화면, 줄마다 x y z 1 의 계수: 픽셀 = (X / W, Y / W), W = 카메라부터의 거리
 using ScreenMatrix = std::array<std::array<double, 4>, 3>;
-// 상자를 CPU 로 칠한다 (Qt 3D 는 OpenGL 없이 그린다). 면마다 약한 음영
-void draw_boxes(const PointBoxes& boxes, const ScreenMatrix& screen, PointCanvas& canvas);
+// 상자를 CPU 로 칠한다 (Qt 3D 는 OpenGL 없이 그린다). 면마다 약한 음영. rims: 칸마다 테두리도 (화면에서 3 px 보다 좁은 면은 없이, 6 px 부터 다)
+void draw_boxes(const PointBoxes& boxes, const ScreenMatrix& screen, PointCanvas& canvas, bool rims = false);
 
 }  // namespace srf_viz::core

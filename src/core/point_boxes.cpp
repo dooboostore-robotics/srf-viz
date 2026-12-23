@@ -40,7 +40,7 @@ void each_point(const ColorPoints& points, const Work& work) {
   }
 }
 
-Grid make_grid(const ColorPoints& points, double size) {
+Grid make_grid(const ColorPoints& points, double size, std::size_t min_points = 1) {
   constexpr auto kBig = std::numeric_limits<std::int64_t>::max();
   Grid grid;
   for (grid.size = size;; grid.size *= 2.0) {
@@ -65,8 +65,12 @@ Grid make_grid(const ColorPoints& points, double size) {
   grid.keys.reserve(points.count());
   each_point(points, [&](std::size_t, const float* p) { grid.keys.push_back(grid.key(p)); });
   std::sort(grid.keys.begin(), grid.keys.end());
-  grid.keys.erase(std::unique(grid.keys.begin(), grid.keys.end()), grid.keys.end());
-  const std::size_t n = grid.keys.size();
+  std::size_t n = 0;
+  for (std::size_t i = 0, end = 0; i < grid.keys.size(); i = end) {  // 같은 열쇠가 이어진 길이 = 그 칸의 점 수
+    while (end < grid.keys.size() && grid.keys[end] == grid.keys[i]) ++end;
+    if (end - i >= min_points) grid.keys[n++] = grid.keys[i];
+  }
+  grid.keys.resize(n);
   grid.open.assign(n, 63);
   grid.faces = n * 6;
   for (std::size_t a = 0; a < 3; ++a)
@@ -117,21 +121,25 @@ std::optional<std::array<ColorPoints, 2>> decode_points(const srf_engine::msgs::
 
 // 자동 칸: 이어진 면은 칸마다 드러난 면이 2 개 남짓이고, 칸이 점 간격보다 작으면 흩어져 6 개에 가깝다 → 칸마다 3 개 이하가 되는 가장 작은 칸.
 //   가장 가까운 점 사이 거리로는 못 구한다 (재구성은 한 표면 점을 이웃 칸 둘에 두어 1 mm 가 나온다). 노드 파라미터도 못 쓴다 — 불러온 지도에는 그 노드가 없다
-PointBoxes point_boxes(const ColorPoints& points, double size) {
+PointBoxes point_boxes(const ColorPoints& points, double size, std::size_t min_points) {
   Grid grid;
   if (size > 0.0) {
-    grid = make_grid(points, std::max(size, kMinBoxSize));
+    grid = make_grid(points, std::max(size, kMinBoxSize), min_points);
   } else {
     for (const int mm : {5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100}) {
       grid = make_grid(points, mm * 0.001);
       if (grid.faces <= grid.keys.size() * 3) break;
     }
+    if (min_points > 1) grid = make_grid(points, grid.size, min_points);  // 칸 크기는 모든 점으로 찾는다
   }
-  while (grid.faces > kMaxBoxFaces) grid = make_grid(points, grid.size * 2.0);
+  while (grid.faces > kMaxBoxFaces) grid = make_grid(points, grid.size * 2.0, min_points);
 
   std::vector<std::array<std::uint32_t, 4>> sums(grid.keys.size());  // r g b 합 · 점 수
   each_point(points, [&](std::size_t i, const float* p) {
-    auto& s = sums[static_cast<std::size_t>(std::lower_bound(grid.keys.begin(), grid.keys.end(), grid.key(p)) - grid.keys.begin())];
+    const auto key = grid.key(p);
+    const auto found = std::lower_bound(grid.keys.begin(), grid.keys.end(), key);
+    if (found == grid.keys.end() || *found != key) return;  // 점이 모자라 뺀 칸
+    auto& s = sums[static_cast<std::size_t>(found - grid.keys.begin())];
     const std::uint32_t rgb = points.rgb[i];
     s[0] += (rgb >> 16) & 255U, s[1] += (rgb >> 8) & 255U, s[2] += rgb & 255U, ++s[3];
   });
@@ -153,7 +161,7 @@ PointBoxes point_boxes(const ColorPoints& points, double size) {
   return out;
 }
 
-void draw_boxes(const PointBoxes& boxes, const ScreenMatrix& screen, PointCanvas& canvas) {
+void draw_boxes(const PointBoxes& boxes, const ScreenMatrix& screen, PointCanvas& canvas, bool rims) {
   using V = std::array<double, 3>;
   std::array<std::array<float, 3>, 4> m;  // 칸 하나만큼의 화면 변화 (x y z) · 원점
   for (std::size_t c = 0; c < 4; ++c)
@@ -205,20 +213,30 @@ void draw_boxes(const PointBoxes& boxes, const ScreenMatrix& screen, PointCanvas
       const float turn = area > 0.0F ? 1.0F : -1.0F;
       const std::uint32_t shade = kShade[side];
       const std::uint32_t color = 0xff000000U | ((((f.rgb >> 16) & 255U) * shade / 100U) << 16) | ((((f.rgb >> 8) & 255U) * shade / 100U) << 8) | ((f.rgb & 255U) * shade / 100U);
+      // 칸 테두리: 이웃한 같은 쪽 면은 밝기가 같아 한 장으로 붙어 보인다. 면마다 반 픽셀 (가까우면 폭의 1.5 %) — 웹 points3d.js 와 같다
+      const float narrow = std::abs(area) / std::max(std::hypot(x[1] - x[0], y[1] - y[0]), std::hypot(x[3] - x[0], y[3] - y[0]));  // 화면에서 면의 좁은 쪽 폭 (px)
+      const float t = rims ? std::clamp((narrow - 3.0F) / 3.0F, 0.0F, 1.0F) : 0.0F;
+      const auto rim_shade = static_cast<std::uint32_t>(100.0F - 35.0F * t * t * (3.0F - 2.0F * t));
+      const std::uint32_t rim = 0xff000000U | ((((color >> 16) & 255U) * rim_shade / 100U) << 16) | ((((color >> 8) & 255U) * rim_shade / 100U) << 8) | ((color & 255U) * rim_shade / 100U);
+      const float rim_width = rim_shade < 100U ? std::max(0.5F, 0.015F * narrow) : 0.0F;
       // 네 변마다 a x + b y + c >= 0 이 안쪽 (딱 변 위는 안쪽으로 — 이웃 면과 틈이 없다)
-      std::array<float, 4> ea, eb, ec;
+      std::array<float, 4> ea, eb, ec, near_edge;
       for (std::size_t k = 0; k < 4; ++k) {
         const std::size_t next = (k + 1) & 3U;
         ea[k] = turn * (y[k] - y[next]), eb[k] = turn * (x[next] - x[k]), ec[k] = 1e-3F - ea[k] * (x[k] - 0.5F) - eb[k] * (y[k] - 0.5F);
+        near_edge[k] = rim_width * std::hypot(ea[k], eb[k]);
       }
       const float w0 = w[0] - wx * (x[0] - 0.5F) - wy * (y[0] - 0.5F);
       for (int py = y0; py <= y1; ++py) {
         const auto fy = static_cast<float>(py);
         for (int px = x0; px <= x1; ++px) {
           const auto fx = static_cast<float>(px);
-          bool inside = true;
-          for (std::size_t k = 0; k < 4; ++k) inside &= ea[k] * fx + eb[k] * fy + ec[k] >= 0.0F;
-          if (inside) canvas.put(px, py, std::max(w0 + wx * fx + wy * fy, 1e-6F), color);
+          bool inside = true, middle = true;
+          for (std::size_t k = 0; k < 4; ++k) {
+            const float in = ea[k] * fx + eb[k] * fy + ec[k];
+            inside &= in >= 0.0F, middle &= in >= near_edge[k];
+          }
+          if (inside) canvas.put(px, py, std::max(w0 + wx * fx + wy * fy, 1e-6F), middle ? color : rim);
         }
       }
     }

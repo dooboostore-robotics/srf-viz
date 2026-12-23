@@ -4,7 +4,7 @@
 //   info: { camera: { yaw, pitch, distance, tx, ty, tz }, width, height (CSS px), robot (로봇 꼬리표 — 여럿이 같은 key 를 쓸 때), pointScale (점 크기 배수) }
 //   points: { key (플러그인마다 고유 — GPU 버퍼 자리), xyz: Float32Array (x y z …), color: Uint8Array (r g b 또는 r g b a …), channels: 3 | 4, count, frame: {x, y, z, yaw}, size: [k, min, max] — 점 한 변 = clamp(k / 깊이, min, max) px,
 //             solid: 앞의 몇 점이 불투명한가 (없으면 다) — 그 뒤 점은 반투명 안개로: 불투명한 점에 가려지지만 서로는 안 가리고 겹쳐 쌓이며, 둥글게 가장자리가 옅어진다,
-//             style: 'Points' (기본) | 'Boxes' (RViz 의 말), boxSize: 상자 한 변 m (0 · 없음 = 자동) }
+//             style: 'Points' (기본) | 'Boxes' (RViz 의 말) | 'Voxels' (칸마다 테두리도), boxSize: 상자 한 변 m (0 · 없음 = 자동), minPoints: 점이 이만큼 든 칸만 (없으면 1) }
 //   GPU 버퍼 · 상자는 배열 객체가 바뀔 때만 다시 만든다 — 새 메시지가 올 때만 새 배열을 넘긴다
 
 // 정점 셰이더 조각: 투영 (project). 면 (mesh3d.js) 도 같은 식으로 그린다
@@ -41,6 +41,7 @@ attribute vec3 position;  // 칸
 attribute vec4 color;     // r g b · 면 (0..5 = -x +x -y +y -z +z)
 attribute vec2 corner;
 uniform float box;
+varying vec2 inside;      // 면 안의 자리 0..1
 ${PROJECT}
 void main() {
   float side = floor(color.a * 255.0 + 0.5), axis = floor(side / 2.0), plus = side - axis * 2.0;
@@ -49,8 +50,28 @@ void main() {
   gl_Position = project(at * box);
   float shade = axis < 0.5 ? mix(0.80, 0.88, plus) : axis < 1.5 ? mix(0.72, 0.94, plus) : mix(0.60, 1.0, plus);  // 면마다 약한 음영 — src/core/point_boxes.cpp 와 같다
   tint = vec4(color.rgb * shade, 1.0);
+  inside = corner;
 }`;
-const BOX_FRAGMENT = 'precision mediump float; varying vec4 tint; void main() { gl_FragColor = tint; }';
+// 칸 테두리: 이웃한 같은 쪽 면은 밝기가 같아 한 장으로 붙어 보인다. 면마다 반 픽셀 (가까우면 폭의 1.5 %), 화면에서 3 px 보다 좁은 면은 없이 6 px 부터 다 — src/core/point_boxes.cpp 와 같다
+const BOX_FRAGMENT = `#extension GL_OES_standard_derivatives : enable
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec4 tint;
+varying vec2 inside;
+uniform float rims;
+void main() {
+  gl_FragColor = tint;
+#ifdef GL_OES_standard_derivatives
+  vec2 dx = dFdx(inside), dy = dFdy(inside);
+  vec2 perPixel = vec2(length(vec2(dx.x, dy.x)), length(vec2(dx.y, dy.y)));
+  float narrow = 1.0 / max(perPixel.x, perPixel.y);  // 화면에서 면의 좁은 쪽 폭 (px)
+  vec2 toEdge = min(inside, 1.0 - inside) / perPixel;
+  if (min(toEdge.x, toEdge.y) < max(0.5, 0.015 * narrow)) gl_FragColor.rgb *= 1.0 - 0.35 * rims * smoothstep(3.0, 6.0, narrow);
+#endif
+}`;
 const SLOT_IDLE_MS = 10000;  // 이만큼 안 그린 상자는 버린다 (떠난 로봇 · 닫은 탭)
 
 function createRenderer() {
@@ -72,10 +93,11 @@ function createRenderer() {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
     const at = {}, u = {};
     for (const name of ['position', 'color', 'corner']) at[name] = gl.getAttribLocation(program, name);
-    for (const name of ['frame', 'camera', 'lens', 'size', 'soft', 'box']) u[name] = gl.getUniformLocation(program, name);
+    for (const name of ['frame', 'camera', 'lens', 'size', 'soft', 'box', 'rims']) u[name] = gl.getUniformLocation(program, name);
     return { program, at, u };
   };
   const instancing = gl.getExtension('ANGLE_instanced_arrays');
+  gl.getExtension('OES_standard_derivatives');  // 칸 테두리 (없으면 테두리 없이)
   let pointProgram, boxProgram;
   try {
     pointProgram = build(POINT_VERTEX, POINT_FRAGMENT);
@@ -121,11 +143,11 @@ function createRenderer() {
       boxSlots.set(key, (slot = { position: gl.createBuffer(), colors: gl.createBuffer() }));
     }
     slot.at = now;
-    const boxSize = points.boxSize || 0;
-    if (!slot.asked && (slot.xyz !== points.xyz || slot.color !== points.color || slot.boxSize !== boxSize)) {
+    const boxSize = points.boxSize || 0, minPoints = points.minPoints || 1;
+    if (!slot.asked && (slot.xyz !== points.xyz || slot.color !== points.color || slot.boxSize !== boxSize || slot.minPoints !== minPoints)) {
       if (!worker) startWorker();
-      slot.asked = { xyz: points.xyz, color: points.color, boxSize };
-      worker.postMessage({ key, xyz: points.xyz, color: points.color, channels: points.channels || 3, count: Math.min(points.solid ?? points.count, points.count), size: boxSize });
+      slot.asked = { xyz: points.xyz, color: points.color, boxSize, minPoints };
+      worker.postMessage({ key, xyz: points.xyz, color: points.color, channels: points.channels || 3, count: Math.min(points.solid ?? points.count, points.count), size: boxSize, minPoints });
     }
     return slot.size ? slot : null;
   };
@@ -140,7 +162,7 @@ function createRenderer() {
   return (context2d, points, info) => {
     if (lost || gl.isContextLost()) return false;
     if (!points.count) return true;
-    const boxes = points.style === 'Boxes' && boxProgram ? boxesOf(points, info.robot) : null;
+    const boxes = (points.style === 'Boxes' || points.style === 'Voxels') && boxProgram ? boxesOf(points, info.robot) : null;
     const ratio = window.devicePixelRatio || 1;
     const w = Math.max(1, Math.floor(info.width * ratio)), h = Math.max(1, Math.floor(info.height * ratio));
     if (glCanvas.width !== w || glCanvas.height !== h) { glCanvas.width = w; glCanvas.height = h; }
@@ -162,6 +184,7 @@ function createRenderer() {
       attribute(at.color, boxes.colors, 4, gl.UNSIGNED_BYTE, true, 1);
       attribute(at.corner, corners, 2, gl.FLOAT, false);
       gl.uniform1f(u.box, boxes.size);
+      gl.uniform1f(u.rims, points.style === 'Voxels' ? 1 : 0);
       gl.enable(gl.CULL_FACE);
       instancing.drawArraysInstancedANGLE(gl.TRIANGLE_STRIP, 0, 4, boxes.count);
       gl.disable(gl.CULL_FACE);

@@ -7,6 +7,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QSettings>
+#include <QSpinBox>
 #include <QStandardItemModel>
 #include <QWheelEvent>
 
@@ -87,6 +88,11 @@ void PointCloudView::set_box_size(double meters) {
   refresh();
 }
 
+void PointCloudView::set_min_points(int count) {
+  min_points_ = count;
+  refresh();
+}
+
 QWidget* PointCloudView::style_controls(const QString& settings_key, const QStringList& styles) {
   auto* bar = new QWidget(this);
   auto* row = new QHBoxLayout(bar);
@@ -95,7 +101,7 @@ QWidget* PointCloudView::style_controls(const QString& settings_key, const QStri
   style_note_ = new QLabel(bar);
   style_note_->setStyleSheet("color:#8b96a8;");
   style->addItems(styles);
-  style->setToolTip("그리는 모양 — Points = 점, Boxes = 칸을 꽉 채운 상자 (면처럼 보인다). 데이터는 같다");
+  style->setToolTip("그리는 모양 — Points = 점, Boxes = 칸을 꽉 채운 상자 (면처럼 보인다), Voxels = 공간을 지도 원점부터 고른 크기의 칸으로 나눠 점이 든 칸마다 정육면체 하나 (색 = 그 칸 점들의 평균). 데이터는 같다.\n점만으로는 막힌 칸만 안다: 안 그려진 칸이 빈 곳인지 못 본 곳인지는 가르지 못한다");
   auto* size_label = new QLabel("Size (m)", bar);
   auto* size = new QDoubleSpinBox(bar);
   size->setDecimals(3);
@@ -103,21 +109,41 @@ QWidget* PointCloudView::style_controls(const QString& settings_key, const QStri
   size->setSingleStep(0.005);
   size->setSpecialValueText("자동");  // 0
   size->setToolTip("상자 한 변. 0 = 자동 — 점 사이가 벌어지지 않는 가장 작은 칸을 찾는다");
+  auto* voxels = new QWidget(bar);
+  auto* voxel_row = new QHBoxLayout(voxels);
+  voxel_row->setContentsMargins(0, 0, 0, 0);
+  auto* voxel_size = new QComboBox(voxels);
+  for (const double meters : {0.02, 0.05, 0.1, 0.2}) voxel_size->addItem(QString("%1 cm").arg(std::lround(meters * 100)), meters);  // 웹 util.js 와 같다
+  voxel_size->setToolTip("칸 한 변");
+  auto* min_points = new QSpinBox(voxels);
+  min_points->setRange(1, 1000);
+  min_points->setKeyboardTracking(false);
+  min_points->setToolTip("점이 이만큼 든 칸만 그린다 — 홀로 뜬 잡음을 거른다. 크면 점이 성긴 진짜 면도 빠진다");
+  voxel_row->addWidget(new QLabel("Size", voxels));
+  voxel_row->addWidget(voxel_size);
+  voxel_row->addWidget(new QLabel("Min points", voxels));
+  voxel_row->addWidget(min_points);
   row->addWidget(new QLabel("Style", bar));
   row->addWidget(style);
   row->addWidget(size_label);
   row->addWidget(size);
+  row->addWidget(voxels);
   row->addWidget(style_note_);
-  const auto apply = [this, style, size, size_label] {
-    const bool boxes = style->currentText() == "Boxes";
+  const auto apply = [this, style, size, size_label, voxels, voxel_size, min_points] {
+    const bool boxes = style->currentText() == "Boxes", voxel = style->currentText() == "Voxels";
     size_label->setVisible(boxes);
     size->setVisible(boxes);
-    set_box_size(size->value());
+    voxels->setVisible(voxel);
+    set_box_size(voxel ? voxel_size->currentData().toDouble() : size->value());
+    set_min_points(voxel ? min_points->value() : 1);
     set_style(style->currentText());
   };
   const QSettings saved("srf", "viz");
   style->setCurrentText(saved.value(settings_key + "/style").toString());  // 목록에 없는 말이면 그대로 첫째
   size->setValue(saved.value(settings_key + "/size", 0.0).toDouble());
+  const int kept = voxel_size->findData(saved.value(settings_key + "/voxel_size").toDouble());
+  voxel_size->setCurrentIndex(kept >= 0 ? kept : voxel_size->findData(0.05));
+  min_points->setValue(saved.value(settings_key + "/min_points", 1).toInt());
   apply();
   connect(style, &QComboBox::currentTextChanged, this, [apply, settings_key](const QString& text) {
     QSettings("srf", "viz").setValue(settings_key + "/style", text);
@@ -125,6 +151,14 @@ QWidget* PointCloudView::style_controls(const QString& settings_key, const QStri
   });
   connect(size, &QDoubleSpinBox::valueChanged, this, [apply, settings_key](double value) {
     QSettings("srf", "viz").setValue(settings_key + "/size", value);
+    apply();
+  });
+  connect(voxel_size, &QComboBox::currentIndexChanged, this, [apply, settings_key, voxel_size] {
+    QSettings("srf", "viz").setValue(settings_key + "/voxel_size", voxel_size->currentData().toDouble());
+    apply();
+  });
+  connect(min_points, &QSpinBox::valueChanged, this, [apply, settings_key](int value) {
+    QSettings("srf", "viz").setValue(settings_key + "/min_points", value);
     apply();
   });
   return bar;
@@ -161,14 +195,14 @@ void PointCloudView::refresh() {
 
 // 상자는 작업 스레드에서 만든다 (점 65 만 개면 몇백 ms). 한 번에 한 층씩, 그동안은 앞의 상자를 (처음이면 점을) 그린다
 void PointCloudView::build_boxes() {
-  if (style_ != "Boxes" || building_) return;
+  if (!solid_cells() || building_) return;
   for (std::size_t i = 0; i < layers_.size(); ++i) {
     const Layer& layer = layers_[i];
-    Ask ask{layer.points, box_size_};
+    Ask ask{layer.points, box_size_, min_points_};
     if (ask == layer.built) continue;
     building_ = true;
     run_in_background(
-        this, [ask] { return std::make_shared<const core::PointBoxes>(core::point_boxes(*ask.points, ask.size)); },
+        this, [ask] { return std::make_shared<const core::PointBoxes>(core::point_boxes(*ask.points, ask.size, static_cast<std::size_t>(ask.min_points))); },
         [this, i, ask](std::optional<std::shared_ptr<const core::PointBoxes>> boxes, const std::string&) {
           building_ = false;
           layers_[i].built = ask;
@@ -180,18 +214,18 @@ void PointCloudView::build_boxes() {
 }
 
 bool PointCloudView::solid_ready() const {
-  if (style_ != "Boxes") return std::any_of(layers_.begin(), layers_.end(), [this](const Layer& layer) { return style_ != "Points" && layer.visible && layer.painted; });
+  if (!solid_cells()) return std::any_of(layers_.begin(), layers_.end(), [this](const Layer& layer) { return style_ != "Points" && layer.visible && layer.painted; });
   return std::all_of(layers_.begin(), layers_.end(), [](const Layer& layer) { return layer.boxes || !layer.visible || layer.points->count() == 0; });
 }
 
 void PointCloudView::draw_layers(const core::ScreenMatrix& screen, core::PointCanvas& canvas) const {
   for (const Layer& layer : layers_) {
     if (!layer.visible) continue;
-    if (style_ == "Boxes" && layer.boxes) {
-      core::draw_boxes(*layer.boxes, screen, canvas);
+    if (solid_cells() && layer.boxes) {
+      core::draw_boxes(*layer.boxes, screen, canvas, style_ == "Voxels");
       continue;
     }
-    if (style_ != "Points" && style_ != "Boxes" && layer.painted) continue;
+    if (style_ != "Points" && !solid_cells() && layer.painted) continue;
     const auto& points = *layer.points;
     const std::size_t stride = std::max<std::size_t>(1, points.count() / 400000);  // 그리는 점 수 상한
     for (std::size_t i = 0; i < points.count(); i += stride) {
@@ -247,10 +281,10 @@ void PointCloudView::paintEvent(QPaintEvent*) {
   QPainter painter(this);
   painter.drawImage(0, 0, to_image(canvas, qRgb(18, 20, 26)));
   QString caption = caption_;
-  if (style_ == "Boxes") {
+  if (solid_cells()) {
     QStringList sizes;
     for (const Layer& layer : layers_)
-      if (layer.visible && layer.boxes && !layer.boxes->faces.empty()) sizes << QString::number(layer.boxes->size, 'g', 3);
+      if (layer.visible && layer.boxes && layer.points->count() > 0) sizes << QString::number(layer.boxes->size, 'g', 3);
     sizes.removeDuplicates();
     caption += sizes.isEmpty() ? QString("   상자 만드는 중…") : QString("   상자 %1 m").arg(sizes.join(" · "));
   }

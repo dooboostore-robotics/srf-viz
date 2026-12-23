@@ -1,9 +1,9 @@
-// 색 점들을 상자로 (RViz PointCloud2 Style 'Boxes'): 점 → 칸 (floor(좌표 / 칸)) → 밖에 드러난 면만. Qt 의 src/core/point_boxes.cpp 와 같은 규칙 (까닭은 거기).
+// 색 점들을 상자로 (Style 'Boxes' · 'Voxels'): 점 → 칸 (floor(좌표 / 칸)) → 밖에 드러난 면만. Qt 의 src/core/point_boxes.cpp 와 같은 규칙 (까닭은 거기).
 // points3d.js 가 Worker 로 띄운다: 점 65 만 개면 몇백 ms 라 화면을 그리는 스레드에서 하지 않는다.
 const MIN_SIZE = 0.005, MAX_FACES = 3000000;
 const cellOf = (v, size) => Math.floor(v / size + 1e-3);
 
-function makeGrid(xyz, count, size, inside) {
+function makeGrid(xyz, count, size, inside, minPoints = 1) {
   const low = [0, 0, 0], stride = [1, 1, 1];
   for (;; size *= 2) {
     const high = [-Infinity, -Infinity, -Infinity];
@@ -23,7 +23,10 @@ function makeGrid(xyz, count, size, inside) {
   for (let i = 0; i < count * 3; i += 3) if (inside(i)) keys[n++] = keyOf(i);
   keys = keys.subarray(0, n).sort();
   let unique = 0;
-  for (let i = 0; i < n; ++i) if (!i || keys[i] !== keys[unique - 1]) keys[unique++] = keys[i];
+  for (let i = 0, end = 0; i < n; i = end) {  // 같은 열쇠가 이어진 길이 = 그 칸의 점 수
+    while (end < n && keys[end] === keys[i]) ++end;
+    if (end - i >= minPoints) keys[unique++] = keys[i];
+  }
   keys = keys.subarray(0, unique);
   const open = new Uint8Array(unique).fill(63);
   let faces = unique * 6;
@@ -39,16 +42,19 @@ function makeGrid(xyz, count, size, inside) {
   return { size, low, stride, keyOf, keys, open, faces };
 }
 
-// size 0 = 자동. 반환 { size, count (면), cell: Float32Array (면마다 칸 x y z), color: Uint8Array (r g b · 면 0..5 = -x +x -y +y -z +z) }
-export function pointBoxes({ xyz, color: rgb, channels = 3, count, size = 0 }) {
+// size 0 = 자동, minPoints: 점이 이만큼 든 칸만. 반환 { size, count (면), cell: Float32Array (면마다 칸 x y z), color: Uint8Array (r g b · 면 0..5 = -x +x -y +y -z +z) }
+export function pointBoxes({ xyz, color: rgb, channels = 3, count, size = 0, minPoints = 1 }) {
   const inside = (i) => Math.abs(xyz[i]) < 1e5 && Math.abs(xyz[i + 1]) < 1e5 && Math.abs(xyz[i + 2]) < 1e5;
   let grid;
-  if (size > 0) grid = makeGrid(xyz, count, Math.max(size, MIN_SIZE), inside);
-  else for (const mm of [5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100]) {
-    grid = makeGrid(xyz, count, mm * 0.001, inside);
-    if (grid.faces <= grid.keys.length * 3) break;
+  if (size > 0) grid = makeGrid(xyz, count, Math.max(size, MIN_SIZE), inside, minPoints);
+  else {
+    for (const mm of [5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100]) {
+      grid = makeGrid(xyz, count, mm * 0.001, inside);
+      if (grid.faces <= grid.keys.length * 3) break;
+    }
+    if (minPoints > 1) grid = makeGrid(xyz, count, grid.size, inside, minPoints);  // 칸 크기는 모든 점으로 찾는다
   }
-  while (grid.faces > MAX_FACES) grid = makeGrid(xyz, count, grid.size * 2, inside);
+  while (grid.faces > MAX_FACES) grid = makeGrid(xyz, count, grid.size * 2, inside, minPoints);
 
   const { low, stride, keyOf, keys, open, faces } = grid;
   const sums = new Uint32Array(keys.length * 4);  // r g b 합 · 점 수
@@ -56,6 +62,7 @@ export function pointBoxes({ xyz, color: rgb, channels = 3, count, size = 0 }) {
     const key = keyOf(i);
     let from = 0, to = keys.length - 1;
     while (from < to) { const middle = (from + to) >> 1; if (keys[middle] < key) from = middle + 1; else to = middle; }
+    if (keys[from] !== key) continue;  // 점이 모자라 뺀 칸
     sums[from * 4] += rgb[c], sums[from * 4 + 1] += rgb[c + 1], sums[from * 4 + 2] += rgb[c + 2], ++sums[from * 4 + 3];
   }
   const cell = new Float32Array(faces * 3), color = new Uint8Array(faces * 4);

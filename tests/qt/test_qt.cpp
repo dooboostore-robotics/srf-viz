@@ -4,6 +4,7 @@
 #include <QComboBox>
 #include <QMenu>
 #include <QSettings>
+#include <QSpinBox>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QToolButton>
@@ -262,7 +263,7 @@ TEST(point_cloud_view_remembers_style_and_draws_boxes) {
   {
     srf_viz::qt::PointCloudView view;
     view.resize(400, 300);
-    view.style_controls("test_cloud");
+    auto* controls = view.style_controls("test_cloud");
     CHECK(view.style_name() == "Boxes");
     srf_viz::core::ColorPoints points;
     for (int i = 0; i < 400; ++i) {
@@ -280,6 +281,20 @@ TEST(point_cloud_view_remembers_style_and_draws_boxes) {
     for (int y = 0; y < image.height(); ++y)
       for (int x = 0; x < image.width(); ++x) red += qRed(image.pixel(x, y)) > 150 && qGreen(image.pixel(x, y)) < 20 ? 1 : 0;
     CHECK(red > 10000);  // 1 m 바닥이 빈틈없이 (점 400 개면 1600 픽셀뿐이다)
+    // Voxels: 크기는 Boxes 와 따로 (처음 5 cm), 칸마다 점 하나뿐이라 Min points 2 면 다 걸러진다. 고른 것이 남는다
+    const auto combos = controls->findChildren<QComboBox*>();
+    combos.at(0)->setCurrentText("Voxels");
+    CHECK(combos.at(1)->currentText() == "5 cm");
+    combos.at(1)->setCurrentText("10 cm");
+    controls->findChild<QSpinBox*>()->setValue(2);
+    combos.at(1)->setCurrentText("2 cm");
+    for (int i = 0; i < 500; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      QCoreApplication::processEvents();
+    }
+    CHECK(qRed(view.grab().toImage().pixel(200, 170)) < 60);
+    const QSettings saved("srf", "viz");
+    CHECK(saved.value("test_cloud/voxel_size").toDouble() == 0.02 && saved.value("test_cloud/min_points").toInt() == 2 && !saved.contains("test_cloud/size"));
     view.style_controls("test_cloud", {"Mesh", "Points"});
     CHECK(view.style_name() == "Mesh");  // 저장한 말이 목록에 없으면 첫째
   }

@@ -44,11 +44,11 @@ void FillBox::chosen() {
 
 void FillBox::render(const core::FillChoice& fill, const QString& text, const QString& text_help) {
   const auto choices = fill.choices();
-  std::string now = fill.shown() + "|" + fill.diameter();
+  std::string now = fill.value + "|" + fill.diameter();
   for (const auto& [key, label] : choices) now += "|" + key + label;
   if (now != drawn_ && wrong_.isEmpty() && !busy() && !list_->view()->isVisible() && !size_->isModified()) {
     drawn_ = now;
-    const std::string key = core::FillChoice::key(fill.shown());
+    const std::string key = core::FillChoice::key(fill.value);
     list_->clear();
     for (const auto& [name, label] : choices) list_->addItem(QString::fromStdString(label), QString::fromStdString(name));
     list_->setCurrentIndex(std::max(0, list_->findData(QString::fromStdString(key))));

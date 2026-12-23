@@ -18,7 +18,7 @@ inline void ask_fill(Ui& ui, const std::string& title, const core::FillChoice& f
   std::size_t now = 0;
   for (std::size_t i = 0; i < choices.size(); ++i) {
     labels.push_back(choices[i].second);
-    if (choices[i].first == core::FillChoice::key(fill.shown())) now = i;
+    if (choices[i].first == core::FillChoice::key(fill.value)) now = i;
   }
   ui.select(title, labels, [&ui, title, choices, diameter = fill.diameter(), pick = std::move(pick)](std::optional<std::size_t> picked) {
     if (!picked) return;

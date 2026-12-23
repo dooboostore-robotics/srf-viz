@@ -49,18 +49,22 @@ export function input(parent, placeholder = '') {
   return node;
 }
 
-// 점 묶음 그리는 모양 고르기 (RViz PointCloud2 의 Style · Size (m)): { style, boxSize } 를 points3d.js 의 drawPoints 에 넘긴다. 주소의 name=Style,크기 에 남는다.
-//   actual(m): 자동일 때 실제로 쓴 칸을 빈 칸 안내 글로 보인다 · disable(말, 까닭): 지금 못 고르는 Style 을 흐리게, 까닭을 옆에 ('' = 다시 고를 수 있다)
+// 점 묶음 그리는 모양 고르기 (RViz PointCloud2 의 Style · Size (m)): { style, boxSize, minPoints } 를 points3d.js 의 drawPoints 에 넘긴다. 주소의 name=Style,크기 (Voxels 는 Voxels,크기,최소 점 수) 에 남는다.
+//   Boxes = 크기를 점에서 찾거나 적는다 · Voxels = 고른 크기의 칸 (Boxes 와 크기를 따로 기억한다), 점이 Min points 개 이상인 칸만, 칸마다 테두리
+//   actual(m, 무엇): 실제로 쓴 칸 — Boxes 는 자동일 때 빈 칸 안내 글로, Voxels 는 고른 것보다 커졌을 때만 Size 옆에 (무엇 = 점 묶음마다) · disable(말, 까닭): 지금 못 고르는 Style 을 흐리게, 까닭을 옆에 ('' = 다시 고를 수 있다)
 //   styles: 고를 말들 — 첫째가 처음 값 (points3d.js 가 모르는 말은 부른 쪽이 직접 그린다, 예: 'Mesh')
-export function pointStyle(parent, name, styles = ['Points', 'Boxes']) {
-  const choice = { style: styles[0], boxSize: 0 };
-  const [kept, edge] = urlState.list(name);
+const VOXEL_SIZES = [0.02, 0.05, 0.1, 0.2], VOXEL_SIZE = 0.05;  // m — Qt 의 point_cloud_view.cpp 와 같다
+export function pointStyle(parent, name, styles = ['Points', 'Boxes', 'Voxels']) {
+  const choice = { style: styles[0], boxSize: 0, minPoints: 1 };
+  const [kept, edge, least] = urlState.list(name);
   if (styles.includes(kept)) choice.style = kept;
-  if (Number(edge) > 0 && Number(edge) <= 1) choice.boxSize = Number(edge);
+  const pointsOf = (text) => Math.min(1000, Math.max(1, Math.round(Number(text)) || 1));
+  const voxel = kept === 'Voxels' ? { size: VOXEL_SIZES.includes(Number(edge)) ? Number(edge) : VOXEL_SIZE, minPoints: pointsOf(least) } : { size: VOXEL_SIZE, minPoints: 1 };
+  const boxEdge = kept !== 'Voxels' && Number(edge) > 0 && Number(edge) <= 1 ? Number(edge) : 0;
   const wrapper = element('span');
   wrapper.style.cssText = 'display:inline-flex;align-items:center;gap:6px';
   const style = select(wrapper, styles);
-  style.title = '그리는 모양 — Points = 점, Boxes = 칸을 꽉 채운 상자 (면처럼 보인다). 데이터는 같다';
+  style.title = '그리는 모양 — Points = 점, Boxes = 칸을 꽉 채운 상자 (면처럼 보인다), Voxels = 공간을 지도 원점부터 고른 크기의 칸으로 나눠 점이 든 칸마다 정육면체 하나 (색 = 그 칸 점들의 평균). 데이터는 같다. 점만으로는 막힌 칸만 안다: 안 그려진 칸이 빈 곳인지 못 본 곳인지는 가르지 못한다';
   style.setAttribute('aria-label', 'Style');
   style.value = choice.style;
   const sizeLabel = element('label', '', 'Size (m) ');
@@ -69,20 +73,33 @@ export function pointStyle(parent, name, styles = ['Points', 'Boxes']) {
   const note = element('span', 'view-map-note');
   note.style.maxWidth = '250px';
   const size = input(sizeLabel, '자동');
-  Object.assign(size, { type: 'number', min: '0.005', max: '1', step: '0.005', value: choice.boxSize || '' });
+  Object.assign(size, { type: 'number', min: '0.005', max: '1', step: '0.005', value: boxEdge || '' });
   size.style.width = '92px';
+  const voxelLabel = element('label', '', 'Size ');
+  voxelLabel.title = '칸 한 변';
+  const voxelSize = select(voxelLabel, VOXEL_SIZES.map((m) => ({ value: m, label: `${Math.round(m * 100)} cm` })));
+  voxelSize.value = voxel.size;
+  const leastLabel = element('label', '', 'Min points ');
+  leastLabel.title = '점이 이만큼 든 칸만 그린다 — 홀로 뜬 잡음을 거른다. 크면 점이 성긴 진짜 면도 빠진다';
+  const minPoints = input(leastLabel);
+  Object.assign(minPoints, { type: 'number', min: '1', max: '1000', step: '1', value: voxel.minPoints });
+  minPoints.style.width = '64px';
   wrapper.prepend(document.createTextNode('Style'));
-  wrapper.append(sizeLabel, note);
+  wrapper.append(sizeLabel, voxelLabel, leastLabel, note);
   parent.append(wrapper);
   const apply = () => {
     choice.style = style.value;
-    choice.boxSize = Math.max(0, Number(size.value) || 0);
+    const voxels = choice.style === 'Voxels';
+    minPoints.value = pointsOf(minPoints.value);
+    choice.boxSize = voxels ? Number(voxelSize.value) : Math.max(0, Number(size.value) || 0);
+    choice.minPoints = voxels ? Number(minPoints.value) : 1;
     sizeLabel.hidden = choice.style !== 'Boxes';
-    urlState.setList(name, choice.boxSize ? [choice.style, choice.boxSize] : choice.style === styles[0] ? [] : [choice.style]);
+    voxelLabel.hidden = leastLabel.hidden = !voxels;
+    if (voxels) urlState.setList(name, [choice.style, ...(choice.minPoints > 1 ? [choice.boxSize, choice.minPoints] : choice.boxSize === VOXEL_SIZE ? [] : [choice.boxSize])]);
+    else urlState.setList(name, choice.boxSize ? [choice.style, choice.boxSize] : choice.style === styles[0] ? [] : [choice.style]);
   };
-  style.addEventListener('change', apply);
-  size.addEventListener('change', apply);
-  sizeLabel.hidden = choice.style !== 'Boxes';
+  for (const control of [style, size, voxelSize, minPoints]) control.addEventListener('change', apply);
+  apply();
   const reasons = new Map();
   const explain = () => { note.textContent = reasons.get(choice.style) || ''; };
   style.addEventListener('change', explain);
@@ -94,7 +111,17 @@ export function pointStyle(parent, name, styles = ['Points', 'Boxes']) {
     option.textContent = reason ? `${name} — ${reason}` : name;
     explain();
   };
-  choice.actual = (m) => { const text = `자동 ${+m.toFixed(3)}`; if (size.placeholder !== text) size.placeholder = text; };
+  const grown = new Map();  // 점 묶음마다: 면이 너무 많아 고른 것보다 키운 칸
+  choice.actual = (m, what) => {
+    if (choice.style === 'Voxels') {
+      grown.set(what, m > choice.boxSize * 1.01 ? m : 0);
+      const most = Math.max(...grown.values()), text = most ? `Size (면이 많아 ${Math.round(most * 100)} cm 로 그린다) ` : 'Size ';
+      if (voxelLabel.firstChild.data !== text) voxelLabel.firstChild.data = text;
+      return;
+    }
+    const text = `자동 ${+m.toFixed(3)}`;
+    if (size.placeholder !== text) size.placeholder = text;
+  };
   return choice;
 }
 

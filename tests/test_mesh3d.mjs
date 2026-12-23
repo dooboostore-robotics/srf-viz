@@ -1,6 +1,6 @@
 // www/mesh3d.js 시험 (node): nvblox_msgs/Mesh 의 바이트 풀기 (배치는 srf-engine src/net/topic_codec.cpp) · 블록 바꾸기. C++ 쪽은 tests/core/test_block_mesh.cpp
 import assert from 'node:assert/strict';
-import { BlockMesh, decodeMesh, holeAlpha } from '../www/mesh3d.js';
+import { BlockMesh, decodeMesh } from '../www/mesh3d.js';
 
 const reader = (bytes) => {  // app.js 의 Reader 와 같은 모양
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -50,11 +50,3 @@ assert.deepEqual([mesh.triangles, mesh.bounds()], [0, null]);
 assert.equal(mesh.apply({ ...next, seq: 4 }), false);  // 3 이 빠졌다
 mesh.setBlock({ index: [0, 0, 0], position: new Float32Array(9), normal: new Int8Array(12), color: new Uint8Array(12), triangles: new Uint32Array([0, 1, 3]) }, 0.24);
 assert.equal(mesh.triangles, 0);  // 꼭짓점을 벗어난 번호
-
-// 불러온 채운 면: a = 구멍의 지름 (1.41 m → 74). 셈과 "이 지름까지"
-const hole = new BlockMesh();
-hole.setBlock({ index: [0, 0, 0], position: new Float32Array(9), normal: new Int8Array(12), color: new Uint8Array(12).fill(74), triangles: new Uint32Array([0, 1, 2]) }, 1);
-assert.deepEqual([hole.triangles, hole.filled, hole.sizes], [1, 1, true]);
-assert.deepEqual([1.3, 1.6, 10, Infinity, 0].map((d) => Math.round(holeAlpha(d) * 255)), [72, 75, 102, 102, -255]);
-hole.setBlock({ index: [0, 0, 0], position: new Float32Array(0), normal: new Int8Array(0), color: new Uint8Array(0), triangles: new Uint32Array(0) }, 1);
-assert.deepEqual([hole.triangles, hole.filled], [0, 0]);

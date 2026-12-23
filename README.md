@@ -162,7 +162,7 @@ Only this PC can open it. For a phone or another PC add `--bind 0.0.0.0`, then o
 
 ![Web viewer, two robots on one floor map with a per-robot display table](docs/images/multi-robot-2d.png)
 
-3D points (map, 3D map surface, point clouds) are drawn with WebGL on the GPU, falling back to Canvas 2D; the 3D map can also be drawn as boxes or faces (`Style`: `Points` · `Boxes` · `Mesh`, `Size (m)`). Driving (panel and W/A/S/D keys) is the `teleop` plugin of [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop); the stand-alone viewers here do not have it.
+3D points (map, 3D map surface, point clouds) are drawn with WebGL on the GPU, falling back to Canvas 2D; the 3D map can also be drawn as boxes, voxels or faces (`Style`: `Points` · `Boxes` · `Voxels` · `Mesh`, `Size`, `Min points`). Driving (panel and W/A/S/D keys) is the `teleop` plugin of [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop); the stand-alone viewers here do not have it.
 
 A small C++ gateway (no Qt) serves the page and relays topics, commands and JSON RPC over WebSocket; every panel is a JS plugin (`www/plugins/*.js`) with a C++ side, `srf_viz::web::VizWebPlugin`, whose `configure()` adds the topics, RPCs and static folder the panel needs — the same shape as the Qt and terminal plugins. Details: [docs/web.md](docs/web.md#the-c-side--vizwebplugin).
 
