@@ -18,7 +18,7 @@
 #include "srf_engine/net/origin.hpp"
 #include "srf_engine/msgs/rcl_interfaces.hpp"
 #include "srf_engine/parameter_rpc.hpp"
-#include "srf_engine/control/controller_manager_node.hpp"
+#include "srf_engine/msgs/controller_manager_msgs.hpp"
 
 namespace srf_viz::web {
 
@@ -379,7 +379,7 @@ void register_default_web_rpc(WebRpc& rpc, srf_engine::Context& context) {
   });
 
   rpc.add("controller/switch", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
-    srf_engine::control::SwitchControllerRequest request;
+    srf_engine::msgs::controller_manager_msgs::SwitchControllerRequest request;
     for (const auto& item : params["start"].as_array()) {
       request.start_controllers.push_back(item.as_string());
     }
@@ -387,8 +387,8 @@ void register_default_web_rpc(WebRpc& rpc, srf_engine::Context& context) {
       request.stop_controllers.push_back(item.as_string());
     }
     request.strictness = params["strictness"].as_int(1);
-    const auto response = context.services().call<srf_engine::control::SwitchControllerRequest,
-                                                  srf_engine::control::SwitchControllerResponse>(
+    const auto response = context.services().call<srf_engine::msgs::controller_manager_msgs::SwitchControllerRequest,
+                                                  srf_engine::msgs::controller_manager_msgs::SwitchControllerResponse>(
         "controller_manager/switch_controller", request);
     srf_engine::Json result = srf_engine::Json::object();
     result["ok"] = response.ok;

@@ -8,7 +8,7 @@
 #include "srf_engine/math.hpp"
 #include "srf_engine/msgs/rcl_interfaces.hpp"
 #include "srf_engine/parameter_rpc.hpp"
-#include "srf_engine/control/controller_manager_node.hpp"
+#include "srf_engine/msgs/controller_manager_msgs.hpp"
 #include "srf_engine/net/net_peer.hpp"
 #include "srf_engine/net/origin.hpp"
 #include "srf_engine/net/topic_codec.hpp"
@@ -496,14 +496,14 @@ std::optional<srf_engine::ParamValue> VizModel::get_parameter(const std::string&
 bool VizModel::switch_controller(const std::vector<std::string>& start,
                                  const std::vector<std::string>& stop, int strictness,
                                  std::string& error) {
-  srf_engine::control::SwitchControllerRequest request;
+  srf_engine::msgs::controller_manager_msgs::SwitchControllerRequest request;
   request.start_controllers = start;
   request.stop_controllers = stop;
   request.strictness = strictness;
   try {
     const auto response =
-        node_.call_service<srf_engine::control::SwitchControllerRequest,
-                           srf_engine::control::SwitchControllerResponse>(
+        node_.call_service<srf_engine::msgs::controller_manager_msgs::SwitchControllerRequest,
+                           srf_engine::msgs::controller_manager_msgs::SwitchControllerResponse>(
             "controller_manager/switch_controller", request);
     error = response.message;
     return response.ok;
