@@ -2,6 +2,7 @@
 // 색 점 묶음을 보는 독립 3D 위젯 (자기 궤도 카메라): RViz PointCloud2 의 Style — Points (점) · Boxes (칸을 꽉 채운 상자) — 와 Size (m), 그리고 Voxels (고른 크기의 칸 + 테두리, 점이 Min points 개 이상인 칸만).
 // 왼쪽 끌기 = 돌리기, 오른쪽 · Shift 끌기 = 옮기기, 휠 = 확대. CPU 로 그린다 (core/point_boxes.hpp). 웹은 www/points3d.js.
 #include <QImage>
+#include <QMap>
 #include <QMatrix4x4>
 #include <QPoint>
 #include <QString>
@@ -16,6 +17,7 @@
 
 class QComboBox;
 class QLabel;
+class QTimer;
 
 namespace srf_viz::qt {
 
@@ -36,6 +38,7 @@ class PointCloudView : public QWidget {
   [[nodiscard]] const QString& style_name() const { return style_; }
   void set_layer_painted(std::size_t layer, bool painted);  // 이 층은 painter 가 그린다 (면이 있다). 아니면 점으로 보인다
   void disable_style(const QString& style, const QString& reason);  // 못 고르는 Style 을 흐리게, 까닭을 옆에 ("" = 다시 고를 수 있다)
+  void tell(const QString& text);  // 지금 Style 의 형편을 옆에 (받는 중 40 % …)
   void set_box_size(double meters);  // Boxes · Voxels 의 한 변. 0 = 자동
   void set_min_points(int count);    // 점이 이만큼 든 칸만
   // Style · Size (m) 칸. 고른 값은 QSettings "srf"/"viz" 의 <settings_key>/style · size · voxel_size · min_points 에 남는다 (웹 util.js 의 pointStyle)
@@ -45,7 +48,8 @@ class PointCloudView : public QWidget {
   void fit();
   void set_caption(const QString& caption);  // 왼쪽 위 글
   // 점 · 상자와 같은 깊이 버퍼에 먼저 칠한다 (플러그인의 면)
-  using Painter = std::function<void(const core::ScreenMatrix& screen, core::PointCanvas& canvas)>;
+  //   moving = 카메라가 움직이는 중: 느린 그림은 줄여 그리고 true 를 돌려준다 → 멈추면 다시 부른다
+  using Painter = std::function<bool(const core::ScreenMatrix& screen, core::PointCanvas& canvas, bool moving)>;
   void set_painter(Painter painter);
 
   void refresh();  // painter 가 그릴 것이 바뀌었다
@@ -79,6 +83,8 @@ class PointCloudView : public QWidget {
   Layer& at(std::size_t layer);
   [[nodiscard]] bool solid_cells() const { return style_ == "Boxes" || style_ == "Voxels"; }
   void build_boxes();
+  void explain();
+  void moved();
   void draw_layers(const core::ScreenMatrix& screen, core::PointCanvas& canvas) const;
 
   std::vector<Layer> layers_;
@@ -93,9 +99,13 @@ class PointCloudView : public QWidget {
   Painter painter_;
   QComboBox* style_box_ = nullptr;
   QLabel* style_note_ = nullptr;
+  QMap<QString, QString> reasons_;  // 못 고르는 Style → 까닭
+  QString told_;
+  QTimer* still_ = nullptr;  // 도는 동안은 움직이는 중
   QPoint last_;
   QImage scene_image_;  // 메인 장면의 상자 · 면 그림: 카메라 · 데이터가 그대로면 다시 쓴다 (장면은 초마다 30 번 다시 그린다)
   QMatrix4x4 scene_matrix_;
+  bool scene_rough_ = false;  // 줄여 그린 그림이다
 };
 
 }  // namespace srf_viz::qt

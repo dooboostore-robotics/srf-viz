@@ -167,6 +167,9 @@ A single WebSocket (`/ws`) carries both **binary** and **text** frames.
 |---|---|---|
 | Gateway → browser | binary `kFrameTopic = 1` | Topic message. body = `[u8 type][u16 topic_len][topic][u8 kind][payload]` (same `net_protocol.hpp` definition as PeerNetwork, minus the length prefix) |
 | Browser → gateway | binary `kFramePublish = 2` | Published by the browser (`cmd_vel_teleop` Twist, JointState …). The gateway publishes to its local Context → PeerNetwork → robot. Twist uses `QOS_COMMAND`, everything else `QOS_DEFAULT` |
+| Gateway → browser | binary `kWebPart = 100` | One 64 KiB part of a message over 256 KiB: `[u8 100][u32 number][u32 offset][u32 total][bytes]`. Small topics go in between; `app.js` puts the parts together and the topic callback runs once. Only for `/ws?parts=1`: a tab still running an older `app.js` gets whole messages |
+| Browser → gateway | text | `{"type":"listen","topics":[…]}`: the `on_demand` topics this browser shows now |
+| Gateway → browser | text | `{"type":"incoming","items":[{topic, origin, part}]}`: large messages on their way from the robot. `{"type":"changed","topic","origin"}`: an `on_demand` topic changed while this browser did not listen |
 | Both | text | JSON RPC requests and responses, RPC events, robot status `{"type":"robot","connected":true}` |
 
 `kind` is the message type number: Twist 1, String 2, TF 3, Scan 4, Imu 5, Odometry 6, JointState 7, Grid 8, Path 9, Diagnostics 10, Log 11, Pose 12, PoseCov 13, Empty 14, Bool 15, Image 17, ParameterEvent 18, MapMarkers 19, DiagnosticStatus 20, PointCloud2 21, NavSatFix 22, CameraInfo 23 (1–63 reserved for SRF, 64–255 user types).
@@ -182,6 +185,7 @@ On startup the gateway subscribes to a default list and forwards it to browsers:
 - A project main adds `{name, kind, QoS}` to `VizWebOptions::forward_topics` (same name overrides; source `project`).
 - Browser plugins can also add topics at runtime via the RPC `topic/register` (source = plugin name).
 - For **latched** QoS topics (maps, status strings, `tf_static` …) the gateway holds the last value and sends it **immediately even to browsers that connect late** (`tf_static` arrives split per publisher, so up to 64 of them are kept). The cache is cleared when the robot disconnects.
+- **`on_demand`** latched topics (the mesh and splats of a loaded map, tens of MB) go only to browsers that listen, once each: nothing is sent before the style is chosen, and coming back to it sends nothing again. The gateway subscribes at the first listener and then stays subscribed, so a changed map is fetched again even if nobody looks.
 - High-rate topics are thinned to the display rate: `tf` 50 Hz, `joint_states` 30 Hz, `odom`·`odometry/filtered` 20 Hz, `local_plan` 10 Hz. With no browser connected, frames are not even built.
 
 Strings in binary payloads use a `u16` length; from 65535 bytes on, `0xFFFF` + `u32` length (same as the engine's `rpc_codec`).
@@ -203,7 +207,7 @@ Low-rate commands (maps, parameters, actions) go as JSON RPC in text frames. A g
 | method | params | SRF service / action called |
 |---|---|---|
 | `topic/list` | — | gateway topic list (`name, kind, source, subscribed, qos`) |
-| `topic/register` | `name, kind, qos(default/sensor/latched/command/keep_all), source, subscribe` | add a topic to forward to browsers |
+| `topic/register` | `name, kind, qos(default/sensor/latched/command/keep_all), source, subscribe, on_demand` | add a topic to forward to browsers |
 | `topic/subscribe`, `topic/unsubscribe` | `name` | toggle subscription |
 | `params/get` | `node, names: [...]` | `<node>/get_parameters` |
 | `params/set` | `node, parameters: {name: value}` (reads the current type first to preserve int/double) | `<node>/set_parameters` |
@@ -291,6 +295,7 @@ A plugin that only needs its JS (no topics, RPCs or folder of its own) is regist
 | `urlState` | `get(name)` · `set(name, value)` (`null` = default) · `list` · `setList` · `flag` · `setFlag`: this plugin's view choices in the address (above). Read each name once in `init`, or it is dropped |
 | `latest(name)` | Last value of a topic |
 | `registerTopic({name, kind, qos, source, subscribe})`, `subscribeTopic(name)`, `unsubscribeTopic(name)`, `refreshTopics()` | Manage gateway topics |
+| `receivingText(name, origin?)` | `로봇에서 40 %` or `화면으로 40 %` while a large message of that topic is arriving, else `''` |
 | `rpc(method, params, timeoutMs=10000, app?)` → `Promise` | JSON RPC (rejects on failure). `app` = a robot tag `name#id` to call that robot instead of the focused one |
 | `robots()` · `robotLabel(origin)` · `setRobotVisible(origin, on)` · `focusRobot()` / `reference()` · `setFocusRobot(origin)` · `drawingRobot()` | Connected robots `{origin, name, id, visible, label}`, their label `name#id`, the draw toggle, the reference ★ (set it — also makes it a target), and the robot an overlay is being drawn for (inside `draw2d` / `draw3d`) |
 | `targets()` · `isTarget(origin)` · `setTarget(origin, on)` · `selectAllTargets()` · `selectNoTargets()` · `targetsText()` | The header targets (tags), edit them (the last target cannot be removed; "none" keeps only ★), and the "★ robot1(…) +1" text. Events: `robot-targets` (targets or ★ changed), `robot-focus` (★ changed) |
@@ -320,7 +325,9 @@ A plugin tab with its own canvas and camera calls the same renderer: `import { d
 
 Meshes (`nvblox_msgs/Mesh`, kind 24: only the blocks that changed) work the same way: `import { BlockMesh, drawMesh } from '../mesh3d.js'`, `mesh.apply(message)` in the `onTopic` callback, then `drawMesh(context2d, mesh, info, { frame, live, loaded })`; `false` = no WebGL, draw the points instead and say so. `apply` returns `false` when a message was lost (its `seq` skipped): ask the publisher for the whole mesh again. Subscribe with `qos: 'keep_all'` (the whole mesh comes in several messages) and only while the mesh is shown — without subscribers the publisher does not build it. `mesh.fill(diameter)` closes the holes that are left up to this diameter (m, `0` = as received) in a Web Worker (`www/hole_fill.js`) and draws them with the mesh; call it as often as you like, `mesh.holes` is the number closed (`null` while it works). The rule is the reconstruction node's: the ball around the hole is smaller than the diameter, least area, at most 1000 edges. About 7 % of the triangles it adds lie on the back of a face that is already there (measured on two maps).
 
-`import { topicPicker } from './topic_picker.js'` is one panel row that chooses a topic (RViz's Topic field): `topicPicker(body, host, { label, type: 'sensor_msgs/Imu', kind: 5, topic: 'imu/data', key: 'iphone.imu', qos, onMessage, onChange })` → `{ topic, available, choose(name) }`. The list holds the topics of that type the reference robot publishes; any name can be typed. The choice is remembered in this browser under `key` and wins over the default `topic`; a topic nobody publishes now says so. `onMessage` always gets the chosen topic; `listening: false` with `picker.listen(true / false)` receives it only while it is needed (large topics).
+`import { topicPicker } from './topic_picker.js'` is one panel row that chooses a topic (RViz's Topic field): `topicPicker(body, host, { label, type: 'sensor_msgs/Imu', kind: 5, topic: 'imu/data', key: 'iphone.imu', qos, onMessage, onChange })` → `{ topic, available, choose(name) }`. The list holds the topics of that type the reference robot publishes; any name can be typed. The choice is remembered in this browser under `key` and wins over the default `topic`; a topic nobody publishes now says so. `onMessage` always gets the chosen topic; `listening: false` with `picker.listen(true / false)` receives it only while it is needed (large topics); with `qos: 'latched'` the topic becomes `on_demand`.
+
+Gaussian splats (`PointCloud2` with the columns of a 3DGS `.ply`): `import { SplatCloud, drawSplats } from '../splats3d.js'`, `cloud.apply(message)`, then while drawing `if (cloud.ready()) drawSplats(context2d, cloud, info, { frame })`. Needs WebGL 2 (`cloud.failed`).
 
 `import { timeChart, axisLines } from './time_chart.js'` draws live lines, several cells on one time axis, for a tab: `const chart = timeChart(parent)`; put `chart.controls` (10 · 30 · 60 s, pause) into the tab's toolbar; `const cell = chart.cell({ title, unit, lines: axisLines(), gap, minRange, floor, wrap, digits, optional })`; `cell.push(message.header.stamp, [x, y, z])`; `chart.notice(text)` says in the middle why there is nothing; `chart.clear()` when another robot is chosen. The last 60 s are kept, lines are reduced to the least and the greatest value per pixel column, and nothing is drawn while the tab is hidden. `import { attitude } from './attitude.js'` draws a box with its x · y · z axes: `attitude(parent, [0.5, 1, 0.07]).set({ x, y, z, w })`.
 

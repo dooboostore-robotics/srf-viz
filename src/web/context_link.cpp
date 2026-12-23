@@ -133,8 +133,14 @@ struct ContextLink::Impl {
     if (handler) {
       handler(last);
     }
+    bool receiving = false;
     while (!status_stop.load()) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(500));
+      std::this_thread::sleep_for(std::chrono::milliseconds(250));
+      if (const auto* peer = context.peer_network(); peer != nullptr && incoming_handler) {
+        const auto incoming = peer->incoming();
+        if (!incoming.empty() || receiving) incoming_handler(incoming);
+        receiving = !incoming.empty();
+      }
       const bool now_connected = connected();
       if (now_connected == last) {
         continue;
@@ -196,6 +202,7 @@ struct ContextLink::Impl {
   std::map<std::string, std::set<std::string>> muted;  // 토픽 → 넘기지 않을 App 이름
   FrameHandler frame_handler;
   StatusHandler status_handler;
+  IncomingHandler incoming_handler;
   std::atomic<bool> started{false};
   std::atomic<bool> stopping{false};
   std::atomic<bool> status_stop{true};
@@ -214,6 +221,8 @@ void ContextLink::set_status_handler(StatusHandler handler) {
   std::lock_guard<std::mutex> lock(impl_->handler_mutex);
   impl_->status_handler = std::move(handler);
 }
+
+void ContextLink::set_incoming_handler(IncomingHandler handler) { impl_->incoming_handler = std::move(handler); }
 
 void ContextLink::start() { impl_->start(); }
 

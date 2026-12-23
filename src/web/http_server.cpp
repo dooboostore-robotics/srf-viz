@@ -169,7 +169,11 @@ bool read_request(int fd, std::string& request) {
 }  // namespace
 
 struct HttpServer::Client {
-  explicit Client(int socket_fd) : fd(socket_fd) {
+  Client(int socket_fd, bool joins_parts) : fd(socket_fd), parts(joins_parts) {
+#ifdef TCP_NOTSENT_LOWAT  // 커널에 몇 MB 를 먼저 쌓으면 작은 토픽이 그 뒤에 선다 (net_peer.cpp 의 configure_socket 과 같다)
+    const int unsent = 128 * 1024;
+    (void)::setsockopt(fd, IPPROTO_TCP, TCP_NOTSENT_LOWAT, &unsent, sizeof(unsent));
+#endif
     writer = std::thread([this] { writer_loop(); });
   }
 
@@ -182,35 +186,59 @@ struct HttpServer::Client {
     bool keep = false;  // 큐가 밀려도 먼저 버리지 않는다
   };
 
+  // newest: 같은 토픽 · 같은 App 의 기다리던 (보내던) 옛 것을 이것이 대신한다 (latched)
   void enqueue(std::uint8_t frame_opcode, std::shared_ptr<const std::vector<std::uint8_t>> frame,
-               std::string topic = {}, bool keep_all = false) {
-    const bool keep = keep_all || frame_opcode != 0x2 || keep_frame(topic);  // 글 (rpc 의 답) 도 버리지 않는다
+               std::string topic = {}, bool keep_all = false, bool newest = false) {
+    const bool keep = keep_all || newest || frame_opcode != 0x2 || keep_frame(topic);  // 글 (rpc 의 답) 도 버리지 않는다
     {
       std::lock_guard<std::mutex> lock(queue_mutex);
       if (!alive.load()) {
         return;
       }
+      const auto same = [&](const Item& item) { return item.opcode == 0x2 && item.topic == topic; };
       // 고주기 표시 토픽은 큐에 이미 있으면 자리에서 최신 값으로 교체한다 (지연 누적 방지).
       if (frame_opcode == 0x2 && latest_only(topic)) {
         for (auto it = queue.rbegin(); it != queue.rend(); ++it) {
-          if (it->opcode == 0x2 && it->topic == topic) {
+          if (same(*it)) {
             it->frame = std::move(frame);
             queue_cv.notify_one();
             return;
           }
         }
       }
-      queue.push_back(Item{frame_opcode, std::move(topic), std::move(frame), keep});
-      while (queue.size() > kMaxQueue) {
-        auto victim = std::find_if(queue.begin(), queue.end(),
-                                   [](const Item& item) { return !item.keep; });
+      if (newest) {
+        std::erase_if(queue, same);
+        std::erase_if(bulk, same);
+        if (sending.frame && same(sending) && replaced.insert(topic).second) sending = {};  // 두 번 이어서는 아니다: 느린 브라우저에서 자주 바뀌는 지도가 영영 안 가지 않게
+      }
+      // 큰 것은 뒷줄에서 조각으로: 앞줄 (작은 것) 이 비는 사이마다 하나씩. 같은 토픽은 차례를 지키려고 그 뒤에 선다
+      const bool behind = (sending.frame && same(sending)) || std::any_of(bulk.begin(), bulk.end(), same);
+      const bool big = parts && frame_opcode == 0x2 && (behind || frame->size() > kWebPartAbove);
+      (big ? bulk : queue).push_back(Item{frame_opcode, std::move(topic), std::move(frame), keep});
+      while (queue.size() + bulk.size() > kMaxQueue) {
+        const auto droppable = [](const Item& item) { return !item.keep; };
+        if (const auto victim = std::find_if(bulk.begin(), bulk.end(), droppable); victim != bulk.end()) {
+          bulk.erase(victim);
+          continue;
+        }
+        auto victim = std::find_if(queue.begin(), queue.end(), droppable);
         if (victim == queue.end()) {
+          if (queue.empty()) break;
           victim = queue.begin();
         }
         queue.erase(victim);
       }
     }
     queue_cv.notify_one();
+  }
+
+  // 그 토픽의 기다리던 · 보내던 것을 버린다. 있었으면 true
+  bool drop(const std::string& topic) {
+    std::lock_guard<std::mutex> lock(queue_mutex);
+    const auto same = [&](const Item& item) { return item.opcode == 0x2 && item.topic == topic; };
+    const bool was_sending = sending.frame && same(sending);
+    if (was_sending) sending = {};
+    return std::erase_if(queue, same) + std::erase_if(bulk, same) > 0 || was_sending;
   }
 
   void stop() {
@@ -239,17 +267,47 @@ struct HttpServer::Client {
 
   void writer_loop() {
     while (alive.load()) {
-      Item item;
+      std::vector<Item> batch;
+      Item part;
+      std::size_t offset = 0;
+      std::uint32_t number = 0;
       {
         std::unique_lock<std::mutex> lock(queue_mutex);
-        queue_cv.wait(lock, [this] { return !alive.load() || !queue.empty(); });
-        if (!alive.load() && queue.empty()) {
+        const auto idle = [this] { return queue.empty() && bulk.empty() && !sending.frame; };
+        queue_cv.wait(lock, [&] { return !alive.load() || !idle(); });
+        if (!alive.load() && idle()) {
           return;
         }
-        item = std::move(queue.front());
-        queue.pop_front();
+        while (!queue.empty() && batch.size() < 32) {
+          batch.push_back(std::move(queue.front()));
+          queue.pop_front();
+        }
+        if (!sending.frame && !bulk.empty()) {
+          sending = std::move(bulk.front());
+          bulk.pop_front();
+          sent = 0, ++part_number;
+        }
+        if (sending.frame) {
+          part = sending, offset = sent, number = part_number;
+          sent += kWebPartSize;
+          if (sent >= sending.frame->size()) {
+            replaced.erase(sending.topic);
+            sending = {};
+          }
+        }
       }
-      if (!websocket_send_frame(fd, item.opcode, *item.frame)) {
+      bool ok = true;
+      for (const auto& item : batch) ok = ok && websocket_send_frame(fd, item.opcode, *item.frame);
+      if (ok && part.frame) {
+        const std::size_t total = part.frame->size(), size = std::min(kWebPartSize, total - offset);
+        std::vector<std::uint8_t> body{kWebPart};
+        body.reserve(13 + size);
+        for (const std::size_t value : {std::size_t{number}, offset, total})
+          for (int i = 0; i < 4; ++i) body.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+        body.insert(body.end(), part.frame->begin() + static_cast<std::ptrdiff_t>(offset), part.frame->begin() + static_cast<std::ptrdiff_t>(offset + size));
+        ok = websocket_send_frame(fd, 0x2, body);
+      }
+      if (!ok) {
         alive.store(false);
         ::shutdown(fd, SHUT_RDWR);
         return;
@@ -262,7 +320,15 @@ struct HttpServer::Client {
   std::atomic<bool> closed{false};
   std::mutex queue_mutex;
   std::condition_variable queue_cv;
-  std::deque<Item> queue;
+  std::deque<Item> queue, bulk;  // bulk: 큰 것 (조각으로)
+  Item sending;                  // 조각으로 보내는 중인 것
+  std::size_t sent = 0;
+  std::uint32_t part_number = 0;
+  std::set<std::string> replaced;
+  const bool parts;  // 조각을 합칠 줄 아는 화면 (/ws?parts=1). 옛 app.js 를 띄워 둔 탭에는 전처럼 통째로 보낸다
+  // 아래는 cache_mutex_: 고른 동안만 받는 토픽 (set_on_demand) 가운데 이 화면이 듣는 것 · 이 화면이 마지막으로 받은 것 (낸 App 마다)
+  std::set<std::string> listens;
+  std::map<std::string, std::weak_ptr<const std::vector<std::uint8_t>>> given;
   std::thread writer;
 };
 
@@ -481,17 +547,16 @@ void HttpServer::handle_client(int fd, const std::string& peer) {
     //   브라우저는 끊길 때마다 받은 지도 등을 지워서 (clearRobotData) 캐시가 빈 때 지도가 안 나왔다
     const timeval no_timeout{};
     (void)::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &no_timeout, sizeof(no_timeout));
-    auto client = std::make_shared<Client>(fd);
+    auto client = std::make_shared<Client>(fd, target.find("parts=1") != std::string::npos);
     {
       std::lock_guard<std::mutex> lock(cache_mutex_);
       for (const auto& [topic_name, frames] : cache_) {
+        if (client->parts && on_demand_topics_.count(base_topic(topic_name)) != 0) continue;  // 듣는다고 할 때
         for (const auto& frame : frames) {
-          client->enqueue(0x2, frame, topic_name);
+          client->enqueue(0x2, frame, topic_name, true);
         }
       }
-    }
-    {
-      std::lock_guard<std::mutex> lock(clients_mutex_);
+      std::lock_guard<std::mutex> clients_lock(clients_mutex_);  // 캐시를 준 뒤 목록에 들기 전에 온 것을 놓치지 않게 함께
       clients_.push_back(client);
     }
     if (text_on_connect_) {
@@ -508,9 +573,14 @@ void HttpServer::handle_client(int fd, const std::string& peer) {
         break;
       }
       if (opcode == 0x1) {
+        const std::string text(payload.begin(), payload.end());
+        if (text.starts_with(R"({"type":"listen")")) {
+          if (const auto message = srf_engine::Json::parse(text)) listen(*client, *message);
+          continue;
+        }
         if (text_handler_) {
           std::weak_ptr<Client> weak = client;
-          text_handler_(std::string(payload.begin(), payload.end()),
+          text_handler_(text,
                         [weak](std::string reply) {
                           if (auto target = weak.lock()) {
                             auto frame = std::make_shared<const std::vector<std::uint8_t>>(
@@ -610,13 +680,49 @@ void HttpServer::serve_package(int fd, const std::string& target) {
   send_response(fd, 200, "OK", buffer.str(), content_type(path.string()));
 }
 
+namespace {
+// 화면이 들고 있는 그 토픽의 값은 옛 것이다
+std::shared_ptr<const std::vector<std::uint8_t>> changed_message(const std::string& wire) {
+  const std::string topic = base_topic(wire);
+  srf_engine::Json message = srf_engine::Json::object();
+  message["type"] = std::string("changed");
+  message["topic"] = topic;
+  message["origin"] = wire.size() > topic.size() ? wire.substr(topic.size() + 1) : std::string();
+  const std::string text = message.dump();
+  return std::make_shared<const std::vector<std::uint8_t>>(text.begin(), text.end());
+}
+}  // namespace
+
+void HttpServer::listen(Client& client, const srf_engine::Json& message) {
+  std::set<std::string> topics;
+  if (message["topics"].is_array())
+    for (const auto& topic : message["topics"].as_array()) topics.insert(topic.as_string());
+  std::lock_guard<std::mutex> lock(cache_mutex_);
+  if (message["fresh"].as_bool(false)) client.listens.clear(), client.given.clear();  // 화면이 받은 것을 비웠다
+  for (const auto& [topic_name, frames] : cache_) {
+    const std::string topic = base_topic(topic_name);
+    if (frames.empty() || on_demand_topics_.count(topic) == 0 || topics.count(topic) == 0 || client.listens.count(topic) != 0) continue;
+    if (client.given[topic_name].lock() == frames.back()) continue;  // 전에 받은 그대로다 (화면이 들고 있다)
+    client.given[topic_name] = frames.back();
+    client.enqueue(0x2, frames.back(), topic_name, false, true);
+  }
+  // 그만 듣는 토픽: 가던 것은 그만 보낸다 (화면도 모으던 것을 버린다)
+  std::erase_if(client.given, [&](const auto& entry) {
+    if (topics.count(base_topic(entry.first)) != 0 || !client.drop(entry.first)) return false;
+    client.enqueue(0x1, changed_message(entry.first));
+    return true;
+  });
+  client.listens = std::move(topics);
+}
+
 void HttpServer::broadcast_binary(std::vector<std::uint8_t> body) {
   const auto topic_name = frame_topic(body);
-  bool keep = topic_name && cacheable(*topic_name), keep_all = false;
+  bool keep = topic_name && cacheable(*topic_name), keep_all = false, on_demand = false;
   if (topic_name) {
     std::lock_guard<std::mutex> lock(cache_mutex_);
     keep = keep || latched_topics_.count(base_topic(*topic_name)) != 0;
     keep_all = keep_all_topics_.count(base_topic(*topic_name)) != 0;
+    on_demand = on_demand_topics_.count(base_topic(*topic_name)) != 0;
   }
   if (topic_name) {
     const int period = throttle_period_ms(*topic_name);
@@ -640,10 +746,13 @@ void HttpServer::broadcast_binary(std::vector<std::uint8_t> body) {
     return;  // 브라우저도 없고 캐시할 프레임도 아니면 만들지 않는다
   }
   auto frame = std::make_shared<const std::vector<std::uint8_t>>(std::move(body));
+  const std::string name = topic_name ? *topic_name : std::string{};
+  const bool newest = keep && base_topic(name) != "tf_static";
+  std::unique_lock<std::mutex> cache_lock(cache_mutex_, std::defer_lock);
   if (keep) {
-    std::lock_guard<std::mutex> lock(cache_mutex_);
-    auto& frames = cache_[*topic_name];
-    if (base_topic(*topic_name) == "tf_static") {
+    cache_lock.lock();
+    auto& frames = cache_[name];
+    if (!newest) {
       // 정적 TF는 발행자별로 나뉘어 오므로 모두 보관한다. 늦게 붙은 브라우저가
       // map→odom만 또는 URDF 고정 관절만 받아 스캔/맵이 사라지는 문제를 막는다.
       if (frames.size() >= 64) {
@@ -653,15 +762,21 @@ void HttpServer::broadcast_binary(std::vector<std::uint8_t> body) {
     } else {
       frames.assign(1, frame);
     }
+    std::lock_guard<std::mutex> lock(clients_mutex_);  // 캐시를 바꾼 사이 붙은 화면까지
+    clients = clients_;
   }
-  if (clients.empty()) {
-    return;
-  }
-  const std::string name = topic_name ? *topic_name : std::string{};
   for (const auto& client : clients) {
-    if (client && client->alive.load()) {
-      client->enqueue(0x2, frame, name, keep_all);
+    if (!client || !client->alive.load()) continue;
+    if (keep && on_demand && client->parts) {
+      if (client->listens.count(base_topic(name)) == 0) {
+        if (client->given.erase(name) != 0) {  // 듣지 않는 사이 바뀌었다: 들고 있던 것은 옛 것이다
+          client->enqueue(0x1, changed_message(name));
+        }
+        continue;
+      }
+      client->given[name] = frame;
     }
+    client->enqueue(0x2, frame, name, keep_all || keep, newest);
   }
 }
 
@@ -690,6 +805,16 @@ void HttpServer::set_latched(const std::string& topic, bool latched) {
     latched_topics_.erase(topic);
     std::erase_if(cache_, [&](const auto& entry) { return base_topic(entry.first) == topic; });  // 앱마다 따로 쌓인 것까지
   }
+}
+
+void HttpServer::set_on_demand(const std::string& topic) {
+  std::lock_guard<std::mutex> lock(cache_mutex_);
+  on_demand_topics_.insert(topic);
+}
+
+void HttpServer::forget(const std::string& topic) {
+  std::lock_guard<std::mutex> lock(cache_mutex_);
+  std::erase_if(cache_, [&](const auto& entry) { return base_topic(entry.first) == topic; });
 }
 
 void HttpServer::set_keep_all(const std::string& topic, bool keep_all) {

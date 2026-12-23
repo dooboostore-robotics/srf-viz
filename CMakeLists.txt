@@ -62,6 +62,7 @@ endforeach()
 add_library(srf_viz_core STATIC
   src/core/point_boxes.cpp
   src/core/block_mesh.cpp
+  src/core/splats.cpp
   src/core/hole_fill.cpp
   src/core/fill_choice.cpp
   src/core/worker.cpp
@@ -111,7 +112,7 @@ target_compile_options(srf_viz_core PRIVATE -Wall -Wextra -Wpedantic)
 set_source_files_properties(src/core/hole_fill.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)  # ARM 의 FMA 는 끝자리를 바꾼다: 웹과 같은 삼각형이 되게
 install(TARGETS srf_viz_core ARCHIVE DESTINATION lib)
 if(SRF_BUILD_TESTS)
-  add_executable(srf_viz_core_tests tests/core/test_core.cpp tests/core/test_map.cpp tests/core/test_point_boxes.cpp tests/core/test_block_mesh.cpp tests/core/test_hole_fill.cpp tests/core/test_fill_choice.cpp tests/core/test_presentation.cpp tests/core/test_time_chart.cpp ${SRF_VIZ_CORE_FEATURE_TESTS} tests/core/main.cpp)
+  add_executable(srf_viz_core_tests tests/core/test_core.cpp tests/core/test_map.cpp tests/core/test_point_boxes.cpp tests/core/test_block_mesh.cpp tests/core/test_splats.cpp tests/core/test_hole_fill.cpp tests/core/test_fill_choice.cpp tests/core/test_presentation.cpp tests/core/test_time_chart.cpp ${SRF_VIZ_CORE_FEATURE_TESTS} tests/core/main.cpp)
   target_include_directories(srf_viz_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
   target_link_libraries(srf_viz_core_tests PRIVATE srf_viz::core)
   add_test(NAME srf_viz_core_tests COMMAND srf_viz_core_tests)
@@ -122,6 +123,7 @@ if(SRF_BUILD_TESTS)
     add_test(NAME srf_viz_url_state_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_url_state.mjs)
     add_test(NAME srf_viz_time_chart_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_time_chart.mjs)
     add_test(NAME srf_viz_hole_fill_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_hole_fill.mjs)
+    add_test(NAME srf_viz_splats3d_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_splats3d.mjs)
     add_test(NAME srf_viz_mesh3d_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mesh3d.mjs)
     add_test(NAME srf_viz_topic_picker_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_topic_picker.mjs)
   endif()

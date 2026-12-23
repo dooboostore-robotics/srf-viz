@@ -1062,6 +1062,52 @@ function sendString(topicName, text) {
   writer.str(text);  // u16 길이: 65535 바이트까지 — 긴 것은 부르는 쪽이 나눠 보낸다
   return sendBinary(topicName, 2, writer.data);
 }
+// 게이트웨이 → 화면의 큰 메시지 (불러온 지도의 면 · 스플랫, 큰 점 구름): 조각으로 와서 여기서 합친다 — 작은 토픽이 그 사이에 온다 (형식: srf_viz/web/websocket.hpp)
+const PART = 100;
+let joining = null;  // 모으는 중인 것 { number, topic, origin, body, got }
+let incoming = [];   // 로봇 → 게이트웨이에서 오는 중인 것 [{ topic, origin, part }]
+const splitWire = (wire) => { const nul = wire.indexOf('\0'); return nul < 0 ? [wire, ''] : [wire.slice(0, nul), wire.slice(nul + 1)]; };
+function joinPart(buffer) {  // 다 모이면 메시지를, 아니면 null
+  const head = new DataView(buffer), number = head.getUint32(1, true), offset = head.getUint32(5, true), total = head.getUint32(9, true), bytes = new Uint8Array(buffer, 13);
+  if (offset === 0) {
+    const reader = new Reader(buffer.slice(13));
+    reader.u8();
+    const [topicName, origin] = splitWire(reader.str());
+    joining = { number, topic: topicName, origin, body: new Uint8Array(total), got: 0 };
+  }
+  if (joining?.number !== number || joining.got !== offset) return null;  // 그만 듣기로 한 것의 남은 조각
+  joining.body.set(bytes, offset);
+  joining.got += bytes.length;
+  updateTopicRow(joining.topic, 0);
+  if (joining.got < total) return null;
+  const whole = joining.body.buffer;
+  joining = null;
+  return whole;
+}
+// 그 토픽의 큰 메시지가 얼마나 왔나: '로봇에서 40 %' · '화면으로 40 %' ('' = 오는 중이 아니다)
+function receivingText(topicName, origin = '') {
+  const same = (item) => item.topic === topicName && (!origin || !item.origin || item.origin === origin), percent = (part) => `${Math.min(99, Math.floor(100 * part))} %`;
+  if (joining && same(joining)) return '화면으로 ' + percent(joining.got / joining.body.length);
+  const item = incoming.find(same);
+  return item ? '로봇에서 ' + percent(item.part) : '';
+}
+// 고른 동안만 듣는 토픽 (onTopic 의 onDemand — 수십 MB 인 latched): 듣는 것의 목록을 알리면 게이트웨이가 마지막 것부터 준다
+const onDemand = new Map();  // 토픽 → 듣는 부품 수
+function tellListening(fresh = false) {  // fresh: 받아 둔 것을 비웠다 (로봇이 끊겼다 붙었다) — 처음부터 다시 받는다
+  if (state.ws?.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify({ type: 'listen', fresh, topics: [...onDemand.keys()] }));
+}
+function listenOnDemand(topicName, change) {
+  const count = (onDemand.get(topicName) ?? 0) + change;
+  if (count > 0) onDemand.set(topicName, count); else onDemand.delete(topicName);
+  if (count === (change > 0 ? 1 : 0)) tellListening();
+}
+function forgetLatest(topicName, origin) {  // 듣지 않는 사이 바뀌었거나 보내다 그만두었다: 들고 있던 값 · 모으던 조각은 옛 것이다
+  if (joining?.topic === topicName) joining = null;
+  state.latestByOrigin.get(topicName)?.delete(origin);
+  if (sharedLatest.get(topicName)) sharedLatest.delete(topicName);
+  if (origin) robots.get(origin)?.latest.delete(topicName);
+}
+
 function onTopic(topicName, callback, options = {}) {
   if (currentPluginEntry) {
     const source = currentPluginEntry.title || currentPluginEntry.name || 'plugin';
@@ -1094,7 +1140,8 @@ function onTopic(topicName, callback, options = {}) {
       try { callback(latest, origin); } catch (error) { console.error(error); }
     }
   }
-  return () => state.subscribers.get(topicName)?.delete(callback);
+  if (options.onDemand) listenOnDemand(topicName, 1);
+  return () => { if (state.subscribers.get(topicName)?.delete(callback) && options.onDemand) listenOnDemand(topicName, -1); };
 }
 
 function emit(topicName, value, origin = '', focused = true, onlyFocusedSubscribers = false) {
@@ -2301,11 +2348,11 @@ async function refreshTopics() {
   }
 }
 
-async function registerTopic({ name, kind, qos = 'default', source, subscribe = true }) {
+async function registerTopic({ name, kind, qos = 'default', source, subscribe = true, onDemand: demand = false }) {
   if (!name) throw new Error('topic 이름이 필요하다');
   if (!Number.isInteger(kind)) throw new Error('topic kind가 필요하다');
   const owner = source || currentPluginEntry?.title || currentPluginEntry?.name || 'plugin';
-  const params = { name, kind, qos, source: owner, subscribe };
+  const params = { name, kind, qos, source: owner, subscribe, on_demand: demand };
   registeredTopics.set(`${owner}:${name}`, params);  // 재연결 때 다시 등록
   const response = await rpc('topic/register', params);
   if (!response.ok) throw new Error(response.error || 'topic register 실패');
@@ -2386,6 +2433,7 @@ const host = {
     return () => { const index = view3dTools.indexOf(tool); if (index >= 0) view3dTools.splice(index, 1); };
   },
   registerTopic,
+  receivingText,  // (토픽, 꼬리표) → 큰 메시지가 오는 중이면 '화면으로 40 %'
   topicInfo(name) { return topicCatalog.get(name); },  // { name, kind, qos, source, subscribed } — 게이트웨이가 아는 그대로
   subscribeTopic(name) { return setTopicSubscribed(name, true); },
   unsubscribeTopic(name) { return setTopicSubscribed(name, false); },
@@ -2695,7 +2743,7 @@ function updateTopicRow(topicName, kind) {
     insertTopicEntry(entry);
   }
   const stats = state.stats.get(topicName);
-  entry.hz.textContent = stats && stats.hz ? stats.hz.toFixed(1) : '-';
+  entry.hz.textContent = receivingText(topicName) || (stats && stats.hz ? stats.hz.toFixed(1) : '-');
   if (openTopicName === topicName && performance.now() - modalLastUpdate > 500) {
     modalLastUpdate = performance.now();
     const info = topicCatalog.get(topicName);
@@ -2704,6 +2752,7 @@ function updateTopicRow(topicName, kind) {
 }
 
 function handleFrame(buffer) {
+  if (new Uint8Array(buffer, 0, 1)[0] === PART && !(buffer = joinPart(buffer))) return;
   let frame;
   try {
     frame = decodeFrame(buffer);
@@ -2713,6 +2762,7 @@ function handleFrame(buffer) {
   }
   if (frame.type !== 1) return;
   if (!frame.origin && selfOrigin) frame.origin = selfOrigin;  // viz 자신이 낸 것: App 목록 · 대상 고르기에 viz 도 App 하나로
+  if (joining?.topic === frame.topic && (!joining.origin || joining.origin === frame.origin)) joining = null;  // 보내던 것을 버리고 새 것을 통째로 보냈다
   const focused = isFocused(frame.origin);
   if (focused) {
     state.robotConnected = true;
@@ -2771,6 +2821,8 @@ setInterval(() => {
 let robotStatsTick = performance.now();
 
 function clearRobotData() {
+  joining = null;
+  incoming = [];
   sharedLatest.clear();
   state.latestByOrigin.clear();
   state.stats.clear();
@@ -2797,15 +2849,16 @@ function updateWsStatus() {
   $('ws-text').textContent = state.wsOpen ? 'websocket' : 'websocket offline';
 }
 
-let connectedBefore = false;
+let connectedBefore = false, robotWasAway = false;
 function connect() {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
-  const socket = new WebSocket(`${scheme}://${location.host}/ws`);
+  const socket = new WebSocket(`${scheme}://${location.host}/ws?parts=1`);
   socket.binaryType = 'arraybuffer';
   state.ws = socket;
   socket.onopen = () => {
     state.wsOpen = true;
     updateWsStatus();
+    tellListening();
     if (connectedBefore) {  // 재연결 (시뮬레이터·게이트웨이가 껐다 켜졌다): 게이트웨이의 topic 등록이 비었을 수 있다 → 플러그인이 등록했던 것을 다시 등록
       for (const params of registeredTopics.values()) {
         rpc('topic/register', params).catch(() => {});
@@ -2858,9 +2911,18 @@ function connect() {
           }
           return;
         }
+        if (message.type === 'incoming') {
+          for (const { topic: name } of incoming) updateTopicRow(name, 0);
+          incoming = message.items;
+          for (const { topic: name } of incoming) updateTopicRow(name, 0);
+          return;
+        }
+        if (message.type === 'changed') return forgetLatest(message.topic, message.origin);
         if (message.type === 'robot') {
           const connected = Boolean(message.connected);
           if (!connected) clearRobotData();
+          else if (robotWasAway) tellListening(true);
+          robotWasAway = !connected;
           state.robotConnected = connected;
           updateRobotStatus();
         }

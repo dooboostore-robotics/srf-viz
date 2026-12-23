@@ -52,6 +52,7 @@ export function input(parent, placeholder = '') {
 // 점 묶음 그리는 모양 고르기 (RViz PointCloud2 의 Style · Size (m)): { style, boxSize, minPoints } 를 points3d.js 의 drawPoints 에 넘긴다. 주소의 name=Style,크기 (Voxels 는 Voxels,크기,최소 점 수) 에 남는다.
 //   Boxes = 크기를 점에서 찾거나 적는다 · Voxels = 고른 크기의 칸 (Boxes 와 크기를 따로 기억한다), 점이 Min points 개 이상인 칸만, 칸마다 테두리
 //   actual(m, 무엇): 실제로 쓴 칸 — Boxes 는 자동일 때 빈 칸 안내 글로, Voxels 는 고른 것보다 커졌을 때만 Size 옆에 (무엇 = 점 묶음마다) · disable(말, 까닭): 지금 못 고르는 Style 을 흐리게, 까닭을 옆에 ('' = 다시 고를 수 있다)
+//   tell(글): 지금 Style 의 형편을 옆에 (받는 중 40 % …)
 //   styles: 고를 말들 — 첫째가 처음 값 (points3d.js 가 모르는 말은 부른 쪽이 직접 그린다, 예: 'Mesh')
 const VOXEL_SIZES = [0.02, 0.05, 0.1, 0.2], VOXEL_SIZE = 0.05;  // m — Qt 의 point_cloud_view.cpp 와 같다
 export function pointStyle(parent, name, styles = ['Points', 'Boxes', 'Voxels']) {
@@ -101,7 +102,9 @@ export function pointStyle(parent, name, styles = ['Points', 'Boxes', 'Voxels'])
   for (const control of [style, size, voxelSize, minPoints]) control.addEventListener('change', apply);
   apply();
   const reasons = new Map();
-  const explain = () => { note.textContent = reasons.get(choice.style) || ''; };
+  let told = '';
+  const explain = () => { note.textContent = reasons.get(choice.style) || told; };
+  choice.tell = (text) => { if (text !== told) { told = text; explain(); } };
   style.addEventListener('change', explain);
   choice.disable = (name, reason) => {
     if ((reasons.get(name) ?? '') === reason) return;

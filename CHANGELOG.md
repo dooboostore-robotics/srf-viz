@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Gaussian splats of a loaded map as a 3D map `Style`: web `www/splats3d.js` (WebGL 2, sorted in a worker), Qt `core/splats.hpp` (CPU, half size while the camera moves). `PointCloudView::set_painter` gets `moving` and returns whether the picture is rough.
+- Web gateway: large messages go to the browser in 64 KiB parts with the small topics in between, and `on_demand` topics (`topicPicker` with `listening: false, qos: 'latched'`) only to the browsers that show them. `host.receivingText(topic)` says how much has arrived.
 - 3D point clouds as boxes (web and Qt), with the words of RViz's PointCloud2 display: `Style` `Points` · `Boxes`, `Size (m)` (automatic by default). Web: `info.drawPoints({style, boxSize})`, also for a plugin's own canvas (`www/points3d.js`), `pointStyle` in `util.js`, `addSceneControl(element, '3d')`. Qt: `PointCloudView` widget and `SceneView::add_underlay`. `VizWebPluginInfo::options` carries values an app sets to the plugin's JS (`init(host, entry)`, `entry.options`).
 - `Style` `Voxels` for 3D point clouds (web and Qt): one cube with a thin rim per cell of a fixed grid that holds at least `Min points` points, `Size` 2 · 5 · 10 · 20 cm (5 cm at first). Same cells as `Boxes`, which finds its size from the points. Web: `drawPoints({style: 'Voxels', boxSize, minPoints})`.
 - 3D meshes (`nvblox_msgs/Mesh`, block by block) for viewer plugins: `www/mesh3d.js` (WebGL) and `core/block_mesh.hpp` (CPU, for Qt). Seen faces are drawn from both sides, filled ones (never seen, alpha 0.5 · 0.4) from the front only.

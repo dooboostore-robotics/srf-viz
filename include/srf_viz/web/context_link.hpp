@@ -29,6 +29,7 @@ class ContextLink {
 
   using FrameHandler = std::function<void(const srf_engine::net::Frame&)>;
   using StatusHandler = std::function<void(bool)>;
+  using IncomingHandler = std::function<void(const std::vector<srf_engine::net::IncomingMessage>&)>;
 
   explicit ContextLink(srf_engine::Context& context);
   ~ContextLink();
@@ -38,6 +39,8 @@ class ContextLink {
 
   void set_frame_handler(FrameHandler handler);
   void set_status_handler(StatusHandler handler);
+  // 로봇에서 조각으로 받고 있는 큰 메시지: 있는 동안 0.25 초마다, 다 받으면 빈 것으로 한 번. start() 전에 부른다
+  void set_incoming_handler(IncomingHandler handler);
   void start();
   // 같은 이름이 이미 구독 중이면 false. 성공하면 true.
   bool subscribe(const TopicSpec& topic);

@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "srf_engine/util/json.hpp"
 #include "srf_viz/web/web_auth.hpp"
 
 namespace srf_engine::net {
@@ -47,6 +48,10 @@ class HttpServer {
   void clear_cache();
   // 래치(TransientLocal) 토픽: 마지막 프레임을 보관했다가 늦게 붙은 브라우저에 준다 (지도·지도 마커 …).
   void set_latched(const std::string& topic, bool latched);
+  // latched 가운데 큰 것 (불러온 지도의 면 · 스플랫, 수십 MB): 그 토픽을 듣는다고 알린 브라우저에게만 준다 ({"type":"listen","topics":[…]}).
+  //   이미 받은 그대로면 다시 주지 않고, 듣지 않는 사이 바뀌면 바뀌었다고만 알린다 ({"type":"changed"})
+  void set_on_demand(const std::string& topic);
+  void forget(const std::string& topic);  // 구독을 끊었다: 들고 있던 마지막 것을 놓는다
   // KEEP_ALL 토픽 (여러 장으로 나뉘어 오는 메시): 브라우저가 느려 큐가 차도 다른 토픽부터 버린다.
   void set_keep_all(const std::string& topic, bool keep_all);
   // 새 WebSocket 클라이언트가 붙을 때 보낼 현재 상태(예: 로봇 연결 여부).
@@ -61,6 +66,7 @@ class HttpServer {
  private:
   struct Client;
   void accept_loop();
+  void listen(Client& client, const srf_engine::Json& message);
   void handle_client(int fd, const std::string& peer);
   bool admit(int fd, const std::string& peer, const std::string& method, const std::string& target, const HttpHeaders& headers);
   bool serve_static(int fd, const std::string& target);
@@ -94,7 +100,7 @@ class HttpServer {
   // 고주기 토픽(tf/scan/odom)은 다음 메시지가 금방 오므로 캐시하지 않는다.
   // tf_static만 발행자별로 여러 프레임을 보관한다.
   std::mutex cache_mutex_;
-  std::set<std::string> latched_topics_, keep_all_topics_;  // cache_mutex_로 보호
+  std::set<std::string> latched_topics_, keep_all_topics_, on_demand_topics_;  // cache_mutex_로 보호
   std::map<std::string, std::vector<std::shared_ptr<const std::vector<std::uint8_t>>>> cache_;
   // 브라우저 전송 주기 제한: 렌더(60fps)보다 자주 보내봐야 큐만 쌓인다.
   std::mutex throttle_mutex_;

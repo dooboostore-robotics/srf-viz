@@ -9,10 +9,12 @@
 #include <QSettings>
 #include <QSpinBox>
 #include <QStandardItemModel>
+#include <QTimer>
 #include <QWheelEvent>
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "srf_viz/qt/background.hpp"
 
@@ -27,7 +29,10 @@ QImage to_image(const core::PointCanvas& canvas, QRgb background) {
     const auto* pixel = &canvas.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(canvas.width)];
     for (int x = 0; x < canvas.width; ++x) {
       const auto value = pixel[x].load(std::memory_order_relaxed);
-      line[x] = value != 0 ? static_cast<QRgb>(value) : background;
+      const auto argb = static_cast<QRgb>(value);
+      const int left = 255 - qAlpha(argb);  // 스플랫은 반투명하다 (색은 알파를 곱한 것)
+      const auto over = [left](int top, int under) { return top + (under * left + 127) / 255; };
+      line[x] = value == 0 ? background : left == 0 ? argb : qRgba(over(qRed(argb), qRed(background)), over(qGreen(argb), qGreen(background)), over(qBlue(argb), qBlue(background)), over(qAlpha(argb), qAlpha(background)));
     }
   }
   return image;
@@ -35,7 +40,16 @@ QImage to_image(const core::PointCanvas& canvas, QRgb background) {
 
 }  // namespace
 
-PointCloudView::PointCloudView(QWidget* parent) : QWidget(parent) { setMinimumSize(320, 240); }
+PointCloudView::PointCloudView(QWidget* parent) : QWidget(parent), still_(new QTimer(this)) {
+  setMinimumSize(320, 240);
+  still_->setSingleShot(true);
+  connect(still_, &QTimer::timeout, this, [this] { update(); });
+}
+
+void PointCloudView::moved() {
+  still_->start(200);
+  update();
+}
 
 PointCloudView::Layer& PointCloudView::at(std::size_t layer) {
   if (layers_.size() <= layer) layers_.resize(layer + 1);
@@ -61,6 +75,7 @@ const core::ColorPoints& PointCloudView::layer(std::size_t layer) const {
 void PointCloudView::set_style(const QString& style) {
   if (style == style_) return;
   style_ = style;
+  explain();
   refresh();
   emit style_changed(style_);
 }
@@ -77,10 +92,24 @@ void PointCloudView::set_layer_painted(std::size_t layer, bool painted) {
 }
 
 void PointCloudView::disable_style(const QString& style, const QString& reason) {
-  if (style_box_ == nullptr || style_note_->text() == reason) return;
+  if (style_box_ == nullptr || reasons_.value(style) == reason) return;
+  reasons_[style] = reason;
   const int index = style_box_->findText(style);
-  if (auto* model = qobject_cast<QStandardItemModel*>(style_box_->model()); model != nullptr && index >= 0) model->item(index)->setEnabled(reason.isEmpty());
-  style_note_->setText(reason);
+  if (auto* model = qobject_cast<QStandardItemModel*>(style_box_->model()); model != nullptr && index >= 0) model->item(index)->setEnabled(reason.isEmpty()), model->item(index)->setToolTip(reason);
+  explain();
+}
+
+void PointCloudView::tell(const QString& text) {
+  if (std::exchange(told_, text) != text) explain();
+}
+
+// 고른 Style 의 까닭 → 형편 → 못 고르는 다른 것의 까닭
+void PointCloudView::explain() {
+  if (style_note_ == nullptr) return;
+  QString text = reasons_.value(style_);
+  if (text.isEmpty()) text = told_;
+  for (const QString& reason : reasons_) if (text.isEmpty()) text = reason;
+  style_note_->setText(text);
 }
 
 void PointCloudView::set_box_size(double meters) {
@@ -242,7 +271,8 @@ void PointCloudView::draw_layers(const core::ScreenMatrix& screen, core::PointCa
 }
 
 void PointCloudView::draw_solid_in(QPainter& painter, const QMatrix4x4& map_to_clip, QSize size) {
-  if (scene_image_.size() != size || scene_matrix_ != map_to_clip) {
+  const bool moving = !scene_image_.isNull() && scene_matrix_ != map_to_clip;
+  if (scene_image_.size() != size || moving || scene_rough_) {
     core::ScreenMatrix screen;
     for (int c = 0; c < 4; ++c) {
       const double w = map_to_clip(3, c);
@@ -251,7 +281,7 @@ void PointCloudView::draw_solid_in(QPainter& painter, const QMatrix4x4& map_to_c
       screen[2][static_cast<std::size_t>(c)] = w;
     }
     core::PointCanvas canvas(size.width(), size.height());
-    if (painter_) painter_(screen, canvas);
+    scene_rough_ = painter_ && painter_(screen, canvas, moving);
     draw_layers(screen, canvas);
     scene_image_ = to_image(canvas, 0);
     scene_matrix_ = map_to_clip;
@@ -276,7 +306,7 @@ void PointCloudView::paintEvent(QPaintEvent*) {
     screen[2][c] = turned[2][c];
   }
   core::PointCanvas canvas(width(), height());
-  if (painter_) painter_(screen, canvas);
+  if (painter_) painter_(screen, canvas, still_->isActive());
   draw_layers(screen, canvas);
   QPainter painter(this);
   painter.drawImage(0, 0, to_image(canvas, qRgb(18, 20, 26)));
@@ -308,12 +338,12 @@ void PointCloudView::mouseMoveEvent(QMouseEvent* event) {
     yaw_ -= moved.x() * 0.01;
     pitch_ = std::clamp(pitch_ - moved.y() * 0.01, 0.0, 1.45);
   }
-  update();
+  this->moved();
 }
 
 void PointCloudView::wheelEvent(QWheelEvent* event) {
   distance_ = std::clamp(distance_ * std::pow(0.9, event->angleDelta().y() / 120.0), 0.3, farthest_);
-  update();
+  moved();
 }
 
 }  // namespace srf_viz::qt

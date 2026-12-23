@@ -136,6 +136,20 @@ bool VizWeb::initialize(std::string& error) {
     server_->broadcast_text(std::string("{\"type\":\"robot\",\"connected\":") +
                             (connected ? "true" : "false") + "}");
   });
+  link_->set_incoming_handler([this](const std::vector<srf_engine::net::IncomingMessage>& incoming) {
+    srf_engine::Json message = srf_engine::Json::object();
+    message["type"] = std::string("incoming");
+    srf_engine::Json items = srf_engine::Json::array();
+    for (const auto& one : incoming) {
+      srf_engine::Json item = srf_engine::Json::object();
+      item["topic"] = one.topic;
+      item["origin"] = srf_engine::net::app_tag(one.app, one.id, 16);
+      item["part"] = static_cast<double>(one.received) / static_cast<double>(std::max<std::size_t>(one.total, 1));
+      items.push(std::move(item));
+    }
+    message["items"] = std::move(items);
+    server_->broadcast_text(message.dump());
+  });
   // 늦게 붙은 브라우저도 현재 로봇 연결 상태를 바로 받는다.
   server_->set_text_on_connect([this] {
     return std::string("{\"type\":\"robot\",\"connected\":") +
@@ -240,6 +254,7 @@ void VizWeb::register_topic_rpc() {
     const std::string source = params["source"].as_string("plugin");
     const bool subscribe = params["subscribe"].as_bool(true);
     std::string error;
+    if (params["on_demand"].as_bool(false) && server_) server_->set_on_demand(spec.name);  // 듣는다고 알린 브라우저에게만 (http_server.hpp)
     const bool ok = register_topic(spec, source, subscribe, error);
     srf_engine::Json result = srf_engine::Json::object();
     result["ok"] = ok;
@@ -352,6 +367,7 @@ bool VizWeb::set_topic_subscription(const std::string& name, bool subscribe,
       error = "구독 해제에 실패했다";
       return false;
     }
+    if (!subscribe && server_) server_->forget(name);
   } catch (const std::exception& exception) {
     error = exception.what();
     return false;

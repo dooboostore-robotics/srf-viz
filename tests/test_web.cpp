@@ -5,8 +5,10 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -309,7 +311,114 @@ void late_browser_gets_every_tf_static_of_an_app() {
   assert(both());
 }
 
+// 시험용 화면: /ws 에 붙어 온 메시지를 하나씩 읽는다
+struct Browser {
+  explicit Browser(std::uint16_t port, const std::string& path = "/ws?parts=1") : fd(::socket(AF_INET, SOCK_STREAM, 0)) {
+    sockaddr_in address{};
+    address.sin_family = AF_INET, address.sin_port = htons(port), address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    const int small = 65536;  // 느린 화면: 커널이 대신 받아 두지 않게
+    assert(::setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &small, sizeof(small)) == 0);
+    assert(::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
+    const std::string request = "GET " + path + " HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+    assert(::send(fd, request.data(), request.size(), 0) == static_cast<ssize_t>(request.size()));
+    wait(5000);
+    for (std::string head; head.find("\r\n\r\n") == std::string::npos;) head += take(1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));  // 101 을 보낸 뒤에 받는 목록에 든다
+  }
+  ~Browser() { ::close(fd); }
+  void wait(int ms) {
+    const timeval timeout{ms / 1000, (ms % 1000) * 1000};
+    assert(::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0);
+  }
+  std::string take(std::size_t size) {
+    std::string out(size, '\0');
+    for (std::size_t at = 0; at < size;) {
+      const ssize_t n = ::recv(fd, out.data() + at, size - at, 0);
+      if (n <= 0) return {};
+      at += static_cast<std::size_t>(n);
+    }
+    return out;
+  }
+  // 프레임 하나의 몸. 조용하면 ""
+  std::string next() {
+    const std::string head = take(2);
+    if (head.empty()) return {};
+    std::size_t size = static_cast<std::uint8_t>(head[1]);
+    if (size >= 126) {
+      const std::string more = take(size == 126 ? 2 : 8);
+      size = 0;
+      for (const char c : more) size = size << 8 | static_cast<std::uint8_t>(c);
+    }
+    const std::string body = take(size);
+    bytes += body.size();
+    return body;
+  }
+  void say(const std::string& text) {
+    std::string frame{static_cast<char>(0x81), static_cast<char>(0x80 | 126), static_cast<char>(text.size() >> 8), static_cast<char>(text.size() & 255), 0, 0, 0, 0};
+    frame += text;
+    assert(::send(fd, frame.data(), frame.size(), 0) == static_cast<ssize_t>(frame.size()));
+  }
+  void listen(const std::string& topics, bool fresh = false) { say(R"({"type":"listen","fresh":)" + std::string(fresh ? "true" : "false") + R"(,"topics":[)" + topics + "]}"); }
+  // 조용해질 때까지 읽어 합친 것들: 토픽 이름 + 첫 바이트 (번호). app.js 의 joinPart 와 같은 규칙
+  std::vector<std::string> gather() {
+    wait(400);
+    std::vector<std::string> out;
+    std::string joined;
+    std::uint32_t number = 0;
+    for (std::string body = next(); !body.empty(); body = next()) {
+      largest = std::max(largest, body.size());
+      if (body[0] == '{') {
+        out.push_back(body);
+        continue;
+      }
+      if (static_cast<std::uint8_t>(body[0]) == 100) {
+        const auto u32 = [&](std::size_t at) { std::uint32_t v = 0; std::memcpy(&v, body.data() + at, 4); return v; };
+        if (u32(5) == 0) joined.clear(), number = u32(1);
+        if (number != u32(1) || joined.size() != u32(5)) continue;
+        joined += body.substr(13);
+        if (joined.size() < u32(9)) continue;
+        body = joined;
+      }
+      const std::size_t length = static_cast<std::uint8_t>(body[1]);
+      const std::string topic = body.substr(3, length);
+      const char mark = body[3 + length + 1];
+      assert(std::all_of(body.begin() + static_cast<std::ptrdiff_t>(3 + length + 1), body.end(), [&](char c) { return c == mark; }));  // 옛것과 새것이 섞이지 않는다
+      out.push_back(topic.substr(0, topic.find('\0')) + std::to_string(mark));
+    }
+    return out;
+  }
+  int fd;
+  std::size_t bytes = 0, largest = 0;
+};
+
+void publish(HttpServer& server, const std::string& name, std::uint8_t number, std::size_t size) {
+  const std::string topic = name + '\0' + "robot#0123456789abcdef";
+  std::vector<std::uint8_t> frame{srf_engine::net::kFrameTopic, static_cast<std::uint8_t>(topic.size()), 0};
+  frame.insert(frame.end(), topic.begin(), topic.end());
+  frame.push_back(21);
+  frame.resize(frame.size() + size, number);
+  server.broadcast_binary(std::move(frame));
+}
+
+using Got = std::vector<std::string>;
+
 // 느린 브라우저 (받지 않는 동안 영상 · tf 가 밀린다) 도 KEEP_ALL 토픽 (불러온 지도의 면: 390 만 면 = 1.7 MB × 27 장) 은 하나도 빠짐없이 차례로 받는다
+void slow_browser_loses_no_part_with_parts() {
+  HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
+  server.set_keep_all("map_mesh_loaded", true);
+  server.start();
+  Browser browser(server.port());
+  Got sent;
+  for (int part = 0; part < 27; ++part) {
+    publish(server, "map_mesh_loaded", static_cast<std::uint8_t>(part), part % 5 == 4 ? 1000 : 1'700'000);  // 작은 것도 큰 것 뒤에 차례대로
+    sent.push_back("map_mesh_loaded" + std::to_string(part));
+    for (int i = 0; i < 40; ++i) publish(server, "imu/data", 0, 200);
+  }
+  auto got = browser.gather();
+  std::erase_if(got, [](const std::string& one) { return one.starts_with("imu"); });
+  assert(got == sent);
+}
+
 void slow_browser_loses_no_part_of_a_keep_all_topic() {
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
   server.set_keep_all("map_mesh_loaded", true);
@@ -371,9 +480,75 @@ void slow_browser_loses_no_part_of_a_keep_all_topic() {
   ::close(fd);
 }
 
+// 고른 동안만 듣는 토픽: 듣는 화면에게만 한 번, 이미 받은 그대로면 다시 주지 않고, 안 듣는 사이 바뀌면 바뀌었다고만
+void on_demand_topic_reaches_only_the_browsers_that_listen() {
+  HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
+  server.set_latched("splats", true);
+  server.set_on_demand("splats");
+  server.start();
+  constexpr std::size_t kBig = 6'000'000;
+  Browser first(server.port()), second(server.port());
+  first.listen(R"("splats")");
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  publish(server, "splats", 1, kBig);
+  assert(first.gather() == Got{"splats1"} && first.largest <= 64 * 1024 + 13);
+  assert(second.gather().empty() && second.bytes == 0);  // 고르기 전에는 한 바이트도
+  second.listen(R"("splats")");
+  assert(second.gather() == Got{"splats1"});
+  assert(first.gather().empty());
+  first.listen("");
+  first.listen(R"("splats")");  // 화면이 들고 있는 그대로다
+  assert(first.gather().empty());
+  first.listen("");
+  assert(first.gather().empty());
+  publish(server, "splats", 2, kBig);  // 지도를 바꿨다
+  assert(second.gather() == Got{"splats2"});
+  const auto told = first.gather();
+  assert(told.size() == 1 && told[0].find("changed") != std::string::npos && told[0].find(R"("topic":"splats")") != std::string::npos);
+  first.listen(R"("splats")");
+  assert(first.gather() == Got{"splats2"});
+  first.listen(R"("splats")", true);  // 받은 것을 비웠다
+  assert(first.gather() == Got{"splats2"});
+  Browser old(server.port(), "/ws");  // 옛 app.js 의 탭: 조각을 모른다 → 전처럼 통째로
+  assert(old.gather() == Got{"splats2"} && old.largest > kBig);
+  server.forget("splats");
+  Browser late(server.port());
+  late.listen(R"("splats")");
+  assert(late.gather().empty());
+}
+
+// 느린 화면: 큰 것의 조각 사이에 작은 토픽이 오고, 보내는 중에 바뀐 latched 는 새 것만 온전히 온다. 보내다 그만 들으면 그 뒤 다시 들을 때 처음부터
+void big_message_lets_small_topics_through() {
+  HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
+  server.set_latched("splats", true);
+  server.set_on_demand("splats");
+  server.start();
+  constexpr std::size_t kBig = 20'000'000;
+  Browser browser(server.port());
+  browser.listen(R"("splats")");
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  publish(server, "splats", 1, kBig);
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));  // 보내는 중 (아직 아무것도 안 읽었다)
+  publish(server, "cmd", 7, 20);
+  publish(server, "splats", 2, kBig);
+  assert((browser.gather() == Got{"cmd7", "splats2"}));
+  assert(browser.bytes < kBig + 8'000'000);  // 옛 것을 끝까지 보내지 않았다
+  publish(server, "splats", 3, kBig);
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  browser.listen("");
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  const auto stopped = browser.gather();
+  assert(stopped.size() == 1 && stopped[0].find("changed") != std::string::npos);
+  browser.listen(R"("splats")");
+  assert(browser.gather() == Got{"splats3"});
+}
+
 }  // namespace
 
 int main() {
+  slow_browser_loses_no_part_with_parts();
+  on_demand_topic_reaches_only_the_browsers_that_listen();
+  big_message_lets_small_topics_through();
   slow_browser_loses_no_part_of_a_keep_all_topic();
   late_browser_gets_every_tf_static_of_an_app();
   only_the_pin_page_is_served_before_login();
