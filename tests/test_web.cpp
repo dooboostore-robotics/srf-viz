@@ -20,6 +20,7 @@
 
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
+#include "srf_engine/net/net_protocol.hpp"
 #include "srf_engine/net/topic_codec.hpp"
 #include "srf_viz/web/context_link.hpp"
 #include "srf_viz/web/web_rpc.hpp"
@@ -280,9 +281,38 @@ void wrong_pins_wait_longer_but_open_sessions_stay() {
   assert(pins.size() > 45);
 }
 
+// 늦게 붙은 브라우저도 App 마다 tf_static 을 모두 받는다 (낸 노드마다 메시지가 따로다: URDF 고정 관절 · map → odom)
+void late_browser_gets_every_tf_static_of_an_app() {
+  HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
+  server.start();
+  const std::string topic = std::string("tf_static") + '\0' + "robot#0123456789abcdef";
+  for (const std::string payload : {"URDF-JOINTS", "MAP-TO-ODOM"}) {
+    std::vector<std::uint8_t> frame{srf_engine::net::kFrameTopic, static_cast<std::uint8_t>(topic.size()), 0};
+    frame.insert(frame.end(), topic.begin(), topic.end());
+    frame.push_back(3);  // TFMessage
+    frame.insert(frame.end(), payload.begin(), payload.end());
+    server.broadcast_binary(frame);
+  }
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in address{};
+  address.sin_family = AF_INET, address.sin_port = htons(server.port()), address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  assert(::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
+  const timeval timeout{2, 0};
+  assert(::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0);
+  const std::string request = "GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+  assert(::send(fd, request.data(), request.size(), 0) == static_cast<ssize_t>(request.size()));
+  std::string got;
+  char buffer[4096];
+  const auto both = [&] { return got.find("URDF-JOINTS") != std::string::npos && got.find("MAP-TO-ODOM") != std::string::npos; };
+  for (ssize_t n; !both() && (n = ::recv(fd, buffer, sizeof(buffer), 0)) > 0;) got.append(buffer, static_cast<std::size_t>(n));
+  ::close(fd);
+  assert(both());
+}
+
 }  // namespace
 
 int main() {
+  late_browser_gets_every_tf_static_of_an_app();
   only_the_pin_page_is_served_before_login();
   wrong_pins_wait_longer_but_open_sessions_stay();
   // 레지스트리: 추가 순서, 같은 id는 자리 그대로 바꾼다, JS 전용 add(name, title, module).

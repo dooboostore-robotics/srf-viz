@@ -640,7 +640,7 @@ void HttpServer::broadcast_binary(std::vector<std::uint8_t> body) {
   if (keep) {
     std::lock_guard<std::mutex> lock(cache_mutex_);
     auto& frames = cache_[*topic_name];
-    if (*topic_name == "tf_static") {
+    if (base_topic(*topic_name) == "tf_static") {
       // 정적 TF는 발행자별로 나뉘어 오므로 모두 보관한다. 늦게 붙은 브라우저가
       // map→odom만 또는 URDF 고정 관절만 받아 스캔/맵이 사라지는 문제를 막는다.
       if (frames.size() >= 64) {
