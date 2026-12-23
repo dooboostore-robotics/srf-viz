@@ -19,11 +19,10 @@ int main(int argc, char** argv) {
     return 0;
   }
 
-  // Core web viewer plugins. Navigation / map panels come from srf-nav's viz/web, map markers from srf-map's, the schedule
+  // Core web viewer plugins. Driving (teleop) comes from srf-teleop's viz/web, navigation / map panels come from srf-nav's viz/web, map markers from srf-map's, the schedule
   // from srf-scheduler's; project gateways add those and their own.
   srf_viz::web::VizWebPluginRegistry registry;
-  srf_viz::web::register_web_plugins(registry,
-                                            {"teleop", "diagnostics", "apps"});
+  srf_viz::web::register_web_plugins(registry, {"diagnostics", "apps"});
 
   srf_engine::net::PeerNetworkOptions network;
   network.receive_from_known_apps = true;  // 보기만 하는 App: 이 viz 에 토큰이 있어도, 토큰을 아는 로봇의 지도 · 스캔을 받는다

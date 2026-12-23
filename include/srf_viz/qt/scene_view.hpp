@@ -3,10 +3,7 @@
 #include <QElapsedTimer>
 #include <QImage>
 #include <QMatrix4x4>
-#include <QHash>
 #include <QPointF>
-#include <QSet>
-#include <QTimer>
 #include <QVector3D>
 #include <QWidget>
 
@@ -58,10 +55,6 @@ class SceneView : public QWidget {
   void set_follow(bool follow);
   [[nodiscard]] bool follow() const { return follow_; }
   void set_camera_distance(double distance);
-  void set_teleop_scale(double scale);
-  void set_teleop_key(int key, bool pressed);
-  void clear_teleop_keys();
-  [[nodiscard]] double teleop_scale() const { return teleop_scale_; }
   void set_tool(const std::string& tool);
   void set_waypoints(const std::vector<std::tuple<double, double, double>>& waypoints);
   // 주행 목표 표식 (map 좌표, 높이 · 방향 포함). draft = 3D 에서 놓기만 하고 아직 안 보낸 목표:
@@ -78,7 +71,6 @@ class SceneView : public QWidget {
   void set_arm_preview(ArmPreview preview);
   void clear_arm_preview();
   void set_moveit_interactive(bool enabled) { moveit_interactive_ = enabled; }
-  void set_teleop_enabled(bool enabled);
   [[nodiscard]] QString help_text() const;
 
   // 플러그인 그림 (웹 host.addOverlay 의 3D 쪽): at(x, y, z) = map 좌표 → 화면 점 (카메라 뒤 · TF 없음이면 nullopt)
@@ -93,7 +85,6 @@ class SceneView : public QWidget {
 
  signals:
   void follow_changed(bool follow);
-  void teleop_scale_changed(double scale);
   void tool_changed(QString tool);
   void tool_pose(double x, double y, double yaw);
   void goal_draft_changed();
@@ -109,7 +100,6 @@ class SceneView : public QWidget {
   void mouseReleaseEvent(QMouseEvent* event) override;
   void wheelEvent(QWheelEvent* event) override;
   void keyPressEvent(QKeyEvent* event) override;
-  void keyReleaseEvent(QKeyEvent* event) override;
   void focusOutEvent(QFocusEvent* event) override;
   void leaveEvent(QEvent* event) override;
 
@@ -126,7 +116,6 @@ class SceneView : public QWidget {
   };
 
   void update_camera();
-  void publish_teleop();
   void compute_matrix();
   [[nodiscard]] Projected project(const QVector3D& point) const;
   [[nodiscard]] std::optional<QVector3D> screen_to_plane(const QPoint& point, float z) const;
@@ -186,8 +175,6 @@ class SceneView : public QWidget {
   QPoint last_mouse_;
   bool orbiting_ = false;
   bool panning_ = false;
-  QSet<int> keys_;
-  QHash<int, int> key_codes_;
   bool follow_ = true;
   QVector3D follow_target_{0.0F, 0.0F, 0.1F};
   std::deque<QVector3D> trail_;
@@ -204,7 +191,6 @@ class SceneView : public QWidget {
   QElapsedTimer fps_clock_;
   int frame_count_ = 0;
   double fps_ = 0.0;
-  double teleop_scale_ = 1.0;
   std::string tool_;
   std::vector<std::tuple<double, double, double>> waypoints_;
   std::optional<GoalMarker> goal_;
@@ -214,14 +200,10 @@ class SceneView : public QWidget {
   ArmPreview arm_preview_;
   bool moveit_interactive_ = false;
   bool moveit_dragging_ = false;
-  bool teleop_enabled_ = true;
   bool tool_dragging_ = false;
   QPoint tool_start_;
   std::optional<QVector3D> tool_start_ground_;
   std::optional<QVector3D> tool_current_ground_;
-  double last_linear_ = 0.0;
-  double last_angular_ = 0.0;
-  QTimer* teleop_timer_ = nullptr;
   std::vector<Overlay> overlays_;
   std::vector<Underlay> underlays_;
   Pick pick_;

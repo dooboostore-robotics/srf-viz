@@ -8,10 +8,6 @@ namespace srf_viz::qt {
 // QKeyEvent::key()가 Qt::Key_unknown이거나 자모(U+314x)로 들어와도 text()를 QWERTY로 되돌린다.
 int qwerty_key(const QKeyEvent* event);
 
-bool is_move_key(int key);
-
-bool is_teleop_shortcut(int key);
-
 // 키 릴리즈는 text()가 비어 있을 수 있으므로, 물리키(스캔코드)별로 누른 키를 기억한다.
 int physical_key(const QKeyEvent* event);
 

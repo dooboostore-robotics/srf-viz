@@ -317,16 +317,13 @@ int main() {
   wrong_pins_wait_longer_but_open_sessions_stay();
   // 레지스트리: 추가 순서, 같은 id는 자리 그대로 바꾼다, JS 전용 add(name, title, module).
   VizWebPluginRegistry registry;
-  register_web_plugins(registry, {"diagnostics", "teleop"});
-  registry.add("teleop", "Drive", "/plugins/drive.js");
+  register_web_plugins(registry, {"diagnostics", "apps", "teleop"});  // teleop 은 srf-teleop 것이다: 모르는 id 는 넘어간다
+  registry.add("apps", "Robots", "/plugins/robots.js");
   auto probe = std::make_shared<Probe>();
   registry.add("probe", [probe] { return std::make_unique<ProbePlugin>(probe); });
-  assert((registry.ids() == std::vector<std::string>{"diagnostics", "teleop", "probe"}));
-  assert(registry.create("teleop")->info().module == "/plugins/drive.js");
+  assert((registry.ids() == std::vector<std::string>{"diagnostics", "apps", "probe"}));
+  assert(registry.create("apps")->info().module == "/plugins/robots.js");
   assert(registry.create("nope") == nullptr);
-  VizWebPluginRegistry drone;
-  register_web_plugins(drone, {"teleop_drone"});
-  assert(drone.create("teleop_drone")->info().module == "/plugins/teleop_drone.js");
 
   std::vector<std::unique_ptr<IVizWebPlugin>> plugins;
   plugins.push_back(registry.create("diagnostics"));
@@ -350,7 +347,7 @@ int main() {
   const std::string script = http_get(web.port(), "/plugins/probe.js");
   assert(script.find("200 OK") != std::string::npos && script.find("// probe") != std::string::npos);
   const std::string manifest = http_get(web.port(), "/plugins.json");
-  assert(manifest.find(R"("name":"probe")") != std::string::npos && manifest.find("/plugins/drive.js") != std::string::npos);
+  assert(manifest.find(R"("name":"probe")") != std::string::npos && manifest.find("/plugins/robots.js") != std::string::npos);
   assert(http_get(web.port(), "/plugins/none.js").find("404") != std::string::npos);
   assert(http_get(web.port(), "/builtin_views.json").find(R"(["map","3d"])") != std::string::npos);  // 기본: 코어가 2D · 3D 를 만든다
   // www 폴더 밖의 파일은 어떤 꼴의 주소로도 주지 않는다 ("x/tmp/…" 는 첫 글자를 떼면, "//tmp/…" 는 root 에 이으면 절대 경로가 된다)

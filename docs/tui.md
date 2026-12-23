@@ -3,7 +3,7 @@
 A viewer you can use over SSH on the robot, or on a device without a desktop. It is built on [FTXUI](https://github.com/ArthurSonzogni/FTXUI) with the OOP framework described in [architecture.md](architecture.md) (App · Window · Page · Menu · Dialog · View), and **every feature is a plugin**.
 
 ```bash
-./build/tui/srf_viz_tui --robot 127.0.0.1:9000 [--robot HOST:PORT]... [--token-file FILE] [--plugins map,teleop,topics] [--title T] [--fixed-frame F]
+./build/tui/srf_viz_tui --robot 127.0.0.1:9000 [--robot HOST:PORT]... [--token-file FILE] [--plugins map,topics,log] [--title T] [--fixed-frame F]
 ```
 
 `?` shows the keys of the current screen; `q` · Ctrl+C quits (engine logs go to `$TMPDIR/srf_viz_tui.log` while it runs). `Ctrl+L` redraws everything if the terminal got garbled.
@@ -15,8 +15,6 @@ Only the cells that changed are written, at most ten times a second (plus once p
 | id | What it does |
 |---|---|
 | `map` | Shared map (grid · costmap · scan · robots · paths) with layer toggles |
-| `teleop` | Drive the focus robot (or several) on `cmd_vel_teleop` |
-| `teleop_drone` | Same dialog with the drone profile (side · up/down); not on by default — add it with `--plugins` or in the app's `main` |
 | `topics` | Topic list; subscribes to **only the one** you open (rate · size · JSON) |
 | `log` | `rosout` with level filter and alert |
 | `diagnostics` | Overall state and every status |
@@ -24,7 +22,7 @@ Only the cells that changed are written, at most ten times a second (plus once p
 
 With no `--plugins`, every plugin added with `by_default = true` is installed, in the order it was added.
 
-Library features live in each library's `viz/tui` (target `<lib>::viz_tui`), with their screen-independent models in `viz/core` (`<lib>::viz_core`, shared with the Qt panel): e.g. srf-nav `NavigationTuiPlugin` · `SlamTuiPlugin`, srf-tf `FramesTuiPlugin`, srf-system-agent `ResourcesTuiPlugin`.
+Library features live in each library's `viz/tui` (target `<lib>::viz_tui`), with their screen-independent models in `viz/core` (`<lib>::viz_core`, shared with the Qt panel): e.g. srf-nav `NavigationTuiPlugin` · `SlamTuiPlugin`, srf-tf `FramesTuiPlugin`, srf-system-agent `ResourcesTuiPlugin`, [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) `TeleopTuiPlugin` (`teleop` · `teleop_drone`).
 
 ## Writing a plugin
 

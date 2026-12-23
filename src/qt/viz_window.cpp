@@ -272,7 +272,7 @@ const char* kStyle = R"(
 QMainWindow, QWidget { background: #0d1016; color: #d7dde8; }
 QLabel { color: #d7dde8; }
 QLabel#Title { font-size: 19px; font-weight: 600; color: #f2f5fa; }
-QLabel#Subtitle { color: #7f899b; }
+QLabel#Subtitle, QLabel#keyHelp { color: #7f899b; }
 QLabel#Section { color: #9aa6b9; font-weight: 600; margin-top: 8px; }
 QComboBox, QPushButton {
   background: #171c26; border: 1px solid #2a3242; border-radius: 4px; padding: 4px 8px; color: #d7dde8;
@@ -416,7 +416,6 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent) : QMainWindo
   }
   add_view(scene_page_, "3D", true);
   add_view(map_page_, "Map", true);
-  scene_->set_teleop_enabled(false);  // teleop 플러그인이 켠다
   robot_overlays_ = std::make_unique<RobotOverlays>(model_);
   robot_overlays_->install(*map_view_, *scene_);
   offline_ = new QLabel("<b>로봇 연결 끊김</b><br>마지막 데이터를 지웠습니다. 연결을 기다리는 중…", tabs);
@@ -547,9 +546,6 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent) : QMainWindo
   refresh_topics();
 
   connect(tabs_, &QTabWidget::currentChanged, this, [this](int index) {
-    if (scene_ != nullptr) {
-      scene_->clear_teleop_keys();
-    }
     if (tabs_->widget(index) == map_page_) {
       map_view_->setFocus(Qt::OtherFocusReason);
     } else if (tabs_->widget(index) == scene_page_) {
@@ -703,10 +699,10 @@ void VizWindow::build_panel(QWidget* panel) {
   layout->addWidget(stats_label_);
 
   auto* help = new QLabel(
-      "W/A/S/D teleop · Q/Z speed · F follow · C overview\n"
+      "F follow · C overview\n"
       "left drag orbit · right drag pan · wheel zoom · esc close",
       panel);
-  help->setObjectName("Subtitle");
+  help->setObjectName("keyHelp");  // 키를 더하는 플러그인 (srf-teleop) 이 찾아 앞에 붙인다
   help->setWordWrap(true);
   layout->addWidget(help);
 

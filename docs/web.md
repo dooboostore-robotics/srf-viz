@@ -21,7 +21,7 @@ If you need desktop performance or MoveIt-style panels, use the [Qt viewer](../R
 flowchart LR
   subgraph BROWSER["Browser (one or more)"]
     APP["app.js<br/>Map · 3D · Displays · Topics"]
-    PLG["plugins/*.js<br/>teleop · diagnostics<br/>(+ library / project panels)"]
+    PLG["plugins/*.js<br/>diagnostics · apps<br/>(+ library / project panels)"]
     PLG -- "host API" --> APP
   end
   subgraph GW["srf_viz_web (gateway)"]
@@ -88,10 +88,10 @@ The terminal shows the addresses to open and a random 6-digit PIN, new at every 
 | Drag | Pan | Left: rotate, right/Shift: pan |
 | Wheel | Zoom | Zoom |
 | Click | Goes to the plugin map tool that is active (srf-nav: goal, Initialpose Estimate, waypoints when a mode is selected in Navigation) | — |
-| `W/A/S/D` | Drive (`cmd_vel_teleop`) | 〃 |
 | `F` | Toggle follow robot | 〃 |
 | `PageUp` / `PageDown`, `Shift`+wheel | — | Raise / lower the point looked at |
-| `Q` / `Z` | Drive speed ×1.25 / ÷1.25 (Teleop sliders follow) | 〃 |
+
+Driving keys (W/A/S/D …) come with the `teleop` plugin of [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop).
 
 The top left of both views shows the robot's pose (`x y z yaw` of `base_link` in `map`, or in `odom`, marked, when there is no `map → odom`). Heights come from TF; roll and pitch are ignored.
 
@@ -125,17 +125,16 @@ Views that show one robot (such as a Camera view) use the first App when none is
 
 | id | Tab | What it does | Topics / RPC used |
 |---|---|---|---|
-| `teleop` | Teleop | Direction buttons and STOP, speed sliders (0.05–0.30 m/s, 0.3–1.8 rad/s). Same speed as keyboard WASD | publishes `cmd_vel_teleop` |
-| `teleop_drone` | Teleop (drone) | The `teleop` panel with the speed limit raised to 1.0 m/s (sideways U/O · up/down I/K are in `teleop` itself now) | publishes `cmd_vel_teleop` |
 | `diagnostics` | Diagnostics | Overall state and the grouped statuses of `diagnostic_aggregator`, or `diagnostics` gathered per name when none runs; entries open to their values ([plugins/diagnostics](../plugins/diagnostics)) | `diagnostics`, `diagnostics_agg`, `diagnostics_toplevel_state` |
 | `apps` | Apps | Dashboard: one card per App that publishes `srf/apps` (name, id, port, round-trip time, rate, queue, drops, one-minute trend, clock offset); select one for its topics, subscriptions and services ([plugins/apps](../plugins/apps)) | `srf/apps` topic, `apps/detail` RPC |
 | `resources` | Resources | Machine status and the web terminal — moved to [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent)'s `viz/web` (`srf_system_agent::viz::register_web_plugins(registry, {"resources"})`, target `srf_system_agent::viz_web`); it adds the `system/*` RPCs and the `system/terminal/out` topic | |
+| `teleop` · `teleop_drone` | Teleop | Direction buttons, STOP, speed sliders and the driving keys — moved to [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop)'s `viz/web` (`srf_teleop::viz::register_web_plugins(registry, {"teleop"})`, target `srf_teleop::viz_web`) | publishes `cmd_vel_teleop` |
 | `markers` | `지도 마커 · 구역` (Map markers · zones) | Place, draw, edit and save markers and zones — moved to [srf-map](https://github.com/dooboostore-robotics/srf-map)'s `viz/web` (`srf_map::viz::register_web_plugins(registry, {"markers"})`, target `srf_map::viz_web`); it adds the `markers/upsert`·`remove`·`save` RPCs | |
 | `scheduler` | `스케줄` (Schedule) | Action goals at set times, like crontab — moved to [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler)'s `viz/web` (`srf_scheduler::viz::register_web_plugins(registry, {"scheduler"})`, target `srf_scheduler::viz_web`); it adds the `scheduler/call` RPC and the `scheduler/status` topic | |
 
 - The navigation and map panels (`slam`, `navigation`, `mapeditor`) and their RPCs (`nav/*`, `map/*`) are web plugins of [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins): a project gateway adds them with `srf_nav::viz::register_web_plugins(registry, {"slam", "navigation"})`. `navigation` also draws the costmaps, plan, goal and waypoints and owns map clicks (goal, Initialpose Estimate, waypoints).
 - The core draws only the grid. The other map layers are display plugins of the libraries that own the data (no panel, so no tab): `map` — [srf-map](https://github.com/dooboostore-robotics/srf-map) (`srf_map::viz::register_web_plugins(registry, {"map"})`), `tf` — [srf-tf](https://github.com/dooboostore-robotics/srf-tf) (TF axes, URDF robot model), `odometry` — [srf-localization](https://github.com/dooboostore-robotics/srf-localization) (odom, filtered, trail), and the laser scan in lds03-srf's `lds03` panel.
-- `srf_viz_web` enables `teleop, diagnostics, apps`; a project gateway adds `map` / `markers`, `tf`, `odometry`, `scheduler` … from the libraries.
+- `srf_viz_web` enables `diagnostics, apps`; a project gateway adds `teleop`, `map` / `markers`, `tf`, `odometry`, `scheduler` … from the libraries.
 - If a plugin creates no panels, its tab disappears.
 
 Markers and zones placed for real (a project with a map_marker node):
@@ -287,9 +286,7 @@ A plugin that only needs its JS (no topics, RPCs or folder of its own) is regist
 | `onEvent(name, cb)` → dispose function | Receive events during RPC processing |
 | `getParameters(node, names)`, `setParameters(node, params)`, `describeParameters(node, names)` | `params/get` · `params/set` · `params/describe` |
 | `sendTwist(topic, linear, angular, lateral = 0, vertical = 0, to?)`, `sendJointState(topic, names, positions)` | Publish from the browser. `sendTwist` goes to every header target (`to` = a list of tags overrides, e.g. stop-all) |
-| `setTeleopSpeed(linear, angular)` | Speed shared by keyboard and Teleop (0.03–0.30, 0.2–1.8; linear up to 1.0 after `enableDroneKeys()`) |
-| `onTeleopSpeed(cb)` | Called as `cb(linear, angular)` when `Q`/`Z` change the speed |
-| `enableDroneKeys()` | Add keyboard `U`/`O` (sideways) and `I`/`K` (up/down) |
+| `addHint(text)` | Adds a text to the help line at the bottom left of the 2D and 3D views (e.g. `WASD teleop`) |
 | `topicInfo(name)` | `{name, kind, qos, source, subscribed}` as the gateway knows it |
 | `sendBinary(topic, kind, payload)`, `Writer` | Publish a binary message (`Writer` builds the payload; kind = `net_protocol` Kind) |
 | `robotPose()`, `lookup(target, source)`, `frameTransform(frame)`, `transformPoint(t, x, y)`, `yawOf(q)`, `tfFrames()` | Poses from the TF buffer `{x, y, z, yaw}` (`frameTransform`: frame → map, or odom) |
@@ -332,7 +329,8 @@ int main(int argc, char** argv) {
 
   srf_viz::web::VizWebPluginRegistry registry;
   srf_nav::viz::register_web_plugins(registry, {"slam", "navigation"});   // srf-nav (link srf_nav::viz_web)
-  srf_viz::web::register_web_plugins(registry, {"teleop", "diagnostics"});
+  srf_teleop::viz::register_web_plugins(registry, {"teleop"});            // srf-teleop (link srf_teleop::viz_web)
+  srf_viz::web::register_web_plugins(registry, {"diagnostics", "apps"});
   srf_map::viz::register_web_plugins(registry, {"markers"});              // srf-map (link srf_map::viz_web)
   registry.add("battery", "Battery", "/plugins/battery.js");
 
@@ -364,7 +362,7 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 - **Plain HTTP**: the PIN and the session cookie travel unencrypted. Someone who can listen in on the same network (open Wi-Fi, a shared switch) can read them and drive the robot until the viewer restarts. On networks you do not trust keep the default `--bind 127.0.0.1` and use an SSH tunnel.
 - **Do not forward the port from this PC** (reverse proxy, `ssh -R` / `ssh -g`, `socat`, a tunnel service): what such a program passes on arrives from this PC itself, and with `Host: localhost` or `127.0.0.1` it is not asked for the PIN. nginx sends exactly that by default, so everyone who reaches the proxy gets in. A proxy that keeps its own domain name as `Host` is refused.
 - The PIN protects the web page only. The peer port (`--peer-port`) and the robots' own ports are protected by their tokens (`--peer-token-file` for the peer port).
-- Keyboard and Teleop publish on `cmd_vel_teleop` (twist_mux teleop priority). In apps without twist_mux (e.g. the simulator demo) the robot will not move.
+- The `teleop` plugin (srf-teleop) publishes on `cmd_vel_teleop` (twist_mux teleop priority). In apps without twist_mux (e.g. the simulator demo) the robot will not move.
 - Topics without a supported kind (types with no codec) cannot be forwarded. Also, the browser (`decodeFrame` in `app.js`) **decodes only built-in kinds** — user types (64–255) reach the gateway but arrive at plugins as `null`. The easiest way to ship your own data is a String (JSON) topic.
 - srf-nav's Navigation panel reads parameters of the `global_costmap`/`local_costmap` nodes, so without a navigation stack it shows an error message (first image above).
 

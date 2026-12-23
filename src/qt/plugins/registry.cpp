@@ -4,15 +4,12 @@
 
 #include "apps_qt_plugin.hpp"         // plugins/apps/qt
 #include "diagnostics_qt_plugin.hpp"  // plugins/diagnostics/qt
-#include "teleop_qt_plugin.hpp"       // plugins/teleop/qt
 
 namespace srf_viz::qt {
 
 void register_qt_plugins(VizPluginRegistry& registry, const std::vector<std::string>& ids) {
   for (const auto& id : ids) {
-    if (id == "teleop") {
-      registry.add(id, [] { return std::make_unique<TeleopPlugin>(); });
-    } else if (id == "diagnostics") {
+    if (id == "diagnostics") {
       registry.add(id, [] { return std::make_unique<DiagnosticsPlugin>(); });
     } else if (id == "apps") {
       registry.add(id, [] { return std::make_unique<AppsPlugin>(); });

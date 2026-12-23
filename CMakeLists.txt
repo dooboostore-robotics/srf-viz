@@ -49,7 +49,7 @@ set(SRF_VIZ_INCLUDE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INS
 # ---------------------------------------------------------------------------
 # 기본 기능 (features/<기능>/feature.cmake): 기능마다 core 모델 · 화면 소스 · 시험을 아래 목록에 더한다.
 # 기능을 더할 때 이 파일을 고치지 않고 목록에 이름만 넣는다.
-set(SRF_VIZ_FEATURES teleop map topics log diagnostics apps)
+set(SRF_VIZ_FEATURES map topics log diagnostics apps)
 set(SRF_VIZ_CORE_FEATURE_SOURCES)
 set(SRF_VIZ_CORE_FEATURE_TESTS)
 set(SRF_VIZ_TUI_FEATURE_SOURCES)
@@ -338,8 +338,6 @@ endif()
 
 # ---------------------------------------------------------------------------
 # Plugins with a panel in every viewer: plugins/<name>/{qt,web}, added to the core plugin libraries above.
-add_subdirectory(plugins/teleop)
-add_subdirectory(plugins/teleop_drone)
 add_subdirectory(plugins/diagnostics)
 add_subdirectory(plugins/apps)
 

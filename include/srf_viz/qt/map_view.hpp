@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QHash>
 #include <QImage>
 #include <deque>
 #include <QPoint>
@@ -49,8 +48,6 @@ class MapView2D final : public QWidget {
  signals:
   void tool_changed(QString tool);
   void tool_pose(double x, double y, double yaw);
-  void teleop_key(int key, bool pressed);
-  void teleop_focus_lost();
 
  protected:
   void paintEvent(QPaintEvent* event) override;
@@ -60,8 +57,6 @@ class MapView2D final : public QWidget {
   void mouseReleaseEvent(QMouseEvent* event) override;
   void wheelEvent(QWheelEvent* event) override;
   void keyPressEvent(QKeyEvent* event) override;
-  void keyReleaseEvent(QKeyEvent* event) override;
-  void focusOutEvent(QFocusEvent* event) override;
 
  private:
   void rebuild_image();
@@ -95,7 +90,6 @@ class MapView2D final : public QWidget {
   bool has_cursor_ = false;
   std::vector<std::tuple<double, double, double>> waypoints_;
   std::optional<std::tuple<double, double, double>> goal_;
-  QHash<int, int> key_codes_;
   bool show_tf_ = false;
   bool show_odom_ = false;
   bool show_filtered_ = false;

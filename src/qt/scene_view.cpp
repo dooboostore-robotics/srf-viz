@@ -142,9 +142,6 @@ SceneView::SceneView(VizModel& model, QWidget* parent) : QWidget(parent), model_
   add_tool("Scan", "scan", true);
   fps_clock_.start();
   reset_camera();
-  teleop_timer_ = new QTimer(this);
-  connect(teleop_timer_, &QTimer::timeout, this, &SceneView::publish_teleop);
-  teleop_timer_->start(50);
 }
 
 void SceneView::set_enabled(const std::string& key, bool value) {
@@ -171,26 +168,6 @@ void SceneView::set_follow(bool follow) {
 
 void SceneView::set_camera_distance(double distance) {
   camera_.distance = std::clamp(distance, 0.4, 40.0);
-  update();
-}
-
-void SceneView::set_teleop_scale(double scale) {
-  teleop_scale_ = std::clamp(scale, 0.25, 1.5);
-  emit teleop_scale_changed(teleop_scale_);
-  update();
-}
-
-void SceneView::set_teleop_enabled(bool enabled) {
-  teleop_enabled_ = enabled;
-  if (!enabled) {
-    keys_.clear();
-    key_codes_.clear();
-    if (last_linear_ != 0.0 || last_angular_ != 0.0) {
-      model_.publish_cmd_vel(0.0, 0.0);
-      last_linear_ = 0.0;
-      last_angular_ = 0.0;
-    }
-  }
   update();
 }
 
@@ -227,7 +204,7 @@ void SceneView::fixed_frame_changed() {
 
 QString SceneView::help_text() const {
   return QStringLiteral(
-      "W/A/S/D: teleop   U/O · I/K: 옆 · 위아래 (드론)   Q/Z: speed   F: follow   C: overview   Backspace: 마지막 waypoint   "
+      "F: follow   C: overview   Backspace: 마지막 waypoint   "
       "drag: orbit   right drag: pan   wheel: zoom");
 }
 
@@ -1157,9 +1134,8 @@ void SceneView::draw_hud(QPainter& painter) const {
                .arg(follow_ ? "on" : "off")
                .arg(fps_, 0, 'f', 1);
   lines << pose_text;
-  lines << QString("nearest scan: %1 m   teleop x%2")
-               .arg(std::isfinite(nearest) ? QString::number(nearest, 'f', 2) : QString("-"))
-               .arg(teleop_scale_, 0, 'f', 2);
+  lines << QString("nearest scan: %1 m")
+               .arg(std::isfinite(nearest) ? QString::number(nearest, 'f', 2) : QString("-"));
   if (const auto map = model_.map()) {
     lines << QString("map: %1 x %2").arg(map->info.width).arg(map->info.height);
   } else {
@@ -1730,29 +1706,10 @@ void SceneView::wheelEvent(QWheelEvent* event) {
 
 void SceneView::keyPressEvent(QKeyEvent* event) {
   const int code = qwerty_key(event);
-  if (!teleop_enabled_ && is_move_key(code)) {
-    event->accept();
-    return;
-  }
   if (event->isAutoRepeat()) {
-    if (is_move_key(code)) {
-      keys_.insert(code);
-    }
-    return;
-  }
-  if (is_move_key(code)) {
-    key_codes_[physical_key(event)] = code;
-    keys_.insert(code);
-    event->accept();
     return;
   }
   switch (code) {
-    case Qt::Key_Q:
-      set_teleop_scale(teleop_scale_ * 1.25);
-      return;
-    case Qt::Key_Z:
-      set_teleop_scale(teleop_scale_ / 1.25);
-      return;
     case Qt::Key_F:
       set_follow(!follow_);
       return;
@@ -1783,25 +1740,8 @@ void SceneView::keyPressEvent(QKeyEvent* event) {
   }
 }
 
-void SceneView::keyReleaseEvent(QKeyEvent* event) {
-  if (event->isAutoRepeat()) {
-    return;
-  }
-  const auto found = key_codes_.find(physical_key(event));
-  int code = event->key();
-  if (found != key_codes_.end()) {
-    code = found.value();
-    key_codes_.erase(found);
-  } else {
-    code = qwerty_key(event);
-  }
-  keys_.remove(code);
-}
-
 void SceneView::focusOutEvent(QFocusEvent* event) {
   (void)event;
-  keys_.clear();
-  key_codes_.clear();
   if (moveit_dragging_) {
     moveit_dragging_ = false;
     emit moveit_drag_finished();
@@ -1812,47 +1752,6 @@ void SceneView::focusOutEvent(QFocusEvent* event) {
 
 void SceneView::leaveEvent(QEvent* event) {
   (void)event;
-}
-
-
-void SceneView::set_teleop_key(int key, bool pressed) {
-  if (pressed) {
-    keys_.insert(key);
-  } else {
-    keys_.remove(key);
-  }
-}
-
-void SceneView::clear_teleop_keys() { keys_.clear(); }
-
-void SceneView::publish_teleop() {
-  if (!teleop_enabled_) {
-    return;
-  }
-  const auto held = [this](std::initializer_list<int> keys) {
-    return std::any_of(keys.begin(), keys.end(), [this](int key) { return keys_.contains(key); });
-  };
-  const double forward = (held({Qt::Key_W, Qt::Key_Up}) ? 1.0 : 0.0) - (held({Qt::Key_S, Qt::Key_Down}) ? 1.0 : 0.0);
-  const double left = (held({Qt::Key_A, Qt::Key_Left}) ? 1.0 : 0.0) - (held({Qt::Key_D, Qt::Key_Right}) ? 1.0 : 0.0);
-  const double linear = 0.26 * teleop_scale_ * forward;
-  const double angular = 1.5 * teleop_scale_ * left;
-  // 드론: U/O 옆 (linear.y) · I/K 위아래 (linear.z). 바퀴 로봇은 무시한다
-  const double lateral = 0.26 * teleop_scale_ * ((held({Qt::Key_U}) ? 1.0 : 0.0) - (held({Qt::Key_O}) ? 1.0 : 0.0));
-  const double vertical = 0.26 * teleop_scale_ * ((held({Qt::Key_I}) ? 1.0 : 0.0) - (held({Qt::Key_K}) ? 1.0 : 0.0));
-  // 키를 누르고 있는 동안에는 계속 보낸다. 한 번만 보내면 twist_mux/OpenCR의
-  // 0.5초 명령 타임아웃에 걸려 로봇이 가다가 멈춘다.
-  if (linear != 0.0 || angular != 0.0 || lateral != 0.0 || vertical != 0.0) {
-    model_.publish_cmd_vel(linear, angular, lateral, vertical);
-    last_linear_ = linear + std::abs(lateral) + std::abs(vertical);  // 놓을 때 0 을 한 번 보내게 0 이 아닌 값으로 남긴다
-    last_angular_ = angular;
-    return;
-  }
-  // 키를 모두 뗀 순간에는 0을 한 번 보내 즉시 정지시킨다.
-  if (last_linear_ != 0.0 || last_angular_ != 0.0) {
-    model_.publish_cmd_vel(0.0, 0.0);
-    last_linear_ = 0.0;
-    last_angular_ = 0.0;
-  }
 }
 
 }  // namespace srf_viz::qt

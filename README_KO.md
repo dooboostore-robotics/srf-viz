@@ -124,7 +124,7 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 
 ## Qt 뷰어
 
-데스크톱 뷰어(Qt6 Widgets): TF, URDF mesh, map/costmap, scan, 경로, 로그, plugin 패널(`teleop`, `diagnostics`, `apps` — 기본 목록; [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent) 의 `resources`, [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins) 의 `slam` 과 `navigation`, [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation#viewer-plugin) 의 `manipulator`), remote 모드.
+데스크톱 뷰어(Qt6 Widgets): TF, URDF mesh, map/costmap, scan, 경로, 로그, plugin 패널(`diagnostics`, `apps` — 기본 목록; [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) 의 `teleop`, [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent) 의 `resources`, [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins) 의 `slam` 과 `navigation`, [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation#viewer-plugin) 의 `manipulator`), remote 모드.
 
 ```bash
 ./build/qt/srf_viz_app --server 127.0.0.1:9000     # attach to a robot; --plugins a,b,… · --tab 3d|map|moveit
@@ -132,8 +132,6 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 
 | 입력 | 동작 |
 |---|---|
-| `W/A/S/D` 또는 방향키 | 주행(`cmd_vel` publish) |
-| `Q` / `Z` | 주행 속도 ×1.25 / ÷1.25 |
 | `F` | 로봇 따라가기 |
 | `C` | 전체 보기 카메라 |
 | `Ctrl+[` / `Ctrl+]` | 왼쪽 / 오른쪽 패널 접기 · 펼치기 |
@@ -164,7 +162,7 @@ costmap 표시를 켜면 `<global|local>_costmap/costmap_voxels`(`PointCloud2`)�
 
 ![웹 뷰어: 지도 하나 위의 두 로봇과 로봇별 표시 표](docs/images/multi-robot-2d.png)
 
-웹의 3D 점(지도, 3D 지도 표면, 포인트 클라우드)은 WebGL(GPU)로 그리고, WebGL 이 없으면 Canvas 2D 로 그린다. 3D 지도는 칸을 채운 상자나 면으로도 볼 수 있다 (`Style`: `Points` · `Boxes` · `Mesh`, `Size (m)`). `teleop` 패널 하나로 바퀴 로봇 · 드론을 다 몬다 (옆 `U`/`O`, 위아래 `I`/`K` — 바퀴 로봇은 무시). 웹의 `teleop_drone` 은 속도 한계만 1.0 m/s 로 올린다.
+웹의 3D 점(지도, 3D 지도 표면, 포인트 클라우드)은 WebGL(GPU)로 그리고, WebGL 이 없으면 Canvas 2D 로 그린다. 3D 지도는 칸을 채운 상자나 면으로도 볼 수 있다 (`Style`: `Points` · `Boxes` · `Mesh`, `Size (m)`). 로봇을 모는 것 (패널과 W/A/S/D 키) 은 [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) 의 `teleop` plugin 이고, 여기의 단독 뷰어에는 없다.
 
 작은 C++ gateway(Qt 없음)가 페이지를 서비스하고, topic·명령·JSON RPC 를 WebSocket 으로 중계한다. 모든 패널은 JS plugin(`www/plugins/*.js`)이고 C++ 쪽 짝인 `srf_viz::web::VizWebPlugin` 이 있다. 이 클래스의 `configure()` 가 패널에 필요한 topic, RPC, static 폴더를 추가한다 — Qt plugin, 터미널 plugin 과 같은 구조다. 자세한 내용: [docs/web.md](docs/web.md#the-c-side--vizwebplugin).
 
@@ -176,7 +174,7 @@ costmap 표시를 켜면 `<global|local>_costmap/costmap_voxels`(`PointCloud2`)�
 ./build/tui/srf_viz_tui --robot 127.0.0.1:9000      # ? keys · q to quit
 ```
 
-모든 기능은 plugin 이다: `map`, `teleop` (`teleop_drone` 은 고를 때만), `topics`, `log`, `diagnostics`, `apps`. 라이브러리 기능 (주행 · SLAM · TF · odom · 마커 · 자원 · 장치) 은 각 라이브러리의 `viz/tui` 에서 온다. `?` 로 지금 화면의 키를 본다. [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 로 그린다. FTXUI 6 이상이 설치돼 있지 않으면 빌드할 때 받아 온다. plugin 을 만들려면 [docs/tui.md](docs/tui.md) 를 본다.
+모든 기능은 plugin 이다: `map`, `topics`, `log`, `diagnostics`, `apps`. 라이브러리 기능 (텔레옵 · 주행 · SLAM · TF · odom · 마커 · 자원 · 장치) 은 각 라이브러리의 `viz/tui` 에서 온다. `?` 로 지금 화면의 키를 본다. [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 로 그린다. FTXUI 6 이상이 설치돼 있지 않으면 빌드할 때 받아 온다. plugin 을 만들려면 [docs/tui.md](docs/tui.md) 를 본다.
 
 ```text
  srf  ● 연결됨 127.0.0.1:9000                                                                   1-9 탭 · q 종료
@@ -237,7 +235,7 @@ include/srf_viz/qt/     Qt viewer public headers (srf_viz::qt, srf_viz::qt_plugi
 include/srf_viz/web/    web viewer gateway headers (srf_viz::web)
 include/srf_viz/tui/    terminal viewer headers (srf_viz::tui; default features in features/ → srf_viz::features_tui)
 src/qt/  src/web/  src/tui/      implementation and the stand-alone viewer executables (main.cpp); built-in Qt panels in src/qt/plugins/; terminal features in features/<name>/tui
-plugins/<name>/                 Qt · web panels: qt/, web/ (+ shared model); now plugins/teleop/, plugins/teleop_drone/ (web only), plugins/diagnostics/, plugins/apps/
+plugins/<name>/                 Qt · web panels: qt/, web/ (+ shared model); now plugins/diagnostics/, plugins/apps/
 www/                    web viewer page: index.html, app.js (host API), style.css, plugins/*.js, vendor/
 tests/                  unit tests
 docs/                   qt-plugins.md · web.md · tui.md · images/

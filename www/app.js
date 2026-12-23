@@ -35,11 +35,6 @@ const state = {
   }),
 };
 
-// Teleop 플러그인 슬라이더와 키보드 WASD가 같은 속도를 쓰도록 공유한다.
-const teleopSpeeds = { linear: 0.18, angular: 0.8 };
-let teleopMaxLinear = 0.30;  // 터틀봇 한계 — 드론 (enableDroneKeys) 은 1.0 m/s 까지
-const teleopSpeedListeners = [];
-
 // 서버가 아는 토픽 카탈로그와 현재 구독 상태. 플러그인이 추가한 토픽도 여기에 합친다.
 const topicCatalog = new Map();
 const topicEntries = new Map();
@@ -1909,6 +1904,18 @@ $('view-add').addEventListener('click', toggleViewMenu);
 const sceneViews = new Map();  // 장면 뷰 id → 'map' | '3d' (host.addSceneView — 코어 2D/3D 화면을 그 탭에서 그린다)
 const viewMode = (id = activeView) => sceneViews.get(id) ?? id;  // 'map' · '3d' · 그 밖의 뷰 id
 
+const pluginHints = [];  // host.addHint — 2D · 3D 화면의 안내 줄 끝에 플러그인이 붙인 글
+function renderHint() {
+  const mode = viewMode();
+  $('hint').textContent = mode === '3d'
+    ? ['left drag orbit', 'right/shift drag pan', 'wheel zoom', ...pluginHints].join(' · ')
+    : activeView === 'moveit'
+      ? 'TCP 마커 드래그 X/Y · Shift+Z · Ctrl+Pitch · Plan/Execute는 control-panel'
+      : mode === 'map'
+        ? ['drag pan', 'wheel zoom', 'click 2D goal', ...pluginHints].join(' · ')
+        : '';  // 플러그인의 탭은 자기 자리에 설명을 둔다 (화면 위에 떠서 겹치지 않게)
+}
+
 function activateView(id) {
   const selected = viewRegistry.get(id);
   if (!selected || selected.closed) {
@@ -1921,14 +1928,7 @@ function activateView(id) {
   }
   const sceneMode = sceneViews.get(id);
   if (sceneMode) moveScene(sceneMode, selected.panel);  // 코어 2D/3D 화면 (canvas · 위에 얹힌 것들) 을 이 탭으로 옮긴다
-  const mode = viewMode(id);
-  $('hint').textContent = mode === '3d'
-    ? 'left drag orbit · right/shift drag pan · wheel zoom · WASD teleop'
-    : id === 'moveit'
-      ? 'TCP 마커 드래그 X/Y · Shift+Z · Ctrl+Pitch · Plan/Execute는 control-panel'
-      : mode === 'map'
-        ? 'drag pan · wheel zoom · click 2D goal · WASD teleop'
-        : '';  // 플러그인의 탭은 자기 자리에 설명을 둔다 (화면 위에 떠서 겹치지 않게)
+  renderHint();
   showViewTools(selected.tools === true ? 'scene' : Array.isArray(selected.tools) ? id : null);
   syncViewTools();
   renderViewRobots();
@@ -2440,20 +2440,7 @@ const host = {
   noteReferenceOnly,
   setRobotLinks(map) { robotLinks = map instanceof Map ? map : new Map(); renderTargetMenu(); },
   sendString,
-  // teleop_drone 플러그인이 부른다: 속도 한계를 1.0 m/s 로 (U/O 옆 · I/K 위아래 키는 늘 켜져 있다)
-  enableDroneKeys() { teleopMaxLinear = 1.0; },
-  setTeleopSpeed(linear, angular) {
-    const nextLinear = Number(linear);
-    const nextAngular = Number(angular);
-    if (Number.isFinite(nextLinear)) {
-      teleopSpeeds.linear = Math.min(teleopMaxLinear, Math.max(0.03, nextLinear));
-    }
-    if (Number.isFinite(nextAngular)) {
-      teleopSpeeds.angular = Math.min(1.8, Math.max(0.2, nextAngular));
-    }
-  },
-  // 키보드 Q/Z 로 속도가 바뀌면 부른다 (Teleop 패널이 슬라이더를 맞춘다)
-  onTeleopSpeed(callback) { teleopSpeedListeners.push(callback); },
+  addHint(text) { pluginHints.push(text); renderHint(); },  // 2D · 3D 화면 안내 줄 끝에 붙인다 (예: 텔레옵의 'WASD teleop')
   sendJointState,
   // 바이너리 토픽 보내기 (kind = net_protocol Kind 번호, payload = Writer 로 만든 바이트)
   sendBinary,
@@ -3854,8 +3841,6 @@ requestAnimationFrame(render);
 
 canvas.tabIndex = 0;
 canvas.focus();
-const keys = new Set();
-let teleopTimer = null;
 // 모바일에서 버튼을 길게 눌러도 컨텍스트 메뉴/선택이 뜨지 않게 한다.
 document.addEventListener('contextmenu', (event) => {
   if (event.target.closest && event.target.closest('button, .view-tab, .view-tool, .btn-row')) {
@@ -3868,38 +3853,12 @@ document.addEventListener('selectstart', (event) => {
   }
 });
 
-function sendKeyboard() {
-  let linear = 0;
-  let angular = 0;
-  const linearSpeed = teleopSpeeds.linear;
-  const angularSpeed = teleopSpeeds.angular;
-  if (keys.has('w') || keys.has('arrowup')) linear += linearSpeed;
-  if (keys.has('s') || keys.has('arrowdown')) linear -= linearSpeed * 0.65;
-  if (keys.has('a') || keys.has('arrowleft')) angular += angularSpeed;
-  if (keys.has('d') || keys.has('arrowright')) angular -= angularSpeed;
-  let lateral = 0;
-  let vertical = 0;
-  // 드론: U/O 옆 · I/K 위아래 (바퀴 로봇은 무시한다)
-  if (keys.has('u')) lateral += linearSpeed;
-  if (keys.has('o')) lateral -= linearSpeed;
-  if (keys.has('i')) vertical += linearSpeed;
-  if (keys.has('k')) vertical -= linearSpeed;
-  sendTwist('cmd_vel_teleop', linear, angular, lateral, vertical);
-}
 window.addEventListener('keydown', (event) => {
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement ||
       event.target instanceof HTMLTextAreaElement) {
     return;
   }
   const key = event.key.toLowerCase();
-  if ((key === 'q' || key === 'z') && !event.ctrlKey && !event.metaKey && !event.altKey) {  // Q 빠르게 · Z 느리게 (×1.25, 시뮬레이터 창과 같다)
-    const factor = key === 'q' ? 1.25 : 1 / 1.25;
-    teleopSpeeds.linear = Math.min(teleopMaxLinear, Math.max(0.03, teleopSpeeds.linear * factor));
-    teleopSpeeds.angular = Math.min(1.8, Math.max(0.2, teleopSpeeds.angular * factor));
-    for (const callback of teleopSpeedListeners) callback(teleopSpeeds.linear, teleopSpeeds.angular);
-    toast(`속도 ${teleopSpeeds.linear.toFixed(2)} m/s · ${teleopSpeeds.angular.toFixed(2)} rad/s`);
-    return;
-  }
   if ((key === 'pageup' || key === 'pagedown') && viewMode() === '3d') {  // 3D: 보는 점을 위 · 아래로 (드론 높이를 본다)
     event.preventDefault();
     raise3d(key === 'pageup' ? 0.5 : -0.5);
@@ -3911,28 +3870,6 @@ window.addEventListener('keydown', (event) => {
     follow.dispatchEvent(new Event('change'));
     return;
   }
-  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'u', 'o', 'i', 'k'].includes(key)) {
-    event.preventDefault();
-    keys.add(key);
-    if (!teleopTimer) teleopTimer = setInterval(sendKeyboard, 50);
-  }
-});
-window.addEventListener('keyup', (event) => {
-  const key = event.key.toLowerCase();
-  keys.delete(key);
-  if (keys.size === 0 && teleopTimer) {
-    clearInterval(teleopTimer);
-    teleopTimer = null;
-    sendTwist('cmd_vel_teleop', 0, 0);
-  }
-});
-document.addEventListener('visibilitychange', () => { if (document.hidden) window.dispatchEvent(new Event('blur')); });  // 가려진 탭이 키를 누른 채 남아 로봇을 계속 몰지 않게
-window.addEventListener('blur', () => {
-  keys.clear();
-  if (!teleopTimer) return;  // 키로 몰던 중이 아니면 0 을 보내지 않는다 (teleop 0 이 0.5 s 동안 주행을 막는다)
-  clearInterval(teleopTimer);
-  teleopTimer = null;
-  sendTwist('cmd_vel_teleop', 0, 0);
 });
 
 const pluginRegistry = new Map();  // plugins.json 의 name → host.plugin() 이 돌려주는 것

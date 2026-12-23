@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Driving moved out to [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop): the `teleop` and `teleop_drone` plugins (web, Qt, terminal), `TeleopModel` and its profiles, sender and channel, and the keys (W/A/S/D, U/O, I/K, Q/Z). `register_web_plugins`, `register_qt_plugins` and `DefaultTuiPlugins` no longer know them, and the stand-alone viewers (`srf_viz_web`, `srf_viz_app`, `srf_viz_tui`) do not drive: a viewer without the plugin has no driving keys and no hint about them. Gone from the web host API: `setTeleopSpeed`, `onTeleopSpeed`, `enableDroneKeys`; new: `addHint(text)`. Gone from Qt: `SceneView::set_teleop_*`, `MapView2D::teleop_key`, `is_move_key`, `is_teleop_shortcut`; the key help label is now named `keyHelp` so that a plugin can add its keys.
 - Terminal viewer: only changed cells are written, at most ten times a second plus once per key (it rewrote the whole screen every time). An installed FTXUI is used only if it is exactly 6.1.9.
 - `AppsFormat::spark` is `core::spark`: the usual value sits in the middle, unknown values are `·`.
 - `--token` is gone (other users can read it in `ps`): `--token-file FILE` is the robot's token, `--peer-token-file FILE` the token of this viewer's own `--peer-port`.

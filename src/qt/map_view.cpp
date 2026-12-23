@@ -605,46 +605,11 @@ void MapView2D::keyPressEvent(QKeyEvent* event) {
     event->accept();
     return;
   }
-  const int code = qwerty_key(event);
   if (event->isAutoRepeat()) {
-    event->accept();
-    return;
-  }
-  if (is_move_key(code)) {
-    key_codes_[physical_key(event)] = code;
-    emit teleop_key(code, true);
     event->accept();
     return;
   }
   QWidget::keyPressEvent(event);
-}
-
-void MapView2D::keyReleaseEvent(QKeyEvent* event) {
-  if (event->isAutoRepeat()) {
-    event->accept();
-    return;
-  }
-  const auto found = key_codes_.find(physical_key(event));
-  if (found != key_codes_.end()) {
-    const int code = found.value();
-    key_codes_.erase(found);
-    emit teleop_key(code, false);
-    event->accept();
-    return;
-  }
-  const int code = qwerty_key(event);
-  if (is_move_key(code)) {
-    emit teleop_key(code, false);
-    event->accept();
-    return;
-  }
-  QWidget::keyReleaseEvent(event);
-}
-
-void MapView2D::focusOutEvent(QFocusEvent* event) {
-  (void)event;
-  key_codes_.clear();
-  emit teleop_focus_lost();
 }
 
 void MapView2D::wheelEvent(QWheelEvent* event) {

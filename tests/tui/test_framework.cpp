@@ -203,6 +203,7 @@ TEST(tui_tab_keys_are_unique_and_duplicates_are_reported) {
   TuiDriver drive(app, 160, 45);
   CHECK(drive.shows("g 지도"));  // 오른쪽 탭 줄
   CHECK(drive.shows("h 진단"));
+  CHECK(!drive.shows("주행"));  // 텔레옵은 srf-teleop 이 더할 때만
   app.window().main_menu().add<GoMenu>("g", "겹친 것", app.window(), [] { return nullptr; });
   CHECK(app.window().main_menu().duplicate_keys() == std::vector<std::string>({"g"}));
 }
@@ -227,4 +228,17 @@ TEST(tui_three_columns_collapse_and_narrow) {
   f.drive.press("tab");
   CHECK(f.app.window().focus() == Window::Focus::Right);
   CHECK(narrow.shows("▾ 카운터") && !narrow.shows("지도 2D"));
+}
+
+TEST(tui_multi_select_dialog) {
+  srf_engine::Context context;
+  tui::App app(context, {.title = "t"});
+  tui::TuiDriver drive(app, 100, 30);
+  std::optional<std::vector<std::size_t>> picked;
+  app.ui().choose_many("함께 몰 로봇", {"pak", "pa23", "drone1"}, {false, true, false},
+                       [&](std::optional<std::vector<std::size_t>> v) { picked = v; });
+  CHECK(drive.shows("[x] pa23"));
+  drive.press("space").press("down").press("down").press("space").press("enter");
+  CHECK(picked && *picked == std::vector<std::size_t>({0, 1, 2}));  // pak 켬 · pa23 그대로 · drone1 켬
+  CHECK(!app.window().navigate("robots"));  // 로봇 탭은 Apps 로 합쳤다
 }

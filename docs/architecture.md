@@ -36,7 +36,7 @@ srf-viz 의 **TUI (터미널)** 를 옛 CLI (Lv2_bee_Assignment tools/cli) 구�
 │   Signal · Dispatcher · Lifetime · Task · Worker                           │
 │   Store · TopicSlot · Rate · Robots · Bus · Navigator · Params · Key       │
 │   map: MapGrid · Viewport · Layer · MapPainter · MapTool · MapScene        │
-│   models: TeleopModel · DiagnosticsModel · AppsModel · TopicsModel · LogModel … │
+│   models: DiagnosticsModel · AppsModel · TopicsModel · LogModel …              │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ srf-engine (Context · Node · 토픽 · 서비스)                                │
 └──────────────────────────────────────────────────────────────────────────┘
@@ -60,7 +60,7 @@ Web 은 기존 www/app.js · 게이트웨이 (C++ `srf_viz::web`) 를 그대로 
 | `Component` | 화면 부품 최상위 부모: `focusable` · `hints()` · `on_key(Key)` · `activate()` · 그리기 | Composite |
 | `Bar` → `MenuBar` · `StateBar` · `HintBar` | 막대 | Template Method |
 | `State` | 상태바 한 칸: `text()` · `tone()` (빈 글 = 안 보임). focusable 칸은 Enter 로 `navigate` | Template Method |
-| `Dialog` → `InputDialog` · `ConfirmDialog` · `SelectDialog` · `PagerDialog` · `BusyDialog` · `FormDialog` · `TeleopDialog` | 모달 창. 기반이 틀 · 크기 · 키 루프 · 결과 전달, 하위가 `content()` · `on_key()` · `on_tick()` 만 | Template Method |
+| `Dialog` → `InputDialog` · `ConfirmDialog` · `SelectDialog` · `PagerDialog` · `BusyDialog` · `FormDialog` | 모달 창. 기반이 틀 · 크기 · 키 루프 · 결과 전달, 하위가 `content()` · `on_key()` · `on_tick()` 만 | Template Method |
 | `Page` → `Menu` | 화면 하나. `title()` · `items()` (왼쪽 메뉴) · `center()` (가운데 부품) · `on_enter/on_leave` | Template Method |
 | `MenuItem` → `ActionItem` · `GoMenu` · `ToggleItem` · `InfoItem` | 메뉴 한 줄: `key` · `label()` · `visible()` · `enabled()` · `run()` | Command |
 | `View` → `MapView` · `SceneView` · `ArmView` · `TextView` · `TableView` | 포커스 가능한 큰 부품 | Composite |
@@ -146,9 +146,7 @@ include/srf_viz/core/
   map/     geometry · pyramid · grid_frame · map_grid · cost_grid · center_snap · viewport · layer · map_painter · map_tool · map_scene
            layers/ grid_layer · costmap_layer · path_layer · scan_layer · frame_layer · pose_list_layer · polygon_layer
            tools/  tool_support · view_tool · pose_tool · waypoint_tool · point_tool · polygon_tool · brush_tool
-  models/  teleop/      teleop_command · teleop_profile · ground_profile · drone_profile · teleop_model · teleop_sender · teleop_channel
-                        teleop_dialog_model (텔레옵 창 키 · 보내기 · 정지) · teleop_target_picker (함께 몰 로봇 — UiPort 로)
-           diagnostics/ diagnostics_source · raw_diagnostics · aggregated_diagnostics · robot_diagnostics · diagnostics_row · diagnostics_model
+  models/  diagnostics/ diagnostics_source · raw_diagnostics · aggregated_diagnostics · robot_diagnostics · diagnostics_row · diagnostics_model
            apps/        app_card · app_detail · apps_format · link_history · apps_model
            topics/      topic_catalog · topic_probe · pretty_json · topics_model
            log/         log_entry · log_buffer · log_filter · log_model (TopicInbox 로 rosout 을 다 받는다)
@@ -171,7 +169,6 @@ include/srf_viz/tui/
   views/   view · text_view · tail_view · map_view          painter/ tui_map_painter          testing/ tui_driver
   launch/  launch_options · command_line · stderr_redirect · launcher (srf_viz_tui 의 main 이 쓴다)
 features/<기능>/feature.cmake · tui/      srf-viz 기본 기능 — 기능마다 core 모델 (include/srf_viz/core/models/<기능>) + TUI 화면
-  teleop/tui   teleop_dialog · teleop_plugin
   topics/tui   topics_page · topics_plugin              log/tui     log_page · log_alert_state · log_plugin
   diagnostics/tui diagnostics_page · diagnostic_item · diag_state · diagnostics_plugin
   apps/tui     apps_page · app_item · app_detail_page · apps_plugin
@@ -190,8 +187,7 @@ core/presentation (규칙 · 상태)                   tui (그리기 · 입력 
   ├─ InputDialogModel ─┐ line_editing            ├─ InputDialog         content(width) 만 짠다
   ├─ FormDialogModel ──┘                         ├─ FormDialog
   ├─ SelectDialogModel · MultiSelectDialogModel  ├─ SelectDialog · MultiSelectDialog
-  ├─ PagerDialogModel · BusyDialogModel          ├─ PagerDialog · BusyDialog
-  └─ (models/teleop) TeleopDialogModel           └─ (features) TeleopDialog
+  └─ PagerDialogModel · BusyDialogModel          └─ PagerDialog · BusyDialog
  MenuCursor                                      MenuBar     (보이는 항목 키를 넘기고 고른 줄을 그린다)
  MenuEntry  ← MainMenuModel                      Page::add_entries → ActionItem · InfoItem
  MainMenuModel  center_lines                     MainMenu (Menu)
@@ -209,16 +205,11 @@ Component  focusable · hints · on_key · activate · render
  ├─ State → TextState · ConnectionState · RobotState · TopicRateState   activate() = 칸 열기 · render() = 자기 칸
  ├─ Bar → MenuBar · StateBar → TopStateBar · HintBar            자식을 늘어놓기만 (Composite)
  ├─ View → TextView · TailView · MapView
- └─ Dialog → Confirm · Input · Select · MultiSelect · Pager · Busy · Form · (기능) TeleopDialog   — 각자 core 모델을 그린다
+ └─ Dialog → Confirm · Input · Select · MultiSelect · Pager · Busy · Form · (라이브러리) 텔레옵 창 …   — 각자 core 모델을 그린다
 Page → Menu → MainMenu · (기능 화면)                 Window (→ core::WindowModel) 가 쌓는다
 ```
 
-### 텔레옵 (Strategy)
-
-`TeleopProfile` (어느 키가 어느 축 · 축 × 속도 = 명령) → `GroundProfile` (바퀴: w/x/a/d · q/e/z/c 원호) · `DroneProfile` (w/x · a/d 요 · u/o 옆 · i/k 위아래).
-`TeleopModel` (공통 키 · 속도) · `TeleopSender` (20 Hz · heartbeat · 닫으면 정지) · `TeleopChannel` (대상 로봇들 · 여럿인데 대상 없으면 안 보냄).
-`TeleopDialogModel` (창 키 · 보내기 수명 · t = 대상 고르기 · Esc 끝) · `TeleopTargetPicker` (UiPort::choose_many 로 여러 로봇 고르기) 는 core.
-화면은 `TeleopDialog` (미터 · 글 그리기) + `TeleopPlugin(profile, key)` — 바퀴 · 드론을 같은 플러그인 클래스로.
+텔레옵 (키 → 속도 모델 · 창 · 플러그인) 은 [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) 의 `viz/` 에 있다.
 
 ## 9. 시험
 

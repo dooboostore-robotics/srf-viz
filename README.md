@@ -124,7 +124,7 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 
 ## Qt viewer
 
-Desktop viewer (Qt6 Widgets): TF, URDF meshes, map/costmap, scans, paths, logs, plugin panels (`teleop`, `diagnostics`, `apps` — the default list; `resources` from [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent), `slam` and `navigation` from [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins), `manipulator` from [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation#viewer-plugin)), remote mode.
+Desktop viewer (Qt6 Widgets): TF, URDF meshes, map/costmap, scans, paths, logs, plugin panels (`diagnostics`, `apps` — the default list; `teleop` from [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop), `resources` from [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent), `slam` and `navigation` from [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins), `manipulator` from [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation#viewer-plugin)), remote mode.
 
 ```bash
 ./build/qt/srf_viz_app --server 127.0.0.1:9000     # attach to a robot; --plugins a,b,… · --tab 3d|map|moveit
@@ -132,8 +132,6 @@ Desktop viewer (Qt6 Widgets): TF, URDF meshes, map/costmap, scans, paths, logs, 
 
 | Input | Action |
 |---|---|
-| `W/A/S/D` or arrow keys | Drive (publishes `cmd_vel`) |
-| `Q` / `Z` | Drive speed ×1.25 / ÷1.25 |
 | `F` | Follow robot |
 | `C` | Overview camera |
 | `Ctrl+[` / `Ctrl+]` | Collapse / expand the left / right panel |
@@ -164,7 +162,7 @@ Only this PC can open it. For a phone or another PC add `--bind 0.0.0.0`, then o
 
 ![Web viewer, two robots on one floor map with a per-robot display table](docs/images/multi-robot-2d.png)
 
-3D points (map, 3D map surface, point clouds) are drawn with WebGL on the GPU, falling back to Canvas 2D; the 3D map can also be drawn as boxes or faces (`Style`: `Points` · `Boxes` · `Mesh`, `Size (m)`). The `teleop` panel drives both wheeled and flying robots (sideways `U`/`O`, up/down `I`/`K`; wheeled robots ignore them). The web-only `teleop_drone` just raises the speed limit to 1.0 m/s.
+3D points (map, 3D map surface, point clouds) are drawn with WebGL on the GPU, falling back to Canvas 2D; the 3D map can also be drawn as boxes or faces (`Style`: `Points` · `Boxes` · `Mesh`, `Size (m)`). Driving (panel and W/A/S/D keys) is the `teleop` plugin of [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop); the stand-alone viewers here do not have it.
 
 A small C++ gateway (no Qt) serves the page and relays topics, commands and JSON RPC over WebSocket; every panel is a JS plugin (`www/plugins/*.js`) with a C++ side, `srf_viz::web::VizWebPlugin`, whose `configure()` adds the topics, RPCs and static folder the panel needs — the same shape as the Qt and terminal plugins. Details: [docs/web.md](docs/web.md#the-c-side--vizwebplugin).
 
@@ -176,7 +174,7 @@ The core page draws only the grid; the map layers are display plugins of the lib
 ./build/tui/srf_viz_tui --robot 127.0.0.1:9000      # ? keys · q to quit
 ```
 
-Every feature is a plugin: `map`, `teleop` (`teleop_drone` on request), `topics`, `log`, `diagnostics`, `apps`; library features (navigation, SLAM, TF, odometry, markers, resources, devices) come from each library's `viz/tui`. `?` shows the keys of the current screen. It is drawn with [FTXUI](https://github.com/ArthurSonzogni/FTXUI); if FTXUI 6+ is not installed, it is fetched at build time. To write a plugin, see [docs/tui.md](docs/tui.md).
+Every feature is a plugin: `map`, `topics`, `log`, `diagnostics`, `apps`; library features (driving, navigation, SLAM, TF, odometry, markers, resources, devices) come from each library's `viz/tui`. `?` shows the keys of the current screen. It is drawn with [FTXUI](https://github.com/ArthurSonzogni/FTXUI); if FTXUI 6+ is not installed, it is fetched at build time. To write a plugin, see [docs/tui.md](docs/tui.md).
 
 
 ```text
@@ -238,7 +236,7 @@ include/srf_viz/qt/     Qt viewer public headers (srf_viz::qt, srf_viz::qt_plugi
 include/srf_viz/web/    web viewer gateway headers (srf_viz::web)
 include/srf_viz/tui/    terminal viewer headers (srf_viz::tui; default features in features/ → srf_viz::features_tui)
 src/qt/  src/web/  src/tui/      implementation and the stand-alone viewer executables (main.cpp); built-in Qt panels in src/qt/plugins/; terminal features in features/<name>/tui
-plugins/<name>/                 Qt · web panels: qt/, web/ (+ shared model); now plugins/teleop/, plugins/teleop_drone/ (web only), plugins/diagnostics/, plugins/apps/
+plugins/<name>/                 Qt · web panels: qt/, web/ (+ shared model); now plugins/diagnostics/, plugins/apps/
 www/                    web viewer page: index.html, app.js (host API), style.css, plugins/*.js, vendor/
 tests/                  unit tests
 docs/                   qt-plugins.md · web.md · tui.md · images/
