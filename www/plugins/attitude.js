@@ -1,12 +1,13 @@
 import { element } from './util.js';
 import { axisLines } from './time_chart.js';
 
-// 장치의 지금 자세: 상자 하나와 그 x · y · z 축, 바닥의 원. Qt 의 qt/attitude_view.hpp 와 같은 그림.
+// 휴대폰의 지금 자세: 상자 하나와 그 x · y · z 축, 바닥의 원. 화면 쪽이 front, 화면을 볼 때의 오른쪽이 right, 위쪽이 top 이다. Qt 의 qt/attitude_view.hpp 와 같은 그림.
 //   const view = attitude(parent, [0.5, 1, 0.07]);   // 상자의 가로 (x) · 세로 (y) · 두께 (z) 비율. 앞면 (+z) 이 밝다 — 휴대폰의 화면
 //   view.set({ x, y, z, w });   view.set(null);      // null = 방향 값이 없다
 const A = -0.55, E = 0.4;  // 보는 쪽: 옆으로 · 위에서 (rad)
 const RIGHT = [Math.cos(A), Math.sin(A), 0], UP = [-Math.sin(A) * Math.sin(E), Math.cos(A) * Math.sin(E), Math.cos(E)];
 const BACK = [Math.sin(A) * Math.cos(E), -Math.cos(A) * Math.cos(E), Math.sin(E)];  // 장면 → 눈
+const ENDS = [['left', 'x right'], ['bottom', 'y top'], [null, 'z']];  // 축의 - · + 끝에 적는 글. front · back 은 면에 적는다
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 // 회전의 세 열 (장치 축을 바깥에서 본 방향)
@@ -48,17 +49,22 @@ export function attitude(parent, box) {
     const half = box.map((size) => size / 2);
     const point = (x, y, z) => [0, 1, 2].map((i) => axes[0][i] * x * half[0] + axes[1][i] * y * half[1] + axes[2][i] * z * half[2]);
     const drawAxis = (i) => {
-      const { name, color } = axisLines()[i];
-      const from = axes[i].map((v) => v * half[i]), to = axes[i].map((v) => v * (half[i] + 0.4)), label = axes[i].map((v) => v * (half[i] + 0.52));
+      const { color } = axisLines()[i];
+      const from = axes[i].map((v) => v * half[i]), to = axes[i].map((v) => v * (half[i] + 0.4)), label = axes[i].map((v) => v * (half[i] + 0.66));
       c.lineWidth = 3;
       c.lineCap = 'round';
       c.strokeStyle = color;
       path([from, to]);
       c.stroke();
       c.fillStyle = '#cdd6e4';
-      c.fillText(name, ...at(label));
+      c.fillText(ENDS[i][1], ...at(label));
     };
-    for (let i = 0; i < 3; ++i) if (dot(axes[i], BACK) < 0) drawAxis(i);
+    const drawOther = (i) => {  // - 쪽 끝의 글
+      if (!ENDS[i][0]) return;
+      c.fillStyle = '#8e9bb0';
+      c.fillText(ENDS[i][0], ...at(axes[i].map((v) => -v * (half[i] + 0.2))));
+    };
+    for (let i = 0; i < 3; ++i) (dot(axes[i], BACK) < 0 ? drawAxis : drawOther)(i);  // 상자 뒤에 있는 끝부터
     c.lineWidth = 1.5;
     c.lineJoin = 'round';
     for (let i = 0; i < 3; ++i) for (const side of [-1, 1]) {
@@ -69,8 +75,15 @@ export function attitude(parent, box) {
       c.strokeStyle = '#8e9bb0';
       c.fill();
       c.stroke();
+      if (i !== 2) continue;
+      const right = axes[0].map((v) => v * side), up = axes[1], [x, y] = at(point(0, -0.5, side));  // 뒷면은 뒤에서 보므로 좌우가 바뀐다
+      c.save();
+      c.transform(dot(right, RIGHT), -dot(right, UP), -dot(up, RIGHT), dot(up, UP), x, y);  // 글을 면 위에 눕힌다
+      c.fillStyle = '#cdd6e4';
+      c.fillText(side === 1 ? 'front' : 'back', 0, 0);
+      c.restore();
     }
-    for (let i = 0; i < 3; ++i) if (dot(axes[i], BACK) >= 0) drawAxis(i);
+    for (let i = 0; i < 3; ++i) (dot(axes[i], BACK) >= 0 ? drawAxis : drawOther)(i);
   };
   setInterval(() => { if (dirty && canvas.offsetParent !== null) { dirty = false; requestAnimationFrame(draw); } }, 50);
   new ResizeObserver(() => { dirty = true; }).observe(canvas);

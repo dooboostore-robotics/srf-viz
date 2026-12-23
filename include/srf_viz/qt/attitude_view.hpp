@@ -1,5 +1,5 @@
 #pragma once
-// 장치의 지금 자세: 상자 하나와 그 x · y · z 축, 바닥의 원. 웹의 www/plugins/attitude.js 와 같은 그림.
+// 휴대폰의 지금 자세: 상자 하나와 그 x · y · z 축, 바닥의 원. 화면 쪽이 front, 화면을 볼 때의 오른쪽이 right, 위쪽이 top 이다. 웹의 www/plugins/attitude.js 와 같은 그림.
 #include <QWidget>
 
 #include <array>
