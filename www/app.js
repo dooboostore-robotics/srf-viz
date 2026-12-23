@@ -1,7 +1,9 @@
 import { decodeMesh } from './mesh3d.js';
 import { drawPoints } from './points3d.js';
+import { urlState } from './url_state.js';
 
 const $ = (id) => document.getElementById(id);
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const textDecoder = new TextDecoder();
 const textEncoder = new TextEncoder();
 
@@ -46,36 +48,17 @@ const registeredTopics = new Map();  // 플러그인이 등록한 topic (재연�
 let topicsSignature = '';
 let currentPluginEntry = null;
 
-// ---- URL 상태 (SPA): 새로고침해도 보던 탭/표시 그대로 ----
-const urlParams = new URLSearchParams(location.search);
-let requestedDisplays = null;  // URL 의 displays= — 플러그인이 나중에 더하는 표시에도 적용한다
-{
-  const requested = urlParams.get('displays');
-  if (requested !== null) {
-    requestedDisplays = new Set(requested.split(',').filter(Boolean));
-    for (const key of Object.keys(state.settings)) {
-      state.settings[key] = requestedDisplays.has(key);
-    }
-  }
-}
-let activeControlTab = null;
-let urlStateReady = false;
-let urlStateTimer = null;
-
+// ---- 화면 상태는 주소에 (url_state.js, 플러그인은 host.urlState) ----
+const displayDefaults = new Map([['grid', true]]);  // 표시 → 처음 값 (기본과 다른 것만 주소에)
+state.settings.grid = urlState.flag('displays', 'grid', true);
+for (const later of ['off', 'hide', 'topicsoff']) urlState.get(later);  // 로봇이 붙은 뒤에야 읽는 것들: 그 전에 주소에서 사라지지 않게
+let activeControlTab = null, firstControlTab = null;
+let urlStateReady = false;  // 플러그인을 다 부르고 주소가 말한 탭을 연 뒤
 function scheduleUrlState() {
   if (!urlStateReady) return;
-  if (urlStateTimer) clearTimeout(urlStateTimer);
-  urlStateTimer = setTimeout(() => {
-    urlStateTimer = null;
-    const params = new URLSearchParams();
-    if (activeView) params.set('view', activeView);
-    if (activeControlTab) params.set('tab', activeControlTab);
-    const enabled = Object.keys(state.settings).filter((key) => state.settings[key]);
-    params.set('displays', enabled.join(','));
-    const follow = document.getElementById('follow');
-    params.set('follow', follow && follow.checked ? '1' : '0');
-    history.replaceState(null, '', `${location.pathname}?${params.toString()}`);
-  }, 120);
+  urlState.set('view', activeView);
+  urlState.set('tab', activeControlTab === firstControlTab ? null : activeControlTab);
+  for (const [key, standard] of displayDefaults) urlState.setFlag('displays', key, state.settings[key], standard);
 }
 
 class Reader {
@@ -1134,19 +1117,16 @@ const isFocused = (origin) => !state.focus || !origin || origin === state.focus;
 let selfOrigin = '';  // 이 viz 자신의 App 꼬리표 "이름#id" (viz/self) — viz 가 낸 것 (출처 없는 메시지) 도 이 App 의 것으로 본다
 // 로봇 (= 낸 App, 꼬리표 "이름#id"): 이름이 같아도 id 가 다르면 다른 로봇이다. 마지막 값 · tf · 표시 켜고 끄기 · 토픽 통계를 따로 든다
 const robots = new Map();
-const ROBOT_DISPLAYS_KEY = 'srf.robotDisplays';  // 로봇 이름 → { visible, settings } (id 는 다시 켜면 바뀌므로 이름으로 기억)
-function savedRobotDisplays() { try { return JSON.parse(localStorage.getItem(ROBOT_DISPLAYS_KEY) || '{}'); } catch { return {}; } }
+// 로봇마다 끈 표시 (off.<이름>, '*' = 그 로봇을 안 그린다)
 function saveRobotDisplays(robot) {
-  const all = savedRobotDisplays();
-  all[robot.name] = { visible: robot.visible, settings: robot.settings };
-  try { localStorage.setItem(ROBOT_DISPLAYS_KEY, JSON.stringify(all)); } catch { /* 이번만 */ }
+  urlState.setList('off.' + robot.name, [...(robot.visible ? [] : ['*']), ...Object.keys(robot.settings).filter((key) => robot.settings[key] === false)]);
 }
 function robotOf(origin) {
   let robot = robots.get(origin);
   if (!robot) {
-    const saved = savedRobotDisplays()[originName(origin)] || {};
+    const off = urlState.list('off.' + originName(origin));
     robot = { origin, name: originName(origin), id: originId(origin), latest: new Map(), tf: new Map(), stats: new Map(),
-      settings: { ...(saved.settings || {}) }, visible: saved.visible !== false, at: 0 };
+      settings: Object.fromEntries(off.map((key) => [key, false])), visible: !off.includes('*'), at: 0 };
     robots.set(origin, robot);
     renderRobotPanels();
   }
@@ -1177,24 +1157,16 @@ function withRobot(robot, fn) {
 }
 // 2D · 3D 뷰마다 그릴 로봇 (화면 안 체크박스): 뷰 id → 꼬리표 Set. 없으면 (null) 모두. 로봇 뷰는 처음에 그 로봇만
 const viewRobotSelection = new Map();
-// 여러 로봇 뷰에서 끈 로봇 (이름) 은 새로고침 · 다시 연결 뒤에도 꺼 둔다 — 이 브라우저의 localStorage. 새로 붙은 로봇은 켜진 채
-const VIEW_ROBOTS_OFF_KEY = 'srf.viewRobotsOff';  // 뷰 id → 끈 로봇 이름들
 // 로봇 = odom 을 냈거나 로봇 몸 프레임 (…base_link · base_footprint) TF 를 낸 App (Qt · TUI 의 core::Robots 와 같은 규칙).
 //   App 사이에 구분이 없다 (로봇 · viz · probe · tui 모두 같다): 대상 고르기 · App 표 · host.robots() 는 붙은 App 모두 (이름순)
 function allApps() { return [...robots.values()].sort((a, b) => a.origin.localeCompare(b.origin)); }
-function viewRobotsOffStored(id) { try { const v = JSON.parse(localStorage.getItem(VIEW_ROBOTS_OFF_KEY) || '{}')[id]; return v ? new Set(v) : null; } catch { return null; } }
-function viewRobotsOff(id) { return viewRobotsOffStored(id) || new Set(); }
-function saveViewRobotsOff(id, names) {
-  try {
-    const all = JSON.parse(localStorage.getItem(VIEW_ROBOTS_OFF_KEY) || '{}');
-    all[id] = [...names];  // 빈 목록도 남긴다 (= 모두 켬 — 저장이 없으면 첫 App 만)
-    localStorage.setItem(VIEW_ROBOTS_OFF_KEY, JSON.stringify(all));
-  } catch { /* 이번만 */ }
-}
+// 여러 로봇 뷰에서 끈 로봇 (hide.<뷰 id> = 이름들) 은 새로고침 · 다시 연결 뒤에도 꺼 둔다. 새로 붙은 로봇은 켜진 채
+const viewRobotsOff = (id) => new Set(urlState.list('hide.' + id));
+const saveViewRobotsOff = (id, names) => urlState.setList('hide.' + id, names);
 function viewSelection(id = activeView) {
   if (!viewRobotSelection.has(id)) {
-    const stored = viewRobotsOffStored(id);  // 저장 없음 = 모두 그린다 (무엇을 그릴지는 헤더의 대상이 정한다)
-    viewRobotSelection.set(id, stored?.size ? { has: (origin) => !stored.has(originName(origin)) } : null);
+    const stored = viewRobotsOff(id);  // 없음 = 모두 그린다 (무엇을 그릴지는 헤더의 대상이 정한다)
+    viewRobotSelection.set(id, stored.size ? { has: (origin) => !stored.has(originName(origin)) } : null);
   }
   return viewRobotSelection.get(id);
 }
@@ -1225,9 +1197,12 @@ function renderViewRobots() {
   const kind = viewRegistry.get(activeView)?.robots ?? (mode === 'map' || mode === '3d' ? 'scene' : 'target');
   box.hidden = targetOrigins().length < 1 || robots.size < 2 || kind !== 'scene';  // 2D · 3D 만 — 대상 · 기준은 헤더가 고른다
   const mapBox = document.getElementById('view-map');
-  if (mapBox) {  // 오른쪽 아래 지도 고르기 (host.addSceneControl): 2D · 3D 에서만, 3D 는 점 크기 슬라이더 위로
+  // 두 상자는 3D 에서 아래 줄 (controls3d) 위로: 줄이 길어지거나 좁은 화면에서 접혀도 가리지 않는다
+  const above = mode === '3d' ? `${controls3d.offsetHeight + 16}px` : '';
+  box.style.bottom = above;
+  if (mapBox) {  // 오른쪽 아래 지도 고르기 (host.addSceneControl): 2D · 3D 에서만
     mapBox.hidden = kind !== 'scene' || !robots.size || !mapBox.childElementCount;
-    mapBox.style.bottom = mode === '3d' ? `${controls3d.offsetHeight + 16}px` : '';
+    mapBox.style.bottom = above;
   }
   if (box.hidden) return;
   const scene = kind === 'scene';
@@ -1394,7 +1369,10 @@ function forgetRestartedRobots() {
     if (!fresh) continue;
     robots.delete(origin);
     for (const byOrigin of state.latestByOrigin.values()) byOrigin.delete(origin);
-    if (state.focus === origin) setFocusRobot(fresh.origin);
+    if (state.focus === origin) {
+      choosingTargets = true;  // 사람이 고른 것이 아니다
+      try { setFocusRobot(fresh.origin); } finally { choosingTargets = false; }
+    }
     robotPanelsBuilt = '';
   }
 }
@@ -1403,10 +1381,10 @@ setInterval(forgetRestartedRobots, 1000);
 // ---- 대상 (명령을 같이 받는 로봇들) · 기준 ★ (= state.focus: 화면 · 따라가기 · 한 로봇에게만 가는 명령) — core::Robots 와 같은 규칙 ----
 //   로봇이 있으면 대상은 1 대 이상, 기준은 대상 안. 대상 모두에게: 텔레옵 · 정지 · 내비 취소 · SLAM 시작/정지 · 지도 load/unload · 충돌 토글
 //   (host.sendTwist · host.rpcTargets). 기준에게만: 목표 · initialpose · 경유점 · 경로 미리보기 · 지도 저장/복사 · 장치 패널 (host.rpc · sendBinary).
-//   이름으로 기억한다 (id 는 다시 켜면 바뀐다) — 이 브라우저의 localStorage
-const TARGETS_KEY = 'srf.targets';
+//   사람이 고른 것만 이름으로 주소에 적는다 (targets=기준,나머지…). 저절로 고른 것은 적지 않는다
 const targetNames = new Set();
-const savedTargets = (() => { try { return JSON.parse(localStorage.getItem(TARGETS_KEY) || 'null'); } catch { return null; } })();
+const savedTargets = urlState.list('targets');
+let choosingTargets = false;  // 저절로 고르는 중 (ensureTargets)
 const savedApplied = new Set();  // 저장한 고름을 이미 적용한 이름 (붙을 때 한 번)
 const liveRobot = (robot) => performance.now() - robot.at < 5000;
 // 이름의 지금 꼬리표 (다시 켠 로봇은 살아 있는 새 것)
@@ -1419,10 +1397,11 @@ function targetsText() {
 let targetsSignature = '';
 function targetsChanged() {
   if (!allApps().length) return;
-  try { localStorage.setItem(TARGETS_KEY, JSON.stringify({ names: [...targetNames], reference: originName(state.focus) })); } catch { /* 이번만 */ }
   const signature = targetOrigins().join(',') + '#' + state.focus;
   if (signature === targetsSignature) return;
   targetsSignature = signature;
+  const reference = originName(state.focus);
+  if (!choosingTargets) urlState.setList('targets', [reference, ...[...targetNames].filter((name) => name !== reference)].filter(Boolean));
   renderTargetButton();
   renderTargetMenu();
   viewRobotsSignature = '';
@@ -1431,14 +1410,18 @@ function targetsChanged() {
 }
 // 로봇이 붙고 떨어질 때 (0.5 초마다): 저장한 고름 적용 · 대상 1 대 이상 · 기준은 대상 안 · 다시 켠 로봇은 새 꼬리표로
 function ensureTargets() {
+  choosingTargets = true;
+  try { chooseTargets(); } finally { choosingTargets = false; }
+}
+function chooseTargets() {
   const list = allApps();
   if (!list.length) { renderTargetButton(); return; }
   let reference = '';
   for (const robot of list) {
-    if (!savedTargets || savedApplied.has(robot.name)) continue;
+    if (savedApplied.has(robot.name)) continue;
     savedApplied.add(robot.name);
-    if (savedTargets.names?.includes(robot.name) || savedTargets.reference === robot.name) targetNames.add(robot.name);
-    if (savedTargets.reference === robot.name) reference = robot.origin;
+    if (savedTargets.includes(robot.name)) targetNames.add(robot.name);
+    if (savedTargets[0] === robot.name) reference = robot.origin;
   }
   // 대상이 없거나 받는 것 (구독 · 서비스) 이 없는 App (중계만 하는 router) 뿐이면: 받는 App 중 첫째 (없으면 아무 App — core::Robots 와 같다)
   if (targetOrigins().every((origin) => robots.get(origin)?.silent)) {
@@ -1831,14 +1814,6 @@ function toast(message) {
 let currentPluginView = null;
 const viewRegistry = new Map();
 let activeView = null;
-// 닫을 수 있는 뷰 (addView closable) 의 열림: 열쇠 → true · false. 이 브라우저의 localStorage
-const VIEWS_OPEN_KEY = 'srf.viewsOpen';
-function viewsOpenStored() { try { return JSON.parse(localStorage.getItem(VIEWS_OPEN_KEY) || '{}'); } catch { return {}; } }
-function rememberViewOpen(key, open) {
-  const all = viewsOpenStored();
-  all[key] = open;
-  try { localStorage.setItem(VIEWS_OPEN_KEY, JSON.stringify(all)); } catch { /* 이번만 */ }
-}
 // 지금 뷰가 닫히거나 지워졌다: 열린 첫 뷰로 (없으면 빈 가운데)
 function activateNextView() {
   activeView = null;
@@ -1850,7 +1825,7 @@ function setViewClosed(view, closed) {
   if (view.closed === closed) return;
   view.closed = closed;
   view.tab.hidden = closed;
-  rememberViewOpen(view.key, !closed);
+  urlState.setFlag('views', view.key, !closed, view.standardOpen);
   if (closed) {
     view.panel.classList.remove('active');
     const sceneMode = sceneViews.get(view.id);
@@ -2015,7 +1990,7 @@ function openTopicModal(info) {
   renderTopicModal(info);
 }
 
-// 발행자 · 구독자 (App · 노드 · 진짜 QoS · 그 App 이 센 받음 · 버림): 창을 연 때와 열려 있는 동안 5 초마다 묻는다
+// 발행자 · 구독자 (App · 노드 · 클래스 · 진짜 QoS · 그 App 이 센 받음 · 버림): 창을 연 때와 열려 있는 동안 5 초마다 묻는다
 let openTopicDetail = null;
 let askingTopicDetail = false;
 async function askTopicDetail() {
@@ -2048,9 +2023,11 @@ function showTopicDetail() {
   }
   const rows = [line('endpoint-note', `type ${openTopicDetail.type || '?'}`)];
   for (const [title, list] of [['발행자', openTopicDetail.publishers], ['구독자', openTopicDetail.subscriptions]]) {
-    rows.push(line('endpoint-title', `${title} (${list.length})`));
+    rows.push(line('endpoint-title', `${title} (${list.length}) app · node · class`));
     for (const endpoint of list) {
-      rows.push(line('endpoint-who', endpoint.who), line('endpoint-note', endpoint.qos));
+      const who = line('endpoint-who', '');
+      who.append(line('', endpoint.app), line('', endpoint.node), line('', endpoint.node_class));
+      rows.push(who, line('endpoint-note', endpoint.qos));
       if (endpoint.stats) rows.push(line(endpoint.attention ? 'endpoint-note attention' : 'endpoint-note', endpoint.stats));
     }
   }
@@ -2272,15 +2249,12 @@ function insertTopicEntry(entry) {
   else container.append(entry.row);
 }
 
-// 사용자가 끈 topic 은 새로고침 · 재연결 뒤에도 꺼 둔다 (플러그인이 다시 구독해도 끈다) — 이 브라우저의 localStorage
-const TOPICS_OFF_KEY = 'srf.viz.topics.off';
-function topicsOff() {
-  try { return new Set(JSON.parse(localStorage.getItem(TOPICS_OFF_KEY) || '[]')); } catch { return new Set(); }
-}
+// 사용자가 끈 topic 은 새로고침 · 재연결 뒤에도 꺼 둔다 (플러그인이 다시 구독해도 끈다)
+const topicsOff = () => new Set(urlState.list('topicsoff'));
 function rememberTopicOff(name, off) {
   const set = topicsOff();
   if (off) set.add(name); else set.delete(name);
-  try { localStorage.setItem(TOPICS_OFF_KEY, JSON.stringify([...set])); } catch { /* 저장 못 하면 이번만 */ }
+  urlState.setList('topicsoff', set);
 }
 
 function renderTopics(topics) {
@@ -2371,6 +2345,8 @@ function enhancePanel(section) {
 }
 
 const host = {
+  // 화면의 보기 상태를 주소에 읽고 쓴다 (url_state.js): get · set · list · setList · flag · setFlag. init 에서 한 번은 읽어야 그 이름이 주소에 남는다
+  urlState,
   onTopic,
   // 지도 위에 덧그린다: { key, label, visible, draw2d(ctx, { worldToScreen, screenToWorld, scale }), draw3d(ctx, { project3d }) }
   //   key·label을 주면 Displays에 켜고 끄는 칸이 생긴다 (visible: 처음 켜짐 여부, 기본 true · color: 범례 색 CSS). tool 도 주면 3D·Map 위쪽 토글 버튼도 생긴다
@@ -2387,7 +2363,8 @@ const host = {
   addSceneControl(element, mode) { if (mode === '3d') controls3d.prepend(element); else document.getElementById('view-map')?.append(element); renderViewRobots(); },
   addOverlay(overlay) {
     if (overlay.key && !(overlay.key in state.settings)) {
-      state.settings[overlay.key] = requestedDisplays ? requestedDisplays.has(overlay.key) : overlay.visible !== false;
+      displayDefaults.set(overlay.key, overlay.visible !== false);
+      state.settings[overlay.key] = urlState.flag('displays', overlay.key, overlay.visible !== false);
       addDisplay(overlay.key, overlay.label || overlay.key, overlay.color, overlay.topics);
     }
     if (overlay.key && overlay.tool) addViewToolButton(overlay.tool, overlay.key);  // 3D·Map 위쪽 토글 버튼
@@ -2514,7 +2491,7 @@ const host = {
   //   robots: 'scene' (2D · 3D: 체크 = 그리기 · 이름 = 대상) · 'target' (기본: 이름 = 이 화면이 보일 로봇 · 명령 대상) ·
   //   'none' (로봇 목록 자체를 보이는 탭: Robots · Apps)
   //   closable (기본 true): 탭에 × (닫으면 탭만 숨고 패널은 그대로 — 탭 줄 끝 "+ ▾" 에서 다시 연다). 마지막 남은 보기는 닫지 않는다.
-  //   못 닫게 할 때만 closable: false. 열림 · 닫힘은 이 브라우저에 기억한다 (열쇠 key, 기본 id)
+  //   못 닫게 할 때만 closable: false. 열림 · 닫힘은 주소에 남는다 (열쇠 key, 기본 id)
   //   open: false = 처음엔 닫힌 채 ("+ ▾" 에만 — 로봇별 뷰 등). tools: true = 코어 2D · 3D 토글 줄 · [{ label, key }] = 이 뷰만의 토글 줄
   addView({ id, title, robots: robotsMode, closable = true, open = true, tools = (id || title) === 'moveit', key }) {
     const viewId = id || title;
@@ -2542,7 +2519,8 @@ const host = {
       panel,
       robots: robotsMode,
       closable,
-      closed: closable && !(viewsOpenStored()[storeKey] ?? open),
+      standardOpen: open,
+      closed: closable && !urlState.flag('views', storeKey, open),
       tools,
       activate() { activateView(viewId); },
       open(activate = true) { setViewClosed(view, false); if (activate) activateView(viewId); },
@@ -2592,7 +2570,7 @@ const host = {
   // 붙은 로봇들: [{ origin: "이름#id", name, id, visible, label }] — 이름이 같아도 id 로 가른다
   robots: () => allApps().map(({ origin, name, id, visible }) => ({ origin, name, id, visible, label: robotLabel(origin) })),
   robotLabel,
-  // 그 App 을 2D · 3D 에 그리나 (왼쪽 Apps 의 체크와 같은 값 — 이 브라우저에 기억)
+  // 그 App 을 2D · 3D 에 그리나 (왼쪽 Apps 의 체크와 같은 값 — 주소에 남는다)
   setRobotVisible(origin, on) {
     const robot = robots.get(origin);
     if (!robot) return;
@@ -2649,42 +2627,32 @@ const host = {
   },
 };
 
-// 좌 · 우 메뉴 접기 · 펼치기 (헤더 ◧ ◨). 이 브라우저에 기억한다. ?left=0 · ?right=0 은 그 화면에서만 접는다 (대시보드 · 키오스크)
+// 좌 · 우 메뉴 접기 · 펼치기 (헤더 ◧ ◨). 주소의 left=0 · right=0
 for (const side of ['left', 'right']) {
   const button = document.getElementById(`toggle-${side}`);
-  const key = `srf-viz:hide-${side}`;
   const apply = (hidden) => {
     document.body.classList.toggle(`hide-${side}`, hidden);
     button?.classList.toggle('off', hidden);
     button?.setAttribute('aria-pressed', String(!hidden));
   };
-  let hidden = false;
-  try { hidden = localStorage.getItem(key) === '1'; } catch { /* 저장소가 없으면 펼친 채 */ }
-  if (urlParams.get(side) === '0') hidden = true;
+  let hidden = urlState.get(side) === '0';
   apply(hidden);
   button?.addEventListener('click', () => {
     hidden = !hidden;
     apply(hidden);
-    try { localStorage.setItem(key, hidden ? '1' : '0'); } catch { /* 이번만 */ }
+    urlState.set(side, hidden ? '0' : null);
   });
 }
 
-{
-  const follow = document.getElementById('follow');
-  if (follow) {
-    if (urlParams.get('follow') === '0') follow.checked = false;
-    follow.addEventListener('change', scheduleUrlState);
-  }
-}
+if (urlState.get('follow') === '0' && $('follow')) $('follow').checked = false;
 
 // [key, 이름, 범례 색 (CSS background)] — 코어는 격자만. 나머지는 플러그인 (host.addOverlay)
 const displays = [
   ['grid', 'Grid', '#3a4352'],
 ];
 
-// 3D 점 크기 배수 (3D 화면의 슬라이더, 이 브라우저의 localStorage). shortcut: WebGL 이 없을 때의 CPU 그리기는 안 따른다
-let pointScale = 1;
-try { pointScale = Number(localStorage.getItem('srf.pointScale')) || 1; } catch { /* 저장소가 없으면 1 */ }
+// 3D 점 크기 배수 (3D 화면의 슬라이더, 주소의 dots). shortcut: WebGL 이 없을 때의 CPU 그리기는 안 따른다
+let pointScale = clamp(urlState.numbers('dots')?.[0] ?? 1, 0.25, 4);
 
 // topics: 이 표시가 그리는 토픽들 — 있으면 왼쪽 Displays 가 아니라 App 아래 그 토픽 줄의 "표시" 토글로 켜고 끈다 (App 마다). 없으면 (Grid …) Displays 에
 function addDisplay(key, label, color, topics = []) {
@@ -2933,7 +2901,7 @@ const context3d = canvas3d.getContext('2d');
 const controls3d = document.createElement('div');  // 3D 화면 오른쪽 아래 줄: host.addSceneControl(element, '3d') 의 것들 · 점 크기
 controls3d.style.cssText = 'position:absolute;right:8px;bottom:8px;z-index:5;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 14px;max-width:min(100% - 16px, 780px);padding:4px 9px;border-radius:6px;background:rgba(8,11,16,0.82);border:1px solid var(--line);color:var(--muted);font-size:12px';
 view3d.panel.append(controls3d);
-new ResizeObserver(() => renderViewRobots()).observe(controls3d);  // 줄이 커지면 (토픽 칸을 펼침 · 좁은 화면) 지도 고르기 상자를 그 위로 민다
+new ResizeObserver(() => renderViewRobots()).observe(controls3d);  // 줄이 커지면 (토픽 칸을 펼침 · 좁은 화면) 지도 고르기 · App 상자를 그 위로 민다
 {  // 점 크기
   const wrapper = document.createElement('label');
   wrapper.style.cssText = 'display:flex;align-items:center;gap:6px';
@@ -2944,7 +2912,7 @@ new ResizeObserver(() => renderViewRobots()).observe(controls3d);  // 줄이 커
   slider.addEventListener('input', () => {
     pointScale = Number(slider.value);
     value.textContent = pointScale + '×';
-    try { localStorage.setItem('srf.pointScale', slider.value); } catch { /* 이번만 */ }
+    urlState.set('dots', pointScale === 1 ? null : pointScale);
   });
   wrapper.append(document.createTextNode('점 크기'), slider, value);
   controls3d.append(wrapper);
@@ -3949,12 +3917,13 @@ async function loadPlugins() {
   document.body.classList.toggle('no-plugins', views.length === 0);
   window.dispatchEvent(new Event('resize'));
   if (views.length > 0) {
-    const requestedTab = urlParams.get('tab');
+    const requestedTab = urlState.get('tab');
+    firstControlTab = views[0].tab.dataset.tab;
     activate(views.find((item) => item.tab.dataset.tab === requestedTab) || views[0]);
   }
 
   // 플러그인이 만든 view 탭까지 모두 등록된 뒤 요청한 view를 연다.
-  const requestedView = urlParams.get('view');
+  const requestedView = urlState.get('view');
   if (requestedView && viewRegistry.has(requestedView)) {
     activateView(requestedView);
   } else if (!activeView) {
@@ -3962,6 +3931,7 @@ async function loadPlugins() {
   }
   urlStateReady = true;
   scheduleUrlState();
+  urlState.start();
   await refreshTopics();
   setInterval(refreshTopics, 5000);
 }
@@ -3979,7 +3949,6 @@ function installSplitters() {
     { element: $('right-resizer'), mode: 'right' },
   ].filter((item) => item.element !== null);
   const mobile = window.matchMedia('(max-width: 980px)');
-  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const setVar = (name, value) => root.style.setProperty(name, `${Math.round(value)}px`);
 
   for (const handle of handles) {
@@ -4049,4 +4018,25 @@ for (const section of document.querySelectorAll('#left > .panel')) {
   enhancePanel(section);
 }
 loadPlugins();
-if (urlParams.has('debug')) window.srfViz = { state, robots, host, withRobot, robotPose };  // 개발용: ?debug 일 때만 콘솔에서 코어 상태를 본다
+
+// 카메라 자리 (3D cam3 · 2D cam2) 와 따라가기: 손을 뗀 때 적는다. 따라가는 동안에는 보는 점을 적지 않는다 (로봇이 정한다)
+{
+  const round = (value) => +value.toFixed(3), home3d = '-0.55,0.62,2.4,0';
+  const [yaw, pitch, distance, tz, tx = 0, ty = 0] = urlState.numbers('cam3') ?? [];
+  if (tz !== undefined) Object.assign(camera3d, { yaw, pitch: clamp(pitch, 0.12, 1.25), distance: clamp(distance, 0.6, 12), tz: clamp(tz, -2, 15), tx, ty });
+  const [scale, cx = 0, cy = 0] = urlState.numbers('cam2') ?? [];
+  if (scale !== undefined) Object.assign(view, { scale: clamp(scale, 5, 400), cx, cy });
+  const remember = () => {
+    const follow = $('follow').checked, at = (x, y) => (follow || (!round(x) && !round(y)) ? [] : [x, y]);
+    const three = [camera3d.yaw, camera3d.pitch, camera3d.distance, camera3d.tz, ...at(camera3d.tx, camera3d.ty)].map(round).join(',');
+    const two = [view.scale, ...at(view.cx, view.cy)].map(round).join(',');
+    urlState.set('follow', follow ? null : '0');
+    urlState.set('cam3', three === home3d ? null : three);
+    urlState.set('cam2', two === '60' ? null : two);
+  };
+  for (const target of [canvas, canvas3d]) for (const type of ['pointerup', 'pointercancel', 'wheel', 'dblclick']) target.addEventListener(type, remember);
+  $('fit').addEventListener('click', remember);
+  $('follow').addEventListener('change', remember);
+  window.addEventListener('keyup', (event) => { if (event.key === 'PageUp' || event.key === 'PageDown') remember(); });
+}
+if (new URLSearchParams(location.search).has('debug')) window.srfViz = { state, robots, host, withRobot, robotPose };  // 개발용: ?debug 일 때만 콘솔에서 코어 상태를 본다

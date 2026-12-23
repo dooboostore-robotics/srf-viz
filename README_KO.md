@@ -206,7 +206,7 @@ costmap 표시를 켜면 `<global|local>_costmap/costmap_voxels`(`PointCloud2`)�
 
 `srf/apps` 를 내는 App 마다(srf app 은 2 초마다 자기 소개를 한다) 카드 하나가 생긴다: 이름, id, 포트, 붙는 곳, 마지막 수신, 연결마다 왕복 지연, rate, 큐, 버림, 1 분 추이, 그리고 이 viz 와의 시계 차이(어긋나면 빨강 — [clock-sync](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/clock-sync.md)). 안 들리는 App 은 흐려지다 사라진다. App 을 고르면 그 App 이 내는 topic · 구독 · 제공하는 service 가 보인다. 여러 App 이 같이 내는 topic 이나 주인이 둘인 service 에는 `!` 가 붙는다(같은 App 을 두 번 띄운 실수). viz 자신도 App 으로 나온다. 관련 코드는 모두 [plugins/apps/](plugins/apps) (`qt/`, `web/`) 와 [features/apps](features/apps) (터미널) 에 있다:(C++ plugin 과 `www/plugins/apps.js`), 그리고 모델 `srf_viz::apps`(`apps_view.hpp`, target `srf_viz::apps`). 패널은 Qt 뷰어, 웹 뷰어, 터미널 뷰어의 기본 plugin 목록에 들어 있다.
 
-토픽을 열면 (웹 · Qt · 터미널) `ros2 topic info -v` 와 같은 내용이 나온다: 모든 App 의 발행자 · 구독자와 그 노드 · QoS, 구독자마다 그 App 이 받은 수 · 버린 수 (큐 넘침 / 늦음) · 마지막 메시지의 나이 · deadline 어김. `?` 는 그 App 이 알려 주지 않았거나 답하지 않았다는 뜻이다. 토픽을 열어 둔 동안만 묻는다.
+토픽을 열면 (웹 · Qt · 터미널) `ros2 topic info -v` 와 같은 내용이 나온다: 모든 App 의 발행자 · 구독자와 그 노드 · 클래스 · QoS, 구독자마다 그 App 이 받은 수 · 버린 수 (큐 넘침 / 늦음) · 마지막 메시지의 나이 · deadline 어김. `?` 는 그 App 이 알려 주지 않았거나 답하지 않았다는 뜻이다. 토픽을 열어 둔 동안만 묻는다.
 
 ## 프로젝트 플러그인
 

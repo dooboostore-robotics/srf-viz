@@ -224,7 +224,7 @@ TEST(tui_topics_shows_publishers_and_subscribers_of_other_apps) {
   drive.press(row).press("enter");
   CHECK(draw_until(drive, [&] { return drive.last().find("구독자 (2)") != std::string::npos; }, 8000ms));  // 로봇의 twist_mux + 이 화면이 내용을 보려고 건 구독
   CHECK(drive.shows("발행자 (1)"));
-  CHECK(drive.shows(" · nav"));
+  CHECK(drive.shows(" · nav · srf_engine::Node"));
   CHECK(drive.shows("depth 1 · volatile · lifespan 0.3 s · deadline 없음"));
   CHECK(drive.shows(" · twist_mux"));
   CHECK(drive.shows("받음 1 · 버림 0 (큐 넘침 0 · 늦음 0)"));

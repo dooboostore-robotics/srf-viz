@@ -205,7 +205,7 @@ TEST(topic_detail_texts_say_none_and_unknown) {
   auto detail = TopicDetail::ask(context, "cmd_vel_teleop");
   CHECK(detail.type == "geometry_msgs/Twist");
   CHECK(detail.publishers.size() == 1 && detail.subscriptions.size() == 1 && detail.unknown.empty());
-  CHECK(detail.publishers[0].who.rfind("srf#", 0) == 0 && detail.publishers[0].who.find(" · teleop") != std::string::npos);
+  CHECK(detail.publishers[0].app.rfind("srf#", 0) == 0 && detail.publishers[0].node == "teleop" && detail.publishers[0].node_class == "srf_engine::Node");
   CHECK(detail.publishers[0].qos == "depth 1 · volatile · lifespan 0.3 s · deadline 없음");
   CHECK(detail.publishers[0].stats.empty());
   CHECK(detail.subscriptions[0].qos == "depth 1 · volatile · lifespan 없음 · deadline 없음");
@@ -213,7 +213,7 @@ TEST(topic_detail_texts_say_none_and_unknown) {
   handle.publish(twist(0.1));
   context.topics().publish("cmd_vel_teleop", twist(0.1), srf_engine::QOS_KEEP_ALL);
   detail = TopicDetail::ask(context, "cmd_vel_teleop");
-  CHECK(detail.publishers.size() == 2 && detail.publishers[0].who.find("· 노드 ?") != std::string::npos);  // 노드를 거치지 않았다
+  CHECK(detail.publishers.size() == 2 && detail.publishers[0].node == "?" && detail.publishers[0].node_class == "?");  // 노드를 거치지 않았다
   CHECK(detail.publishers[0].qos.rfind("depth 제한 없음", 0) == 0);
   CHECK(detail.subscriptions[0].stats.rfind("받음 2 · 버림 0", 0) == 0 && detail.subscriptions[0].stats.find("나이 ?") == std::string::npos);
   CHECK(TopicDetail::ask(context, "nothing").type == "?");

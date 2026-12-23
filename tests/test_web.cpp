@@ -309,9 +309,72 @@ void late_browser_gets_every_tf_static_of_an_app() {
   assert(both());
 }
 
+// 느린 브라우저 (받지 않는 동안 영상 · tf 가 밀린다) 도 KEEP_ALL 토픽 (불러온 지도의 면: 390 만 면 = 1.7 MB × 27 장) 은 하나도 빠짐없이 차례로 받는다
+void slow_browser_loses_no_part_of_a_keep_all_topic() {
+  HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
+  server.set_keep_all("map_mesh_loaded", true);
+  server.start();
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in address{};
+  address.sin_family = AF_INET, address.sin_port = htons(server.port()), address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  assert(::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
+  const timeval timeout{5, 0};
+  assert(::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0);
+  const std::string request = "GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+  assert(::send(fd, request.data(), request.size(), 0) == static_cast<ssize_t>(request.size()));
+  const auto take = [fd](std::size_t size) {
+    std::string out(size, '\0');
+    for (std::size_t at = 0; at < size;) {
+      const ssize_t n = ::recv(fd, out.data() + at, size - at, 0);
+      if (n <= 0) return std::string();
+      at += static_cast<std::size_t>(n);
+    }
+    return out;
+  };
+  for (std::string head; head.find("\r\n\r\n") == std::string::npos;) {
+    const std::string byte = take(1);
+    assert(!byte.empty());
+    head += byte;
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));  // 101 을 보낸 뒤에 받는 목록에 든다
+  const auto send = [&server](const std::string& name, std::uint8_t number, std::size_t size) {
+    const std::string topic = name + '\0' + "robot#0123456789abcdef";
+    std::vector<std::uint8_t> frame{srf_engine::net::kFrameTopic, static_cast<std::uint8_t>(topic.size()), 0};
+    frame.insert(frame.end(), topic.begin(), topic.end());
+    frame.push_back(24);
+    frame.push_back(number);
+    frame.resize(frame.size() + size);
+    server.broadcast_binary(std::move(frame));
+  };
+  constexpr int kParts = 27;
+  for (int part = 0; part < kParts; ++part) {
+    send("map_mesh_loaded", static_cast<std::uint8_t>(part), 1'700'000);
+    for (int i = 0; i < 40; ++i) send("imu/data", 0, 200);  // 모두 1080 장: 큐 (256) 를 넘는다
+  }
+  int next = 0;
+  while (next < kParts) {
+    const std::string head = take(2);
+    assert(head.size() == 2);
+    std::size_t size = static_cast<std::uint8_t>(head[1]);
+    if (size >= 126) {
+      const std::string more = take(size == 126 ? 2 : 8);
+      size = 0;
+      for (const char c : more) size = size << 8 | static_cast<std::uint8_t>(c);
+    }
+    const std::string body = take(size);
+    assert(body.size() == size);
+    if (body.compare(3, 15, "map_mesh_loaded") != 0) continue;
+    const std::size_t at = 3 + static_cast<std::uint8_t>(body[1]) + 1;
+    assert(static_cast<std::uint8_t>(body[at]) == next);
+    ++next;
+  }
+  ::close(fd);
+}
+
 }  // namespace
 
 int main() {
+  slow_browser_loses_no_part_of_a_keep_all_topic();
   late_browser_gets_every_tf_static_of_an_app();
   only_the_pin_page_is_served_before_login();
   wrong_pins_wait_longer_but_open_sessions_stay();

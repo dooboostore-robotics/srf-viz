@@ -1,3 +1,5 @@
+import { urlState } from '../url_state.js';
+
 export function element(tag, className = '', text = '') {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -47,13 +49,14 @@ export function input(parent, placeholder = '') {
   return node;
 }
 
-// 점 묶음 그리는 모양 고르기 (RViz PointCloud2 의 Style · Size (m)): { style, boxSize } 를 points3d.js 의 drawPoints 에 넘긴다. 이 브라우저의 localStorage[storageKey] 에 남는다.
+// 점 묶음 그리는 모양 고르기 (RViz PointCloud2 의 Style · Size (m)): { style, boxSize } 를 points3d.js 의 drawPoints 에 넘긴다. 주소의 name=Style,크기 에 남는다.
 //   actual(m): 자동일 때 실제로 쓴 칸을 빈 칸 안내 글로 보인다 · disable(말, 까닭): 지금 못 고르는 Style 을 흐리게, 까닭을 옆에 ('' = 다시 고를 수 있다)
 //   styles: 고를 말들 — 첫째가 처음 값 (points3d.js 가 모르는 말은 부른 쪽이 직접 그린다, 예: 'Mesh')
-export function pointStyle(parent, storageKey, styles = ['Points', 'Boxes']) {
+export function pointStyle(parent, name, styles = ['Points', 'Boxes']) {
   const choice = { style: styles[0], boxSize: 0 };
-  try { Object.assign(choice, JSON.parse(localStorage.getItem(storageKey))); } catch { /* 처음이거나 저장소가 없다 */ }
-  if (!styles.includes(choice.style)) choice.style = styles[0];
+  const [kept, edge] = urlState.list(name);
+  if (styles.includes(kept)) choice.style = kept;
+  if (Number(edge) > 0 && Number(edge) <= 1) choice.boxSize = Number(edge);
   const wrapper = element('span');
   wrapper.style.cssText = 'display:inline-flex;align-items:center;gap:6px';
   const style = select(wrapper, styles);
@@ -75,7 +78,7 @@ export function pointStyle(parent, storageKey, styles = ['Points', 'Boxes']) {
     choice.style = style.value;
     choice.boxSize = Math.max(0, Number(size.value) || 0);
     sizeLabel.hidden = choice.style !== 'Boxes';
-    try { localStorage.setItem(storageKey, JSON.stringify({ style: choice.style, boxSize: choice.boxSize })); } catch { /* 이번만 */ }
+    urlState.setList(name, choice.boxSize ? [choice.style, choice.boxSize] : choice.style === styles[0] ? [] : [choice.style]);
   };
   style.addEventListener('change', apply);
   size.addEventListener('change', apply);

@@ -72,6 +72,27 @@ TEST(block_mesh_tells_loaded_faces_apart) {
   CHECK(center(mesh, {.live = false, .loaded = false}) == 0);
 }
 
+TEST(block_mesh_hides_the_filled_faces_of_the_loaded_map) {
+  for (const float alpha : {0.5F, 0.4F}) {  // 지금 쌓는 것 · 불러온 것
+    BlockMesh mesh;
+    square(mesh, {0, 0, 0}, 0, 0xff0000, 0.9F);
+    square(mesh, {0, 0, 5}, 1, 0x0000ff, alpha);  // 위에 채운 면
+    CHECK(bluish(center(mesh)));
+    const auto hidden = center(mesh, {.live = true, .loaded = true, .loaded_filled = 0.0});
+    CHECK(alpha == 0.4F ? reddish(hidden) : bluish(hidden));
+  }
+}
+
+TEST(block_mesh_shows_loaded_holes_up_to_a_diameter) {
+  // 위에 채운 면, 한 변 1 m 의 정사각형 = 지름 1.41 m
+  auto message = srf_engine::msgs::nvblox_msgs::make_mesh({{-0.5F, -0.5F, 0}, {0.5F, -0.5F, 0}, {0.5F, 0.5F, 0}, {-0.5F, 0.5F, 0}}, {}, {{255, 0, 0}, {255, 0, 0}, {255, 0, 0}, {255, 0, 0}}, {{0, 1, 2}, {0, 2, 3}}, 2, 10.0F, "map", 0.0, true);
+  BlockMesh mesh;
+  mesh.apply(message);
+  CHECK(mesh.filled() == 2 && mesh.sizes());
+  CHECK(reddish(center(mesh)) && reddish(center(mesh, {.loaded_filled = 1.6})) && reddish(center(mesh, {.loaded_filled = 10.0})));
+  CHECK(center(mesh, {.loaded_filled = 1.3}) == 0 && center(mesh, {.loaded_filled = 0.001}) == 0);
+}
+
 TEST(block_mesh_shows_filled_faces_from_the_front_only) {
   for (const float alpha : {0.5F, 0.4F}) {
     BlockMesh mesh;

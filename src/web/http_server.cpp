@@ -179,10 +179,12 @@ struct HttpServer::Client {
     std::uint8_t opcode = 0x2;
     std::string topic;
     std::shared_ptr<const std::vector<std::uint8_t>> frame;
+    bool keep = false;  // 큐가 밀려도 먼저 버리지 않는다
   };
 
   void enqueue(std::uint8_t frame_opcode, std::shared_ptr<const std::vector<std::uint8_t>> frame,
-               std::string topic = {}) {
+               std::string topic = {}, bool keep_all = false) {
+    const bool keep = keep_all || frame_opcode != 0x2 || keep_frame(topic);  // 글 (rpc 의 답) 도 버리지 않는다
     {
       std::lock_guard<std::mutex> lock(queue_mutex);
       if (!alive.load()) {
@@ -198,10 +200,10 @@ struct HttpServer::Client {
           }
         }
       }
-      queue.push_back(Item{frame_opcode, std::move(topic), std::move(frame)});
+      queue.push_back(Item{frame_opcode, std::move(topic), std::move(frame), keep});
       while (queue.size() > kMaxQueue) {
         auto victim = std::find_if(queue.begin(), queue.end(),
-                                   [](const Item& item) { return !keep_frame(item.topic); });
+                                   [](const Item& item) { return !item.keep; });
         if (victim == queue.end()) {
           victim = queue.begin();
         }
@@ -610,10 +612,11 @@ void HttpServer::serve_package(int fd, const std::string& target) {
 
 void HttpServer::broadcast_binary(std::vector<std::uint8_t> body) {
   const auto topic_name = frame_topic(body);
-  bool keep = topic_name && cacheable(*topic_name);
-  if (topic_name && !keep) {
+  bool keep = topic_name && cacheable(*topic_name), keep_all = false;
+  if (topic_name) {
     std::lock_guard<std::mutex> lock(cache_mutex_);
-    keep = latched_topics_.count(base_topic(*topic_name)) != 0;
+    keep = keep || latched_topics_.count(base_topic(*topic_name)) != 0;
+    keep_all = keep_all_topics_.count(base_topic(*topic_name)) != 0;
   }
   if (topic_name) {
     const int period = throttle_period_ms(*topic_name);
@@ -657,7 +660,7 @@ void HttpServer::broadcast_binary(std::vector<std::uint8_t> body) {
   const std::string name = topic_name ? *topic_name : std::string{};
   for (const auto& client : clients) {
     if (client && client->alive.load()) {
-      client->enqueue(0x2, frame, name);
+      client->enqueue(0x2, frame, name, keep_all);
     }
   }
 }
@@ -687,6 +690,12 @@ void HttpServer::set_latched(const std::string& topic, bool latched) {
     latched_topics_.erase(topic);
     std::erase_if(cache_, [&](const auto& entry) { return base_topic(entry.first) == topic; });  // 앱마다 따로 쌓인 것까지
   }
+}
+
+void HttpServer::set_keep_all(const std::string& topic, bool keep_all) {
+  std::lock_guard<std::mutex> lock(cache_mutex_);
+  if (keep_all) keep_all_topics_.insert(topic);
+  else keep_all_topics_.erase(topic);
 }
 
 void HttpServer::clear_cache() {

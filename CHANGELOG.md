@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The web server asks other devices for a 6-digit PIN, random at every start and shown only in the terminal that started it; this PC (`localhost`) is not asked. Nothing but the PIN page is served before login, wrong PINs wait longer and longer, and requests with a foreign `Host` or `Origin` are refused ([docs/web.md](docs/web.md#opening-it-from-another-device)).
 - The web viewer reads `sensor_msgs/NavSatFix` topics (kind 22).
 - App cards show what the App passes on between others (`중계 모두`, `중계 viz`, `중계 안 함`).
+- Topic details show App, node and the node's C++ class as three columns in every viewer. `core::TopicDetail::Endpoint` and the `topic/detail` RPC have `app`, `node` and `node_class` instead of `who`.
 - Topic details (web, Qt, terminal): opening a topic lists its publishers and subscribers in every App with node, real QoS and what each subscriber received and dropped (queue full / too late), asked again every 5 s while it is open. The `qos` line of the web and Qt topic window is now `viz qos`: it is only the viewer's own subscription.
 - Teleop (web, Qt, terminal) publishes `cmd_vel_teleop` with `QOS_CMD_VEL`: a command older than 0.3 s is not executed.
 - Topic lists (web, Qt, terminal): messages dropped (queue and lifespan), age of the last one, missed deadlines and messages received, red when something is late or a deadline does not match.

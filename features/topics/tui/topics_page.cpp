@@ -76,9 +76,9 @@ void TopicsPage::add_endpoints(tui::Lines& lines) const {
     return;
   }
   const auto add = [&lines](const std::string& title, const std::vector<core::TopicDetail::Endpoint>& endpoints) {
-    lines.push_back({title + " (" + std::to_string(endpoints.size()) + ")", core::Tone::Normal, true});
+    lines.push_back({title + " (" + std::to_string(endpoints.size()) + ") app · node · class", core::Tone::Normal, true});
     for (const auto& endpoint : endpoints) {
-      lines.push_back({"  " + endpoint.who});
+      lines.push_back({"  " + endpoint.app + " · " + endpoint.node + " · " + endpoint.node_class});
       lines.push_back({"    " + endpoint.qos, core::Tone::Dim});
       if (!endpoint.stats.empty()) lines.push_back({"    " + endpoint.stats, endpoint.attention ? core::Tone::Warn : core::Tone::Dim});
     }

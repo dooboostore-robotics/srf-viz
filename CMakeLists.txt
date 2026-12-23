@@ -62,6 +62,7 @@ endforeach()
 add_library(srf_viz_core STATIC
   src/core/point_boxes.cpp
   src/core/block_mesh.cpp
+  src/core/fill_choice.cpp
   src/core/worker.cpp
   src/core/robots.cpp
   src/core/store.cpp
@@ -108,13 +109,15 @@ target_link_libraries(srf_viz_core PUBLIC srf_engine::srf_engine srf_tf::srf_tf 
 target_compile_options(srf_viz_core PRIVATE -Wall -Wextra -Wpedantic)
 install(TARGETS srf_viz_core ARCHIVE DESTINATION lib)
 if(SRF_BUILD_TESTS)
-  add_executable(srf_viz_core_tests tests/core/test_core.cpp tests/core/test_map.cpp tests/core/test_point_boxes.cpp tests/core/test_block_mesh.cpp tests/core/test_presentation.cpp tests/core/test_time_chart.cpp ${SRF_VIZ_CORE_FEATURE_TESTS} tests/core/main.cpp)
+  add_executable(srf_viz_core_tests tests/core/test_core.cpp tests/core/test_map.cpp tests/core/test_point_boxes.cpp tests/core/test_block_mesh.cpp tests/core/test_fill_choice.cpp tests/core/test_presentation.cpp tests/core/test_time_chart.cpp ${SRF_VIZ_CORE_FEATURE_TESTS} tests/core/main.cpp)
   target_include_directories(srf_viz_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
   target_link_libraries(srf_viz_core_tests PRIVATE srf_viz::core)
   add_test(NAME srf_viz_core_tests COMMAND srf_viz_core_tests)
   find_program(NODE_EXECUTABLE node)  # 웹의 상자 셈 (www/point_boxes.js) 도 같은 답인지. node 가 없으면 건너뛴다
   if(NODE_EXECUTABLE)
     add_test(NAME srf_viz_point_boxes_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_point_boxes.mjs)
+    add_test(NAME srf_viz_fill_choice_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_fill_choice.mjs)
+    add_test(NAME srf_viz_url_state_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_url_state.mjs)
     add_test(NAME srf_viz_time_chart_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_time_chart.mjs)
     add_test(NAME srf_viz_mesh3d_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mesh3d.mjs)
     add_test(NAME srf_viz_topic_picker_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_topic_picker.mjs)
@@ -155,10 +158,12 @@ if(SRF_BUILD_VIZ)
       src/qt/attitude_view.cpp
       src/qt/topic_dialog.cpp
       src/qt/topic_picker.cpp
+      src/qt/fill_box.cpp
       include/srf_viz/qt/topic_echo.hpp
       include/srf_viz/qt/robot_overlays.hpp
       include/srf_viz/qt/topic_dialog.hpp
       include/srf_viz/qt/topic_picker.hpp
+      include/srf_viz/qt/fill_box.hpp
       include/srf_viz/qt/viz_model.hpp
       include/srf_viz/qt/viz_window.hpp
       include/srf_viz/qt/viz.hpp

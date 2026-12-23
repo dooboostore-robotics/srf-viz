@@ -318,6 +318,7 @@ bool VizWeb::register_topic(const ContextLink::TopicSpec& spec, const std::strin
       found->second.subscribed = true;
       // 래치 토픽은 이름 목록이 아니라 QoS로: 늦게 붙은 브라우저도 마지막 값을 받는다
       server_->set_latched(spec.name, found->second.spec.qos.durability == srf_engine::Durability::TransientLocal);
+      server_->set_keep_all(spec.name, !found->second.spec.qos.depth);
     } catch (const std::exception& exception) {
       error = exception.what();
       return false;

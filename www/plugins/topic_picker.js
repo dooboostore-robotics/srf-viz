@@ -1,3 +1,4 @@
+import { urlState } from '../url_state.js';
 import { element, select } from './util.js';
 
 // 화면에서 토픽 고르기 한 줄 (RViz Display 의 Topic 칸, Qt 는 qt/topic_picker.hpp — 같은 규칙):
@@ -6,10 +7,9 @@ import { element, select } from './util.js';
 //     onChange(topic) { … } });           // 다른 토픽으로 바꿨다 (앞의 값을 지울 때)
 //   listening: false 면 구독하지 않고 시작한다 → imu.listen(true | false) 로 켜고 끈다 (크거나 만드는 데 드는 토픽을 볼 때만). watch: true 면 줄이 안 보여도 available 을 고쳐 간다
 //   imu.topic · imu.available (지금 내는 곳이 있나: true · false · null = 아직 모른다) · imu.choose('이름') ('' = 기본 이름으로)
-// 목록 = 기준 ★ 로봇이 내는 같은 타입의 토픽 (없으면 붙은 App 모두), 직접 적기도 된다. 고른 것은 이 브라우저에 남고 기본 이름을 이긴다. 지금 내는 곳이 없으면 그렇다고 적는다.
+// 목록 = 기준 ★ 로봇이 내는 같은 타입의 토픽 (없으면 붙은 App 모두), 직접 적기도 된다. 고른 것은 주소 (topic.<key>) 에 남고 기본 이름을 이긴다. 지금 내는 곳이 없으면 그렇다고 적는다.
 const REFRESH_MS = 5000;
-const STORE = 'srf.topics';  // { key: 토픽 이름 }
-const stored = () => { try { return JSON.parse(localStorage.getItem(STORE) || '{}'); } catch { return {}; } };
+const kept = (key) => { const name = urlState.get('topic.' + key); return /^[\w~\/.-]{1,200}$/.test(name ?? '') ? name : ''; };
 
 // App 의 자기 소개 (app/info) 에서 그 App 이 내는 type 의 토픽들 — C++ core/models/topics/topic_choice.cpp 와 같다
 export const topicsOfType = (info, type) => [...new Set((info?.endpoints || []).filter((endpoint) => endpoint.publisher && endpoint.type === type).map((endpoint) => endpoint.topic))].sort();
@@ -25,7 +25,7 @@ export function topicPicker(parent, host, { label, type, kind, topic: standard, 
   side.append(note);
   parent.append(line);
 
-  const picker = { topic: stored()[key] || standard, available: null, element: line, choose, listen(on) { listening = on; listen(); } };
+  const picker = { topic: kept(key) || standard, available: null, element: line, choose, listen(on) { listening = on; listen(); } };
   let found = [], stop = null, added = '';
   const show = () => {
     const names = [...new Set([...found, standard, picker.topic])].sort();  // 기본 이름 · 고른 이름은 지금 없어도 있다
@@ -52,10 +52,8 @@ export function topicPicker(parent, host, { label, type, kind, topic: standard, 
     }).catch((error) => host.toast(`${label}: ${error.message}`));
   }
   function choose(next) {
-    const name = next || standard, all = stored();
-    if (name === standard) delete all[key];  // 기본 이름이면 남기지 않는다 — App 이 기본을 바꾸면 따라간다
-    else all[key] = name;
-    try { localStorage.setItem(STORE, JSON.stringify(all)); } catch { /* 이번만 */ }
+    const name = next || standard;
+    urlState.set('topic.' + key, name === standard ? null : name);  // 기본 이름이면 남기지 않는다 — App 이 기본을 바꾸면 따라간다
     const moved = name !== picker.topic;
     picker.topic = name;
     if (moved && picker.available !== null) picker.available = found.includes(name);

@@ -32,7 +32,9 @@ srf_engine::Json list(const std::vector<TopicDetail::Endpoint>& endpoints) {
   auto out = srf_engine::Json::array();
   for (const auto& endpoint : endpoints) {
     auto json = srf_engine::Json::object();
-    json["who"] = endpoint.who;
+    json["app"] = endpoint.app;
+    json["node"] = endpoint.node;
+    json["node_class"] = endpoint.node_class;
     json["qos"] = endpoint.qos;
     json["stats"] = endpoint.stats;
     json["attention"] = endpoint.attention;
@@ -47,13 +49,12 @@ TopicDetail TopicDetail::ask(srf_engine::Context& context, const std::string& to
 
 TopicDetail TopicDetail::from(const srf_engine::net::TopicDetail& detail) {
   TopicDetail out{detail.topic, detail.type.empty() ? "?" : detail.type, {}, {}, detail.unknown};
-  const auto who = [](const srf_engine::net::AppEndpoint& endpoint) {
-    return app_label(endpoint.app, endpoint.app_id) + " · " + (endpoint.node.empty() ? "노드 ?" : endpoint.node);
+  const auto row = [](const srf_engine::net::AppEndpoint& endpoint, std::string stats) {
+    return Endpoint{app_label(endpoint.app, endpoint.app_id), endpoint.node.empty() ? "?" : endpoint.node, endpoint.node_class.empty() ? "?" : endpoint.node_class,
+                    qos_text(endpoint.qos), std::move(stats), endpoint.stats.attention()};
   };
-  for (const auto& endpoint : detail.publishers) out.publishers.push_back({who(endpoint), qos_text(endpoint.qos), "", false});
-  for (const auto& endpoint : detail.subscriptions) {
-    out.subscriptions.push_back({who(endpoint), qos_text(endpoint.qos), stats_text(endpoint.stats), endpoint.stats.attention()});
-  }
+  for (const auto& endpoint : detail.publishers) out.publishers.push_back(row(endpoint, ""));
+  for (const auto& endpoint : detail.subscriptions) out.subscriptions.push_back(row(endpoint, stats_text(endpoint.stats)));
   return out;
 }
 

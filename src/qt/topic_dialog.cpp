@@ -150,9 +150,10 @@ void TopicDialog::show_endpoints() {
   } else {
     const auto text = [](const std::string& value) { return QString::fromStdString(value).toHtmlEscaped(); };
     const auto add = [&](const QString& title, const std::vector<core::TopicDetail::Endpoint>& endpoints) {
-      html += QString("<div style='color:#8e9bb0; margin-top:6px'><b>%1 (%2)</b></div>").arg(title).arg(endpoints.size());
+      html += QString("<div style='color:#8e9bb0; margin-top:6px'><b>%1 (%2)</b> app · node · class</div>").arg(title).arg(endpoints.size());
       for (const auto& endpoint : endpoints) {
-        html += QString("<div>%1</div><div style='color:#8e9bb0; margin-left:12px'>%2</div>").arg(text(endpoint.who), text(endpoint.qos));
+        html += QString("<table width='98%'><tr><td width='25%'>%1</td><td width='25%'>%2</td><td>%3</td></tr></table><div style='color:#8e9bb0; margin-left:12px'>%4</div>")
+                    .arg(text(endpoint.app), text(endpoint.node), text(endpoint.node_class), text(endpoint.qos));
         if (!endpoint.stats.empty()) {
           html += QString("<div style='color:%1; margin-left:12px'>%2</div>").arg(endpoint.attention ? "#ff6b6b" : "#8e9bb0", text(endpoint.stats));
         }
