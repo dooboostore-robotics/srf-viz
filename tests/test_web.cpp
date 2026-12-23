@@ -419,6 +419,38 @@ void slow_browser_loses_no_part_with_parts() {
   assert(got == sent);
 }
 
+// 큰 답 (add_message): 부른 브라우저에게만, 그동안 다른 명령은 기다리지 않는다. 실패는 까닭과 함께 글로
+void a_big_answer_reaches_only_the_browser_that_asked() {
+  srf_engine::Context context;
+  WebRpc rpc(context);
+  std::atomic<bool> go{false};
+  rpc.add_message("big", [&go](const srf_engine::Json& params) {
+    while (!go) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    if (params["fail"].as_bool()) throw std::runtime_error("no server");
+    return WebRpc::Message{"node/mesh", static_cast<srf_engine::net::Kind>(1), std::vector<std::uint8_t>(3'000'000, 1)};
+  });
+  rpc.add("quick", [&go](const srf_engine::Json&, const WebRpc::Notify&) {
+    go = true;
+    return srf_engine::Json::object();
+  });
+  rpc.start();
+  HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {}, {}, [&rpc](const std::string& text, HttpServer::TextReply reply, HttpServer::BinaryReply send) { rpc.handle(text, std::move(reply), std::move(send)); });
+  server.start();
+  {
+    Browser asks(server.port()), other(server.port());
+    asks.say(R"({"id":16843009,"method":"big","params":{},"app":"robot#0123456789abcdef"})");  // 번호의 네 바이트도 1 (gather 가 본문이 한 값인지 본다)
+    asks.say(R"({"id":2,"method":"big","params":{"fail":true}})");
+    asks.say(R"({"id":3,"method":"quick","params":{}})");
+    auto got = asks.gather();
+    assert(got.size() == 3 && got[0].find("\"id\":3") != std::string::npos);
+    std::sort(got.begin(), got.end());
+    assert(got[0] == "node/mesh1");
+    assert(std::any_of(got.begin(), got.end(), [](const std::string& one) { return one.find("no server") != std::string::npos && one.find("\"id\":2") != std::string::npos; }));
+    assert(other.gather().empty());
+  }
+  rpc.shutdown();
+}
+
 void slow_browser_loses_no_part_of_a_keep_all_topic() {
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
   server.set_keep_all("map_mesh_loaded", true);
@@ -547,6 +579,7 @@ void big_message_lets_small_topics_through() {
 
 int main() {
   slow_browser_loses_no_part_with_parts();
+  a_big_answer_reaches_only_the_browser_that_asked();
   on_demand_topic_reaches_only_the_browsers_that_listen();
   big_message_lets_small_topics_through();
   slow_browser_loses_no_part_of_a_keep_all_topic();

@@ -587,6 +587,9 @@ void HttpServer::handle_client(int fd, const std::string& peer) {
                                 reply.begin(), reply.end());
                             target->enqueue(0x1, std::move(frame));
                           }
+                        },
+                        [weak](const std::string& topic, std::vector<std::uint8_t> body) {
+                          if (auto target = weak.lock()) target->enqueue(0x2, std::make_shared<const std::vector<std::uint8_t>>(std::move(body)), topic, true);
                         });
         }
         continue;

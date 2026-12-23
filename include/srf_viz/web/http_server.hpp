@@ -28,7 +28,8 @@ class HttpServer {
   using ManifestHandler = std::function<std::string()>;
   using SendHandler = std::function<void(const srf_engine::net::Frame&)>;
   using TextReply = std::function<void(std::string)>;
-  using TextHandler = std::function<void(const std::string&, TextReply)>;
+  using BinaryReply = std::function<void(const std::string& topic, std::vector<std::uint8_t> body)>;  // 같은 브라우저에게만. 크면 조각으로, 같은 토픽의 것과 차례대로
+  using TextHandler = std::function<void(const std::string&, TextReply, BinaryReply)>;
 
   HttpServer(std::string bind_address, std::uint16_t port, std::vector<std::string> www_roots,
              SendHandler send_frame, ManifestHandler manifest = {}, TextHandler text_handler = {});

@@ -112,8 +112,8 @@ bool VizWeb::initialize(std::string& error) {
         }
       },
       [this] { return manifest_; },
-      [this](const std::string& text, HttpServer::TextReply reply) {
-        rpc_->handle(text, std::move(reply));
+      [this](const std::string& text, HttpServer::TextReply reply, HttpServer::BinaryReply send) {
+        rpc_->handle(text, std::move(reply), std::move(send));
       });
   {
     srf_engine::Json views = srf_engine::Json::array();

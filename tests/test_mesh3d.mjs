@@ -48,5 +48,25 @@ next.blocks = [{ ...next.blocks[1], index: [0, -1, 2] }];  // 꼭짓점이 없�
 assert.equal(mesh.apply(next), true);
 assert.deepEqual([mesh.triangles, mesh.bounds()], [0, null]);
 assert.equal(mesh.apply({ ...next, seq: 4 }), false);  // 3 이 빠졌다
+{ // 구독 → get_mesh → 더 새 것만 (C++ block_mesh_joins_the_whole_with_what_came_meanwhile 와 같다): 메시지 seq 는 블록 (seq, 0, 0) 을 더한다
+  const change = (seq, clear = false) => ({ seq, clear, blockSize: 10, header: { frame: 'map' }, blocks: [{ index: [seq, 0, 0], position: new Float32Array(9), normal: new Int8Array(12), color: new Uint8Array(12), triangles: new Uint32Array([0, 1, 2]) }] });
+  const whole = (seq) => ({ ...change(seq, true), blocks: Array.from({ length: seq }, (_, i) => change(i + 1).blocks[0]) });
+  for (const answered of [4, 5, 6, 7]) {
+    const late = new BlockMesh();
+    late.waitWhole();
+    for (const seq of [5, 6, 7]) assert.equal(late.apply(change(seq)), true);
+    assert.equal(late.triangles, 0);
+    assert.equal(late.applyWhole(whole(answered)), true);
+    assert.equal(late.triangles, 7);
+    assert.deepEqual([late.apply(change(7)), late.apply(change(8)), late.apply(change(10)), late.triangles], [true, true, false, 8]);
+    assert.deepEqual([late.apply(change(11)), late.applyWhole(whole(9)), late.triangles], [true, true, 11]);
+  }
+  const late = new BlockMesh();
+  late.waitWhole();
+  late.apply(change(5));
+  assert.deepEqual([late.applyWhole(whole(3)), late.applyWhole(whole(4)), late.triangles], [false, true, 5]);
+  late.waitWhole();
+  assert.deepEqual([late.apply(change(1, true)), late.apply(change(2)), late.applyWhole(whole(9)), late.triangles], [true, true, true, 2]);  // 노드가 다시 켜졌다
+}
 mesh.setBlock({ index: [0, 0, 0], position: new Float32Array(9), normal: new Int8Array(12), color: new Uint8Array(12), triangles: new Uint32Array([0, 1, 3]) }, 0.24);
 assert.equal(mesh.triangles, 0);  // 꼭짓점을 벗어난 번호

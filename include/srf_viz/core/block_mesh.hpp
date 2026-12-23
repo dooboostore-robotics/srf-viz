@@ -33,8 +33,13 @@ class BlockMesh {
   using Index = std::array<std::int32_t, 3>;
 
   void clear();
-  // 온 메시지 하나를 넣는다 (clear 면 다 버리고 받는다). 법선이 없으면 삼각형에서 구한다. 메시지가 빠졌으면 (seq 가 건너뛰었다) false — 전체를 다시 달라고 해야 한다
+  // 온 메시지 하나를 넣는다 (clear 면 다 버리고 받는다). 법선이 없으면 삼각형에서 구한다. 메시지가 빠졌으면 (seq 가 건너뛰었다) false — 내는 노드의 get_mesh 를 불러 답을 apply_whole 에 준다.
+  //   그 답을 기다리는 동안 온 것은 모아 두었다가 답보다 새 것만 넣는다 (clear 가 오면 그것이 전체이니 기다림이 끝난다)
   bool apply(const srf_engine::msgs::nvblox_msgs::Mesh& message);
+  // 바뀐 블록만 오는 토픽을 구독한 바로 뒤: 비우고, 곧 부를 get_mesh 의 답을 기다린다
+  void wait_whole();
+  // get_mesh 의 답 (빈 BlockMesh 에 apply 한 것 — 큰 것을 잠그지 않고 만들게). 그 사이의 것도 빠졌으면 false: 다시 부른다
+  bool apply_whole(BlockMesh whole);
   // 그 번호의 옛 블록을 통째로 바꾼다. 꼭짓점이 없으면 지운다
   void set_block(const Index& index, double block_size, std::vector<MeshVertex> vertices, std::vector<std::uint32_t> triangles);
   [[nodiscard]] std::size_t triangles() const { return triangles_; }
@@ -59,6 +64,8 @@ class BlockMesh {
   std::map<Index, Chunk> chunks_;
   std::size_t triangles_ = 0;
   std::uint32_t seq_ = 0;  // 마지막 메시지 (0 = 없다)
+  bool waiting_ = false;   // get_mesh 의 답을 기다린다
+  std::vector<srf_engine::msgs::nvblox_msgs::Mesh> waited_;  // 그동안 온 것
 };
 
 }  // namespace srf_viz::core

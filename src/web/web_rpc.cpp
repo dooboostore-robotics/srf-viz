@@ -9,12 +9,14 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <thread>
 #include <utility>
 
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
+#include "srf_engine/net/net_protocol.hpp"
 #include "srf_engine/net/origin.hpp"
 #include "srf_engine/msgs/rcl_interfaces.hpp"
 #include "srf_engine/parameter_rpc.hpp"
@@ -153,17 +155,20 @@ struct WebRpc::Impl {
   srf_engine::Context& context;
   std::mutex methods_mutex;
   std::map<std::string, Handler> methods;
+  std::map<std::string, MessageHandler> message_methods;
+  std::set<std::string> slow_methods;
   struct Task {
     srf_engine::Json id;
     std::string method;
     srf_engine::Json params;
     std::string app;  // 브라우저가 고른 로봇 (App 이름). 처리기가 부르는 서비스 · 액션 · 발행이 그 App 에게만 간다
     Reply reply;
+    Send send;
   };
   std::mutex queue_mutex;
   std::condition_variable queue_cv;
-  std::deque<Task> queue;
-  std::thread worker;
+  std::deque<Task> queue, slow_queue;  // 오래 걸리는 것은 따로: 그동안 다른 명령이 기다리지 않게
+  std::thread worker, slow_worker;
   std::atomic<bool> stopping{false};
   bool started = false;
 
@@ -173,23 +178,26 @@ struct WebRpc::Impl {
     }
     started = true;
     stopping.store(false);
-    worker = std::thread([this] { loop(); });
+    worker = std::thread([this] { loop(queue); });
+    slow_worker = std::thread([this] { loop(slow_queue); });
   }
 
   void shutdown() {
-    stopping.store(true);
-    queue_cv.notify_all();
-    if (worker.joinable()) {
-      worker.join();
+    {
+      std::lock_guard<std::mutex> lock(queue_mutex);
+      stopping.store(true);
     }
+    queue_cv.notify_all();
+    for (auto* thread : {&worker, &slow_worker})
+      if (thread->joinable()) thread->join();
   }
 
-  void loop() {
+  void loop(std::deque<Task>& queue) {
     while (true) {
       Task task;
       {
         std::unique_lock<std::mutex> lock(queue_mutex);
-        queue_cv.wait(lock, [this] { return stopping.load() || !queue.empty(); });
+        queue_cv.wait(lock, [&] { return stopping.load() || !queue.empty(); });
         if (queue.empty()) {
           if (stopping.load()) {
             return;
@@ -203,8 +211,10 @@ struct WebRpc::Impl {
         return;
       }
       Handler handler;
+      MessageHandler message_handler;
       {
         std::lock_guard<std::mutex> lock(methods_mutex);
+        if (const auto big = message_methods.find(task.method); big != message_methods.end()) message_handler = big->second;
         const auto found = methods.find(task.method);
         if (found != methods.end()) {
           handler = found->second;
@@ -212,7 +222,7 @@ struct WebRpc::Impl {
       }
       srf_engine::Json response = srf_engine::Json::object();
       response["id"] = task.id;
-      if (!handler) {
+      if (!handler && !message_handler) {
         response["ok"] = false;
         response["error"] = "unknown method: " + task.method;
       } else {
@@ -226,6 +236,15 @@ struct WebRpc::Impl {
           };
           std::optional<srf_engine::net::detail::PublishTargetScope> target;
           if (!task.app.empty()) target.emplace(srf_engine::net::parse_app(task.app));
+          if (message_handler) {
+            Message message = message_handler(task.params);
+            srf_engine::net::RpcWriter id;
+            id.u32(static_cast<std::uint32_t>(task.id.as_double()));
+            message.payload.insert(message.payload.begin(), id.data.begin(), id.data.end());
+            if (!task.app.empty()) message.topic += '\0' + task.app;
+            if (task.send) task.send(message.topic, srf_engine::net::encode_body({srf_engine::net::kFrameRpcResponse, message.topic, message.kind, std::move(message.payload)}));
+            continue;
+          }
           srf_engine::Json result = handler(task.params, notify);
           response["ok"] = true;
           response["result"] = std::move(result);
@@ -244,15 +263,22 @@ struct WebRpc::Impl {
 WebRpc::WebRpc(srf_engine::Context& context) : impl_(std::make_unique<Impl>(context)) {}
 WebRpc::~WebRpc() { shutdown(); }
 
-void WebRpc::add(std::string method, Handler handler) {
+void WebRpc::add(std::string method, Handler handler, bool slow) {
   std::lock_guard<std::mutex> lock(impl_->methods_mutex);
+  if (slow) impl_->slow_methods.insert(method);
   impl_->methods[std::move(method)] = std::move(handler);
+}
+
+void WebRpc::add_message(std::string method, MessageHandler handler) {
+  std::lock_guard<std::mutex> lock(impl_->methods_mutex);
+  impl_->slow_methods.insert(method);
+  impl_->message_methods[std::move(method)] = std::move(handler);
 }
 
 void WebRpc::start() { impl_->start(); }
 void WebRpc::shutdown() { impl_->shutdown(); }
 
-void WebRpc::handle(const std::string& text, Reply reply) {
+void WebRpc::handle(const std::string& text, Reply reply, Send send) {
   if (text.size() > 1024u * 1024u) {
     srf_engine::Json response = srf_engine::Json::object();
     response["ok"] = false;
@@ -278,6 +304,7 @@ void WebRpc::handle(const std::string& text, Reply reply) {
   task.params = (*parsed)["params"];
   task.app = (*parsed)["app"].as_string();
   task.reply = std::move(reply);
+  task.send = std::move(send);
   if (task.method.empty()) {
     srf_engine::Json response = srf_engine::Json::object();
     response["id"] = task.id;
@@ -290,12 +317,16 @@ void WebRpc::handle(const std::string& text, Reply reply) {
   }
   {
     std::lock_guard<std::mutex> lock(impl_->queue_mutex);
-    if (impl_->queue.size() >= 256) {
-      impl_->queue.pop_front();
+    bool slow = false;
+    {
+      std::lock_guard<std::mutex> methods(impl_->methods_mutex);
+      slow = impl_->slow_methods.count(task.method) != 0;
     }
-    impl_->queue.push_back(std::move(task));
+    auto& queue = slow ? impl_->slow_queue : impl_->queue;
+    if (queue.size() >= 256) queue.pop_front();
+    queue.push_back(std::move(task));
   }
-  impl_->queue_cv.notify_one();
+  impl_->queue_cv.notify_all();  // 줄이 둘이다
 }
 
 void register_default_web_rpc(WebRpc& rpc, srf_engine::Context& context) {

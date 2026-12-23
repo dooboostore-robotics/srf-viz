@@ -129,6 +129,7 @@ QWidget* PointCloudView::style_controls(const QString& settings_key, const QStri
   auto* style = style_box_ = new QComboBox(bar);
   style_note_ = new QLabel(bar);
   style_note_->setStyleSheet("color:#8b96a8;");
+  style_note_->setWordWrap(true);  // 긴 까닭이 창을 화면보다 넓히지 않게
   style->addItems(styles);
   style->setToolTip("그리는 모양 — Points = 점, Boxes = 칸을 꽉 채운 상자 (면처럼 보인다), Voxels = 공간을 지도 원점부터 고른 크기의 칸으로 나눠 점이 든 칸마다 정육면체 하나 (색 = 그 칸 점들의 평균). 데이터는 같다.\n점만으로는 막힌 칸만 안다: 안 그려진 칸이 빈 곳인지 못 본 곳인지는 가르지 못한다");
   auto* size_label = new QLabel("Size (m)", bar);

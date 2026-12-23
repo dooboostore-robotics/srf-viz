@@ -105,7 +105,7 @@ function normalsOf(position, triangles) {
 
 // 블록: { index: [x, y, z], position: Float32Array (m), normal: Int8Array (꼭짓점마다 4, 127 = 1), color: Uint8Array (r g b a — a 는 면의 종류), triangles: Uint32Array }
 export class BlockMesh {
-  #changed = 0; #filling = ''; #worker = null;
+  #changed = 0; #filling = ''; #worker = null; #waited = null;  // waited: get_mesh 의 답을 기다리는 동안 온 것 (null = 안 기다린다)
   // chunks: "x,y,z" → { blocks, dirty, vertices · indices (GPU), count }, 메운 조각은 'holes' 한 덩이. holes: 메운 구멍의 수 (null = 안 메웠거나 메우는 중)
   constructor() { this.chunks = new Map(); this.triangles = this.seq = 0; this.holes = null; }
 
@@ -155,13 +155,29 @@ export class BlockMesh {
     worker.postMessage({ xyz, color, triangles, diameter }, [xyz.buffer, color.buffer, triangles.buffer]);
   }
 
-  // 온 메시지 (decodeMesh) 하나를 넣는다 (clear 면 다 버리고 받는다). 메시지가 빠졌으면 (seq 가 건너뛰었다) false — 전체를 다시 달라고 해야 한다
+  // 온 메시지 (decodeMesh) 하나를 넣는다 (clear 면 다 버리고 받는다). 메시지가 빠졌으면 (seq 가 건너뛰었다) false — 내는 노드의 get_mesh 를 불러 답을 applyWhole 에 준다.
+  //   그 답을 기다리는 동안 온 것은 모아 두었다가 답보다 새 것만 넣는다 (clear 가 오면 그것이 전체이니 기다림이 끝난다)
   apply(message) {
-    const whole = message.clear || message.seq === 0 || message.seq === this.seq + 1;
-    if (message.clear) this.clear();
+    if (message.clear) {
+      this.clear();
+      this.#waited = null;
+    } else if (message.seq !== 0) {
+      if (this.#waited) { this.#waited.push(message); return true; }
+      if (message.seq <= this.seq) return true;  // get_mesh 의 답에 이미 들어 있다
+      if (message.seq !== this.seq + 1) { this.#waited = [message]; return false; }
+    }
     this.seq = message.seq;
     for (const block of message.blocks) this.setBlock(block, message.blockSize);
-    return whole;
+    return true;
+  }
+  // 바뀐 블록만 오는 토픽을 구독한 바로 뒤: 비우고, 곧 부를 get_mesh 의 답을 기다린다
+  waitWhole() { this.clear(); this.#waited = []; }
+  // get_mesh 의 답. 그 사이의 것도 빠졌으면 false: 다시 부른다
+  applyWhole(message) {
+    const waited = this.#waited;
+    if (!waited) return true;  // 그 사이 전체 (clear) 가 토픽으로 왔다
+    this.apply({ ...message, clear: true });
+    return waited.map((one) => this.apply(one)).every(Boolean);
   }
 
   // 온 블록은 그 번호의 옛 블록을 통째로 바꾼다. 꼭짓점이 없으면 지운다

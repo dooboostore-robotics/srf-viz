@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Web viewer with several Apps: a browser that connected later got only the last `tf_static` message of each App, so a robot that sends more than one (URDF joints and `map → odom`) was drawn at the origin.
+- Web viewer: when the news of the viewer itself came before that of the robot, the viewer stayed the reference ★ and the maps were empty. It now gives way to the first other App, unless a person picked it.
 
 ### Added
 
@@ -21,7 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Web gateway: large messages go to the browser in 64 KiB parts with the small topics in between, and `on_demand` topics (`topicPicker` with `listening: false, qos: 'latched'`) only to the browsers that show them. `host.receivingText(topic)` says how much has arrived.
 - 3D point clouds as boxes (web and Qt), with the words of RViz's PointCloud2 display: `Style` `Points` · `Boxes`, `Size (m)` (automatic by default). Web: `info.drawPoints({style, boxSize})`, also for a plugin's own canvas (`www/points3d.js`), `pointStyle` in `util.js`, `addSceneControl(element, '3d')`. Qt: `PointCloudView` widget and `SceneView::add_underlay`. `VizWebPluginInfo::options` carries values an app sets to the plugin's JS (`init(host, entry)`, `entry.options`).
 - `Style` `Voxels` for 3D point clouds (web and Qt): one cube with a thin rim per cell of a fixed grid that holds at least `Min points` points, `Size` 2 · 5 · 10 · 20 cm (5 cm at first). Same cells as `Boxes`, which finds its size from the points. Web: `drawPoints({style: 'Voxels', boxSize, minPoints})`.
-- 3D meshes (`nvblox_msgs/Mesh`, block by block) for viewer plugins: `www/mesh3d.js` (WebGL) and `core/block_mesh.hpp` (CPU, for Qt). Seen faces are drawn from both sides, filled ones (never seen, alpha 0.5 · 0.4) from the front only.
+- Web gateway: `WebRpc::add_message` answers one browser with a message of any size (sent in parts), on a thread of its own; `add(…, slow = true)` puts other long calls (map copy) there too, so commands no longer wait behind them.
+- 3D meshes (`nvblox_msgs/Mesh`, block by block) for viewer plugins: `www/mesh3d.js` (WebGL) and `core/block_mesh.hpp` (CPU, for Qt). A viewer joins with `get_mesh`: messages that arrive during the call are kept and applied if they are newer. Seen faces are drawn from both sides, filled ones (never seen, alpha 0.5 · 0.4) from the front only.
 - Holes left in a loaded 3D map can be closed on the screen, up to a diameter that a person picks (web and Qt): `mesh.fill(diameter)` in `www/mesh3d.js`, `core/hole_fill.hpp`. Saved faces are always drawn as saved: `loadedFilled` · `loaded_filled` and the sizes of filled pieces are gone.
 - Live line graphs for plugin tabs: `www/plugins/time_chart.js` and `qt/time_chart.hpp` (calculation: `core/time_chart.hpp`) — several cells on one time axis, 10 · 30 · 60 s, pause, values under the pointer, gaps left open, reduced to the width of the screen without losing peaks. `www/plugins/attitude.js` and `qt/attitude_view.hpp` draw a device's attitude.
 - Topic picker for plugin panels: `www/plugins/topic_picker.js` and `qt/topic_picker.hpp` list the topics of one type and remember the choice.

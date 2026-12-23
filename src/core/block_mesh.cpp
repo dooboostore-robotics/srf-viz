@@ -62,9 +62,35 @@ void BlockMesh::clear() {
   triangles_ = 0;
 }
 
+void BlockMesh::wait_whole() {
+  clear();
+  waited_.clear();
+  waiting_ = true;
+}
+
+bool BlockMesh::apply_whole(BlockMesh whole) {
+  if (!waiting_) return true;  // 그 사이 전체 (clear) 가 토픽으로 왔다
+  const auto waited = std::exchange(waited_, {});
+  *this = std::move(whole);
+  bool all = true;
+  for (const auto& message : waited) all = apply(message) && all;
+  return all;
+}
+
 bool BlockMesh::apply(const srf_engine::msgs::nvblox_msgs::Mesh& message) {
-  const bool whole = message.clear || message.seq == 0 || message.seq == seq_ + 1;
-  if (message.clear) clear();
+  if (message.clear) {
+    clear();
+    waited_.clear();
+    waiting_ = false;
+  } else if (message.seq != 0) {
+    if (!waiting_ && message.seq <= seq_) return true;  // get_mesh 의 답에 이미 들어 있다
+    const bool lost = !waiting_ && message.seq != seq_ + 1;
+    if (waiting_ || lost) {
+      waiting_ = true;
+      waited_.push_back(message);
+      return !lost;
+    }
+  }
   seq_ = message.seq;
   for (std::size_t b = 0; b < std::min(message.blocks.size(), message.block_indices.size()); ++b) {
     const auto& block = message.blocks[b];
@@ -86,7 +112,7 @@ bool BlockMesh::apply(const srf_engine::msgs::nvblox_msgs::Mesh& message) {
     if (block.normals.size() != vertices.size()) add_normals(vertices, triangles);
     set_block({index.x, index.y, index.z}, message.block_size_m, std::move(vertices), std::move(triangles));
   }
-  return whole;
+  return true;
 }
 
 void BlockMesh::set_block(const Index& index, double block_size, std::vector<MeshVertex> vertices, std::vector<std::uint32_t> triangles) {

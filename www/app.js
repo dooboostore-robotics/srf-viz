@@ -151,6 +151,7 @@ function decodeFrame(buffer) {
   const topic = nul < 0 ? wireTopic : wireTopic.slice(0, nul);
   const origin = nul < 0 ? '' : wireTopic.slice(nul + 1);
   const kind = reader.u8();
+  const id = type === RPC_MESSAGE ? reader.u32() : undefined;
   let value = null;
   switch (kind) {
     case 1: {
@@ -379,7 +380,7 @@ function decodeFrame(buffer) {
     default:
       value = null;
   }
-  return { type, topic, origin, kind, value };
+  return { type, topic, origin, kind, id, value };
 }
 
 function applyTransforms(transforms, into = state.tf) {
@@ -1010,6 +1011,15 @@ function sendText(text) {
   return false;
 }
 
+const RPC_MESSAGE = 6;  // rpc 의 답이 메시지 하나 (메시 전체 …) 인 프레임: 토픽 칸은 어느 토픽의 것인지 (받는 중 표시), 종류 뒤에 rpc 번호 (web_rpc.hpp)
+function settleRpc(id, value, error) {
+  const pending = rpcPending.get(id);
+  if (!pending) return;
+  rpcPending.delete(id);
+  clearTimeout(pending.timer);
+  if (value) pending.resolve(value);
+  else pending.reject(new Error(error || 'rpc failed'));
+}
 function rpc(method, params = {}, timeoutMs = 10000, app = undefined) {
   const id = ++rpcSequence;
   return new Promise((resolve, reject) => {
@@ -1470,9 +1480,13 @@ function chooseTargets() {
     if (savedTargets.includes(robot.name)) targetNames.add(robot.name);
     if (savedTargets[0] === robot.name) reference = robot.origin;
   }
-  // 대상이 없거나 받는 것 (구독 · 서비스) 이 없는 App (중계만 하는 router) 뿐이면: 받는 App 중 첫째 (없으면 아무 App — core::Robots 와 같다)
-  if (targetOrigins().every((origin) => robots.get(origin)?.silent)) {
-    const next = list.find((robot) => !robot.silent);
+  // 대상이 없거나 저절로 고를 것이 아닌 App 뿐이면: 고를 만한 App 중 첫째 (없으면 아무 App — core::Robots 와 같다).
+  //   고를 것이 아닌 것 = 받는 것 (구독 · 서비스) 이 없는 App (중계만 하는 router), 이 viz 자신 (사람이 골라 주소에 적힌 것이면 둔다):
+  //   viz 의 소식이 로봇보다 먼저 온 날은 viz 가 ★ 로 남아 화면이 비었다
+  const picked = urlState.list('targets');
+  const passOver = (robot) => !robot || robot.silent || (robot.origin === selfOrigin && !picked.includes(robot.name));
+  if (targetOrigins().every((origin) => passOver(robots.get(origin)))) {
+    const next = list.find((robot) => !passOver(robot));
     if (next) targetNames.clear();
     if (next || !targetOrigins().length) targetNames.add((next || robots.get(state.focus) || list[0]).name);
   }
@@ -2760,6 +2774,7 @@ function handleFrame(buffer) {
     console.error('frame decode', error);
     return;
   }
+  if (frame.type === RPC_MESSAGE) return settleRpc(frame.id, frame.value);
   if (frame.type !== 1) return;
   if (!frame.origin && selfOrigin) frame.origin = selfOrigin;  // viz 자신이 낸 것: App 목록 · 대상 고르기에 viz 도 App 하나로
   if (joining?.topic === frame.topic && (!joining.origin || joining.origin === frame.origin)) joining = null;  // 보내던 것을 버리고 새 것을 통째로 보냈다
@@ -2895,14 +2910,7 @@ function connect() {
       try {
         const message = JSON.parse(event.data);
         if (message.id !== undefined && rpcPending.has(message.id)) {
-          const pending = rpcPending.get(message.id);
-          rpcPending.delete(message.id);
-          clearTimeout(pending.timer);
-          if (message.ok) {
-            pending.resolve(message.result ?? {});
-          } else {
-            pending.reject(new Error(message.error || 'rpc failed'));
-          }
+          settleRpc(message.id, message.ok ? message.result ?? {} : null, message.error);
           return;
         }
         if (typeof message.event === 'string') {
