@@ -6,7 +6,7 @@ export interface Toast extends HTMLElement {
   show(text: string, ms: number, ok: boolean): void;
 }
 
-export default (w: Window & typeof globalThis) => {
+export default (w: Window) => {
   const tagName = 'srf-toast';
   if (w.customElements.get(tagName)) return tagName;
 

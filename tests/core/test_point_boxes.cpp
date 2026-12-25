@@ -1,4 +1,4 @@
-// 점 → 상자: 칸 크기 찾기 · 드러난 면 고르기 · 칠하기 · 점 풀기. 웹 쪽 (artifacts/web/src/point_boxes.ts) 은 tests/test_point_boxes.mjs 가 같은 답을 본다.
+// 점 → 상자: 칸 크기 찾기 · 드러난 면 고르기 · 칠하기 · 점 풀기. 웹 쪽 (artifacts/web/src/draw/point_boxes.ts) 은 tests/test_point_boxes.mjs 가 같은 답을 본다.
 #include <cmath>
 #include <cstring>
 

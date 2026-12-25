@@ -1,6 +1,6 @@
-// artifacts/web/src/url_state.ts 시험 (node): 주소 ↔ 화면 상태
+// artifacts/web/src/utils/url_state.ts 시험 (node): 주소 ↔ 화면 상태
 import assert from 'node:assert/strict';
-import { UrlState } from '../artifacts/web/src/url_state.ts';
+import { UrlState } from '../artifacts/web/src/utils/url_state.ts';
 
 const open = (search, last = '') => { const page = { search, stored: () => last, write(query) { page.query = query; } }; return [new UrlState(page), page]; };
 

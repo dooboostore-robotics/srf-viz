@@ -1,4 +1,4 @@
-import { tr } from '../i18n.ts';
+import { tr } from '../utils/i18n.ts';
 import { button, element } from './util.ts';
 
 // 시간 축 하나를 같이 쓰는 선 그래프 여러 칸. 계산은 include/srf_viz/core/time_chart.hpp 와 같은 규칙 (Qt 는 그것을 그린다): 한쪽을 고치면

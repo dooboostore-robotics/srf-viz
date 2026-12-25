@@ -10,7 +10,7 @@
 flowchart LR
     R["srf-engine<br/>로봇의<br/>토픽과 서비스"]
     subgraph W["웹"]
-        G["게이트웨이<br/>srf_viz::web"] <-->|"HTTP, /ws"| B["브라우저의 페이지<br/>artifacts/web/src/app.js"]
+        G["게이트웨이<br/>srf_viz::web"] <-->|"HTTP, /ws"| B["브라우저의 페이지<br/>artifacts/web/src/index.ts"]
     end
     R <--> G
     R <--> Q["Qt 뷰어<br/>srf_viz::qt"]

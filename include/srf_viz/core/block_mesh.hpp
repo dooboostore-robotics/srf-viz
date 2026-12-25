@@ -1,5 +1,5 @@
 #pragma once
-// 3D 지도의 메시 (nvblox_msgs/Mesh 모양 — 바뀐 블록만 온다) 를 블록으로 들고 있다가 CPU 로 칠한다 (Qt 3D 는 OpenGL 없이 그린다). 웹 artifacts/web/src/mesh3d.ts 와 같은 규칙.
+// 3D 지도의 메시 (nvblox_msgs/Mesh 모양 — 바뀐 블록만 온다) 를 블록으로 들고 있다가 CPU 로 칠한다 (Qt 3D 는 OpenGL 없이 그린다). 웹 artifacts/web/src/draw/mesh3d.ts 와 같은 규칙.
 //   블록은 2 m 쯤의 덩이로 묶어 덩이째 화면 밖을 거른다. 양면을 다 그리고 (채운 면은 앞만. 보는 쪽으로 법선을 뒤집어) 약한 방향 빛을 준다.
 #include <array>
 #include <cstdint>

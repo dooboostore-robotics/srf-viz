@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- The three viewers speak English and Korean. Qt and terminal: `--lang en|ko`, else the system language. Web: `?lang=`, else the browser's language, with an `EN`/`KO` select box at the top right. Plugins: `tr` from `www/i18n.js`, `QObject::tr` in Qt, `srf_viz::i18n::tr` elsewhere, Korean in the repository's `lang/ko.json` ([how](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/translations.md)).
+- The three viewers speak English and Korean. Qt and terminal: `--lang en|ko`, else the system language. Web: `?lang=`, else the browser's language, with an `EN`/`KO` select box at the top right. Plugins: `tr` from `/i18n.js`, `QObject::tr` in Qt, `srf_viz::i18n::tr` elsewhere, Korean in the repository's `lang/ko.json` ([how](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/translations.md)).
 
 - Web viewer: a script policy (only the gateway's own `.js` files run), and a test in a real Chrome of what plugins rely on ([docs](docs/web.md)).
 
@@ -19,7 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Web viewer: the page is made in `artifacts/web` (`src` in TypeScript, `assets`) and the viewer serves `artifacts/web/dist`; `www/` and `web/` are gone. The addresses that plugins import (`/i18n.js`, `/mesh3d.js`, `/plugins/util.js`, …) are the same.
+- Web viewer: the page is made in `artifacts/web` (`src` in TypeScript, starting at `index.html` and `index.ts`; `assets`) and the viewer serves `artifacts/web/dist`; `www/` and `web/` are gone. The addresses that plugins import (`/i18n.js`, `/mesh3d.js`, `/plugins/util.js`, …) are the same.
 - Saved maps have a panel of their own, **Map** (id `maps`, from srf-map); the Qt default panels are `slam,maps,navigation,resources`.
 - Web plugins: `host.toast(text, ms, true)` is green (done, notice); without it a toast stays red (failure).
 - Web viewer: zooms in further, 2D to 4000 px/m (was 400) and 3D to 0.15 m from the point looked at (was 0.6 m).

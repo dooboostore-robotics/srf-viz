@@ -26,6 +26,7 @@ body {
   overflow: hidden;
 }
 
+srf-root-router, srf-viewer-page, srf-app-header { display: contents; }
 header {
   height: 48px;
   display: flex;

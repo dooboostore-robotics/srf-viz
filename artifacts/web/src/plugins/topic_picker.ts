@@ -1,5 +1,5 @@
-import { tr } from '../i18n.ts';
-import { urlState } from '../url_state.ts';
+import { tr } from '../utils/i18n.ts';
+import { urlState } from '../utils/url_state.ts';
 import { element, select } from './util.ts';
 
 // 화면에서 토픽 고르기 한 줄 (RViz Display 의 Topic 칸, Qt 는 qt/topic_picker.hpp — 같은 규칙):

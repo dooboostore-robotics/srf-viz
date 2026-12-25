@@ -1,4 +1,4 @@
-import { tr } from '../i18n.ts';
+import { tr } from '../utils/i18n.ts';
 import { element } from './util.ts';
 import { axisLines } from './time_chart.ts';
 

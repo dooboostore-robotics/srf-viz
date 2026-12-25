@@ -118,7 +118,7 @@ if(SRF_BUILD_TESTS)
   target_link_libraries(srf_viz_core_tests PRIVATE srf_viz::core)
   add_test(NAME srf_viz_core_tests COMMAND srf_viz_core_tests)
   add_test(NAME srf_viz_translations COMMAND python3 ${srf_engine_SOURCE_DIR}/tools/check_translations.py ${CMAKE_CURRENT_SOURCE_DIR})
-  find_program(NODE_EXECUTABLE node)  # 웹의 상자 셈 (artifacts/web/src/point_boxes.ts) 도 같은 답인지. TypeScript 를 바로 읽는 node (22.18 부터) 가 없으면 건너뛴다
+  find_program(NODE_EXECUTABLE node)  # 웹의 상자 셈 (artifacts/web/src/draw/point_boxes.ts) 도 같은 답인지. TypeScript 를 바로 읽는 node (22.18 부터) 가 없으면 건너뛴다
   if(NODE_EXECUTABLE)
     execute_process(COMMAND ${NODE_EXECUTABLE} -p process.features.typescript OUTPUT_VARIABLE node_reads_ts OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
   endif()

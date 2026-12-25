@@ -12,7 +12,7 @@ import { gateway, PLAYING, replay } from './gateway.mjs';
 const COLLECT = `((scope, root = 'body') => {
   const lines = [], mask = (text) => text.replace(/#[0-9a-f]{4,}…?/g, '#id').replace(/[-+]?\\d+(\\.\\d+)?(?!\\.?\\d|D\\b)/g, '0').replace(/\\b0[KMG]?B?\\/s/g, '0/s').replace(/(dropped|버림) 0 · 0ms · (received|받음) 0 · | · (age|나이) 0 ms/g, '').replace(/ \\(app [^)]*\\)/g, '').replace(/just now|0 s ago|방금|0초 전/g, 'some time ago').replace(/\\s+/g, ' ').trim();
   const visit = (node) => {
-    if (node.nodeType !== 1 || !node.checkVisibility()) return;
+    if (node.nodeType !== 1 || (!node.checkVisibility() && getComputedStyle(node).display !== 'contents')) return;  // display: contents has no box of its own, its children may
     const own = [...node.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(' ');
     const control = ['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'A', 'CANVAS', 'SUMMARY'].includes(node.tagName) || node.hasAttribute('role') || node.tabIndex >= 0;
     const parts = [mask(own), ...['title', 'aria-label', 'placeholder', 'alt'].map((name) => (node.getAttribute(name) ? name + '=' + mask(node.getAttribute(name)) : ''))];

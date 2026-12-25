@@ -1,70 +1,14 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>srf web</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/style.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>srf web</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/style.css">
 </head>
-<body>
-  <header>
-    <button id="toggle-left" class="pane-toggle" type="button" data-t title="Fold the left side" aria-label="Fold the left side" aria-pressed="true">◧</button>
-    <div class="brand">srf <span>web</span></div>
-    <div class="status"><span id="ws-dot" class="dot"></span><span id="ws-text">websocket</span></div>
-    <div id="robot-status" class="status"><span id="robot-dot" class="dot"></span><span id="robot-text">robot</span></div>
-    <div class="spacer"></div>
-    <div id="target-picker" class="target-picker" hidden>
-      <button id="target-button" type="button" aria-haspopup="listbox" aria-expanded="false" data-t title="Targets: robots that receive the commands · reference ★: view, goals, initialpose">Targets <span id="target-text" class="target-text"></span> ▾</button>
-    </div>
-    <select id="language" class="language" aria-label="Language"></select>
-    <button id="toggle-right" class="pane-toggle" type="button" data-t title="Fold the right side" aria-label="Fold the right side" aria-pressed="true">◨</button>
-  </header>
-  <main>
-    <div id="left-resizer" class="resizer" role="separator" data-t aria-label="Width of the left side"></div>
-    <div id="right-resizer" class="resizer" role="separator" data-t aria-label="Width of the right side"></div>
-    <aside id="left">
-      <section class="panel">
-        <h2 data-t>Displays</h2>
-        <srf-display-list id="displays" class="displays"></srf-display-list>
-      </section>
-      <section class="panel" hidden>
-        <h2 data-t>App topics</h2>
-        <div id="robot-panels"></div>
-      </section>
-      <section id="topics-section" class="panel grow">
-        <h2 data-t>Topics</h2>
-        <srf-topic-list id="topics" class="topics"></srf-topic-list>
-      </section>
-    </aside>
-    <section id="stage">
-      <div id="view-panel">
-        <srf-view-tabs id="view-tabs"></srf-view-tabs>
-        <srf-view-tools id="view-tools"><div class="view-tool-group" data-group="scene" hidden><button id="fit" class="view-tool" type="button" data-t title="Fit all into the view">Fit</button><label class="view-tool view-follow" data-t title="Follow the reference robot ★ (F key; Q/Z: drive speed)"><input id="follow" type="checkbox" checked> <span data-t>follow (F)</span></label></div></srf-view-tools>
-        <div id="view-body">
-          <div id="view-robots" hidden></div>
-          <div id="view-map" hidden></div>
-          <div id="view-panels"></div>
-          <button id="mesh-note" type="button" hidden></button>
-        </div>
-      </div>
-      <div id="offline-overlay" class="offline-overlay" hidden>
-        <div class="offline-card">
-          <strong data-t>Robot not connected</strong>
-          <span data-t>The last data was cleared. Waiting for a connection…</span>
-        </div>
-      </div>
-      <div id="hint" data-t>drag pan · wheel zoom · click 2D goal</div>
-    </section>
-    <aside id="right">
-      <div id="control-panel">
-        <div id="control-panel-tabs"></div>
-        <div id="control-panel-panels"></div>
-      </div>
-    </aside>
-  </main>
-  <srf-toast id="toast" class="toast"></srf-toast>
-  <srf-topic-window id="topic-window" class="modal" hidden></srf-topic-window>
-  <script type="module" src="/app.js"></script>
+<body id="app" is="swc-app-viz-body">
+<srf-root-router></srf-root-router>
 </body>
 </html>

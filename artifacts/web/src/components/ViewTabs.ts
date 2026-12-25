@@ -1,11 +1,11 @@
 // <srf-view-tabs>: the tabs of the views in the middle, and "+ ▾" to open again what was closed
 import { elementDefine } from '@dooboostore/simple-web-component';
-import { tr } from './i18n.ts';
-import { el } from './el.ts';
+import { tr } from '../utils/i18n.ts';
+import { el } from '../utils/el.ts';
 
 export interface View { id: string; title: string; closable: boolean; closed: boolean }
 
-/** What the tabs ask of the page (app.js) */
+/** What the tabs ask of the page (pages/viewer/viewer.js) */
 export interface ViewTabsPage {
   activate(id: string): void;
   open(id: string): void;
@@ -20,7 +20,7 @@ export interface ViewTabs extends HTMLElement {
   tab(id: string): HTMLButtonElement | undefined;
 }
 
-export default (w: Window & typeof globalThis) => {
+export default (w: Window) => {
   const tagName = 'srf-view-tabs';
   if (w.customElements.get(tagName)) return tagName;
 

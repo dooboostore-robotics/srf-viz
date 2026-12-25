@@ -1,7 +1,7 @@
 // src and assets → dist: the whole page that the viewer serves (committed, so building and running a viewer needs no Node).
-//   src/index.html   → dist/index.html
-//   src/app          → dist/app.js, with everything that only the page uses, SWC too
-//   src/<MODULES>    → dist/<the same name>.js, a file each
+//   src/index.html   → dist/index.html, with the line that loads app.js
+//   src/index.ts     → dist/app.js, with everything that only the page uses, SWC too
+//   src/<MODULES>    → dist/<name>.js, a file each
 //   assets/*         → dist/*, as they are
 import * as esbuild from 'esbuild';
 import { execFileSync } from 'node:child_process';
@@ -15,15 +15,19 @@ const out = resolve(process.argv[2] ?? join(here, 'dist'));
 const packages = resolve(here, '../../../dooboostore-develop/packages');
 
 // Plugins of other repositories import these by their address, and workers load two of them: never a second copy inside another file
-const MODULES = ['i18n', 'url_state', 'mesh3d', 'points3d', 'splats3d', 'hole_fill', 'point_boxes', 'plugins/attitude', 'plugins/fill_choice', 'plugins/time_chart', 'plugins/topic_picker', 'plugins/util'];
-const nameOf = (file) => relative(src, file).replaceAll('\\', '/').replace(/\.[jt]s$/, '');
+const MODULES = new Map([
+  ...['i18n', 'url_state'].map((name) => ['utils/' + name, name]),
+  ...['mesh3d', 'points3d', 'splats3d', 'hole_fill', 'point_boxes'].map((name) => ['draw/' + name, name]),
+  ...['attitude', 'fill_choice', 'time_chart', 'topic_picker', 'util'].map((name) => ['plugins/' + name, 'plugins/' + name]),
+]);
+const addressOf = (file) => MODULES.get(relative(src, file).replaceAll('\\', '/').replace(/\.ts$/, ''));
 
 const resolver = {
   name: 'srf-viz',
   setup(build) {
     build.onResolve({ filter: /^\.\.?\// }, ({ path, resolveDir, kind }) => {
-      const name = nameOf(resolve(resolveDir, path));
-      if (kind !== 'entry-point' && MODULES.includes(name)) return { path: `/${name}.js`, external: true };
+      const name = addressOf(resolve(resolveDir, path));
+      if (kind !== 'entry-point' && name) return { path: `/${name}.js`, external: true };
     });
     // SWC is compiled from the sources of the packages checkout next to srf-viz: nothing is built or installed in it
     build.onResolve({ filter: /^@dooboostore\// }, ({ path }) => {
@@ -42,10 +46,10 @@ const files = (folder) => readdirSync(folder, { recursive: true, withFileTypes: 
 
 rmSync(out, { recursive: true, force: true });
 cpSync(assets, out, { recursive: true, filter: (from) => !from.endsWith('.DS_Store') });
-cpSync(join(src, 'index.html'), join(out, 'index.html'));
+writeFileSync(join(out, 'index.html'), readFileSync(join(src, 'index.html'), 'utf8').replace('</head>', '    <script type="module" src="/app.js"></script>\n</head>'));
 await esbuild.build({
   absWorkingDir: here,
-  entryPoints: ['app', ...MODULES].map((name) => ({ in: join(src, name), out: name })),
+  entryPoints: [['index', 'app'], ...MODULES].map(([source, name]) => ({ in: join(src, source + '.ts'), out: name })),
   outdir: out,
   bundle: true, format: 'esm', target: 'es2022', charset: 'utf8', legalComments: 'none', minify: true,
   tsconfigRaw: { compilerOptions: { experimentalDecorators: true, useDefineForClassFields: false } },
@@ -55,7 +59,7 @@ await esbuild.build({
 
 // app.js carries their code, so their licences go with it
 writeFileSync(join(out, 'app.js.LICENSE.txt'), [
-  ['@dooboostore/core, core-web, simple-web-component, simple-web-component-library', join(packages, 'LICENSE.md')], ['reflect-metadata', join(here, 'node_modules/reflect-metadata/LICENSE')],
+  ['@dooboostore/core, core-web, simple-web-component, simple-web-component-library', join(packages, 'LICENSE.md')], ['reflect-metadata', join(here, 'node_modules/reflect-metadata/LICENSE')], ['@ungap/custom-elements', join(here, 'node_modules/@ungap/custom-elements/LICENSE')],
 ].map(([name, file]) => `${name}\n\n${readFileSync(file, 'utf8').trim()}\n`).join('\n---\n\n'));
 
 // tests/web/test_built.py works these out again without Node

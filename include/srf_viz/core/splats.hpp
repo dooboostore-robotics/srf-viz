@@ -1,5 +1,5 @@
 #pragma once
-// 불러온 지도의 가우시안 스플랫 (map_splats_loaded: 3DGS .ply 의 칸 그대로인 PointCloud2) 을 CPU 로 그린다 (Qt 3D 는 OpenGL 없이 그린다). 웹 artifacts/web/src/splats3d.ts 와 같은 식.
+// 불러온 지도의 가우시안 스플랫 (map_splats_loaded: 3DGS .ply 의 칸 그대로인 PointCloud2) 을 CPU 로 그린다 (Qt 3D 는 OpenGL 없이 그린다). 웹 artifacts/web/src/draw/splats3d.ts 와 같은 식.
 //   식과 상수는 srf-point-cloud-reconstruction 의 src/splat_math.inl 과 같다 (배운 그림과 같은 그림이 나와야 한다): 하나를 고치면 셋 다.
 #include <cstddef>
 #include <optional>

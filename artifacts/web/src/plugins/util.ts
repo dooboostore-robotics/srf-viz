@@ -1,5 +1,5 @@
-import { tr } from '../i18n.ts';
-import { urlState } from '../url_state.ts';
+import { tr } from '../utils/i18n.ts';
+import { urlState } from '../utils/url_state.ts';
 
 export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);

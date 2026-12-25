@@ -1,6 +1,6 @@
 #pragma once
 // 불러온 지도의 면에 남은 구멍을 보는 쪽에서 메운다 (파일도 로봇도 그대로): 경계 고리 가운데 담는 공의 지름이 diameter 보다 작은 것을 넓이가 가장 작은 삼각형들로 덮는다.
-//   규칙은 srf-point-cloud-reconstruction 의 fill_holes 와 같다 (그 라이브러리에 기대지 않으려고 옮겨 적었다). 웹 artifacts/web/src/hole_fill.ts 와는 차례까지 같다: 같은 입력이면 같은 삼각형.
+//   규칙은 srf-point-cloud-reconstruction 의 fill_holes 와 같다 (그 라이브러리에 기대지 않으려고 옮겨 적었다). 웹 artifacts/web/src/draw/hole_fill.ts 와는 차례까지 같다: 같은 입력이면 같은 삼각형.
 #include <cstddef>
 #include <cstdint>
 #include <vector>

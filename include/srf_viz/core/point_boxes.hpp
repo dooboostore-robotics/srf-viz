@@ -1,6 +1,6 @@
 #pragma once
 // 색 점들을 상자로 (Style 'Boxes' · 'Voxels'): 점 → 칸 (floor(좌표 / 칸)) → 밖에 드러난 면만 (이웃 칸과 맞닿은 면은 뺀다).
-// 상자는 점 자리가 아니라 칸에 맞춰 두어 서로 빈틈없이 붙는다. 웹 artifacts/web/src/point_boxes.ts 와 같은 규칙.
+// 상자는 점 자리가 아니라 칸에 맞춰 두어 서로 빈틈없이 붙는다. 웹 artifacts/web/src/draw/point_boxes.ts 와 같은 규칙.
 #include <array>
 #include <atomic>
 #include <bit>

@@ -1,9 +1,9 @@
 // <srf-view-tools>: the line under the tabs. A group of buttons for every kind of view ('scene': 2D and 3D), only the one of the shown view is seen.
 // index.html puts Fit and follow into the group 'scene'; the buttons added here switch a setting on or off
 import { elementDefine } from '@dooboostore/simple-web-component';
-import { el } from './el.ts';
+import { el } from '../utils/el.ts';
 
-/** What the line asks of the page (app.js) */
+/** What the line asks of the page (pages/viewer/viewer.js) */
 export interface ViewToolsPage { isOn(key: string): boolean; toggle(key: string): void }
 
 export interface ViewTools extends HTMLElement {
@@ -16,7 +16,7 @@ export interface ViewTools extends HTMLElement {
   sync(): void;
 }
 
-export default (w: Window & typeof globalThis) => {
+export default (w: Window) => {
   const tagName = 'srf-view-tools';
   if (w.customElements.get(tagName)) return tagName;
 

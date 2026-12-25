@@ -1,10 +1,10 @@
 // <srf-display-list>: a box for every display (the grid, what plugins draw): shown or not, the color it is drawn in, its name
 import { elementDefine, eventChangeDelegateLight } from '@dooboostore/simple-web-component';
-import { el } from './el.ts';
+import { el } from '../utils/el.ts';
 
 export interface Display { key: string; label: string; /** a CSS background */ color?: string }
 
-/** What the list asks of the page (app.js) */
+/** What the list asks of the page (pages/viewer/viewer.js) */
 export interface DisplayListPage { set(key: string, on: boolean): void }
 
 export interface DisplayList extends HTMLElement {
@@ -14,7 +14,7 @@ export interface DisplayList extends HTMLElement {
   mark(key: string, on: boolean): void;
 }
 
-export default (w: Window & typeof globalThis) => {
+export default (w: Window) => {
   const tagName = 'srf-display-list';
   if (w.customElements.get(tagName)) return tagName;
 

@@ -1,4 +1,4 @@
-// 불러온 면에 남은 구멍 메우기: 웹 artifacts/web/src/hole_fill.ts 와 같은 물음 · 같은 답 (tests/test_hole_fill.mjs)
+// 불러온 면에 남은 구멍 메우기: 웹 artifacts/web/src/draw/hole_fill.ts 와 같은 물음 · 같은 답 (tests/test_hole_fill.mjs)
 #include <algorithm>
 #include <array>
 #include <cmath>

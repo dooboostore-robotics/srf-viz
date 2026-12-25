@@ -10,7 +10,7 @@ English · [한국어](architecture_KO.md)
 flowchart LR
     R["srf-engine<br/>topics and services<br/>of the robot"]
     subgraph W["Web"]
-        G["gateway<br/>srf_viz::web"] <-->|"HTTP, /ws"| B["page in the browser<br/>artifacts/web/src/app.js"]
+        G["gateway<br/>srf_viz::web"] <-->|"HTTP, /ws"| B["page in the browser<br/>artifacts/web/src/index.ts"]
     end
     R <--> G
     R <--> Q["Qt viewer<br/>srf_viz::qt"]

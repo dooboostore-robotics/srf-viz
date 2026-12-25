@@ -1,9 +1,8 @@
-import { decodeMesh, drawParts } from './mesh3d.ts';
-import { drawPoints } from './points3d.ts';
-import { urlState } from './url_state.ts';
-import { language, languageProblem, languageSelect, tr, translatePage } from './i18n.ts';
-import './parts.ts';
-import { parseStl, shapeTriangles, visualColor } from './urdf_mesh.ts';
+import { decodeMesh, drawParts } from '../../draw/mesh3d.ts';
+import { drawPoints } from '../../draw/points3d.ts';
+import { urlState } from '../../utils/url_state.ts';
+import { language, languageProblem, tr } from '../../utils/i18n.ts';
+import { parseStl, shapeTriangles, visualColor } from '../../draw/urdf_mesh.ts';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -3703,8 +3702,6 @@ function installSplitters() {
 
 installSplitters();
 
-translatePage();
-languageSelect($('language'));
 if (languageProblem) toast(languageProblem, 15000);
 for (const section of document.querySelectorAll('#left > .panel')) {
   enhancePanel(section);

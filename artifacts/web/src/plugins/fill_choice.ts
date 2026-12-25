@@ -2,7 +2,7 @@
 //   규칙은 C++ core/fill_choice.hpp (Qt · 터미널) 와 같다 (시험: tests/test_fill_choice.mjs)
 //   노드의 칸: 칸 = 노드의 값. 여기서 고른 값은 노드가 다시 뜰 때 한 번 노드에 보낸다 (말없이 뒤집히지 않게). 다른 곳에서 노드 값을 바꾸면 그 값을 따른다.
 //   불러온 지도의 칸 (full = false): 노드가 없다. value 는 이 화면이 갖는다.
-import { tr } from '../i18n.ts';
+import { tr } from '../utils/i18n.ts';
 import { element, select } from './util.ts';
 
 const MAX = 10;  // m

@@ -1,7 +1,7 @@
 // <srf-diagnostics>: the state of every robot, and its items to unfold (plugins/diagnostics collects them)
 import { elementDefine } from '@dooboostore/simple-web-component';
-import { tr } from './i18n.ts';
-import { el } from './el.ts';
+import { tr } from '../utils/i18n.ts';
+import { el } from '../utils/el.ts';
 
 export interface DiagnosticStatus { name: string; level: number; message?: string; hardware_id?: string; values?: { key: string; value: string }[] }
 export interface RobotDiagnostics {
@@ -21,7 +21,7 @@ const LEVELS = ['OK', 'WARN', 'ERROR', 'STALE'];
 const nameOf = (level: number) => LEVELS[level] ?? String(level);
 const colorOf = (level: number) => (level >= 3 ? 'var(--muted)' : level === 2 ? 'var(--bad)' : level === 1 ? 'var(--warn)' : 'var(--accent)');
 
-export default (w: Window & typeof globalThis) => {
+export default (w: Window) => {
   const tagName = 'srf-diagnostics';
   if (w.customElements.get(tagName)) return tagName;
 

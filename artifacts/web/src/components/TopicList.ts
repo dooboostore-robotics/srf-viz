@@ -1,10 +1,10 @@
 // <srf-topic-list>: a line for every topic of this viewer: receive it or not, its name, its rate, its kind
 import { elementDefine, eventChangeDelegateLight, eventClickDelegateLight } from '@dooboostore/simple-web-component';
-import { tr } from './i18n.ts';
-import { el } from './el.ts';
-import type { Topic } from './topic-window.ts';
+import { tr } from '../utils/i18n.ts';
+import { el } from '../utils/el.ts';
+import type { Topic } from './TopicWindow.ts';
 
-/** What the list asks of the page (app.js) */
+/** What the list asks of the page (pages/viewer/viewer.js) */
 export interface TopicListPage {
   /** the small line under the name */
   meta(topic: Topic): string;
@@ -25,7 +25,7 @@ export interface TopicList extends HTMLElement {
 
 interface Row { line: HTMLElement; box: HTMLInputElement; rate: HTMLElement; meta: HTMLElement }
 
-export default (w: Window & typeof globalThis) => {
+export default (w: Window) => {
   const tagName = 'srf-topic-list';
   if (w.customElements.get(tagName)) return tagName;
 
@@ -77,7 +77,7 @@ export default (w: Window & typeof globalThis) => {
     private nameOf(event: Event) { return (event.target as HTMLElement).closest<HTMLElement>('.topic')!.dataset.topic!; }
 
     @eventClickDelegateLight('.topic-main')
-    onOpen(event: Event) { if (!(event.target instanceof w.HTMLInputElement)) this.page.open(this.nameOf(event)); }
+    onOpen(event: Event) { if ((event.target as Element).localName !== 'input') this.page.open(this.nameOf(event)); }
 
     @eventChangeDelegateLight('input')
     async onSubscribe(event: Event) {

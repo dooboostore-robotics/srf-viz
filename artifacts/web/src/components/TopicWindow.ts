@@ -1,14 +1,14 @@
 // <srf-topic-window>: one topic up close: its rate, who publishes and subscribes, and its last message
 import { elementDefine, eventClickDelegateLight, onConnectedBodyLight, query, replaceChildren } from '@dooboostore/simple-web-component';
-import { tr } from './i18n.ts';
-import { el } from './el.ts';
-import { copyText, messageText } from './message-text.ts';
+import { tr } from '../utils/i18n.ts';
+import { el } from '../utils/el.ts';
+import { copyText, messageText } from '../utils/message-text.ts';
 
 export interface Topic { name: string; kind: number; source?: string; qos?: string; subscribed?: boolean; stats?: string; attention?: boolean }
 interface Endpoint { app: string; node: string; node_class: string; qos: string; stats?: string; attention?: boolean }
 export interface TopicDetail { type?: string; publishers: Endpoint[]; subscriptions: Endpoint[]; unknown: string[] }
 
-/** What the window asks of the page (app.js) */
+/** What the window asks of the page (pages/viewer/viewer.js) */
 export interface TopicPage {
   /** undefined: not registered in this viewer, so only who publishes and subscribes is known */
   topic(name: string): Topic | undefined;
@@ -31,7 +31,7 @@ export interface TopicWindow extends HTMLElement {
   arrived(name: string): void;
 }
 
-export default (w: Window & typeof globalThis) => {
+export default (w: Window) => {
   const tagName = 'srf-topic-window';
   if (w.customElements.get(tagName)) return tagName;
 
