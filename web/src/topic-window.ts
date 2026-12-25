@@ -4,7 +4,7 @@ import { tr } from '../../www/i18n.js';
 import { el } from './el.ts';
 import { copyText, messageText } from './message-text.ts';
 
-export interface Topic { name: string; kind: number; source?: string; qos?: string; subscribed?: boolean; stats?: string }
+export interface Topic { name: string; kind: number; source?: string; qos?: string; subscribed?: boolean; stats?: string; attention?: boolean }
 interface Endpoint { app: string; node: string; node_class: string; qos: string; stats?: string; attention?: boolean }
 export interface TopicDetail { type?: string; publishers: Endpoint[]; subscriptions: Endpoint[]; unknown: string[] }
 

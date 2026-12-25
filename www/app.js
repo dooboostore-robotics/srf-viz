@@ -42,10 +42,8 @@ const state = {
 
 // 서버가 아는 토픽 카탈로그와 현재 구독 상태. 플러그인이 추가한 토픽도 여기에 합친다.
 const topicCatalog = new Map();
-const topicEntries = new Map();
 const taggedTopics = new Set();
 const registeredTopics = new Map();  // 플러그인이 등록한 topic (재연결 때 게이트웨이가 비어 있어도 다시 등록한다)
-let topicsSignature = '';
 let currentPluginEntry = null;
 
 // ---- 화면 상태는 주소에 (url_state.js, 플러그인은 host.urlState) ----
@@ -1880,12 +1878,7 @@ function renderRobotPanels() {
     for (const name of robot.publishes || []) seen.add(name);  // App 정보 (srf/apps/<id>) 가 알려 준 내는 토픽
   }
   if (selfOrigin && robots.has(selfOrigin)) for (const name of waiting) seen.add(name);  // 내는 App 없는 토픽은 viz App 아래 (받기만)
-  let left = 0;
-  for (const row of document.querySelectorAll('#topics > .topic')) {
-    const hidden = robots.size > 0 && seen.has(row.dataset.topic);
-    row.hidden = hidden;
-    if (!hidden) left += 1;
-  }
+  const left = topicList.hide(seen);
   const topicsSection = document.getElementById('topics-section');
   if (topicsSection) {
     topicsSection.style.display = robots.size > 0 && left === 0 ? 'none' : '';  // (섹션 CSS 가 display 를 정해 hidden 속성이 안 먹는다)
@@ -2092,78 +2085,15 @@ topicWindow.page = {
   toast: (text, ok) => toast(text, 4000, ok),
 };
 
-function updateTopicEntry(entry) {
-  const info = entry.info;
-  entry.row.classList.toggle('off', !info.subscribed);
-  entry.checkbox.checked = Boolean(info.subscribed);
-  entry.name.textContent = info.name;
-  entry.name.title = info.name;
-  entry.meta.textContent = topicMetaText(info);
-  entry.meta.classList.toggle('attention', Boolean(info.attention));
-  entry.row.title = `${info.name}\n${topicMetaText(info)} · ${info.qos || 'default'}${info.stats ? `\n${info.stats}` : ''}`;
-  const stats = state.stats.get(info.name);
-  entry.hz.textContent = stats && stats.hz ? stats.hz.toFixed(1) : '-';
-}
-
-function createTopicEntry(info) {
-  const row = document.createElement('div');
-  row.className = 'topic';
-  row.dataset.topic = info.name;
-  const main = document.createElement('div');
-  main.className = 'topic-main';
-  const checkbox = document.createElement('input');
-  checkbox.type = 'checkbox';
-  checkbox.checked = Boolean(info.subscribed);
-  checkbox.title = tr('Subscribe on or off');
-  const name = document.createElement('span');
-  name.className = 'name';
-  const hz = document.createElement('span');
-  hz.className = 'hz';
-  const meta = document.createElement('span');
-  meta.className = 'meta';
-  main.append(checkbox, name, hz, meta);
-  row.append(main);
-  const entry = { info, row, checkbox, name, hz, meta };
-  topicEntries.set(info.name, entry);
-
-  checkbox.addEventListener('change', async () => {
-    const target = checkbox.checked;
-    rememberTopicOff(info.name, !target);
-    checkbox.disabled = true;
-    try {
-      const response = await rpc(target ? 'topic/subscribe' : 'topic/unsubscribe',
-                                 { name: info.name });
-      if (!response.ok) throw new Error(response.error || 'topic subscription failed');
-      info.subscribed = target;
-      const catalog = topicCatalog.get(info.name);
-      if (catalog) catalog.subscribed = target;
-      updateTopicEntry(entry);
-    } catch (error) {
-      checkbox.checked = !target;
-      toast(`topic ${info.name}: ${error.message}`);
-    } finally {
-      checkbox.disabled = false;
-      refreshTopics();
-    }
-  });
-
-  main.addEventListener('click', (event) => {
-    if (event.target === checkbox) return;
-    topicWindow.open(info.name);
-  });
-
-  updateTopicEntry(entry);
-  return entry;
-}
-
-function insertTopicEntry(entry) {
-  const container = $('topics');
-  const name = entry.info.name;
-  const siblings = [...container.querySelectorAll('.topic')];
-  const next = siblings.find((row) => String(row.dataset.topic).localeCompare(name) > 0);
-  if (next) container.insertBefore(entry.row, next);
-  else container.append(entry.row);
-}
+// 왼쪽 토픽 목록 (web/src/topic-list.ts)
+const topicList = $('topics');
+topicList.page = {
+  meta: topicMetaText,
+  rate(name) { const hz = state.stats.get(name)?.hz; return receivingText(name) || (hz ? hz.toFixed(1) : '-'); },
+  open: (name) => topicWindow.open(name),
+  subscribe: setTopicSubscribed,
+  toast,
+};
 
 // 사용자가 끈 topic 은 새로고침 · 재연결 뒤에도 꺼 둔다 (플러그인이 다시 구독해도 끈다)
 const topicsOff = () => new Set(urlState.list('topicsoff'));
@@ -2180,31 +2110,9 @@ function renderTopics(topics) {
     info.subscribed = false;  // 화면은 바로 꺼진 것으로, 게이트웨이에도 끈다
     rpc('topic/unsubscribe', { name: info.name }).catch(() => {});
   }
-  const ordered = [...topics].sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  const signature = ordered
-      .map((info) => `${info.name}:${info.kind}:${info.source}:${info.subscribed ? 1 : 0}:${info.qos || ''}`)
-      .join('|');
   topicCatalog.clear();
-  for (const info of ordered) topicCatalog.set(info.name, info);
-  if (signature === topicsSignature) {
-    for (const info of ordered) {
-      const entry = topicEntries.get(info.name);
-      if (entry) {
-        entry.info = info;
-        updateTopicEntry(entry);
-      }
-    }
-    topicWindow.refresh();
-    return;
-  }
-  topicsSignature = signature;
-  const container = $('topics');
-  container.replaceChildren();
-  topicEntries.clear();
-  for (const info of ordered) {
-    const entry = createTopicEntry(info);
-    container.append(entry.row);
-  }
+  for (const info of topics) topicCatalog.set(info.name, info);
+  topicList.show(topics);
   topicWindow.refresh();
 }
 
@@ -2600,21 +2508,11 @@ function addDisplay(key, label, color, topics = []) {
 for (const [key, label, color] of displays) addDisplay(key, label, color);
 
 function updateTopicRow(topicName, kind) {
-  let entry = topicEntries.get(topicName);
-  if (!entry) {
-    const info = topicCatalog.get(topicName) || {
-      name: topicName,
-      kind,
-      source: 'live',
-      subscribed: true,
-      qos: 'default',
-    };
-    entry = createTopicEntry(info);
-    if (!topicCatalog.has(topicName)) topicCatalog.set(topicName, info);
-    insertTopicEntry(entry);
+  if (!topicCatalog.has(topicName)) {
+    topicCatalog.set(topicName, { name: topicName, kind, source: 'live', subscribed: true, qos: 'default' });
+    topicList.show(topicCatalog.values());
   }
-  const stats = state.stats.get(topicName);
-  entry.hz.textContent = receivingText(topicName) || (stats && stats.hz ? stats.hz.toFixed(1) : '-');
+  topicList.arrived(topicName);
   topicWindow.arrived(topicName);
 }
 
@@ -2699,9 +2597,7 @@ function clearRobotData() {
   state.latest = state.focus ? robotOf(state.focus).latest : sharedLatest;
   state.tf = state.focus ? robotOf(state.focus).tf : sharedTf;
   renderRobotPanels();
-  for (const entry of topicEntries.values()) {
-    entry.hz.textContent = '';
-  }
+  topicList.show(topicCatalog.values());
   window.dispatchEvent(new CustomEvent('robot-offline'));
 }
 

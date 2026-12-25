@@ -55,7 +55,35 @@ try {
   await evaluate("win.open('elsewhere'); win.querySelector('.modal-close').click()");
   assert.equal(await evaluate('win.hidden'), true);
 
+  // <srf-topic-list>
+  await evaluate(`(() => {
+    globalThis.asked = [];
+    globalThis.list = document.createElement('srf-topic-list');
+    globalThis.topics = [{ name: 'b', subscribed: true, stats: 'received 5', attention: true }, { name: ${JSON.stringify(NAME)}, subscribed: false }];
+    globalThis.rows = () => [...list.children].filter((row) => !row.hidden).map((row) => [...row.querySelectorAll('span')].map((node) => node.textContent).join(' '));
+    globalThis.boxes = () => [...list.querySelectorAll('input')].map((box) => [box.checked, box.disabled]);
+    list.page = {
+      meta: (topic) => 'kind ' + (topic.stats ?? ''), rate: (name) => (name === 'b' ? '9.9' : '-'), open: (name) => asked.push(['open', name]),
+      subscribe: async (name, on) => { asked.push([on ? 'on' : 'off', name]); if (name === 'b') throw new Error('no answer'); }, toast: (text) => asked.push(['toast', text]),
+    };
+    document.body.append(list);
+    list.show(topics);
+  })()`);
+  await sleep(300);
+  assert.deepEqual(await evaluate('rows()'), [`${NAME} - kind `, 'b 9.9 kind received 5']);
+  assert.deepEqual(await evaluate("[boxes(), [...list.children].map((row) => row.className), list.querySelectorAll('.attention').length]"), [[[false, false], [true, false]], ['topic off', 'topic'], 1]);
+  await evaluate("list.querySelectorAll('input')[0].click(); list.querySelectorAll('input')[1].click()");  // the second is refused: said, and the box goes back
+  await sleep(200);
+  assert.deepEqual(await evaluate('asked'), [['on', NAME], ['off', 'b'], ['toast', 'topic b: no answer']]);
+  assert.deepEqual(await evaluate('boxes()'), [[true, false], [true, false]]);
+  await evaluate("asked = []; list.querySelector('.name').click()");
+  assert.deepEqual(await evaluate('asked'), [['open', NAME]]);
+  await evaluate("globalThis.kept = list.lastChild; list.show([...topics, { name: 'a', subscribed: true }])");  // sorted, and the line that was there stays the same element
+  assert.deepEqual(await evaluate("[rows(), list.lastChild === kept, list.hide(new Set(['a'])), rows().length]"), [[`${NAME} - kind `, 'a - kind ', 'b 9.9 kind received 5'], true, 2, 2]);
+  await evaluate('list.show(topics.slice(0, 1))');
+  assert.deepEqual(await evaluate('rows()'), ['b 9.9 kind received 5']);
+
   assert.equal(await evaluate('globalThis.ran ?? 0'), 0, 'a name ran as a program');
   assert.deepEqual(page.troubles, []);
-  console.log('parts: topic window');
+  console.log('parts: topic window, topic list');
 } finally { await page.close(); await server.stop(); }
