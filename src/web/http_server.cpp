@@ -4,6 +4,7 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -347,7 +348,7 @@ HttpServer::~HttpServer() {
     return;
   }
   if (listen_fd_ >= 0) {
-    ::shutdown(listen_fd_, SHUT_RDWR);  // accept 를 깨운다. 닫기는 accept 스레드가 끝난 뒤: 읽는 중에 닫고 -1 을 쓰면 경쟁이고, 그 번호가 다시 쓰일 수 있다
+    ::shutdown(listen_fd_, SHUT_RDWR);  // 리눅스에서는 바로 깨운다 (맥은 accept_loop 의 poll 이 본다). 닫기는 accept 스레드가 끝난 뒤: 읽는 중에 닫고 -1 을 쓰면 경쟁이고, 그 번호가 다시 쓰일 수 있다
   }
   {
     std::lock_guard<std::mutex> lock(clients_mutex_);
@@ -413,6 +414,8 @@ void HttpServer::start() {
 
 void HttpServer::accept_loop() {
   while (!stopping_.load()) {
+    pollfd waiting{listen_fd_, POLLIN, 0};
+    if (::poll(&waiting, 1, 200) <= 0) continue;  // 맥에서는 shutdown 이 accept 를 안 깨운다: 멈추라는지 스스로 본다
     sockaddr_in peer{};
     socklen_t length = sizeof(peer);
     const int fd = ::accept(listen_fd_, reinterpret_cast<sockaddr*>(&peer), &length);
@@ -429,6 +432,9 @@ void HttpServer::accept_loop() {
     }
     int enabled = 1;
     (void)::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &enabled, sizeof(enabled));
+#ifdef SO_NOSIGPIPE  // 맥에는 MSG_NOSIGNAL 이 없다: 브라우저가 떠나도 안 죽게
+    (void)::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &enabled, sizeof(enabled));
+#endif
     timeval timeout{};
     timeout.tv_sec = 5;
     (void)::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
