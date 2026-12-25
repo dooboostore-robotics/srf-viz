@@ -7,7 +7,7 @@ import { button, element } from './util.ts';
 //   toolbar.append(chart.controls);                     // 10 · 30 · 60 초 · 멈춤
 //   const acceleration = chart.cell({ title: '가속도', unit: 'm/s²', lines: axisLines() });
 //   acceleration.push(message.header.stamp, [x, y, z]); // stamp = 메시지의 시각 (s). 값이 없는 선은 NaN
-//   chart.notice('왜 값이 없는지'); chart.clear();       // 가운데 글 ('' 이면 없앤다) · 로봇을 바꿨을 때
+//   chart.notice('왜 값이 없는지'); chart.clear();       // 가운데 글 ('' 이면 없앤다) · App 을 바꿨을 때
 // 칸: { title, unit, lines: [{ name, color }], gap = 0.5 (s: 이보다 떨어진 값은 잇지 않는다), minRange = 1 (세로 폭의 최소), floor (아래 끝을 고정),
 //   wrap (한 바퀴: 각도 360), digits = 2, optional (값이 한 번도 안 온 칸은 자리를 차지하지 않는다) }. 보이지 않는 동안에는 그리지 않는다. 마우스를 대거나 ← → 로 그 자리의 값을 읽는다 (멈춘 뒤에도)
 

@@ -1253,7 +1253,7 @@ function withRobot(robot, fn) {
 // 2D · 3D 뷰마다 그릴 로봇 (화면 안 체크박스): 뷰 id → 꼬리표 Set. 없으면 (null) 모두. 로봇 뷰는 처음에 그 로봇만
 const viewRobotSelection = new Map();
 // 로봇 = odom 을 냈거나 로봇 몸 프레임 (…base_link · base_footprint) TF 를 낸 App (Qt · TUI 의 core::Robots 와 같은 규칙).
-//   App 사이에 구분이 없다 (로봇 · viz · probe · tui 모두 같다): 대상 고르기 · App 표 · host.robots() 는 붙은 App 모두 (이름순)
+//   App 사이에 구분이 없다 (로봇 · viz · probe · tui 모두 같다): 대상 고르기 · App 표 · host.apps() 는 붙은 App 모두 (이름순)
 function allApps() { return [...robots.values()].sort((a, b) => a.origin.localeCompare(b.origin)); }
 // 여러 로봇 뷰에서 끈 로봇 (hide.<뷰 id> = 이름들) 은 새로고침 · 다시 연결 뒤에도 꺼 둔다. 새로 붙은 로봇은 켜진 채
 const viewRobotsOff = (id) => new Set(urlState.list('hide.' + id));
@@ -1284,12 +1284,12 @@ function overlayRobots(overlay, drawn) {
 }
 // 화면 안 (2D · 3D 왼쪽 아래) 로봇 체크박스: 체크 = 이 뷰에 그린다 (여럿이면 겹쳐), 이름 누르기 = 명령 대상 (보는 로봇)
 let viewRobotsSignature = '';
-let viewRobotExtra = null;  // host.setViewRobotExtra: 로봇 줄에 덧붙일 것 (origin) → { note, tone }
+let viewRobotExtra = null;  // host.setViewAppExtra: 로봇 줄에 덧붙일 것 (origin) → { note, tone }
 function renderViewRobots() {
   const box = document.getElementById('view-robots');
   if (!box) return;
   const mode = viewMode();
-  const kind = viewRegistry.get(activeView)?.robots ?? (mode === 'map' || mode === '3d' ? 'scene' : 'target');
+  const kind = viewRegistry.get(activeView)?.apps ?? (mode === 'map' || mode === '3d' ? 'scene' : 'target');
   box.hidden = targetOrigins().length < 1 || robots.size < 2 || kind !== 'scene';  // 2D · 3D 만 — 대상 · 기준은 헤더가 고른다
   const mapBox = document.getElementById('view-map');
   // 두 상자는 3D 에서 아래 줄 (controls3d) 위로: 줄이 길어지거나 좁은 화면에서 접혀도 가리지 않는다
@@ -1444,7 +1444,7 @@ function setFocusRobot(key = '') {
   renderRobotPanels();
   renderViewRobots();
   updateRobotStatus();
-  window.dispatchEvent(new CustomEvent('robot-focus', { detail: origin }));
+  window.dispatchEvent(new CustomEvent('app-reference', { detail: origin }));
   targetsChanged();
   // 지도 · 경로처럼 마지막 값을 들고 그리는 플러그인이 새 로봇 것을 받게 다시 준다
   for (const [topicName, byOrigin] of state.latestByOrigin) {
@@ -1501,7 +1501,7 @@ function targetsChanged() {
   renderTargetMenu();
   viewRobotsSignature = '';
   renderViewRobots();
-  window.dispatchEvent(new CustomEvent('robot-targets'));
+  window.dispatchEvent(new CustomEvent('app-targets'));
 }
 // 로봇이 붙고 떨어질 때 (0.5 초마다): 저장한 고름 적용 · 대상 1 대 이상 · 기준은 대상 안 · 다시 켠 로봇은 새 꼬리표로
 function ensureTargets() {
@@ -1579,7 +1579,7 @@ function noteReferenceOnly(what) {
 }
 
 // 헤더 오른쪽 대상 고르기: 단추 "대상 ★ robot1#9b9993 +1 ▾" → 떠 있는 층 (붙은 App 모두 — 구분 없이 이름순: ☑ 대상 · ★ 기준 · ● 연결 · 이름#id · rtt · 마지막 수신)
-let robotLinks = new Map();  // host.setRobotLinks (Apps 플러그인): 꼬리표 → { rtt_ms }
+let robotLinks = new Map();  // host.setAppLinks (Apps 플러그인): 꼬리표 → { rtt_ms }
 function renderTargetButton() {
   const picker = $('target-picker');
   if (!picker) return;
@@ -1742,8 +1742,8 @@ function addRouteLine(parent, all, note = '') {
       : `→ ★ ${robotLabel(state.focus)}${count > 1 ? ' ' + tr('(reference only)') : ''}`;
     line.title = targetOrigins().map(robotLabel).join(', ');
   };
-  window.addEventListener('robot-targets', refresh);
-  window.addEventListener('robot-focus', refresh);
+  window.addEventListener('app-targets', refresh);
+  window.addEventListener('app-reference', refresh);
   setInterval(refresh, 1000);
   refresh();
 }
@@ -2089,7 +2089,7 @@ const host = {
   mapSource() { return mapSource; },
   // 2D · 3D 화면 오른쪽 아래에 얹는다 (지도 고르기 같은 화면 전체 설정). 로봇이 붙어 있을 때만 보인다
   // 2D · 3D 왼쪽 아래 로봇 줄마다 덧붙인다: fn(origin) → { note, tone ('base' | 'same' | 'other'), action: { label, title, run } }
-  setViewRobotExtra(fn) { viewRobotExtra = fn; viewRobotsSignature = ''; renderViewRobots(); },
+  setViewAppExtra(fn) { viewRobotExtra = fn; viewRobotsSignature = ''; renderViewRobots(); },
   //   mode '3d' = 3D 화면의 점 크기 줄에 (3D 그림의 설정, 로봇이 없어도 보인다)
   addSceneControl(element, mode) { if (mode === '3d') controls3d.prepend(element); else document.getElementById('view-map')?.append(element); renderViewRobots(); },
   addOverlay(overlay) {
@@ -2136,8 +2136,8 @@ const host = {
   },
   sendTwist,  // 대상 모두에게 (마지막 인자 to = 꼬리표 목록이면 그들에게)
   // ---- 대상 · 기준 ★ (헤더 왼쪽 대상 고르기 하나 — 패널이 따로 고르지 않는다) ----
-  //   targets(): 대상 꼬리표들 "이름#id" · reference(): 기준 ★ (= focusRobot) · rpcTargets: 대상 모두에게 같은 rpc
-  //   noteReferenceOnly('목표'): 대상이 여럿일 때 "→ ★ 에게만" 알림 · 바뀌면 'robot-targets' 이벤트 (기준이 바뀌면 'robot-focus' 도)
+  //   targets(): 대상 꼬리표들 "이름#id" · reference(): 기준 ★ (화면 · 한 App 에게만 가는 명령이 그 App 것) · rpcTargets: 대상 모두에게 같은 rpc
+  //   noteReferenceOnly('목표'): 대상이 여럿일 때 "→ ★ 에게만" 알림 · 바뀌면 'app-targets' 이벤트 (기준이 바뀌면 'app-reference' 도)
   targets: () => targetOrigins(),
   reference: () => state.focus,
   isTarget: (origin) => targetOrigins().includes(origin),
@@ -2147,7 +2147,7 @@ const host = {
   targetsText,
   rpcTargets,
   noteReferenceOnly,
-  setRobotLinks(map) { robotLinks = map instanceof Map ? map : new Map(); renderTargetMenu(); },
+  setAppLinks(map) { robotLinks = map instanceof Map ? map : new Map(); renderTargetMenu(); },
   sendString,
   addHint(text) { pluginHints.push(text); renderHint(); },  // 2D · 3D 화면 안내 줄 끝에 붙인다 (예: 텔레옵의 'WASD teleop')
   sendJointState,
@@ -2222,12 +2222,12 @@ const host = {
   isArmLink,
   settings: state.settings,
   // 가운데 화면 탭. 로봇 여럿이면 화면 안 (왼쪽 아래) 에 로봇 상자가 저절로 붙는다 —
-  //   robots: 'scene' (2D · 3D: 체크 = 그리기 · 이름 = 대상) · 'target' (기본: 이름 = 이 화면이 보일 로봇 · 명령 대상) ·
+  //   apps: 'scene' (2D · 3D: 체크 = 그리기 · 이름 = 대상) · 'target' (기본: 이름 = 이 화면이 보일 로봇 · 명령 대상) ·
   //   'none' (로봇 목록 자체를 보이는 탭: Robots · Apps)
   //   closable (기본 true): 탭에 × (닫으면 탭만 숨고 패널은 그대로 — 탭 줄 끝 "+ ▾" 에서 다시 연다). 마지막 남은 보기는 닫지 않는다.
   //   못 닫게 할 때만 closable: false. 열림 · 닫힘은 주소에 남는다 (열쇠 key, 기본 id)
   //   open: false = 처음엔 닫힌 채 ("+ ▾" 에만 — 로봇별 뷰 등). tools: true = 코어 2D · 3D 토글 줄 · [{ label, key }] = 이 뷰만의 토글 줄
-  addView({ id, title, robots: robotsMode, closable = true, open = true, tools = (id || title) === 'moveit', key }) {
+  addView({ id, title, apps: appsMode, closable = true, open = true, tools = (id || title) === 'moveit', key }) {
     const viewId = id || title;
     if (!viewId) {
       throw new Error('addView: an id is needed');
@@ -2244,7 +2244,7 @@ const host = {
       key: storeKey,
       title: title || viewId,
       panel,
-      robots: robotsMode,
+      apps: appsMode,
       closable,
       standardOpen: open,
       closed: closable && !urlState.flag('views', storeKey, open),
@@ -2284,13 +2284,12 @@ const host = {
     if (activeView === id) activateNextView();
     scheduleUrlState();
   },
-  setFocusRobot,  // 기준 ★ 바꾸기 (대상이 아니면 대상에도)
-  focusRobot: () => state.focus,  // 기준 ★ (화면 · 한 로봇에게만 가는 명령이 그 로봇 것) 의 꼬리표 "이름#id" ('' = 로봇 없음)
-  // 붙은 로봇들: [{ origin: "이름#id", name, id, visible, label }] — 이름이 같아도 id 로 가른다
-  robots: () => allApps().map(({ origin, name, id, visible }) => ({ origin, name, id, visible, label: robotLabel(origin) })),
-  robotLabel,
+  setReference: setFocusRobot,  // 기준 ★ 바꾸기 (대상이 아니면 대상에도)
+  // 붙은 App 들: [{ origin: "이름#id", name, id, visible, label }] — 이름이 같아도 id 로 가른다
+  apps: () => allApps().map(({ origin, name, id, visible }) => ({ origin, name, id, visible, label: robotLabel(origin) })),
+  appLabel: robotLabel,
   // 그 App 을 2D · 3D 에 그리나 (왼쪽 Apps 의 체크와 같은 값 — 주소에 남는다)
-  setRobotVisible(origin, on) {
+  setAppVisible(origin, on) {
     const robot = robots.get(origin);
     if (!robot) return;
     robot.visible = !!on;
@@ -2299,7 +2298,7 @@ const host = {
     renderRobotPanels();
   },
   // 표시의 draw2d · draw3d 안: 지금 그리는 로봇 { origin, name, id } (로봇 구분 없는 데이터면 null) — 플러그인이 로봇마다 쌓는 값 (지나온 길 …) 의 열쇠
-  drawingRobot: () => drawingRobot && { origin: drawingRobot.origin, name: drawingRobot.name, id: drawingRobot.id },
+  drawingApp: () => drawingRobot && { origin: drawingRobot.origin, name: drawingRobot.name, id: drawingRobot.id },
   // ---- 다른 플러그인 · 화면 찾기 ----
   //   plugin(name): plugins.json 의 name 으로 { name, title, module (그 플러그인이 export 한 것), api (init 이 돌려준 값),
   //   panel (오른쪽 패널 칸 — 더 붙일 수 있다), tab, activate() }. 아직 안 불렀거나 없으면 null
@@ -2318,7 +2317,7 @@ const host = {
   controlPanel: () => $('control-panel-panels'),
   // 오른쪽 패널. 맨 위에 "→ ★ robot1(…) +1" 한 줄 (보낼 곳 — 헤더의 대상 고르기). options:
   //   route: 'reference' (기본 — 이 패널의 값 · 버튼은 기준 ★ 로봇 것: 장치 패널) · 'targets' (명령이 대상 모두에게: Teleop · SLAM · Navigation)
-  //   routeNote: 줄 끝에 붙일 설명 (예: '목표 · initialpose 는 ★ 에게만') · allRobots: true = 줄 없음 (모든 로봇을 함께 보이는 패널)
+  //   routeNote: 줄 끝에 붙일 설명 (예: '목표 · initialpose 는 ★ 에게만') · allApps: true = 줄 없음 (모든 App 을 함께 보이는 패널)
   addPanel(title, options = {}) {
     const section = document.createElement('section');
     section.className = 'panel';
@@ -2329,7 +2328,7 @@ const host = {
     section.append(heading, bodyElement);
     (currentPluginView ?? $('control-panel-panels')).append(section);
     enhancePanel(section);
-    if (!options.allRobots) addRouteLine(bodyElement, options.route === 'targets', options.routeNote || '');
+    if (!options.allApps) addRouteLine(bodyElement, options.route === 'targets', options.routeNote || '');
     return bodyElement;
   },
   addRow(parent, left, right) {
@@ -2476,7 +2475,7 @@ function clearRobotData() {
   state.tf = state.focus ? robotOf(state.focus).tf : sharedTf;
   renderRobotPanels();
   topicList.show(topicCatalog.values());
-  window.dispatchEvent(new CustomEvent('robot-offline'));
+  window.dispatchEvent(new CustomEvent('app-offline'));
 }
 
 function updateRobotStatus() {
@@ -3304,7 +3303,7 @@ function draw3dScene(width, height) {
   draw3dGrid();
   // 표시 (플러그인): order3d (없으면 order) 순서로
   const info = { project3d, camera: camera3d, width, height };
-  info.drawPoints = (points) => drawPoints(context3d, points, { ...info, robot: drawingRobot?.origin, pointScale });
+  info.drawPoints = (points) => drawPoints(context3d, points, { ...info, app: drawingRobot?.origin, pointScale });
   placedTags = [];
   // 표시마다 모든 로봇 (그 로봇의 값 · tf 로): 지도를 모두 깐 뒤 로봇 모양을 올린다 — 로봇마다 다 그리면 뒤 로봇의 지도가 앞 로봇을 가린다
   const drawn3d = drawnRobots();
@@ -3312,7 +3311,7 @@ function draw3dScene(width, height) {
     if (overlay.once) { try { overlay.draw3d?.(context3d, info); } catch (error) { console.error('overlay3d', error); } continue; }
     for (const robot of overlayRobots(overlay, drawn3d)) withRobot(robot, () => {
       if (overlay.key && !state.settings[overlay.key]) return;
-      try { overlay.draw3d?.(context3d, { ...info, robot: robot?.origin }); } catch (error) { console.error('overlay3d', error); }
+      try { overlay.draw3d?.(context3d, { ...info, app: robot?.origin }); } catch (error) { console.error('overlay3d', error); }
     });
   }
   if (robots.size > 1) for (const robot of drawnRobots()) withRobot(robot, () => drawRobotTag(context3d, (x, y, z) => project3d(x, y, z)));  // 이름표는 맨 위에 (뒤 로봇의 지도가 가리지 않게)

@@ -4,7 +4,7 @@ import { element, button } from '../plugin-parts/util.ts';
 // Apps 탭 (대시보드): srf/apps 를 낸 모든 App 마다 카드 하나 — "이름#id" · 포트 · 붙는 곳 · 마지막 수신 · 연결마다 왕복 지연 · 속도 · 큐 · 버림 · 1 분 추이.
 //   srf 의 모든 것은 App 이다 — 구분 없이 카드마다 대상으로 · ★ 기준 · 2D / 3D 열기 · 그리기 켜고 끄기 (데이터가 없는 App 은 그냥 비어 있다).
 //   다시 켠 App (같은 이름의 새 id) 의 옛 카드는 멈추는 즉시 새 것으로 합친다. 안 들리는 App 은 그 자리에 멈춘 채 흐려지다 사라진다.
-//   App 찾기 = 같은 네트워크의 비콘 중 이 viz 에 안 붙은 App. 코어 2D · 3D 가 없는 ws (멀티 로봇) 는 여기서 "2D 맵" · "3D 맵" 을 등록한다.
+//   App 찾기 = 같은 네트워크의 비콘 중 이 viz 에 안 붙은 App. 코어 2D · 3D 가 없는 ws (App 여럿) 는 여기서 "2D 맵" · "3D 맵" 을 등록한다.
 // srf/apps 토픽 (App 마다 2 초마다 자기 소개) 로 갱신하고, App 을 누르면 apps/detail (= srf/apps/<id>) 로
 // 내는 토픽 · 구독 · 서비스를 본다. 여러 App 이 같이 내는 토픽 · 주인이 둘 이상인 서비스는 ! (같은 App 을 두 번 띄운 실수).
 const STALE_MS = 5000;    // 이만큼 안 들리면 끊김
@@ -70,8 +70,8 @@ type AppsHost = {
   rpc(method: 'apps/discover', params: { seconds: number }, timeoutMs?: number): Promise<Discovered | undefined>;
   rpc(method: 'apps/detail', params: { id: string }): Promise<AppDetail>;
   addSceneView(options: { mode: SceneMode }): SrfViz.View;
-  setRobotVisible(origin: string, on: boolean): void;
-  setRobotLinks(links: Map<string, { rtt_ms: number | undefined }>): void;
+  setAppVisible(origin: string, on: boolean): void;
+  setAppLinks(links: Map<string, { rtt_ms: number | undefined }>): void;
   targetsText(): string;
   isTarget(origin: string): boolean;
   setTarget(origin: string, on: boolean): void;
@@ -108,7 +108,7 @@ function spark(values: number[], color: string) {
 }
 
 export function init(host: AppsHost) {
-  const view = host.addView({ id: 'apps', title: tr('Apps'), robots: 'none' });  // 모든 App 을 함께 본다
+  const view = host.addView({ id: 'apps', title: tr('Apps'), apps: 'none' });  // 모든 App 을 함께 본다
   const style = document.createElement('style');
   style.textContent = STYLE;
   document.head.append(style);
@@ -124,16 +124,16 @@ export function init(host: AppsHost) {
   root.append(left, detail);
   view.panel.append(root);
 
-  // ---- 뷰: 코어 2D · 3D 가 없으면 (멀티 로봇 ws) "2D 맵" · "3D 맵" 하나씩 — 헤더에서 고른 대상들을 그린다 (로봇마다 따로 여는 뷰는 없다) ----
+  // ---- 뷰: 코어 2D · 3D 가 없으면 (App 이 여럿 붙는 ws) "2D 맵" · "3D 맵" 하나씩 — 헤더에서 고른 대상들을 그린다 (App 마다 따로 여는 뷰는 없다) ----
   const builtin = !!host.view('map');
   if (!builtin) for (const mode of SCENES) host.addSceneView({ mode });
-  // 카드의 2D / 3D: 그 로봇을 기준 ★ (대상에도) 으로 하고 맵 탭을 연다
+  // 카드의 2D / 3D: 그 App 을 기준 ★ (대상에도) 으로 하고 맵 탭을 연다
   const openView = (origin: string, mode: SceneMode) => {
-    host.setFocusRobot(origin);
+    host.setReference(origin);
     host.view(builtin ? mode : `${mode}@*`)?.open();
   };
 
-  // ---- App 찾기 · 안내 (로봇이 붙어 올 이 viz 의 자리는 게이트웨이가 알려 준다) ----
+  // ---- App 찾기 · 안내 (App 이 붙어 올 이 viz 의 자리는 게이트웨이가 알려 준다) ----
   let peerPort = 0;
   let self = 'viz';
   let selfId = '';  // 이 viz App 의 id: 시계 차이는 이 App 이 잰 것을 쓴다
@@ -189,7 +189,7 @@ export function init(host: AppsHost) {
       if (list.length > HISTORY) list.shift();
       history.set(key, list);
     }
-  }, { allOrigins: true });  // 앱마다 자기 것을 낸다 — 보는 로봇과 상관없이 다 받는다
+  }, { allOrigins: true });  // 앱마다 자기 것을 낸다 — 보는 App 과 상관없이 다 받는다
 
   function linkStats(link: Link, key: string) {
     const stats = element('span', 'stats');
@@ -210,7 +210,7 @@ export function init(host: AppsHost) {
   let pressing = false;  // 누르는 동안 다시 그리지 않는다 (버튼이 바뀌어 누름이 사라지지 않게)
   grid.addEventListener('pointerdown', () => { pressing = true; });
   window.addEventListener('pointerup', () => { pressing = false; });
-  const short = (info: AppId) => host.robotLabel(originOf(info));
+  const short = (info: AppId) => host.appLabel(originOf(info));
   function renderCards() {
     if (pressing) return;
     const now = Date.now();
@@ -224,15 +224,15 @@ export function init(host: AppsHost) {
       }
     }
     const focus = host.reference();
-    const known = new Set(host.robots().map((app) => app.origin));  // 이 viz 가 메시지를 받은 App (고를 수 있다)
-    const isRobot = (info: AppId) => known.has(originOf(info));
-    const robotEntries = [...apps.values()].filter(({ info }) => isRobot(info));
+    const known = new Set(host.apps().map((app) => app.origin));  // 이 viz 가 메시지를 받은 App (고를 수 있다)
+    const isKnown = (info: AppId) => known.has(originOf(info));
+    const knownApps = [...apps.values()].filter(({ info }) => isKnown(info));
     const stale = [...apps.values()].filter((entry) => now - entry.at > STALE_MS).length;
     summary.textContent = apps.size
       ? `${tr('Apps: %s · targets: %s', apps.size, host.targetsText() || tr('all'))}${stale ? ' · ' + tr('silent: %s', stale) : ''} · ${tr('silent after %s s, gone after %s s', STALE_MS / 1000, FORGET_MS / 1000)}`
       : tr('Nothing on srf/apps yet (it comes every 2 s)');
     // 헤더 대상 고르기 층의 rtt: 그 App 의 연결 중 가장 짧은 왕복 (보통 이 viz 로의 연결 하나)
-    host.setRobotLinks(new Map(robotEntries.map(({ info }) => {
+    host.setAppLinks(new Map(knownApps.map(({ info }) => {
       const rtts = (info.links || []).map((link) => link.rtt_ms).filter((value) => value >= 0);
       return [originOf(info), { rtt_ms: rtts.length ? Math.min(...rtts) : undefined }];
     })));
@@ -251,9 +251,9 @@ export function init(host: AppsHost) {
       card.classList.toggle('stale', !live);
       card.classList.toggle('selected', id === selected);
       const origin = originOf(info);
-      const robot = isRobot(info);
-      const target = robot && host.isTarget(origin);
-      const reference = robot && origin === focus;
+      const pickable = isKnown(info);
+      const target = pickable && host.isTarget(origin);
+      const reference = pickable && origin === focus;
       card.classList.toggle('target', target);
       const head = element('div', 'head');
       head.append(element('span', `dot ${live ? 'live' : 'gone'}`), element('span', 'title', short(info)));
@@ -282,7 +282,7 @@ export function init(host: AppsHost) {
       }
       if (!(info.links || []).length) links.append(element('div', 'muted', tr('no connections')));
       card.replaceChildren(head, meta, heard, clockLine, links);
-      if (robot) {  // 대상 · 2D / 3D · 그리기 (누르면 상세가 열리지 않게)
+      if (pickable) {  // 대상 · 2D / 3D · 그리기 (누르면 상세가 열리지 않게)
         const actions = element('div', 'actions');
         actions.addEventListener('click', (event) => event.stopPropagation());
         // 헤더의 대상 고르기와 같은 값: ☑ 대상 (명령을 같이 받음) · ★ 기준 (화면 · 목표 · initialpose)
@@ -294,15 +294,15 @@ export function init(host: AppsHost) {
         targetLabel.title = tr('Target: receives teleop, stop, SLAM and map load');
         targetLabel.append(targetBox, document.createTextNode(tr('Target')));
         actions.append(targetLabel);
-        const star = button(actions, reference ? tr('★ Reference') : tr('☆ Make reference'), () => { host.setFocusRobot(origin); renderCards(); });
+        const star = button(actions, reference ? tr('★ Reference') : tr('☆ Make reference'), () => { host.setReference(origin); renderCards(); });
         star.title = tr('Reference ★: view, follow, goals and initialpose are those of this app (it also becomes a target)');
         button(actions, '2D', () => openView(origin, 'map')).title = tr('Make this app the reference ★ and open the 2D map');
         button(actions, '3D', () => openView(origin, '3d')).title = tr('Make this app the reference ★ and open the 3D map');
         const draw = element('label');
         const box = document.createElement('input');
         box.type = 'checkbox';
-        box.checked = (host.robots().find((item) => item.origin === origin)?.visible) !== false;
-        box.addEventListener('change', () => host.setRobotVisible(origin, box.checked));
+        box.checked = (host.apps().find((item) => item.origin === origin)?.visible) !== false;
+        box.addEventListener('change', () => host.setAppVisible(origin, box.checked));
         draw.title = tr('Draw this app in 2D and 3D (same as its check box on the left)');
         draw.append(box, document.createTextNode(tr('Draw')));
         actions.append(draw);
@@ -355,8 +355,8 @@ export function init(host: AppsHost) {
   // 펼친 상세도 5 초마다 다시 받는다 (열려 있는 동안만)
   setInterval(() => { if (selected !== null) refreshDetail(selected); }, 5000);
   setInterval(renderCards, 1000);  // 메시지마다 다시 그리면 누르기 어렵다 · "몇 초 전" 이 흐른다
-  window.addEventListener('robot-focus', () => renderCards());
-  window.addEventListener('robot-targets', () => renderCards());
+  window.addEventListener('app-reference', () => renderCards());
+  window.addEventListener('app-targets', () => renderCards());
   renderCards();
   renderDetail();
 }

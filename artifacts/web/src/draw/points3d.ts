@@ -1,7 +1,7 @@
 // 3D 점 묶음 (지도 · 3D 지도 표면 · 포인트 클라우드) 을 그래픽카드 (WebGL) 로 그린다. 3D 화면의 info.drawPoints 와, 자기 캔버스 · 카메라를 가진 플러그인 탭이 같이 쓴다.
 // 투영은 app.js 의 project3d 와 같고, 그린 그림을 context2d 의 그 자리 (표시 순서) 에 겹친다.
 //   drawPoints(context2d, points, info) → false (WebGL 이 없거나 컨텍스트를 잃었다 — 부른 쪽이 Canvas 2D 로 그린다) | true | { size: 상자 한 변 m }
-//   info: { camera: { yaw, pitch, distance, tx, ty, tz }, width, height (CSS px), robot (로봇 꼬리표 — 여럿이 같은 key 를 쓸 때), pointScale (점 크기 배수) }
+//   info: { camera: { yaw, pitch, distance, tx, ty, tz }, width, height (CSS px), app (App 꼬리표 — 여럿이 같은 key 를 쓸 때), pointScale (점 크기 배수) }
 //   points: { key (플러그인마다 고유 — GPU 버퍼 자리), xyz: Float32Array (x y z …), color: Uint8Array (r g b 또는 r g b a …), channels: 3 | 4, count, frame: {x, y, z, yaw}, size: [k, min, max] — 점 한 변 = clamp(k / 깊이, min, max) px,
 //             solid: 앞의 몇 점이 불투명한가 (없으면 다) — 그 뒤 점은 반투명 안개로: 불투명한 점에 가려지지만 서로는 안 가리고 겹쳐 쌓이며, 둥글게 가장자리가 옅어진다,
 //             style: 'Points' (기본) | 'Boxes' (RViz 의 말) | 'Voxels' (칸마다 테두리도), boxSize: 상자 한 변 m (0 · 없음 = 자동), minPoints: 점이 이만큼 든 칸만 (없으면 1) }
@@ -10,7 +10,7 @@ import type { Boxes } from './point_boxes.ts';
 
 // 3D 화면의 카메라 · 물체의 자리
 export interface Camera { yaw: number; pitch: number; distance: number; tx: number; ty: number; tz?: number }
-export interface View3d { camera: Camera; width: number; height: number; robot?: string; pointScale?: number }
+export interface View3d { camera: Camera; width: number; height: number; app?: string; pointScale?: number }
 export interface Frame { x?: number; y?: number; z?: number; yaw?: number }
 export interface Points {
   key: string;
@@ -176,8 +176,8 @@ function createRenderer(): Draw | null {
     };
     return worker;
   };
-  const boxesOf = (points: Points, robot?: string) => {
-    const key = points.key + ' ' + (robot ?? ''), now = performance.now();
+  const boxesOf = (points: Points, app?: string) => {
+    const key = points.key + ' ' + (app ?? ''), now = performance.now();
     let slot = boxSlots.get(key);
     if (!slot) {
       for (const [old, other] of boxSlots) if (now - other.at > SLOT_IDLE_MS) gl.deleteBuffer(other.position), gl.deleteBuffer(other.colors), boxSlots.delete(old);
@@ -203,7 +203,7 @@ function createRenderer(): Draw | null {
   return (context2d, points, info) => {
     if (lost || gl.isContextLost()) return false;
     if (!points.count) return true;
-    const boxes = (points.style === 'Boxes' || points.style === 'Voxels') && boxProgram ? boxesOf(points, info.robot) : null;
+    const boxes = (points.style === 'Boxes' || points.style === 'Voxels') && boxProgram ? boxesOf(points, info.app) : null;
     const ratio = window.devicePixelRatio || 1;
     const w = Math.max(1, Math.floor(info.width * ratio)), h = Math.max(1, Math.floor(info.height * ratio));
     if (glCanvas.width !== w || glCanvas.height !== h) { glCanvas.width = w; glCanvas.height = h; }

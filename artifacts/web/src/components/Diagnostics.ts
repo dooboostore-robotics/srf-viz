@@ -1,21 +1,21 @@
-// <srf-diagnostics>: the state of every robot, and its items to unfold (plugins/diagnostics collects them)
+// <srf-diagnostics>: the state of every App, and its items to unfold (plugins/diagnostics collects them)
 import { elementDefine, onConnectedAfter, onConnectedBody, replaceChildren, updateStyle } from '@dooboostore/simple-web-component';
 import { el } from '../utils/el.ts';
 import { tText } from './shared.ts';
 
 export interface DiagnosticStatus { name: string; level: number; message?: string; hardware_id?: string; values?: { key: string; value: string }[] }
-export interface RobotDiagnostics {
+export interface AppDiagnostics {
   /** 'name#id', '' = from this viewer itself */
   origin: string;
   label: string;
-  /** the level of the whole robot, undefined: nobody says it */
+  /** the level of the whole App, undefined: nobody says it */
   level?: number;
   /** from diagnostic_aggregator, else collected here */
   aggregated: boolean;
   items: { status: DiagnosticStatus; label: string; depth: number }[];
 }
 
-export interface Diagnostics extends HTMLElement { show(robots: RobotDiagnostics[]): void }
+export interface Diagnostics extends HTMLElement { show(apps: AppDiagnostics[]): void }
 
 const LEVELS = ['OK', 'WARN', 'ERROR', 'STALE'];
 const nameOf = (level: number) => LEVELS[level] ?? String(level);
@@ -28,15 +28,15 @@ export default (w: Window) => {
   @elementDefine(tagName, { window: w })
   class DiagnosticsImpl extends w.HTMLElement implements Diagnostics {
     private unfolded = new Set<string>();  // stays so when everything is drawn again
-    private robots?: RobotDiagnostics[];
+    private apps?: AppDiagnostics[];
 
     @onConnectedBody
     render() {
       return '<div class="diag-summary"></div><div class="diag-list"></div>';
     }
 
-    show(robots: RobotDiagnostics[]) {
-      this.robots = robots;
+    show(apps: AppDiagnostics[]) {
+      this.apps = apps;
       this.draw();
     }
 
@@ -46,24 +46,24 @@ export default (w: Window) => {
     @updateStyle('.diag-summary', { valueKey: 'style' })
     @replaceChildren('.diag-list', { valueKey: 'lines' })
     draw() {
-      const { robots } = this;
-      if (!robots) return undefined;
+      const { apps } = this;
+      if (!apps) return undefined;
       const nothing = () => tText('No diagnostics', '진단 없음');
-      const summary = (overall: string, unknown: string, here: string) => robots.map(({ label, level, aggregated }) =>
+      const summary = (overall: string, unknown: string, here: string) => apps.map(({ label, level, aggregated }) =>
         `${label || overall}: ${level === undefined ? unknown : nameOf(level)} (${aggregated ? 'agg' : here})`).join(' · ');
-      const worst = Math.max(-1, ...robots.map((robot) => robot.level ?? -1));
-      const lines = robots.flatMap(({ origin, label, items }) => [
+      const worst = Math.max(-1, ...apps.map((app) => app.level ?? -1));
+      const lines = apps.flatMap(({ origin, label, items }) => [
         ...(origin ? [el('div', { className: 'muted' }, label)] : []),
         ...items.map((item) => this.item(item, `${origin} ${item.status.name || item.label}`)),
       ]);
       return {
-        summary: robots.length ? tText(summary('Overall', 'no state', 'collected here'), summary('전체', '상태 없음', '여기서 모음')) : nothing(),
+        summary: apps.length ? tText(summary('Overall', 'no state', 'collected here'), summary('전체', '상태 없음', '여기서 모음')) : nothing(),
         style: { color: worst < 0 ? 'var(--muted)' : colorOf(worst) },
         lines: lines.length ? lines : [el('div', { className: 'muted' }, ...nothing())],
       };
     }
 
-    private item({ status, label, depth }: RobotDiagnostics['items'][number], key: string) {
+    private item({ status, label, depth }: AppDiagnostics['items'][number], key: string) {
       const title = el('summary', { className: 'name' }, `${label} [${nameOf(status.level)}]`);
       title.style.color = colorOf(status.level);
       const details = el('details', { className: 'diag', open: this.unfolded.has(key), ontoggle: () => { this.unfolded[details.open ? 'add' : 'delete'](key); } },

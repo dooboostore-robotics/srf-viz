@@ -196,14 +196,14 @@ try {
   // <srf-diagnostics>
   await evaluate(`(() => {
     globalThis.view = document.createElement('srf-diagnostics');
-    globalThis.robots = [
+    globalThis.shownApps = [
       { origin: 'pak#1', label: 'pak', level: 1, aggregated: true, items: [
         { status: { name: '/Sensors', level: 1 }, label: 'Sensors', depth: 0 },
         { status: { name: '/Sensors/lidar', level: 2, message: ${JSON.stringify(NAME)}, hardware_id: 'usb0', values: [{ key: 'rate', value: '0' }] }, label: 'lidar', depth: 1 }] },
       { origin: '', label: '', aggregated: false, items: [{ status: { name: 'viz', level: 3 }, label: 'viz', depth: 0 }] },
     ];
     document.body.append(view);
-    view.show(robots);
+    view.show(shownApps);
   })()`);
   await sleep(300);
   const lines = "[...view.querySelectorAll('.diag-summary, .muted, summary, .msg, .kv')].map(seen)";
@@ -212,7 +212,7 @@ try {
   assert.equal(await evaluate("view.querySelector('.diag-summary').style.color"), 'var(--warn)');
   await evaluate("view.querySelectorAll('summary')[1].click()");
   await sleep(200);
-  await evaluate('view.show(robots)');  // drawn again every second: what was unfolded stays so
+  await evaluate('view.show(shownApps)');  // drawn again every second: what was unfolded stays so
   assert.deepEqual(await evaluate("[...view.querySelectorAll('details')].map((node) => node.open)"), [false, true, false]);
   assert.deepEqual(await evaluate(lines), said);
   await evaluate('view.show([])');

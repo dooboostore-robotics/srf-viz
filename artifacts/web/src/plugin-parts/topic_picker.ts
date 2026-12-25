@@ -9,7 +9,7 @@ import { element, select } from './util.ts';
 //   listening: false 면 구독하지 않고 시작한다 → imu.listen(true | false) 로 켜고 끈다 (크거나 만드는 데 드는 토픽을 볼 때만). qos 'latched' 면 이 화면만 켜고 끈다: 게이트웨이는 첫 화면이 켤 때 구독해 마지막 것을 들고 있다가, 듣는 화면에게만 한 번씩 준다. watch: true 면 줄이 안 보여도 available 을 고쳐 간다
 //   await imu.ready() — 고른 토픽을 게이트웨이가 구독했다
 //   imu.topic · imu.available (지금 내는 곳이 있나: true · false · null = 아직 모른다) · imu.choose('이름') ('' = 기본 이름으로)
-// 목록 = 기준 ★ 로봇이 내는 같은 타입의 토픽 (없으면 붙은 App 모두), 직접 적기도 된다. 고른 것은 주소 (topic.<key>) 에 남고 기본 이름을 이긴다. 지금 내는 곳이 없으면 그렇다고 적는다.
+// 목록 = 기준 ★ App 이 내는 같은 타입의 토픽 (없으면 붙은 App 모두), 직접 적기도 된다. 고른 것은 주소 (topic.<key>) 에 남고 기본 이름을 이긴다. 지금 내는 곳이 없으면 그렇다고 적는다.
 const REFRESH_MS = 5000;
 const kept = (key: string) => { const name = urlState.get('topic.' + key) ?? ''; return /^[\w~\/.-]{1,200}$/.test(name) ? name : ''; };
 
@@ -92,7 +92,7 @@ export function topicPicker(parent: ParentNode, host: PickerHost, { label, type,
     if (name) choose(name);
   });
   async function refresh() {
-    const reference = host.reference(), apps = reference ? [reference] : host.robots().map((robot) => robot.origin);
+    const reference = host.reference(), apps = reference ? [reference] : host.apps().map((app) => app.origin);
     const answers = (await Promise.all(apps.map((app) => host.rpc('app/info', { app }).catch(() => null)))).filter((info) => Array.isArray(info?.endpoints));
     if (!answers.length || reference !== host.reference()) return;
     found = [...new Set(answers.flatMap((info) => topicsOfType(info, type)))];
@@ -100,7 +100,7 @@ export function topicPicker(parent: ParentNode, host: PickerHost, { label, type,
     tell();
     if (document.activeElement !== list) show();  // 고르는 중에 목록을 바꾸지 않는다
   }
-  window.addEventListener('robot-focus', () => { found = []; picker.available = null; show(); tell(); refresh(); });
+  window.addEventListener('app-reference', () => { found = []; picker.available = null; show(); tell(); refresh(); });
   setInterval(() => { if (watch || line.offsetParent !== null) refresh(); }, REFRESH_MS);
   show();
   tell();

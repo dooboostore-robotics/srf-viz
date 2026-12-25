@@ -17,7 +17,7 @@ export function init(host) {
   const names = (object, front = '') => Object.keys(object).flatMap((key) => [front + key, ...(key === 'draw' ? names(object[key], 'draw.') : [])]);
   seen.names = names(host).sort();
   seen.sameUrlState = host.urlState === urlState;
-  for (const name of ['robot-focus', 'robot-targets', 'robot-offline']) window.addEventListener(name, (event) => seen.events.push([name, event.detail ?? null]));
+  for (const name of ['app-reference', 'app-targets', 'app-offline']) window.addEventListener(name, (event) => seen.events.push([name, event.detail ?? null]));
 
   const body = host.addPanel('Probe panel');
   seen.panel = body instanceof HTMLElement && body.isConnected && body.className === 'body' && body.parentElement.matches('section.panel') && body.closest('.plugin-view') !== null;
@@ -53,8 +53,8 @@ try {
   assert.equal(await page.evaluate('probe.active()'), true, 'the view that is shown has the class active');
 
   // two Apps, as if they had sent something
-  await page.evaluate('for (const app of ["probe_a#1111", "probe_b#2222"]) srfViz.withRobot(app, () => {}); probe.events.length = 0; srfViz.host.setFocusRobot("probe_b#2222")');
-  assert.deepEqual(await page.evaluate('probe.events'), [['robot-focus', 'probe_b#2222'], ['robot-targets', null]]);
+  await page.evaluate('for (const app of ["probe_a#1111", "probe_b#2222"]) srfViz.withRobot(app, () => {}); probe.events.length = 0; srfViz.host.setReference("probe_b#2222")');
+  assert.deepEqual(await page.evaluate('probe.events'), [['app-reference', 'probe_b#2222'], ['app-targets', null]]);
 
   assert.deepEqual(page.troubles, [], 'errors in the console');  // the script policy too
   // splats3d.js sorts in a Worker made from text
@@ -67,6 +67,6 @@ try {
   await page.evaluate('probe.events.length = 0');
   await server.stop();
   for (let i = 0; i < 30 && !await page.evaluate('probe.events.length'); ++i) await sleep(100);
-  assert.equal((await page.evaluate('probe.events'))[0]?.[0], 'robot-offline');
+  assert.equal((await page.evaluate('probe.events'))[0]?.[0], 'app-offline');
   console.log(`host: ${names.length} names, panel, row, view, events, classes, script policy`);
 } finally { await page?.close(); await server.stop(); }

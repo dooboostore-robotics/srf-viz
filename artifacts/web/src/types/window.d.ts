@@ -9,9 +9,9 @@ declare global {
 
   interface WindowEventMap {
     /** 기준 ★ 이 바뀌었다 (detail = 꼬리표) */
-    'robot-focus': CustomEvent<string>;
+    'app-reference': CustomEvent<string>;
     /** 대상이 바뀌었다 */
-    'robot-targets': CustomEvent;
+    'app-targets': CustomEvent;
   }
 
   interface HTMLElementTagNameMap {
@@ -47,11 +47,10 @@ declare global {
       plugins(): Plugin[];
       requirePlugin(name: string, why?: string): Promise<Plugin | null>;
       // 붙은 App 들 · 기준 ★ 인 App ('' = 없음)
-      robots(): App[];
-      robotLabel(origin: string): string;
+      apps(): App[];
+      appLabel(origin: string): string;
       reference(): string;
-      focusRobot(): string;
-      setFocusRobot(origin: string): void;
+      setReference(origin: string): void;
     }
 
     interface TopicOptions {
@@ -64,13 +63,13 @@ declare global {
     interface PanelOptions {
       route?: 'reference' | 'targets';
       routeNote?: string;
-      allRobots?: boolean;
+      allApps?: boolean;
     }
 
     interface ViewOptions {
       id: string;
       title: string;
-      robots?: 'scene' | 'target' | 'none';
+      apps?: 'scene' | 'target' | 'none';
       closable?: boolean;
       open?: boolean;
       tools?: boolean | { key: string; label: string }[];
