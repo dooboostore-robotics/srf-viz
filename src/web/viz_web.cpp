@@ -225,7 +225,7 @@ void VizWeb::register_topic_rpc() {
     srf_engine::Json out = srf_engine::Json::object();
     try {
       const auto app = srf_engine::net::parse_app(tag);
-      if (app.id_digits != 16) throw std::invalid_argument("app 은 이름#id (id 16 자리 전부)");
+      if (app.entries().front().id_digits != 16) throw std::invalid_argument("app 은 이름#id (id 16 자리 전부)");
       const std::string hex = tag.substr(tag.find('#') + 1);
       const auto reply = context_->services().call<srf_engine::msgs::Empty, srf_engine::msgs::String>("srf/apps/" + hex, srf_engine::msgs::Empty{},
                                                                                                       app);

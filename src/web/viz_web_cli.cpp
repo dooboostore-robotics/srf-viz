@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "srf_engine/net/net_peer.hpp"
+#include "srf_engine/net/keys.hpp"
 #include "srf_engine/util/args.hpp"
 #include "srf_engine/util/strings.hpp"
 
@@ -14,7 +14,7 @@ namespace {
 
 void print_usage(const std::string& program) {
   std::printf(
-      "usage: %s [--robot HOST:PORT] [--token-file FILE] [--port PORT] [--bind ADDRESS] [--peer-port PORT] [--peer-token-file FILE] [--www DIR] [--config APP_YAML]\n",
+      "usage: %s [--robot HOST:PORT] [--key-file FILE] [--server-key KEY] [--security on|off] [--port PORT] [--bind ADDRESS] [--peer-port PORT] [--www DIR] [--config APP_YAML]\n",
       program.c_str());
 }
 
@@ -49,8 +49,9 @@ bool parse_viz_web_options(int argc, char** argv, VizWebOptions& options, bool& 
       help = true;
       return true;
     }
-    if (args.value("--token-file") || args.value("--token")) options.token = srf_engine::net::token_argument(args);
-    if (args.value("--peer-token-file")) options.peer_token = srf_engine::net::token_argument(args, "--peer-token-file");
+    options.secret_key = srf_engine::net::key_argument(args);
+    options.security = srf_engine::net::security_argument(args);
+    options.server_key = args.get("--server-key", options.server_key);
     if (const auto robot = args.value("--robot")) parse_robot(*robot, options);
     const int port = args.get("--port", static_cast<int>(options.port));
     if (port <= 0 || port > 65535) {
@@ -75,7 +76,7 @@ bool parse_viz_web_options(int argc, char** argv, VizWebOptions& options, bool& 
       error = "알 수 없는 인자: " + extra.front();
       return false;
     }
-  } catch (const std::exception& exception) {  // 틀린 숫자 · 못 읽는 토큰 파일
+  } catch (const std::exception& exception) {  // 틀린 숫자 · 못 읽는 열쇠 파일 · 없앤 옵션
     error = exception.what();
     return false;
   }

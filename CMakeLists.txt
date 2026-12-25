@@ -125,6 +125,7 @@ if(SRF_BUILD_TESTS)
     add_test(NAME srf_viz_hole_fill_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_hole_fill.mjs)
     add_test(NAME srf_viz_splats3d_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_splats3d.mjs)
     add_test(NAME srf_viz_mesh3d_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mesh3d.mjs)
+    add_test(NAME srf_viz_urdf_mesh_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_urdf_mesh.mjs)
     add_test(NAME srf_viz_topic_picker_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_topic_picker.mjs)
   endif()
 endif()
@@ -159,6 +160,7 @@ if(SRF_BUILD_VIZ)
       src/qt/viz_plugin.cpp
       src/qt/topic_echo.cpp
       src/qt/robot_overlays.cpp
+      src/qt/robot_model.cpp
       src/qt/time_chart.cpp
       src/qt/attitude_view.cpp
       src/qt/topic_dialog.cpp
@@ -166,6 +168,7 @@ if(SRF_BUILD_VIZ)
       src/qt/fill_box.cpp
       include/srf_viz/qt/topic_echo.hpp
       include/srf_viz/qt/robot_overlays.hpp
+      include/srf_viz/qt/robot_model.hpp
       include/srf_viz/qt/topic_dialog.hpp
       include/srf_viz/qt/topic_picker.hpp
       include/srf_viz/qt/fill_box.hpp

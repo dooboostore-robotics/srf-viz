@@ -202,6 +202,7 @@ TEST(tui_topics_shows_dropped_age_and_deadline) {
 TEST(tui_topics_shows_publishers_and_subscribers_of_other_apps) {
   srf_engine::Context::Options options;
   options.network.name = "viz";
+  options.network.security = false;
   options.network.host = "127.0.0.1";
   options.network.announce = false;
   srf_engine::Context context(options);

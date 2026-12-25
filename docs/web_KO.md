@@ -1,0 +1,422 @@
+[English](web.md) · 한국어
+
+# 웹 뷰어 (web/)
+
+> **한 줄로**: 로봇에 붙어 HTTP로 페이지를 내주고 토픽 · 명령 · RPC를 WebSocket으로 잇는 작은 C++ 게이트웨이(`srf_viz_web`)다. 아무것도 깔지 않고 **브라우저만으로** 지도, 3D, scan, URDF를 보고, 목표를 주고, 몰고, 지도 마커와 일정을 고친다. 패널은 모두 JS 플러그인이다.
+
+![웹 뷰어 — 지도, scan, 플러그인 패널](images/web.png)
+
+*시뮬레이터 데모(`srf_simulator --server 9310`)에 붙은 웹 뷰어. 왼쪽: Displays와 Topics(실제 Hz), 가운데: 지도 + scan + TF, 오른쪽: 플러그인 탭.*
+
+## 언제 쓰나
+
+- 노트북, 태블릿, 휴대폰에서 아무것도 깔지 않고 로봇을 볼 때 (같은 네트워크에서, `--bind 0.0.0.0`과 PIN으로: [다른 기기에서 열기](#다른-기기에서-열기))
+- 여러 사람이 같은 로봇을 한꺼번에 볼 때 (브라우저 여럿 → 게이트웨이 하나 → 로봇 연결 하나)
+- 지도 마커와 구역, 일정처럼 **고치는 화면**이 필요할 때
+- 프로젝트만의 패널을 JS 파일 하나로 더하고 싶을 때
+
+데스크톱의 성능이나 MoveIt 같은 패널이 필요하면 [Qt 뷰어](../README_KO.md#qt-뷰어)를, SSH 터미널뿐이면 [TUI](tui_KO.md)를 쓴다. 견준 표는 [viz 개요](../README_KO.md)에 있다.
+
+## 그림
+
+```mermaid
+flowchart LR
+  subgraph BROWSER["브라우저 (하나 이상)"]
+    APP["app.js<br/>지도 · 3D · Displays · Topics"]
+    PLG["plugins/*.js<br/>diagnostics · apps<br/>(+ 라이브러리 / 프로젝트 패널)"]
+    PLG -- "host API" --> APP
+  end
+  subgraph GW["srf_viz_web (게이트웨이)"]
+    HTTP["HttpServer<br/>페이지, plugins.json, 정적 파일,<br/>패키지 메시, /ws WebSocket"]
+    LINK["ContextLink<br/>토픽 ↔ 프레임"]
+    RPC["WebRpc<br/>JSON RPC, 작업 스레드 둘"]
+    CTX(("Context<br/>+ PeerNetwork"))
+    HTTP --- LINK --- CTX
+    HTTP --- RPC --- CTX
+  end
+  ROBOT["로봇 SRF 앱<br/>(--port 9000)"]
+  APP <-- "바이너리: kFrameTopic(1) ↓ / kFramePublish(2) ↑" --> HTTP
+  APP <-- "글: JSON RPC · 이벤트 · 로봇 상태" --> HTTP
+  CTX <-- "PeerNetwork (TCP)<br/>토픽 구독 · 서비스 · 액션" --> ROBOT
+```
+
+## 쓰는 법
+
+```bash
+cmake --build build --target srf_viz_web -j 4
+./build/web/srf_viz_web --robot 192.168.0.10:9000            # → http://localhost:8080/
+./build/web/srf_viz_web --robot 127.0.0.1:9310 --port 8110 --bind 0.0.0.0   # phones and other PCs too, with the PIN
+```
+
+| 옵션 | 기본값 | 뜻 |
+|---|---|---|
+| `--robot HOST[:PORT]` | `127.0.0.1:9000` | 붙을 로봇 (포트가 없거나 잘못되면 9000) |
+| `--key-file FILE` | — | 이 게이트웨이의 비밀 열쇠 ([만드는 법](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#열쇠-app마다-한-쌍)). 보안을 켠 로봇에 필요하다 |
+| `--security on\|off` | — | `--config`의 `network.security`를 이긴다. 둘 다 없으면 끄고, 열쇠를 받았거나 파일에 보안 칸이 하나라도 있으면 켠다. `--peer-port`로 포트를 열 때는 열쇠나 보안 칸(`key_file`, `clients` 등)을 주고 보안을 말하지 않으면 오류다 |
+| `--server-key KEY` | — | 로봇의 공개 열쇠 (`srf-key:…`) |
+| `--config APP_YAML` | — | `network` 칸이 있는 app.yaml: `key_file`, `servers`, `apps`, 그리고 `clients`에 `--peer-port`로 붙을 수 있는 App들 |
+| `--port PORT` | `8080` | 웹 서버 포트 (1–65535) |
+| `--bind ADDRESS` | `127.0.0.1` | 들을 IPv4 주소. 기본은 이 PC뿐이다. `0.0.0.0`이면 다른 기기에도 열리고, 그 기기는 PIN을 넣어야 한다 |
+| `--www DIR` | 소스 트리의 `www/` | 정적 파일 폴더 (설치했으면 `share/srf/viz-web`) |
+| `--peer-port PORT` | `0` (끔) | 다른 srf 앱(예: object-detector)이 이 게이트웨이를 거쳐 붙는 peer 포트. 로봇 연결을 하나 더 만들지 않고 로봇의 토픽, 서비스, 액션에 닿는다 |
+| `-h`, `--help` | | 사용법 |
+
+모르는 인자는 오류다. `srf` 명령과 달리 환경 변수 `SRF_ROBOT`을 읽지 않는다.
+
+### 다른 기기에서 열기
+
+```bash
+./build/web/srf_viz_web --robot 192.168.0.10:9000 --bind 0.0.0.0
+```
+
+터미널에 열 주소와 무작위 6자리 PIN이 나온다. PIN은 시작할 때마다 새로 만든다. 다른 기기의 브라우저에는 PIN 화면이 먼저 나오고, 맞게 넣으면 뷰어가 다시 시작할 때까지 들어온 채로 있다(다시 시작하면 PIN 화면이 저절로 다시 나온다).
+
+- PIN은 stdout이 아니라 터미널 자체(`/dev/tty`)에 쓴다: 파일로 돌린 로그, 토픽, `rosout`, 웹 응답 어디에도 남지 않는다. 터미널 없이 시작했으면(서비스, `-t` 없는 `ssh host command`) 보여 주지 않고, 이 PC에서만 뷰어를 열 수 있다.
+- 이 PC(`http://localhost:PORT`, `http://127.0.0.1:PORT`)에는 PIN을 묻지 않는다. SSH 터널(`ssh -L 8080:localhost:8080 pc`)도 이 PC로 친다: 터널을 가진 사람은 어차피 PC에 들어올 수 있고, 터널은 암호화되어 있다.
+- 틀린 PIN: 한 주소에서 5번, 또는 모든 주소를 합쳐 20번을 넘으면 그다음부터 1, 2, 4 …초를 기다린다(주소마다 많아야 5분, 전체로는 1분). 그래서 넘겨짚기는 1,000,000가지 가운데 하루 약 1,440번이다. 이미 들어온 세션과 이 PC는 기다리지 않는다. 계속 넘겨짚는 사람이 다른 기기의 *새* 로그인을 막을 수는 있다. 그때는 이 PC를 쓴다. 터미널에 넘겨짚는 주소가 나온다.
+- 모든 요청(정적 파일, `/plugins.json`, `/package`, WebSocket)을 `HttpServer::admit` 한 곳에서 검사한다. `Host`는 IP 주소, `localhost`, 이 PC의 이름(`.local`을 붙인 것도) 가운데 하나여야 하고 `Origin`이 그와 맞아야 한다. 그래서 브라우저에 연 다른 사이트의 페이지가 로봇에 닿지 못한다(사이트를 건너는 WebSocket, DNS rebinding).
+
+### 화면
+
+| 자리 | 내용 |
+|---|---|
+| 위 줄 | WebSocket 상태 (붙은 로봇 App이 없으면 로봇 연결 상태), 그리고 오른쪽 끝 ◨ 옆의 **대상 고르기** "대상 [★ robot1#9b9993 +1 ▾]" (아래 *대상* 참고). `Fit`과 **따라가기 (F)** 는 2D · 3D 도구 줄에 있고, 커서 좌표는 "★ robot x y z yaw" 옆의 지도 정보 줄에 있다 |
+| 왼쪽: Displays | Grid (core) + 표시 플러그인이 더하는 것: Map (srf-map), Global/Local costmap · Plan · Local plan (srf-nav), Robot model · URDF visual/collision · TF axes · Axes · Joint axes (srf-tf), Odom · Odometry filtered · Robot trail (srf-localization), Laser scan (lds03-srf), Map zones / markers (srf-map) … 플러그인이 없으면 격자만 그린다. App의 토픽을 그리는 표시는 여기 나오지 않는다: 토픽을 구독하는 동안 그린다 |
+| 왼쪽: App Topics | 게이트웨이가 보는 App마다(viz 자신도) 한 묶음, 그 App을 2D · 3D에 그릴지 정하는 네모가 있다. App마다 아래에 그것이 내는 토픽: 구독 스위치(끄면 게이트웨이가 그 App의 토픽을 넘기지 않는다), 이름, Hz. 플러그인은 기다리는데 아무 App도 내지 않는 토픽은 viz 자신 아래에 `받기만`으로 나온다. 이름을 누르면 자세히 나온다 (아래 그림) |
+| 왼쪽: Topics | 아는 App이 없을 때, 게이트웨이의 토픽과 kind, 출처(core / 플러그인 이름), 실시간 Hz, 구독 스위치. 비면 숨는다 |
+| 가운데 | `2D` / `3D` 탭 (플러그인이 탭을 더할 수 있다) |
+| 오른쪽 | 플러그인 탭 |
+
+| 입력 | 2D 지도 | 3D |
+|---|---|---|
+| 끌기 | 옮기기 | 왼쪽: 돌리기, 오른쪽/Shift: 옮기기 |
+| 휠 | 확대 / 축소 | 확대 / 축소 |
+| 누르기 | 켜져 있는 플러그인 지도 도구로 간다 (srf-nav: Navigation에서 모드를 골랐을 때 목표, Initialpose Estimate, 경유점) | — |
+| `F` | 로봇 따라가기 켜고 끄기 | 〃 |
+| `PageUp` / `PageDown`, `Shift`+휠 | — | 바라보는 점을 올리기 / 내리기 |
+
+운전 키(W/A/S/D …)는 [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop)의 `teleop` 플러그인에 있다.
+
+두 화면의 왼쪽 위에 로봇의 자세가 나온다(`map`에서 본 `base_link`의 `x y z yaw`. `map → odom`이 없으면 `odom`에서 본 것이고 그렇다고 표시한다). 높이는 TF에서 오고 roll과 pitch는 쓰지 않는다. 3D의 따라가기는 로봇의 높이도 따라간다.
+
+### 주소에 보이는 것이 담긴다
+
+화면에서 고른 것은 모두 query에 있다(`www/url_state.js`, 플러그인은 `host.urlState`). 그래서 새로 고치거나 같은 링크를 다른 브라우저에서 열어도 같은 화면이 나온다. 기본값과 다른 것만 적는다. 여러 개를 고른 것은 이름을 되풀이한다: `targets=pak&targets=pa23`. query가 하나라도 있는 링크는 그대로 받아들인다: 적혀 있지 않은 것은 기본값이다. query 없는 주소는 이 브라우저가 마지막에 보던 것을 연다(`localStorage` 항목 하나, `srf.view`). `replaceState`를 쓰므로 뒤로 가기는 여전히 페이지를 떠난다.
+
+| 이름 | 담는 것 |
+|---|---|
+| `view` · `tab` | 가운데 탭 (늘 적는다) · 오른쪽 탭 |
+| `displays` | 기본과 다르게 바꾼 표시와 도구 버튼: `displays=map&displays=-grid` |
+| `follow=0` · `cam3=yaw,pitch,distance,z[,x,y]` · `cam2=scale[,x,y]` | 따라가기 끔 · 3D와 2D 카메라. 따라가는 동안에는 바라보는 점을 적지 않는다 |
+| `targets` | 손으로 고른 로봇들, 기준 ★이 맨 앞. 로봇 이름이 든 링크는 그 로봇들을 명령 대상으로도 고른다 |
+| `off.<robot>` · `hide.<view>` | 로봇 표에서 끈 칸 (`*` = 그 로봇을 그리지 않는다) · 그 화면에서 그리지 않는 로봇 |
+| `views` · `left=0` · `right=0` | 열거나 닫은 탭 · 접은 양옆 칸 |
+| `topicsoff` · `topic.<key>` | 끈 토픽 (게이트웨이가 모든 브라우저에 끊는다) · 토픽 칸에서 고른 토픽 |
+| `dots` · `surface` · `fill.<robot>` · `floor` · `markersoff` | 3D 점 크기 · 3D 지도 스타일과 상자 크기(`surface=Boxes&surface=0.03`), 또는 복셀 크기와 최소 점 수(`Voxels`, `0.1`, `3`) · 불러온 3D 지도에서 메울 구멍의 지름(m) · 바닥 지도 · 숨긴 마커와 구역 (srf-map) |
+| `cameraoff` · `cameraoff.<app>` | 끈 카메라와 카메라 칸 (realsense-srf) |
+
+`#id`는 시작할 때마다 바뀌므로 로봇은 이름으로 적는다. 이름이 같은 앱 둘은 항목 하나를 함께 쓴다. `fill.<robot>`은 이 화면에 그리는 것만 바꾸고 로봇이나 지도 파일은 건드리지 않는다. 아무도 읽지 않는 이름은 버리고, `token`, `pin`, `password` 같은 이름은 거절한다. 값은 링크를 만든 사람이 준 것이므로 확인해서 쓰고 절대 `innerHTML`에 넣지 않는다.
+
+### 로봇 여러 대 (2D 맵 / 3D 맵)
+
+로봇 여러 대가 한 게이트웨이에 붙으면(앱 하나가 로봇 하나, 표시는 `name#id`) 페이지는 로봇마다 따로 갖고 있다: 마지막 값, TF, 표시 스위치. 모든 App은 `name#id`로 보인다(`host.robotLabel`. 이름은 그 App의 네트워크 이름이고 절대 바꿔 부르지 않는다). 내장 **Apps** 탭에 모든 App이 나오고, 모든 App에(로봇 / 도구를 가르지 않는다 — viz 서버, probe, tui도 App이다) **대상으로** 네모와 **★ 기준** 버튼(머리 줄에서 고르는 것과 같은 상태), **2D** / **3D**(★로 만들고 지도 탭을 연다), 그리기 스위치가 있다. 다시 시작한 App의 옛 id는 새 id로 합친다. **App 찾기**는 알림은 오지만 붙어 있지 않은 App을 보여 준다(rpc `apps/discover`, 안내에 쓸 peer 포트도 알려 준다). ws에 내장 2D/3D 화면이 없으면(`builtin_views`가 빔, 예: multi-control-ws) Apps 플러그인이 **2D 맵** 하나와 **3D 맵** 하나를 등록한다(`host.addSceneView({mode})`) — 로봇마다의 화면은 없다: 지도는 머리 줄에서 대상으로 고른 로봇들을 그린다.
+
+**대상과 기준 (★).** 머리 줄의 고르기(브라우저의 select가 아니라 따로 만든 창)는 붙어 있는 모든 App을 이름순으로 보여 준다(로봇을 가르지 않는다): ☑ 대상 · ★ 기준 · ● 살아 있음 / ○ 사라짐 · `name#id` · rtt · 마지막으로 본 때, 그리고 모두 선택 / 모두 해제. ↑↓ · Space (고르기) · `*` / Enter (★) · Esc. 첫 대상은 페이지가 스스로 고른다: 아무것도 받지 않는 App(router)은 고르지 않고, 다른 App이 있으면 이 뷰어 자신도 고르지 않는다. App이 붙어 있는 동안 대상은 적어도 하나, 기준은 정확히 하나이고, 기준은 늘 대상이다(고르지 않은 줄의 ★을 누르면 함께 골라진다). 고른 것은 주소에 App **이름**으로 남는다(`targets`). **모든 대상**에 가는 명령: teleop(WASD, 버튼 — `host.sendTwist`), 멈춤, 내비게이션 취소, SLAM 시작/멈춤, 지도 불러오기/내리기, 충돌 막기 켜고 끄기(`host.rpcTargets`). **기준에만** 가는 명령: 처음 자세, 목표, 경유점, 경로 미리보기, 지도 저장/지우기/복사, 장치 패널(`host.rpc` / `host.sendBinary`의 기본) — 대상이 여럿이면 "→ robot1(…) 에게만" 알림이 뜬다(`host.noteReferenceOnly`). 오른쪽 패널은 App을 고르는 칸 대신 "→ ★ robot1(…) +1" 한 줄로 시작한다. 지도는 기준을 따라가고, 기준의 이름표에는 ★, 다른 대상에는 굵은 테두리가 붙는다.
+
+![2D 맵: 로봇 표, 바닥 지도, 마커](images/multi-robot-2d.png)
+
+| 왼쪽 아래: **로봇 표** | |
+|---|---|
+| 줄 | **대상** 로봇 하나 (머리 줄에서 고르지 않은 로봇은 표에도 없고 그리지도 않는다). 첫 네모 "전체"가 이 화면에서 그 로봇을 통째로 켜고 끈다. ★은 기준. 플러그인이 이름 아래에 메모를 달 수 있다 (`host.setViewRobotExtra` → `{note, tone}`) |
+| 칸 | 로봇마다, 표시마다 네모 하나: TF (+ Axes) · Scan · Points · Model · Plan · Local · Trail · Markers (있는 표시만). 왼쪽의 App마다 스위치와 같은 값이다. 머리글 둘째 줄은 모든 로봇의 한 칸을 통째로 켜고 끈다 (`모두` = 모든 로봇) |
+| 남는 곳 | "전체" 네모(화면마다, 로봇 이름으로)와 칸 모두 주소에 남는다 (`hide.<view>`, `off.<robot>`). 기본은 모든 대상을 그린다 |
+
+| 오른쪽 아래: **바닥 지도** | |
+|---|---|
+| 지도 하나 | 지도가 있는 플러그인(srf-map)이 모든 로봇을 위해 바닥 지도 하나를 그린다 (`host.setMapSource`): `undefined` = 로봇마다 자기 지도, `origin` = 그 로봇의 실시간 지도, `'static'` = 가져온 지도를 `once: true`인 겹쳐 그리기가 한 번 그린다. `mapLayer: true`인 겹쳐 그리기가 이것을 따른다 |
+| 공통 지도 | 로봇 둘 이상에 있는 origin · id가 같은 지도가 "공통"으로 먼저 나온다 |
+| 자리 | `host.addSceneControl(element)`가 플러그인의 상자를 여기 넣는다 |
+
+로봇 하나만 보여 주는 화면(카메라 화면 등)은 고른 것이 없으면 첫 App을 쓴다.
+
+![3D 맵](images/multi-robot-3d.png)
+
+## 핵심 플러그인
+
+| id | 탭 | 하는 일 | 쓰는 토픽 / RPC |
+|---|---|---|---|
+| `diagnostics` | Diagnostics | 전체 상태와 `diagnostic_aggregator`가 묶은 상태. 그것이 없으면 `diagnostics`를 이름마다 모은 것. 항목을 열면 값이 나온다 ([plugins/diagnostics](../plugins/diagnostics)) | `diagnostics`, `diagnostics_agg`, `diagnostics_toplevel_state` |
+| `apps` | Apps | `srf/apps`를 내는 App마다 카드 하나(이름, id, 포트, 왕복 시간, 속도, 큐, 버린 수, 1분 흐름, 시계 차이). 하나를 고르면 토픽, 구독, 서비스 ([plugins/apps](../plugins/apps)) | `srf/apps` 토픽, `apps/detail` RPC |
+| `resources` | Resources | 컴퓨터 상태와 웹 터미널 — [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent)의 `viz/web`로 옮겼다 (`srf_system_agent::viz::register_web_plugins(registry, {"resources"})`, target `srf_system_agent::viz_web`). `system/*` RPC와 `system/terminal/out` 토픽을 더한다 | |
+| `teleop` · `teleop_drone` | Teleop | 방향 버튼, STOP, 속도 슬라이더, 운전 키 — [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop)의 `viz/web`로 옮겼다 (`srf_teleop::viz::register_web_plugins(registry, {"teleop"})`, target `srf_teleop::viz_web`) | `cmd_vel_teleop`을 낸다 |
+| `markers` | `지도 마커 · 구역` | 마커와 구역을 놓고, 그리고, 고치고, 저장한다 — [srf-map](https://github.com/dooboostore-robotics/srf-map)의 `viz/web`로 옮겼다 (`srf_map::viz::register_web_plugins(registry, {"markers"})`, target `srf_map::viz_web`). `markers/upsert`·`remove`·`save` RPC를 더한다 | |
+| `scheduler` | `스케줄` | crontab처럼 정한 시각에 액션 goal을 보낸다 — [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler)의 `viz/web`로 옮겼다 (`srf_scheduler::viz::register_web_plugins(registry, {"scheduler"})`, target `srf_scheduler::viz_web`). `scheduler/call` RPC와 `scheduler/status` 토픽을 더한다 | |
+
+- 내비게이션과 지도 패널(`slam`, `navigation`, `mapeditor`)과 그 RPC(`nav/*`, `map/*`)는 [srf-nav](https://github.com/dooboostore-robotics/srf-nav/blob/main/README_KO.md#뷰어-플러그인)의 웹 플러그인이다: 프로젝트 게이트웨이가 `srf_nav::viz::register_web_plugins(registry, {"slam", "navigation"})`로 더한다. `navigation`은 costmap, plan, 목표, 경유점도 그리고 지도 누르기(목표, Initialpose Estimate, 경유점)를 맡는다.
+- core는 격자만 그린다. 다른 지도 층은 그 데이터를 가진 라이브러리의 표시 플러그인이다(패널이 없어 탭도 없다): `map` — [srf-map](https://github.com/dooboostore-robotics/srf-map) (`srf_map::viz::register_web_plugins(registry, {"map"})`), `tf` — [srf-tf](https://github.com/dooboostore-robotics/srf-tf) (TF 축, URDF 로봇 모델), `odometry` — [srf-localization](https://github.com/dooboostore-robotics/srf-localization) (odom, filtered, 지나온 길), 라이다 scan은 lds03-srf의 `lds03` 패널.
+- `srf_viz_web`은 `diagnostics, apps`를 켠다. 프로젝트 게이트웨이가 라이브러리에서 `teleop`, `map` / `markers`, `tf`, `odometry`, `scheduler` …를 더한다.
+- 플러그인이 패널을 만들지 않으면 그 탭은 사라진다.
+
+실제로 놓은 마커와 구역 (map_marker 노드가 있는 프로젝트):
+
+![지도 마커와 구역 (웹 Viz)](images/map_markers.png)
+
+## 짜임과 동작
+
+### WebSocket 프레임
+
+WebSocket 하나(`/ws`)에 **바이너리**와 **글** 프레임이 함께 흐른다.
+
+| 방향 | 종류 | 내용 |
+|---|---|---|
+| 게이트웨이 → 브라우저 | 바이너리 `kFrameTopic = 1` | 토픽 메시지. 본문 = `[u8 type][u16 topic_len][topic][u8 kind][payload]` (PeerNetwork와 같은 `net_protocol.hpp` 정의에서 맨 앞 길이만 뺀 것) |
+| 브라우저 → 게이트웨이 | 바이너리 `kFramePublish = 2` | 브라우저가 내는 것 (`cmd_vel_teleop` Twist, JointState …). 게이트웨이가 자기 Context에 내고 → PeerNetwork → 로봇. Twist는 `QOS_CMD_VEL`, String은 `QOS_KEEP_ALL`, 나머지는 `QOS_DEFAULT` |
+| 게이트웨이 → 브라우저 | 바이너리 `kWebPart = 100` | 256 KiB를 넘는 메시지(또는 그 뒤에서 기다리는 같은 토픽의 더 작은 메시지)의 64 KiB 조각 하나: `[u8 100][u32 number][u32 offset][u32 total][bytes]`. 작은 토픽이 그 사이로 지나간다. `app.js`가 조각을 붙이고 토픽 콜백은 한 번 돈다. `/ws?parts=1`에만 쓴다: 옛 `app.js`가 도는 탭은 메시지를 통째로 받는다 |
+| 브라우저 → 게이트웨이 | 글 | `{"type":"listen","fresh":…,"topics":[…]}`: 이 브라우저가 지금 보여 주는 `on_demand` 토픽 |
+| 게이트웨이 → 브라우저 | 글 | `{"type":"incoming","items":[{topic, origin, part}]}`: 로봇에서 오고 있는 큰 메시지. `{"type":"changed","topic","origin"}`: 이 브라우저가 듣지 않는 동안 `on_demand` 토픽이 바뀌었다 |
+| 양쪽 | 글 | JSON RPC 요청과 응답, RPC 이벤트, 로봇 상태 `{"type":"robot","connected":true}` |
+
+`kind`는 메시지 타입 번호다: Twist 1, String 2, TF 3, Scan 4, Imu 5, Odometry 6, JointState 7, Grid 8, Path 9, Diagnostics 10, Log 11, Pose 12, PoseCov 13, Empty 14, Bool 15, Rpc 16, Image 17, ParameterEvent 18, MapMarkers 19, DiagnosticStatus 20, PointCloud2 21, NavSatFix 22, CameraInfo 23, Mesh 24 (1–63은 SRF용, 64–255는 사용자 타입).
+
+### 넘겨주는 토픽 (forward_topics)
+
+시작할 때 게이트웨이는 기본 목록을 구독해서 브라우저에 넘긴다:
+
+`tf`, `tf_static`, `robot_description`, `joint_states` (core의 TF buffer와 URDF 도우미, 패널이 함께 쓴다), `diagnostics`, `rosout`
+
+- 플러그인은 자기가 읽는 토픽을 `configure()`에서 `host.add_topic`으로 더한다(출처 = 플러그인 이름): `map`과 `map_markers` (srf-map), costmap · `plan` · `local_plan` · `goal_status` · `slam_status`와 `map_*` / `collision_status` 문자열 (srf-nav), `odom` · `odometry/filtered` (srf-localization), `scan` (lds03-srf), `imu` (opencr-srf), `srf/apps` (apps, `apps/detail` RPC와 함께), `diagnostics_agg` · `diagnostics_toplevel_state` (diagnostics).
+
+- 프로젝트의 main은 `VizWebOptions::forward_topics`에 `{name, kind, QoS}`를 더한다(이름이 같으면 덮어쓴다. 출처 `project`).
+- 브라우저 플러그인도 실행 중에 RPC `topic/register`로 더할 수 있다(출처 = 플러그인 이름).
+- **latched** QoS 토픽(지도, 상태 문자열, `tf_static` …)은 게이트웨이가 마지막 값을 갖고 있다가 **늦게 붙은 브라우저에도 바로** 보낸다(`tf_static`은 내는 쪽마다 나뉘어 오므로 64개까지 갖는다). 로봇이 끊기면 지운다.
+- **`on_demand`** latched 토픽(불러온 지도의 메시와 스플랫, 수십 MB)은 듣는 브라우저에만, 저마다 한 번 간다: 스타일을 고르기 전에는 아무것도 보내지 않고, 다시 돌아와도 또 보내지 않는다. 게이트웨이는 처음 듣는 쪽이 생길 때 구독하고 그 뒤로 계속 구독하므로, 아무도 보지 않아도 바뀐 지도를 다시 받아 온다.
+- 자주 오는 토픽은 보여 줄 속도로 솎는다: `tf` 50 Hz, `joint_states` 30 Hz, `odom`·`odometry/filtered` 20 Hz, `local_plan` 10 Hz. 붙은 브라우저가 없으면 프레임을 만들지도 않는다.
+
+바이너리 payload 안의 문자열은 `u16` 길이를 쓰고, 65535바이트부터는 `0xFFFF` + `u32` 길이다(엔진의 `rpc_codec`과 같다).
+
+### JSON RPC
+
+드물게 오가는 명령(지도, 파라미터, 액션)은 글 프레임의 JSON RPC로 간다. 게이트웨이가 작업 스레드에서 **이 App이나 원격의 SRF 서비스 호출**로 바꾼다. 오래 걸리는 것(지도 복사, 메시지 통째로)에는 둘째 스레드가 있어 다른 명령이 기다리지 않는다. `add_message`로 더한 method의 답은 바이너리 프레임으로 온다.
+
+```jsonc
+// request (browser → gateway)
+{"id": 7, "method": "params/get", "params": {"node": "planner_server", "names": ["expected_planner_frequency"]}}
+// response
+{"id": 7, "ok": true,  "result": { ... }}
+{"id": 7, "ok": false, "error": "unknown method: foo"}
+// event during processing (Notify)
+{"event": "progress", "params": { ... }}
+```
+
+| method | params | 부르는 SRF 서비스 / 액션 |
+|---|---|---|
+| `topic/list` | — | 게이트웨이의 토픽 목록 (`name, kind, source, subscribed, qos, stats, stats_short, attention, muted`) |
+| `topic/register` | `name, kind, qos(default/sensor/latched/command/keep_all), source, subscribe, on_demand` | 브라우저에 넘길 토픽을 더한다 |
+| `topic/subscribe`, `topic/unsubscribe` | `name, app` | 구독을 켜고 끈다. `app`(이름)이 있으면 그 App의 것만 넘기거나 끊는다 |
+| `topic/detail` | `name` | 모든 App의 내는 쪽과 구독하는 쪽 |
+| `app/info` | `app` (`name#id`, 16자리 모두) | 그 App의 `srf/apps/<id>`: 내는 것, 구독하는 것, 주는 서비스 |
+| `viz/self` | — | 게이트웨이 자신의 App 이름과 id |
+| `params/get` | `node, names: [...]` | `<node>/get_parameters` |
+| `params/set` | `node, parameters: {name: value}` (int/double을 지키려고 지금 타입을 먼저 읽는다) | `<node>/set_parameters` |
+| `params/describe` | `node, names: [...]` → `descriptors: {name: {type, read_only, description}}` (읽기 전용 파라미터는 `params/set`이 까닭과 함께 거절한다) | `<node>/describe_parameters` |
+| `controller/switch` | `start: [...], stop: [...], strictness` | `controller_manager/switch_controller` |
+| `rl/reload` | — | `rl_nav_controller/reload` |
+
+플러그인은 `configure()`에서 자기 method를 더한다 — 예: srf-nav의 `nav/*`(navigate_to_pose, compute_path_to_pose, navigate_through_poses, compute_path_through_poses, cancel)와 `map/*`(load, save, delete, unload, slam_mode, image, image_put). [srf-nav](https://github.com/dooboostore-robotics/srf-nav/blob/main/README_KO.md#뷰어-플러그인) 참고.
+
+요청에 `app`(`name#id`)을 실으면 그 App에만 간다. 요청은 많아야 1 MiB이고, 큐 둘은 저마다 256개를 갖는다(넘치면 가장 오래된 것을 버린다). 브라우저 쪽의 기본 제한 시간은 10초다.
+
+## 늘리기 — 플러그인
+
+### JS 플러그인 만들기
+
+`www/plugins/battery.js`:
+
+```js
+import { row, setLevel } from './util.js';
+
+export function init(host, entry) {
+  const body = host.addPanel('Battery');          // one panel in this plugin's tab
+  const volts = row(body, 'voltage');
+
+  // with kind given, the gateway registers a subscription even for topics it doesn't know yet (2 = String; assumes the robot publishes a JSON string)
+  host.onTopic('battery_status', (msg) => {
+    const { voltage } = JSON.parse(msg.data);     // String arrives as { data: "..." }
+    setLevel(volts, `${voltage.toFixed(2)} V`, voltage < 11 ? 'bad' : 'ok');
+  }, { kind: 2, qos: 'latched' });
+
+  host.addOverlay({                                // draw over the map (adds a toggle in Displays)
+    key: 'battery_text', label: 'Battery',
+    draw2d(ctx, { worldToScreen }) {
+      const pose = host.robotPose();
+      if (!pose) return;
+      const p = worldToScreen(pose.x, pose.y);
+      ctx.fillText('BAT', p.x + 12, p.y - 12);
+    },
+  });
+}
+```
+
+브라우저가 `/plugins.json`을 가져와 저마다의 `module`을 `import()`하고 `init(host, entry)`를 부른다. `/plugins.json`에는 게이트웨이의 main이 등록부에 넣은 것만 있다.
+
+### C++ 쪽 — `VizWebPlugin`
+
+웹 플러그인도 저마다 C++ 클래스이고, Qt(`srf_viz::qt::VizPlugin`)와 터미널(`srf_viz::tui::Plugin`) 플러그인과 모양이 같다. `VizWeb::initialize()`가 등록된 플러그인을 모두 만들고, 페이지를 내주기 전에 `configure(VizWebHost&)`를 부른다. 그래서 첫 브라우저가 올 때 플러그인의 토픽, RPC, 파일이 준비되어 있다:
+
+| `VizWebHost` | 하는 일 |
+|---|---|
+| `add_topic(TopicSpec)` | 브라우저에 토픽을 넘긴다 (`VizWebOptions::forward_topics`에 합친다. 이름이 같으면 → 바꾼다) |
+| `rpc()` | `WebRpc` — 이 플러그인의 브라우저 호출을 처리할 함수를 더한다 |
+| `add_www(folder)` | 정적 폴더를 내준다. 찾는 차례: `overlay_root`(앱의 www) → 플러그인 폴더들(더한 차례) → core의 www |
+| `context()` | 게이트웨이의 `srf_engine::Context` |
+
+```cpp
+#include "srf_viz/web/viz_web_plugins.hpp"
+
+class BatteryWebPlugin final : public srf_viz::web::VizWebPlugin {
+ public:
+  BatteryWebPlugin() : VizWebPlugin({"battery", "Battery", "/plugins/battery.js"}) {}
+  void configure(srf_viz::web::VizWebHost& host) override {
+    host.add_www(BATTERY_WWW_DIR);  // holds plugins/battery.js
+    host.add_topic({"battery_status", srf_engine::net::Kind::String, srf_engine::QOS_LATCHED});
+  }
+};
+
+registry.add("battery", [] { return std::make_unique<BatteryWebPlugin>(); });
+```
+
+JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한 줄짜리 `registry.add("battery", "Battery", "/plugins/battery.js")`로 등록한다. 등록한 차례가 탭의 차례이고, 같은 id를 다시 더하면 그 자리에서 바뀐다. 라이브러리도 이렇게 플러그인을 실어 보낼 수 있다 — 예를 들면 하드웨어 드라이버 [realsense-srf](https://github.com/dooboostore-robotics/realsense-srf), [lds03-srf](https://github.com/dooboostore-robotics/lds03-srf), [opencr-srf](https://github.com/dooboostore-robotics/opencr-srf)에는 저마다 `viz/web` 플러그인이 있고 `configure()`가 드라이버의 `www` 폴더를 더한다.
+
+### host API
+
+| 함수 | 하는 일 |
+|---|---|
+| `addPanel(title, options)` → `HTMLElement` | 이 플러그인의 탭에 접을 수 있는 패널을 만들고 본문 요소를 준다 (옵션은 아래 대상 쪽의 `addPanel` 참고) |
+| `addRow(parent, label, value?)` → 값 요소 | 라벨과 값 한 줄 |
+| `addView({id, title, robots, closable = true, open, tools, key})` → `{tab, panel, activate(), open(), close(), setTitle()}` | 가운데 칸 위쪽 탭 줄에 새 화면 탭. 모든 화면은 기본으로 닫을 수 있다(×. 닫으면 탭만 숨고 패널은 남는다. 줄 오른쪽 끝의 **+ ▾** 메뉴로 다시 연다) — 붙박이로 둘 때만 `closable: false`. 마지막으로 열린 화면은 닫을 수 없다. 열림/닫힘은 `key`(기본 `id`)로 주소에 남는다. `open: false`: 닫힌 채 시작(**+ ▾** 메뉴에만 보인다). `tools`: `true` = 이 화면이 켜져 있는 동안 탭 줄 아래에 2D · 3D 도구 줄(Fit · 따라가기 · Grid + `addOverlay` 도구), `[{label, key}]` = 이 화면만의 설정 스위치, 없으면 도구 줄 없음. `robots`: `'scene'`(2D · 3D: 왼쪽 아래 로봇 표) 또는 `'none'` |
+| `view(id)` · `views()` · `removeView(id)` | id로 화면 하나(열렸든 닫혔든), 전부, 하나 없애기 |
+| `addOverlay({key, label, color, visible, tool, order, order3d, bounds(), draw2d(ctx, {worldToScreen, screenToWorld, scale, view, width, height}), draw3d(ctx, {project3d, camera, width, height})})` → 없애는 함수 | 2D와 3D 지도 위에 겹쳐 그린다. `key`는 Displays에 스위치를 더한다(`tool`: 지도 위 버튼도). 그리는 함수가 없는 key는 다른 것이 `settings`로 읽는 그냥 스위치다. `order`가 작을수록 먼저 그린다(지도 10, costmap 20, plan 30, scan 40, TF 45, odom 46, 목표 50, 기본 60, 로봇 80). `bounds()` → `{minX, minY, maxX, maxY}`가 `Fit`이 맞추는 범위다 |
+| `captureMapClick(cb)` | 2D 지도의 왼쪽 누르기를 `cb({x, y}, event)`로 받는다. `null`이면 놓는다 |
+| `addMapTool({active(), down(world, e), move(world, e), up(world, e), cancel()})` → 없애는 함수 | `active()`가 true인 동안 2D 지도에서 누르기 - 끌기 - 놓기 (srf-nav 목표 / Initialpose Estimate / 경유점) |
+| `add3dTool({active(), down(pointer, e) → bool, move(pointer, e), up(pointer, e), cancel()})` → 없애는 함수 | 3D 화면에서 누르기 - 끌기 - 놓기: `down`이 true를 준 도구가 끌기를 가져간다(아니면 돌리기 / 옮기기). `pointer` = `{x, y, onPlane(z) → {x, y} \| null, heightAt(x, y) → z \| null}` (srf-nav 3D 목표) |
+| `onTopic(name, cb, {kind, qos, onDemand}?)` → 없애는 함수 | 토픽을 받는다. 마지막 값이 있으면 바로 한 번 부른다. `onDemand`: 이 콜백이 있는 동안만 (큰 latched 토픽) |
+| `urlState` | `get(name)` · `set(name, value)` (`null` = 기본값) · `list` · `setList` · `flag` · `setFlag` · `numbers`: 이 플러그인이 화면에서 고른 것을 주소에 (위 참고). 이름마다 `init`에서 한 번 읽지 않으면 버려진다 |
+| `latest(name)` | 토픽의 마지막 값 |
+| `registerTopic({name, kind, qos, source, subscribe, onDemand})`, `subscribeTopic(name)`, `unsubscribeTopic(name)`, `refreshTopics()` | 게이트웨이의 토픽 다루기 |
+| `receivingText(name, origin?)` | 그 토픽의 큰 메시지가 오는 동안 `로봇에서 40 %` 또는 `화면으로 40 %`, 아니면 `''` |
+| `rpc(method, params, timeoutMs=10000, app?)` → `Promise` | JSON RPC (실패하면 reject). `app` = 기준 로봇 대신 부를 로봇의 표시 `name#id` |
+| `robots()` · `robotLabel(origin)` · `setRobotVisible(origin, on)` · `focusRobot()` / `reference()` · `setFocusRobot(origin)` · `drawingRobot()` | 붙은 로봇들 `{origin, name, id, visible, label}`, 그 이름표 `name#id`, 그리기 스위치, 기준 ★(정하면 대상도 된다), 지금 겹쳐 그리는 로봇(`draw2d` / `draw3d` 안에서) |
+| `targets()` · `isTarget(origin)` · `setTarget(origin, on)` · `selectAllTargets()` · `selectNoTargets()` · `targetsText()` | 머리 줄의 대상들(표시), 고치기(마지막 대상은 뺄 수 없다. "모두 해제"는 ★만 남긴다), "★ robot1(…) +1" 글. 이벤트: `robot-targets`(대상이나 ★이 바뀜), `robot-focus`(★이 바뀜) |
+| `rpcTargets(method, params, timeoutMs)` → `Promise<[{origin, value} \| {origin, error}]>` · `noteReferenceOnly(what)` | 같은 RPC를 모든 대상에 한꺼번에. 명령이 ★에만 간다는 알림 |
+| `addPanel(title, {route, routeNote, allRobots})` | 패널의 명령이 모든 대상에 가면 `route: 'targets'` (Teleop · SLAM · Navigation) — 기본 `'reference'`. `routeNote`는 "→ ★ …" 줄 뒤에 붙는다. `allRobots: true` = 그 줄 없음 |
+| `setRobotLinks(map)` | 대상 고르기의 rtt 칸에 쓸 `Map(origin → {rtt_ms})` (Apps 플러그인이 넣어 준다) |
+| `onTopic(name, cb, {allOrigins: true})` | 기준 로봇만이 아니라 모든 로봇의 것을 `cb(message, origin)`으로 |
+| `addSceneView({mode, title, closable, open})` | 내장 화면이 없는 ws의 하나뿐인 **2D 맵**(`mode: 'map'`) 또는 **3D 맵**(`'3d'`) 탭. 머리 줄의 대상들을 로봇 표와 함께 그린다. 늘 2D · 3D 도구 줄이 있다 |
+| `setMapSource(source)` · `mapSource()` · `addSceneControl(element, mode)` · `setViewRobotExtra(fn)` | 로봇 여러 대 화면의 바닥 지도, 오른쪽 아래 상자(`mode` `'3d'` = 대신 3D 화면의 점 크기 줄, 로봇이 없어도 보인다), 로봇 줄마다의 메모와 색 (위 참고) |
+| `onEvent(name, cb)` → 없애는 함수 | RPC를 처리하는 동안의 이벤트를 받는다 |
+| `getParameters(node, names)`, `setParameters(node, params)`, `describeParameters(node, names)` | `params/get` · `params/set` · `params/describe` |
+| `sendTwist(topic, linear, angular, lateral = 0, vertical = 0, to?)`, `sendJointState(topic, names, positions)` | 브라우저에서 낸다. `sendTwist`는 머리 줄의 모든 대상에 간다 (`to` = 표시 목록이면 그것을 쓴다, 예: 모두 멈춤) |
+| `addHint(text)` | 2D와 3D 화면 왼쪽 아래 도움말 줄에 글을 더한다 (예: `WASD teleop`) |
+| `topicInfo(name)` | 게이트웨이가 아는 `{name, kind, qos, source, subscribed}` |
+| `sendString(topic, text)` | `std_msgs/String`을 낸다 (65,535바이트까지) |
+| `sendBinary(topic, kind, payload)`, `Writer` | 바이너리 메시지를 낸다 (`Writer`가 payload를 만든다. kind = `net_protocol`의 Kind) |
+| `plugin(name)` · `plugins()` · `requirePlugin(name, why)` · `controlPanel()` | 페이지의 다른 플러그인들, 오른쪽 탭들을 담은 요소 |
+| `robotPose()`, `lookup(target, source)`, `frameTransform(frame)`, `frameTransform3d(frame)`, `transformPoint(t, x, y)`, `yawOf(q)`, `tfFrames()` | TF buffer의 자세 `{x, y, z, yaw}` (`frameTransform`: 프레임 → map 또는 odom. `frameTransform3d`: roll과 pitch까지, `{r: 3×3, t: [x, y, z]}`) |
+| `urdfPrimitives(filter, visual)`, `urdfMeshItems(filter, visual)`, `urdfBoxes(filter)`, `urdfLinkFrames()`, `urdfLinkTransform(name)`, `urdfJointAxes()`, `urdfArmOrigin()`, `urdfWorkspace(pitch, q1)`, `armPoints()`, `isArmLink(name)`, `mat4Apply(m, p)` | URDF 정보 |
+| `urdfVisuals(transforms?)` · `urdfPosedLinks(path)` | 로봇의 겉모습: `<visual>`마다(메시나 그 모양) `[{name, transform, triangles, color}]`, base_link 좌표계 — `draw.mesh3d`로 그리거나, 플러그인의 canvas에 `../mesh3d.js`의 `drawParts(context2d, items, { camera, width, height }, { frame, color, alpha })`로 그린다. `transforms` = `Map(link → 4x4)`이면 그 link들만 거기에 그린다. `urdfPosedLinks(moveit_arm)`는 계획한 팔 자세의 link를 준다 |
+| `draw.arrow2d`, `draw.grid2d(msgOrTopic, builder, alpha)`, `draw.grid3d`, `draw.box3d`, `draw.primitive3d`, `draw.mesh3d` | `draw2d` / `draw3d`용 그리기 도우미 |
+| `fitMap()`, `toast(text)`, `settings` | 표시들의 `bounds()`에 화면 맞추기, 알림, Displays 설정 객체 |
+| `setArmTorque(on)`, `stopArm()`, `resetArm(target)`, `beep(freq, dur)` | 팔과 부저 RPC (`arm/*`, `buzzer` — 그 RPC를 등록한 프로젝트에서만 된다) |
+
+`draw3d` 안에서 `info.robot`은 지금 그리는 로봇의 표시이고, `info.drawPoints(points)`는 많은 점을 GPU(WebGL)로 그린다. `points = {key, xyz: Float32Array, color: Uint8Array, channels: 3|4, count, frame: {x, y, z, yaw}, size: [k, min, max], solid}`다. `key`는 플러그인의 버퍼마다 하나뿐인 이름이고, 점 크기는 `clamp(k / depth, min, max)` px이며, 앞의 `solid`개 뒤의 점은 흐릿하고 비치는 안개처럼 그린다. WebGL을 쓸 수 없으면 `false`를 돌려주므로 그때는 플러그인이 Canvas 2D로 그려야 한다.
+
+`points`의 다른 필드: `style: 'Boxes'`(기본 `'Points'`, RViz PointCloud2 표시의 말)는 칸마다 음영을 넣은 정육면체를 채우고 `boxSize`가 그 한 변(m)이다(0 = 저절로: 틈이 생기지 않는 가장 작은 칸. `PointCloud2`에는 칸 크기가 들어 있지 않기 때문이다). `style: 'Voxels'`는 같은 칸을, 화면에서 3 px보다 넓은 것마다 가는 테두리를 둘러 그린다. `minPoints`(두 스타일 모두, 기본 1)는 점이 그만큼 이상인 칸만 남긴다. 점은 어느 칸이 찼는지만 말한다: 그리지 않은 칸은 비었을 수도, 한 번도 보지 못했을 수도 있다. 상자나 복셀이면 `{size}`, 곧 쓴 한 변의 길이를 돌려준다. 칸은 배열이 바뀔 때 Web Worker(`www/point_boxes.js`)에서 만들고, 처음 것이 준비될 때까지는 점을 보여 준다. 이웃이 없는 면만 남기고, 면이 300만 개를 넘으면 칸을 두 배로 키운다. 새 메시지일 때만 새 배열을 넘긴다.
+
+자기 canvas와 카메라가 있는 플러그인 탭도 같은 그리기를 부른다: `import { drawPoints, decodeCloud } from '../points3d.js'`, 그다음 `drawPoints(context2d, points, {camera: {yaw, pitch, distance, tx, ty, tz}, width, height})`. `decodeCloud(message)`는 `PointCloud2`를 `[점, 불러온 것으로 표시된 점]`으로 바꾼다.
+
+메시(`nvblox_msgs/Mesh`, kind 24: 바뀐 블록만)도 같은 식이다: `import { BlockMesh, drawMesh } from '../mesh3d.js'`, `onTopic` 콜백에서 `mesh.apply(message)`, 그다음 `drawMesh(context2d, mesh, info, { frame, live, loaded })`. `false` = WebGL 없음, 대신 점을 그리고 그렇다고 알린다. 구독한 뒤 `mesh.waitWhole()`을 부르고, 내는 쪽에 메시 전체를 달라고 해서(`host.rpc('map/get_mesh', { topic })`, 답은 푼 메시지이고 이 브라우저에만 온다) `mesh.applyWhole(answer)`에 준다: 그 사이 온 메시지는 갖고 있다가 답보다 새것이면 적용한다. `apply`와 `applyWhole`은 메시지를 하나 잃었으면(`seq`가 건너뜀) `false`를 준다: 다시 달라고 한다. `qos: 'keep_all'`로, 메시를 보여 주는 동안만 구독한다 — 구독자가 없으면 내는 쪽이 만들지 않는다. `mesh.fill(diameter)`는 이 지름(m, `0` = 받은 그대로)까지의 남은 구멍을 Web Worker(`www/hole_fill.js`)에서 메워 메시와 함께 그린다. 몇 번이고 불러도 되고, `mesh.holes`가 메운 수다(일하는 동안 `null`). 규칙은 reconstruction 노드의 것이다: 구멍을 둘러싼 공이 지름보다 작고, 넓이가 가장 작게, 변은 많아야 1000개. 더한 삼각형의 약 7 %는 이미 있는 면의 뒷면에 놓인다(지도 둘에서 쟀다).
+
+`import { topicPicker } from './topic_picker.js'`는 토픽을 고르는 패널 한 줄이다(RViz의 Topic 칸): `topicPicker(body, host, { label, type: 'sensor_msgs/Imu', kind: 5, topic: 'imu/data', key: 'iphone.imu', qos, onMessage, onChange, allOrigins, watch })` → `{ topic, available, choose(name), ready() }`. 목록에는 기준 로봇이 내는 그 타입의 토픽이 있고, 아무 이름이나 칠 수도 있다. 고른 것은 주소(`topic.<key>`)에 남고 기본 `topic`을 이긴다. 지금 아무도 내지 않는 토픽이면 그렇다고 나온다. `onMessage`는 늘 고른 토픽을 받는다. `listening: false`와 `picker.listen(true / false)`를 쓰면 필요한 동안만 받는다(큰 토픽). `qos: 'latched'`면 그 토픽은 `on_demand`가 된다.
+
+가우시안 스플랫(3DGS `.ply`의 칸을 가진 `PointCloud2`): `import { SplatCloud, drawSplats } from '../splats3d.js'`, `cloud.apply(message)`, 그다음 그릴 때 `if (cloud.ready()) drawSplats(context2d, cloud, info, { frame })`. WebGL 2가 필요하다(`cloud.failed`).
+
+`import { timeChart, axisLines } from './time_chart.js'`는 탭에 살아 움직이는 선을 그린다. 칸 여러 개가 시간축 하나를 쓴다: `const chart = timeChart(parent)`; `chart.controls`(10 · 30 · 60초, 잠깐 멈춤)를 탭의 도구 줄에 넣고; `const cell = chart.cell({ title, unit, lines: axisLines(), gap, minRange, floor, wrap, digits, optional })`; `cell.push(message.header.stamp, [x, y, z])`; `chart.notice(text)`는 아무것도 없는 까닭을 가운데에 적고; `chart.clear()`는 다른 로봇을 골랐을 때 부른다. 마지막 60초를 갖고 있고, 선은 화소 세로줄마다 가장 작은 값과 가장 큰 값으로 줄이며, 탭이 숨어 있는 동안은 그리지 않는다. `import { attitude } from './attitude.js'`는 x · y · z 축이 달린 상자를 그린다: `attitude(parent, [0.5, 1, 0.07]).set({ x, y, z, w })`.
+
+`util.js`에는 패널을 빨리 만드는 `element`, `row`, `button`, `buttonRow`, `input`, `select`, `setLevel`, `number`, `numberDialog`, `parseFields`와, `drawPoints`용 `Style` · `Size (m)` 조절 칸인 `pointStyle(parent, name, styles)`(`Voxels`: `Size` 2 · 5 · 10 · 20 cm와 `Min points`)가 있다. 고른 것은 주소에 `name`으로 남는다(`disable(style, reason)`은 하나를 흐리게 막는다).
+
+### 프로젝트 게이트웨이 만들기
+
+플러그인, 토픽, RPC를 더하려면 프로젝트가 자기 main을 갖는다(`srf_viz_web`의 `main.cpp`와 같은 모양):
+
+```cpp
+#include "srf_engine/app.hpp"
+#include "srf_engine/app_config.hpp"
+#include "srf_map_web_plugins.hpp"
+#include "srf_nav_web_plugins.hpp"
+#include "srf_teleop_web_plugins.hpp"
+#include "srf_viz/web/viz_web.hpp"
+#include "srf_viz/web/viz_web_cli.hpp"
+
+int main(int argc, char** argv) {
+  srf_viz::web::VizWebOptions options;
+  bool help = false;
+  std::string error;
+  if (!srf_viz::web::parse_viz_web_options(argc, argv, options, help, error)) return 1;
+  if (help) return 0;
+  options.overlay_root = MY_WWW_DIR;     // look in my www first (before plugin folders and the core www)
+  options.forward_topics.push_back({"battery_status", srf_engine::net::Kind::String, srf_engine::QOS_LATCHED});
+
+  srf_viz::web::VizWebPluginRegistry registry;
+  srf_nav::viz::register_web_plugins(registry, {"slam", "navigation"});   // srf-nav (link srf_nav::viz_web)
+  srf_teleop::viz::register_web_plugins(registry, {"teleop"});            // srf-teleop (link srf_teleop::viz_web)
+  srf_viz::web::register_web_plugins(registry, {"diagnostics", "apps"});
+  srf_map::viz::register_web_plugins(registry, {"markers"});              // srf-map (link srf_map::viz_web)
+  registry.add("battery", "Battery", "/plugins/battery.js");
+
+  srf_engine::net::PeerNetworkOptions network;
+  network.name = "my_viz_web";
+  network.secret_key = options.secret_key;
+  network.add_server(options.robot_host, options.robot_port, options.server_key);
+  if (!options.config.empty()) srf_engine::AppConfig::load(options.config).add_network(network);  // key_file, clients, servers, apps
+  srf_engine::App app(nullptr, network);
+  srf_viz::web::VizWeb web(std::move(options), std::move(registry), app.context());
+  web.rpc().add("battery/reset", [&](const srf_engine::Json& params, const srf_viz::web::WebRpc::Notify&) {
+    return srf_engine::Json::object();          // my RPC
+  });
+  if (!web.initialize(error)) return 1;
+  return web.run();
+}
+```
+
+```bash
+cmake -S srf-viz -B build -DSRF_VIZ_WEB_PROJECT_DIR=/path/to/my-ws/viz/web   # the CMakeLists.txt in that folder builds the app
+```
+
+```cmake
+add_executable(my_viz_web main.cpp)
+target_link_libraries(my_viz_web PRIVATE srf_viz::web)
+```
+
+## 주의할 점과 한계
+
+- **암호화하지 않는 HTTP다**: PIN과 세션 쿠키가 그대로 오간다. 같은 네트워크에서 엿들을 수 있는 사람(열린 Wi-Fi, 함께 쓰는 스위치)은 그것을 읽고 뷰어가 다시 시작할 때까지 로봇을 몰 수 있다. 믿지 못하는 네트워크에서는 기본값 `--bind 127.0.0.1`을 두고 SSH 터널을 쓴다.
+- **이 PC에서 포트를 밖으로 넘겨주지 않는다** (reverse proxy, `ssh -R` / `ssh -g`, `socat`, 터널 서비스): 그런 프로그램이 넘기는 것은 이 PC 자신에게서 온 것으로 보이고, `Host: localhost`나 `127.0.0.1`이면 PIN을 묻지 않는다. nginx의 기본이 바로 그것이라서 proxy에 닿는 누구나 들어온다. 자기 도메인 이름을 `Host`로 그대로 두는 proxy는 거절된다.
+- PIN은 웹 페이지만 지킨다. peer 포트(`--peer-port`)와 로봇 자신의 포트는 `network.security: true`일 때만 열쇠가 지킨다: 그때 누가 붙을 수 있는지 `network.clients`에 적는다(peer 포트는 `--config`). 보안은 기본이 끔이고, 그러면 같은 네트워크의 누구나 붙는다.
+- `teleop` 플러그인(srf-teleop)은 `cmd_vel_teleop`에 낸다(twist_mux의 teleop 우선순위). twist_mux가 없는 앱(예: 시뮬레이터 데모)에서는 로봇이 움직이지 않는다.
+- 지원하는 kind가 없는 토픽(codec 없는 타입)은 넘길 수 없다. 또 브라우저(`app.js`의 `decodeFrame`)는 **내장 kind만 푼다** — 사용자 타입(64–255)은 게이트웨이까지는 오지만 플러그인에는 `null`로 닿는다. 내 데이터를 보내는 가장 쉬운 길은 String (JSON) 토픽이다.
+- srf-nav의 Navigation 패널은 `global_costmap`/`local_costmap` 노드의 파라미터를 읽으므로, 내비게이션 스택이 없으면 오류 글이 나온다(위의 첫 그림).
+
+## 관련 문서
+
+- [viz 개요 — Qt / 웹 / TUI 견주기](../README_KO.md)
+- [앱 사이 통신](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md) — 게이트웨이가 로봇에 붙는 법, 열쇠
+- [엔진 개념](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/README_KO.md) — 토픽, 서비스, 액션, QoS
+- [시뮬레이터 (srf-simulator)](https://github.com/dooboostore-robotics/srf-simulator/blob/main/README_KO.md) — 웹 뷰어로 볼 데모
+
+## 소스 위치
+
+- [`src/web/main.cpp`](../src/web/main.cpp) — `srf_viz_web`
+- [`include/srf_viz/web/`](../include/srf_viz/web/) — `viz_web.hpp` (VizWeb, VizWebOptions), `viz_web_cli.hpp`, `viz_web_plugins.hpp`, `context_link.hpp`, `web_rpc.hpp`, `http_server.hpp`, `web_auth.hpp` (PIN, 세션, Host / Origin 검사), `websocket.hpp`
+- [`src/web/`](../src/web/) — 구현 (`viz_web.cpp` 기본 토픽 목록, `web_rpc.cpp` 기본 RPC, `http_server.cpp` 갖고 있기와 솎기)
+- [`www/`](../www/) — `index.html`, `app.js` (host API), `style.css`, `pin.html` (들어오기 전에 내주는 단 하나의 파일), `plugins/*.js`
+- [`net_protocol.hpp`](https://github.com/dooboostore-robotics/srf-engine/blob/main/include/srf_engine/net/net_protocol.hpp) (srf-engine) — 프레임 종류와 kind 번호

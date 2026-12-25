@@ -125,7 +125,7 @@ export function init(host) {
         const card = element('div', 'apps-card');
         const head = element('div', 'head');
         head.append(element('span', 'dot gone'), element('span', 'title', app.name));
-        card.append(head, element('div', 'meta', `찾음 ${app.host}:${app.port} — 이 viz 에 안 붙었다 (그 App 의 SRF_VIZ_SERVER 가 이 PC${peerPort ? `:${peerPort}` : ''} 인지 · 토큰${app.auth ? ' 필요' : ''})`));
+        card.append(head, element('div', 'meta', `찾음 ${app.host}:${app.port} — 이 viz 에 안 붙었다 (그 App 의 SRF_VIZ_SERVER 가 이 PC${peerPort ? `:${peerPort}` : ''} 인지${app.auth ? ' · 목록 (network.clients) 의 App 만 받는다' : ''})`));
         return card;
       }));
       host.toast(`네트워크에서 ${others.length}개 찾음 · 안 붙은 것 ${missing.length}개`);
@@ -231,7 +231,7 @@ export function init(host) {
       const meta = element('div', 'meta', [
         info.listen ? `받음 :${info.listen}` : '받지 않음',
         info.servers?.length ? `붙는 곳 ${info.servers.join(', ')}` : '',
-        info.token ? '토큰' : '토큰 없음',
+        info.authenticated ? '키 확인' : '누구나',
         `v${info.protocol}`,
         info.relay === false ? '중계 안 함' : `중계 ${info.relay_filter?.length ? info.relay_filter.join(', ') : '모두'}`,
       ].filter(Boolean).join(' · '));
@@ -305,7 +305,7 @@ export function init(host) {
       return;
     }
     const others = [...details.entries()].filter(([id]) => id !== selected).map(([, json]) => json);
-    detail.append(element('div', 'apps-summary', `${short(info)} · 프로토콜 ${info.protocol} · 토큰 ${info.token ? '있음' : '없음'}${info.servers?.length ? ` · 붙는 곳 ${info.servers.join(', ')}` : ''}`));
+    detail.append(element('div', 'apps-summary', `${short(info)} · 프로토콜 ${info.protocol} · 받는 App: ${info.authenticated ? '목록의 App 만' : '누구나'}${info.servers?.length ? ` · 붙는 곳 ${info.servers.join(', ')}` : ''}`));
     const section = (title, items, mark) => {
       detail.append(element('h3', '', `${title} (${items.length})`));
       for (const name of items) {

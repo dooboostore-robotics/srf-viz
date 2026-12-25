@@ -195,17 +195,17 @@ void RobotOverlays::install(MapView2D& map_view, SceneView& scene) {
         QPolygonF body;
         for (const auto& [x, y] : {std::pair{0.18, 0.15}, {0.18, -0.15}, {-0.18, -0.15}, {-0.18, 0.15}}) {
           const auto p = point_of(base, x, y);
-          if (const auto point = project(p.x, p.y, 0.05)) body << *point;
+          if (const auto point = project(p.x, p.y, base.translation.z + 0.05)) body << *point;
         }
         painter.setPen(QPen(color.lighter(140), 1.5));
         painter.setBrush(QColor(color.red(), color.green(), color.blue(), 150));
         if (body.size() == 4) painter.drawPolygon(body);
         const auto nose = point_of(base, 0.35, 0.0);
-        const auto from = project(base.translation.x, base.translation.y, 0.05);
-        const auto to = project(nose.x, nose.y, 0.05);
+        const auto from = project(base.translation.x, base.translation.y, base.translation.z + 0.05);
+        const auto to = project(nose.x, nose.y, base.translation.z + 0.05);
         if (from && to) painter.drawLine(*from, *to);
       }
-      if (const auto top = project(base.translation.x, base.translation.y, 0.45)) {
+      if (const auto top = project(base.translation.x, base.translation.y, base.translation.z + 0.45)) {
         draw_label(painter, *top, QString::fromStdString((mine ? "★ " : "") + model_.app_label(robot.name)), mine ? QColor(110, 230, 165) : color);
       }
     }

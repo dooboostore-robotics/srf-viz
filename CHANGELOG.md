@@ -7,22 +7,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- A choice of several in the address repeats its name (`targets=pak&targets=pa23`) instead of a comma list; older links with several fall back to the defaults. The browser gives the Apps a message is for as `topic\0app\0app`. A command to several targets is published once, with one list of Apps.
+
 ### Security
 
 - The web viewer could be made to send any file its user can read: a request target without a leading slash (`GET x/etc/passwd`) or with a double one (`GET //etc/passwd`) left the static folders. Such targets are now refused (400). The gateway listens on all interfaces by default, so update if others can reach yours.
 
 ### Fixed
 
+- Diagnostics without an aggregator (Qt, web, terminal): a node that ended normally, or whose diagnostics were switched off, stayed in the list as OK and then as STALE. Its entry now goes away, as in `diagnostics_agg`.
+- Qt viewer: closing it could crash (`SIGABRT` / `SIGSEGV`): a message that arrived while the plugins were being deleted was written into them. The subscriptions now end first.
 - Web viewer with several Apps: a browser that connected later got only the last `tf_static` message of each App, so a robot that sends more than one (URDF joints and `map → odom`) was drawn at the origin.
 - Web viewer: when the news of the viewer itself came before that of the robot, the viewer stayed the reference ★ and the maps were empty. It now gives way to the first other App, unless a person picked it.
 
 ### Added
 
+- Qt `SceneView`: `ArmPreview::touch_boxes` draws see-through boxes next to the arm (the objects a MoveIt goal may touch).
 - Gaussian splats of a loaded map as a 3D map `Style`: web `www/splats3d.js` (WebGL 2, sorted in a worker), Qt `core/splats.hpp` (CPU, half size while the camera moves). `PointCloudView::set_painter` gets `moving` and returns whether the picture is rough.
 - Web gateway: large messages go to the browser in 64 KiB parts with the small topics in between, and `on_demand` topics (`topicPicker` with `listening: false, qos: 'latched'`) only to the browsers that show them. `host.receivingText(topic)` says how much has arrived.
 - 3D point clouds as boxes (web and Qt), with the words of RViz's PointCloud2 display: `Style` `Points` · `Boxes`, `Size (m)` (automatic by default). Web: `info.drawPoints({style, boxSize})`, also for a plugin's own canvas (`www/points3d.js`), `pointStyle` in `util.js`, `addSceneControl(element, '3d')`. Qt: `PointCloudView` widget and `SceneView::add_underlay`. `VizWebPluginInfo::options` carries values an app sets to the plugin's JS (`init(host, entry)`, `entry.options`).
 - `Style` `Voxels` for 3D point clouds (web and Qt): one cube with a thin rim per cell of a fixed grid that holds at least `Min points` points, `Size` 2 · 5 · 10 · 20 cm (5 cm at first). Same cells as `Boxes`, which finds its size from the points. Web: `drawPoints({style: 'Voxels', boxSize, minPoints})`.
 - Web gateway: `WebRpc::add_message` answers one browser with a message of any size (sent in parts), on a thread of its own; `add(…, slow = true)` puts other long calls (map copy) there too, so commands no longer wait behind them.
+- The robot is drawn from its URDF meshes in every view (2D, 3D, MoveIt; web and Qt) through the viewer's `packages` table, one mesh per `<visual>`: `host.urdfVisuals()` / `drawParts` in `www/mesh3d.js` and `qt/robot_model.hpp`. A mesh that can't be read is named on the screen; on the web a click on that line tries again. Colours come from the URDF materials, else from the link name.
+- Following a robot in 3D follows its height too (web and Qt).
 - 3D meshes (`nvblox_msgs/Mesh`, block by block) for viewer plugins: `www/mesh3d.js` (WebGL) and `core/block_mesh.hpp` (CPU, for Qt). A viewer joins with `get_mesh`: messages that arrive during the call are kept and applied if they are newer. Seen faces are drawn from both sides, filled ones (never seen, alpha 0.5 · 0.4) from the front only.
 - Holes left in a loaded 3D map can be closed on the screen, up to a diameter that a person picks (web and Qt): `mesh.fill(diameter)` in `www/mesh3d.js`, `core/hole_fill.hpp`. Saved faces are always drawn as saved: `loadedFilled` · `loaded_filled` and the sizes of filled pieces are gone.
 - Live line graphs for plugin tabs: `www/plugins/time_chart.js` and `qt/time_chart.hpp` (calculation: `core/time_chart.hpp`) — several cells on one time axis, 10 · 30 · 60 s, pause, values under the pointer, gaps left open, reduced to the width of the screen without losing peaks. `www/plugins/attitude.js` and `qt/attitude_view.hpp` draw a device's attitude.
@@ -45,7 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Driving moved out to [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop): the `teleop` and `teleop_drone` plugins (web, Qt, terminal), `TeleopModel` and its profiles, sender and channel, and the keys (W/A/S/D, U/O, I/K, Q/Z). `register_web_plugins`, `register_qt_plugins` and `DefaultTuiPlugins` no longer know them, and the stand-alone viewers (`srf_viz_web`, `srf_viz_app`, `srf_viz_tui`) do not drive: a viewer without the plugin has no driving keys and no hint about them. Gone from the web host API: `setTeleopSpeed`, `onTeleopSpeed`, `enableDroneKeys`; new: `addHint(text)`. Gone from Qt: `SceneView::set_teleop_*`, `MapView2D::teleop_key`, `is_move_key`, `is_teleop_shortcut`; the key help label is now named `keyHelp` so that a plugin can add its keys.
 - Terminal viewer: only changed cells are written, at most ten times a second plus once per key (it rewrote the whole screen every time). An installed FTXUI is used only if it is exactly 6.1.9.
 - `AppsFormat::spark` is `core::spark`: the usual value sits in the middle, unknown values are `·`.
-- `--token` is gone (other users can read it in `ps`): `--token-file FILE` is the robot's token, `--peer-token-file FILE` the token of this viewer's own `--peer-port`.
+- Tokens are gone: `--key-file FILE` is this viewer's secret key, `--server-key KEY` the robot's public key, and `--config APP_YAML` gives both and, in `network.clients`, who may connect to `--peer-port`. The old options are errors. `--security on|off` overrides `network.security`; with neither, `--peer-port` lets anyone in; with a key given or any security field written (`key_file`, `clients`, …) but no `security`, a viewer with `--peer-port` does not start. `VizWebOptions` / `VizOptions` / `LaunchOptions`: `security`, `secret_key`, `server_key` (were `token`, `peer_token`). The Apps panels show `authenticated` as 키 확인 / 누구나.
 - **`srf_viz_web --bind` defaults to `127.0.0.1`** (was `0.0.0.0`), also `VizWebOptions::bind_address`: add `--bind 0.0.0.0` to open the viewer from a phone or another PC. An address that is not IPv4 is an error (it used to open every interface).
 - The web server refuses request targets that do not start with `/` (`GET x/etc/passwd` read files outside the web folders) and gives a request 5 s in all to arrive.
 - Apps are shown and tagged as `name#id` everywhere (was `name(id)`), including the tags plugins get from `host.robots()` and `onTopic`. `srf_viz::web::app_filter_from_tag` is gone: use `srf_engine::net::parse_app`.

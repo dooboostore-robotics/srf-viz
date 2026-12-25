@@ -19,7 +19,7 @@ std::optional<AppCard> AppCard::parse(std::string_view text) {
   card.id = j["id"].as_string();
   card.protocol = static_cast<int>(j["protocol"].as_int());
   card.listen = static_cast<int>(j["listen"].as_int());
-  card.token = j["token"].as_bool();
+  card.authenticated = j["authenticated"].as_bool();
   card.receives = j["receives"].as_int(1) > 0;
   card.relay = relay_text(j);
   if (j["servers"].is_array()) {

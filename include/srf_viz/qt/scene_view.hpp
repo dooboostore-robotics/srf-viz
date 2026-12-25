@@ -16,10 +16,11 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "srf_engine/msgs.hpp"
-#include "srf_engine/urdf.hpp"
+#include "srf_viz/qt/robot_model.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 
 class QFocusEvent;
@@ -39,6 +40,7 @@ struct ArmPreview {
   srf_engine::msgs::Vector3 tcp{};
   std::vector<srf_engine::msgs::Vector3> tcp_path;
   std::optional<srf_engine::msgs::Transform> target;  // 목표 TCP 프레임
+  std::vector<std::pair<srf_engine::msgs::Transform, std::array<double, 3>>> touch_boxes;  // 손이 닿아도 되는 물체: 자리 · 온 길이 (반투명)
 };
 
 // rviz 같은 3D 장면: QPainter로 투영해 그린다 (OpenGL 없이 CPU/래스터). 토픽만 읽는다.
@@ -132,8 +134,7 @@ class SceneView : public QWidget {
   void draw_costmap(QPainter& painter, const std::shared_ptr<const srf_engine::msgs::OccupancyGrid>& grid, QImage& image,
                     std::shared_ptr<const srf_engine::msgs::OccupancyGrid>& cache, const char* label) const;
   void draw_robot(QPainter& painter);
-  [[nodiscard]] std::optional<std::string> resolve_mesh_path(const std::string& filename) const;
-  const std::vector<std::array<QVector3D, 3>>* load_mesh(const srf_engine::UrdfGeometry& geometry);
+  void draw_parts(QPainter& painter, const std::vector<RobotModel::Part>& parts, int alpha) const;
   void draw_scan(QPainter& painter) const;
   void draw_imu(QPainter& painter) const;
   void draw_odometry_arrows(QPainter& painter) const;
@@ -159,8 +160,6 @@ class SceneView : public QWidget {
                  const QColor& outline) const;
   void draw_box(QPainter& painter, const srf_engine::msgs::Transform& transform, const std::array<double, 3>& size,
                 const QColor& fill, const QColor& outline) const;
-  void draw_cylinder(QPainter& painter, const srf_engine::msgs::Transform& transform, double radius, double length,
-                     const QColor& fill, const QColor& outline) const;
   void draw_yaw_arrow(QPainter& painter, const QVector3D& origin, const srf_engine::msgs::Quaternion& orientation,
                       double length, const QColor& color) const;
   void draw_label(QPainter& painter, const QVector3D& position, const QString& text, const QColor& color) const;
@@ -179,9 +178,6 @@ class SceneView : public QWidget {
   QVector3D follow_target_{0.0F, 0.0F, 0.1F};
   std::deque<QVector3D> trail_;
   std::string trail_robot_;  // 보는 로봇이 바뀌면 지나온 길을 새로 시작한다
-  std::unique_ptr<srf_engine::UrdfRobot> robot_;
-  std::string robot_source_;
-  std::map<std::string, std::vector<std::array<QVector3D, 3>>> mesh_cache_;
   mutable QImage map_image_;
   mutable QImage global_costmap_image_;
   mutable QImage local_costmap_image_;

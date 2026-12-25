@@ -6,6 +6,7 @@
 #include <iostream>
 
 #include "srf_engine/app.hpp"
+#include "srf_engine/app_config.hpp"
 #include "srf_viz/tui/app.hpp"
 #include "srf_viz/tui/launch/stderr_redirect.hpp"
 #include "srf_viz/tui/terminal.hpp"
@@ -23,14 +24,20 @@ int Launcher::run() {
   }
 
   srf_engine::net::PeerNetworkOptions network;
-  network.receive_from_known_apps = true;  // 보기만 하는 App: 이 viz 에 토큰이 있어도, 토큰을 아는 로봇의 지도 · 스캔을 받는다
+  network.trust_known_apps = true;  // 보기만 하는 App: 이 viz 에 목록 (clients) 이 있어도, 공개키를 아는 로봇의 지도 · 스캔을 받는다
   network.name = "srf_viz_tui";
-  for (const auto& robot : options_.robots.empty() ? std::vector<std::string>{"127.0.0.1:9000"} : options_.robots) network.servers.emplace_back(robot, options_.token);
-  network.token = options_.peer_token;
+  for (const auto& robot : options_.robots.empty() ? std::vector<std::string>{"127.0.0.1:9000"} : options_.robots) network.servers.emplace_back(robot, options_.server_key);
+  network.secret_key = options_.secret_key;
+  try {
+    (options_.config.empty() ? srf_engine::AppConfig() : srf_engine::AppConfig::load(options_.config)).add_tool_network(network, options_.peer_port != 0, options_.security);  // security · key_file · clients · servers · apps
+  } catch (const std::exception& error) {
+    std::fprintf(stderr, "[viz-tui] %s\n", error.what());
+    return 1;
+  }
   // 뷰어는 끝점: 로봇 여러 대에 붙어도 로봇끼리 토픽을 넘겨 주는 허브가 되지 않게 (12 MB/s 를 넘겨 조종 명령이 밀렸다).
   //   --peer-port 로 다른 앱이 이 뷰어를 거쳐 로봇에 붙을 때만 중계한다
   network.relay = options_.peer_port != 0;
-  if (options_.peer_port != 0) {  // 다른 srf 앱이 이 viz 를 거쳐 로봇에 붙는다 (같은 토큰)
+  if (options_.peer_port != 0) {  // 다른 srf 앱이 이 viz 를 거쳐 로봇에 붙는다 (--config 의 network.clients 에 적은 것만, security: false 면 누구나)
     network.host = "0.0.0.0";
     network.port = options_.peer_port;
     network.announce = false;

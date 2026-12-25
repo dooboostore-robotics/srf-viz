@@ -37,7 +37,8 @@ DiagnosticsView::DiagnosticsView(srf_engine::Node& node) {
         const std::string prefix = origin.remote() && !origin.name.empty() ? "[" + origin.name + "] " : "";
         std::lock_guard<std::mutex> lock(mutex_);
         for (const auto& status : array.status) {
-          raw_[prefix + status.name] = Raw{status, Clock::now()};
+          if (status.message == srf_engine::DIAGNOSTIC_OFF) raw_.erase(prefix + status.name);  // 껐거나 노드가 끝났다: STALE 로 남기지 않는다
+          else raw_[prefix + status.name] = Raw{status, Clock::now()};
         }
       });
   aggregated_subscription_ = node.subscribe<srf_engine::msgs::DiagnosticArray>(

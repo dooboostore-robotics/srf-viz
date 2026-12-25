@@ -37,15 +37,15 @@ ServerAddress parse_server(const std::string& text) {
 
 srf_engine::net::PeerNetworkOptions peer_network_options(const VizOptions& options) {
   srf_engine::net::PeerNetworkOptions network;
-  network.receive_from_known_apps = true;  // 보기만 하는 App: 이 viz 에 토큰이 있어도, 토큰을 아는 로봇의 지도 · 스캔을 받는다
+  network.trust_known_apps = true;  // 보기만 하는 App: 이 viz 에 목록 (clients) 이 있어도, 공개키를 아는 로봇의 지도 · 스캔을 받는다
   network.name = "srf_viz";
-  network.token = options.peer_token;
+  network.secret_key = options.secret_key;
   network.relay = options.peer_port != 0;  // 다른 앱이 이 Viz 를 거쳐 붙을 때만 중계 — 아니면 로봇끼리 토픽을 넘기는 허브가 된다
   if (!options.server.empty()) {
     const ServerAddress address = parse_server(options.server);
-    network.add_server(address.host, address.port, options.token);
+    network.add_server(address.host, address.port, options.server_key);
   }
-  if (options.peer_port != 0) {  // 다른 srf 앱이 이 Viz 를 거쳐 로봇에 붙는다 (--peer-token-file) — 로봇은 한 번만 보낸다
+  if (options.peer_port != 0) {  // 다른 srf 앱이 이 Viz 를 거쳐 로봇에 붙는다 (--config 의 network.clients 에 적은 것만, security: false 면 누구나) — 로봇은 한 번만 보낸다
     network.host = "0.0.0.0";
     network.port = options.peer_port;
     network.announce = false;

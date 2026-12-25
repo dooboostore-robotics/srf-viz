@@ -29,7 +29,7 @@ struct AppLink {
 struct AppCard {
   std::string app, id;
   int protocol = 0, listen = 0;
-  bool token = false;
+  bool authenticated = false;
   std::string relay;     // core::relay_text
   std::vector<std::string> servers;
   std::vector<AppLink> links;

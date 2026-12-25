@@ -17,9 +17,10 @@ Please read and follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Getting the code
 
-This repository needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine) (`srf_engine::srf_engine`).
-CMake looks for it next to this checkout (`../srf-engine`); pass `-DSRF_ENGINE_DIR=/path/to/srf-engine`
-to use another location.
+This repository needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine) (`srf_engine::srf_engine`)
+and [srf-tf](https://github.com/dooboostore-robotics/srf-tf).
+CMake looks for them next to this checkout (`../srf-engine`, `../srf-tf`) and downloads what is missing; pass
+`-DSRF_ENGINE_DIR=/path/to/srf-engine` or `-DSRF_TF_DIR=` to use another location.
 
 ```bash
 git clone https://github.com/dooboostore-robotics/srf-engine.git
@@ -29,7 +30,7 @@ cd srf-viz
 
 ## Building and running the tests
 
-Requirements: CMake ≥ 3.25, a C++20 compiler (GCC 12+ / Clang 15+), Ninja (optional), zlib and zstd (for srf-engine), git (the terminal viewer downloads FTXUI 6 with FetchContent if it is not installed). Qt 6.4+ Widgets for the Qt viewer (skipped when Qt is not found).
+Requirements: CMake ≥ 3.25, a C++20 compiler (GCC 12+ / Clang 15+), Ninja (optional), zlib and zstd (for srf-engine), git (the terminal viewer downloads FTXUI 6.1.9 with FetchContent unless exactly that version is installed). Qt 6.4+ Widgets for the Qt viewer (skipped when Qt is not found).
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
@@ -38,11 +39,13 @@ ctest --test-dir build --output-on-failure
 ```
 
 Each viewer can be switched off: `-DSRF_BUILD_VIZ=OFF` (Qt), `-DSRF_BUILD_VIZ_WEB=OFF` (web),
-`-DSRF_BUILD_VIZ_TUI=OFF` (terminal). The tests are `srf_viz_tui_tests` (built with the terminal viewer).
+`-DSRF_BUILD_VIZ_TUI=OFF` (terminal). The tests are `srf_viz_core_tests`, `srf_viz_qt_tests`,
+`srf_viz_web_tests` and `srf_viz_tui_tests` (each viewer's are built with it), and `tests/test_*.mjs` for the web viewer's
+JavaScript, run with `node` when CMake finds it.
 For changes to the web viewer (`www/`), describe in the PR which browsers you checked.
 
-Tests use srf-engine's small test framework (`tests/test_framework.hpp` in srf-engine): write a test with
-`SRF_TEST(name) { ... }` and check with `CHECK(...)`, `CHECK_EQ(...)`, `CHECK_NEAR(...)` and friends. Tests are
+The core, Qt and terminal tests use the small framework in `tests/support/check.hpp`: write a test with
+`TEST(name) { ... }` and check with `CHECK(...)`. `tests/test_web.cpp` uses plain `assert`. Tests are
 registered with CTest, so `ctest --test-dir build` runs them all.
 
 ## Coding style
@@ -77,7 +80,7 @@ Please do **not** report security vulnerabilities in public issues — see [SECU
 
 ## Documentation
 
-[`docs/`](docs/) — [Qt viewer plugins](docs/qt-plugins.md), [terminal viewer](docs/tui.md) and [web viewer](docs/web.md).
+[`docs/`](docs/) — [architecture](docs/architecture.md), [Qt viewer plugins](docs/qt-plugins.md), [terminal viewer](docs/tui.md) and [web viewer](docs/web.md).
 
 ## License
 

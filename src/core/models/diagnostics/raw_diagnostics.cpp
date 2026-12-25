@@ -3,7 +3,10 @@
 namespace srf_viz::core {
 
 void RawDiagnostics::add(const srf_engine::msgs::DiagnosticArray& array, Clock::time_point now) {
-  for (const auto& status : array.status) statuses_[status.name] = Heard{status, now};
+  for (const auto& status : array.status) {
+    if (status.message == srf_engine::DIAGNOSTIC_OFF) statuses_.erase(status.name);  // 껐거나 노드가 끝났다: STALE 로 남기지 않는다 (diagnostic_aggregator 와 같다)
+    else statuses_[status.name] = Heard{status, now};
+  }
 }
 
 std::vector<DiagnosticsRow> RawDiagnostics::rows(const std::string& robot, Clock::time_point now) const {

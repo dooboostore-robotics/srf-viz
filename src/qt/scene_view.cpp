@@ -25,13 +25,9 @@
 #include <cstdio>
 #include <cstddef>
 #include <cstdlib>
-#include <filesystem>
-#include <fstream>
 #include <limits>
-#include <set>
 #include <utility>
 
-#include "srf_engine/app_config.hpp"
 #include "srf_engine/cloud_io.hpp"
 #include "srf_engine/math.hpp"
 
@@ -40,11 +36,6 @@ namespace srf_viz::qt {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
-
-QColor with_alpha(QColor color, int alpha) {
-  color.setAlpha(alpha);
-  return color;
-}
 
 QImage build_grid_image(const srf_engine::msgs::OccupancyGrid& grid, bool costmap) {
   const int width = static_cast<int>(grid.info.width);
@@ -78,34 +69,8 @@ QImage build_grid_image(const srf_engine::msgs::OccupancyGrid& grid, bool costma
   return image;
 }
 
-srf_engine::msgs::Transform origin_transform(const srf_engine::UrdfVisual& visual) {
-  srf_engine::msgs::Transform transform;
-  transform.translation = {visual.xyz[0], visual.xyz[1], visual.xyz[2]};
-  transform.rotation = srf_engine::math::from_rpy(visual.rpy[0], visual.rpy[1], visual.rpy[2]);
-  return transform;
-}
-
 srf_engine::msgs::Transform transform_of(const srf_engine::msgs::Pose& pose) {
   return {{pose.position.x, pose.position.y, pose.position.z}, pose.orientation};
-}
-
-QColor link_color(const std::string& name) {
-  if (name.find("wheel") != std::string::npos) {
-    return QColor(55, 58, 66);
-  }
-  if (name.find("caster") != std::string::npos) {
-    return QColor(85, 88, 96);
-  }
-  if (name.find("scan") != std::string::npos || name.find("lidar") != std::string::npos) {
-    return QColor(95, 100, 112);
-  }
-  if (name.find("camera") != std::string::npos) {
-    return QColor(70, 74, 84);
-  }
-  if (name == "base_footprint" || name == "base_link") {
-    return QColor(180, 187, 200);
-  }
-  return QColor(145, 150, 165);
 }
 
 }  // namespace
@@ -307,7 +272,7 @@ std::optional<srf_engine::msgs::PoseStamped> SceneView::robot_pose() const {
 std::optional<QVector3D> SceneView::robot_position() const {
   if (const auto pose = robot_pose()) {
     return QVector3D(static_cast<float>(pose->pose.position.x), static_cast<float>(pose->pose.position.y),
-                     static_cast<float>(pose->pose.position.z));
+                     static_cast<float>(model_.pose_in_fixed("base_link").value_or(*pose).pose.position.z));  // 높이는 몸 (드론) — base_footprint 는 바닥이다
   }
   return std::nullopt;
 }
@@ -374,31 +339,6 @@ void SceneView::draw_box(QPainter& painter, const srf_engine::msgs::Transform& t
   face(2, 6, 7, 3);  // y+
   face(0, 4, 6, 2);  // z-
   face(1, 3, 7, 5);  // z+
-}
-
-void SceneView::draw_cylinder(QPainter& painter, const srf_engine::msgs::Transform& transform, double radius, double length,
-                              const QColor& fill, const QColor& outline) const {
-  constexpr int kSegments = 16;
-  const double half = length / 2.0;
-  std::array<QVector3D, kSegments> bottom;
-  std::array<QVector3D, kSegments> top;
-  for (int i = 0; i < kSegments; ++i) {
-    const double angle = 2.0 * kPi * static_cast<double>(i) / kSegments;
-    const double x = radius * std::cos(angle);
-    const double y = radius * std::sin(angle);
-    const srf_engine::msgs::Vector3 low = srf_engine::math::apply(transform, srf_engine::msgs::Vector3{x, y, -half});
-    const srf_engine::msgs::Vector3 high = srf_engine::math::apply(transform, srf_engine::msgs::Vector3{x, y, half});
-    bottom[static_cast<std::size_t>(i)] = QVector3D(static_cast<float>(low.x), static_cast<float>(low.y), static_cast<float>(low.z));
-    top[static_cast<std::size_t>(i)] = QVector3D(static_cast<float>(high.x), static_cast<float>(high.y), static_cast<float>(high.z));
-  }
-  for (int i = 0; i < kSegments; ++i) {
-    const int next = (i + 1) % kSegments;
-    draw_face(painter, {bottom[static_cast<std::size_t>(i)], bottom[static_cast<std::size_t>(next)],
-                        top[static_cast<std::size_t>(next)], top[static_cast<std::size_t>(i)]},
-              fill, outline);
-  }
-  draw_face(painter, std::vector<QVector3D>(top.begin(), top.end()), fill, outline);
-  draw_face(painter, std::vector<QVector3D>(bottom.begin(), bottom.end()), fill, outline);
 }
 
 void SceneView::draw_yaw_arrow(QPainter& painter, const QVector3D& origin, const srf_engine::msgs::Quaternion& orientation,
@@ -639,234 +579,71 @@ void SceneView::draw_costmap(QPainter& painter, const std::shared_ptr<const srf_
   draw_grid_image(painter, *grid, image);
 }
 
-// package://<package>/<path> → packages[<package>]/<path> from the viz App's table (Context::Options::packages, usually app.yaml).
-// Meshes that are not found fall back to the URDF collision shapes.
-std::optional<std::string> SceneView::resolve_mesh_path(const std::string& filename) const {
-  const auto path = srf_engine::resolve_package_uri(model_.packages(), filename);
-  return path && std::filesystem::is_regular_file(*path) ? path : std::nullopt;
-}
-
-const std::vector<std::array<QVector3D, 3>>* SceneView::load_mesh(const srf_engine::UrdfGeometry& geometry) {
-  auto cached = mesh_cache_.find(geometry.filename);
-  if (cached != mesh_cache_.end()) {
-    return &cached->second;
-  }
-  auto& triangles = mesh_cache_[geometry.filename];
-  const auto path = resolve_mesh_path(geometry.filename);
-  if (!path) {
-    return &triangles;
-  }
-  std::ifstream file(*path, std::ios::binary);
-  if (!file) {
-    return &triangles;
-  }
-  char header[80] = {};
-  std::uint32_t count = 0;
-  file.read(header, sizeof(header));
-  file.read(reinterpret_cast<char*>(&count), sizeof(count));
-  if (!file || count == 0 || count > 500000) {
-    return &triangles;
-  }
-  constexpr float kGrid = 0.012F;  // 12mm 격자로 간소화 (QPainter 실시간 렌더)
-  std::map<std::array<int, 3>, QVector3D> points;
-  std::set<std::array<int, 9>> seen;
-  for (std::uint32_t i = 0; i < count; ++i) {
-    float record[12] = {};  // normal[3] + vertex[9]
-    std::uint16_t attribute = 0;
-    file.read(reinterpret_cast<char*>(record), sizeof(record));
-    file.read(reinterpret_cast<char*>(&attribute), sizeof(attribute));
-    if (!file) {
-      break;
+void SceneView::draw_parts(QPainter& painter, const std::vector<RobotModel::Part>& parts, int alpha) const {
+  // 부품마다 화면 행렬 = 카메라 × 부품의 자세. 메시는 제 좌표 그대로 둔다
+  std::vector<core::ScreenMatrix> screens;
+  QRectF area;
+  const double width = view_width_, height = view_height_;
+  for (const auto& part : parts) {
+    const auto& t = part.transform;
+    QMatrix4x4 pose;
+    pose.translate(static_cast<float>(t.translation.x), static_cast<float>(t.translation.y), static_cast<float>(t.translation.z));
+    pose.rotate(QQuaternion(static_cast<float>(t.rotation.w), static_cast<float>(t.rotation.x), static_cast<float>(t.rotation.y), static_cast<float>(t.rotation.z)));
+    const QMatrix4x4 clip = matrix_ * pose;
+    auto& screen = screens.emplace_back();
+    for (int c = 0; c < 4; ++c) {
+      const auto k = static_cast<std::size_t>(c);
+      screen[0][k] = (clip(0, c) + clip(3, c)) * width / 2.0;
+      screen[1][k] = (clip(3, c) - clip(1, c)) * height / 2.0;
+      screen[2][k] = clip(3, c);
     }
-    std::array<std::array<int, 3>, 3> keys{};
-    for (int vertex = 0; vertex < 3; ++vertex) {
-      const float x = record[3 + vertex * 3] * static_cast<float>(geometry.scale[0]);
-      const float y = record[4 + vertex * 3] * static_cast<float>(geometry.scale[1]);
-      const float z = record[5 + vertex * 3] * static_cast<float>(geometry.scale[2]);
-      keys[static_cast<std::size_t>(vertex)] = {static_cast<int>(std::lround(x / kGrid)),
-                                                static_cast<int>(std::lround(y / kGrid)),
-                                                static_cast<int>(std::lround(z / kGrid))};
-      if (points.find(keys[static_cast<std::size_t>(vertex)]) == points.end()) {
-        points.emplace(keys[static_cast<std::size_t>(vertex)],
-                       QVector3D(static_cast<float>(keys[static_cast<std::size_t>(vertex)][0]) * kGrid,
-                                 static_cast<float>(keys[static_cast<std::size_t>(vertex)][1]) * kGrid,
-                                 static_cast<float>(keys[static_cast<std::size_t>(vertex)][2]) * kGrid));
-      }
+    const auto bounds = part.solid->bounds();
+    for (int i = 0; bounds && i < 8; ++i) {
+      double v[3];
+      for (std::size_t r = 0; r < 3; ++r) v[r] = screen[r][0] * (i & 1 ? bounds->second : bounds->first)[0] + screen[r][1] * (i & 2 ? bounds->second : bounds->first)[1] + screen[r][2] * (i & 4 ? bounds->second : bounds->first)[2] + screen[r][3];
+      if (v[2] < 0.05) { area = QRectF(0, 0, width, height); continue; }  // 카메라에 걸친다: 화면 전체에
+      area |= QRectF(v[0] / v[2] - 1, v[1] / v[2] - 1, 2, 2);
     }
-    if (keys[0] == keys[1] || keys[1] == keys[2] || keys[0] == keys[2]) {
-      continue;
-    }
-    auto sorted = keys;
-    std::sort(sorted.begin(), sorted.end());
-    const std::array<int, 9> triangle_key{sorted[0][0], sorted[0][1], sorted[0][2],
-                                          sorted[1][0], sorted[1][1], sorted[1][2],
-                                          sorted[2][0], sorted[2][1], sorted[2][2]};
-    if (!seen.insert(triangle_key).second) {
-      continue;
-    }
-    triangles.push_back({points[keys[0]], points[keys[1]], points[keys[2]]});
   }
-  return &triangles;
+  const QRect box = area.toAlignedRect() & QRect(0, 0, view_width_, view_height_);
+  if (box.isEmpty()) return;
+  // 로봇이 덮는 만큼만, 가로 · 세로 두 배로 칠해 줄인다 (작은 나사 · 모서리가 점점이 깨지지 않게). 화면을 거의 다 덮으면 그대로
+  const int fine = box.width() * box.height() < 500000 ? 2 : 1;
+  core::PointCanvas canvas(box.width() * fine, box.height() * fine);
+  const QVector3D light = QVector3D(0.35F, -0.45F, 0.82F).normalized();
+  for (std::size_t i = 0; i < parts.size(); ++i) {
+    for (std::size_t c = 0; c < 4; ++c) screens[i][0][c] = fine * (screens[i][0][c] - box.x() * screens[i][2][c]), screens[i][1][c] = fine * (screens[i][1][c] - box.y() * screens[i][2][c]);
+    const auto& q = parts[i].transform.rotation;
+    const QVector3D local = QQuaternion(static_cast<float>(q.w), static_cast<float>(q.x), static_cast<float>(q.y), static_cast<float>(q.z)).conjugated().rotatedVector(light);
+    core::MeshLook look;
+    look.paint = {parts[i].color.rgb() & 0xffffffU, {local.x(), local.y(), local.z()}};
+    parts[i].solid->draw(screens[i], canvas, look);
+  }
+  QImage image(canvas.width, canvas.height, QImage::Format_ARGB32_Premultiplied);
+  for (int y = 0; y < canvas.height; ++y) {
+    auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));
+    for (int x = 0; x < canvas.width; ++x) line[x] = static_cast<QRgb>(canvas.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(canvas.width) + static_cast<std::size_t>(x)].load(std::memory_order_relaxed));
+  }
+  painter.save();
+  painter.setOpacity(alpha / 255.0);  // 다 그린 그림을 한 번에 비친다: 겹친 부품이 진해지지 않는다
+  painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+  painter.drawImage(QRectF(box), image);
+  painter.restore();
 }
 
 void SceneView::draw_robot(QPainter& painter) {
-  const auto description = model_.robot_description();
-  if (description) {
-    if (!robot_ || robot_source_ != description->data) {
-      robot_source_ = description->data;
-      try {
-        robot_ = std::make_unique<srf_engine::UrdfRobot>(srf_engine::parse_urdf(robot_source_));
-        mesh_cache_.clear();
-      } catch (const srf_engine::UrdfError&) {
-        robot_.reset();
-      }
-    }
-  }
-
-  struct MeshFace {
-    float depth = 0.0F;
-    QPolygonF polygon;
-    QColor color;
+  const auto lookup = [this](const std::string& link) -> std::optional<srf_engine::msgs::Transform> {
+    const auto at = model_.transform_in_fixed(link);
+    return at ? std::optional(at->transform) : std::nullopt;
   };
-  std::vector<MeshFace> mesh_faces;
-  const QVector3D light = QVector3D(0.35F, -0.45F, 0.82F).normalized();
-
-  bool drew = false;
-  if (robot_) {
-    for (const auto& link : robot_->links) {
-      const auto link_tf = model_.transform_in_fixed(link.name);
-      if (!link_tf) {
-        continue;
-      }
-      bool drew_link = false;
-      for (const auto& geometry : link.visuals) {
-        if (geometry.geometry.type == srf_engine::UrdfGeometryType::None) {
-          continue;
-        }
-        if (geometry.geometry.type == srf_engine::UrdfGeometryType::Mesh) {
-          const auto* triangles = load_mesh(geometry.geometry);
-          if (triangles == nullptr || triangles->empty()) {
-            continue;
-          }
-          const srf_engine::msgs::Transform transform = srf_engine::math::compose(link_tf->transform, origin_transform(geometry));
-          QColor base = link_color(link.name);
-          if (!geometry.material.empty()) {
-            const auto material = robot_->materials.find(geometry.material);
-            if (material != robot_->materials.end()) {
-              base = QColor::fromRgbF(static_cast<float>(material->second[0]),
-                                      static_cast<float>(material->second[1]),
-                                      static_cast<float>(material->second[2]),
-                                      static_cast<float>(material->second[3]));
-            }
-          }
-          base = base.lighter(165);
-          for (const auto& triangle : *triangles) {
-            std::array<QVector3D, 3> world{};
-            QPolygonF polygon;
-            bool visible = true;
-            for (int i = 0; i < 3; ++i) {
-              const srf_engine::msgs::Vector3 point =
-                  srf_engine::math::apply(transform, srf_engine::msgs::Vector3{triangle[static_cast<std::size_t>(i)].x(),
-                                                         triangle[static_cast<std::size_t>(i)].y(),
-                                                         triangle[static_cast<std::size_t>(i)].z()});
-              world[static_cast<std::size_t>(i)] =
-                  QVector3D(static_cast<float>(point.x), static_cast<float>(point.y), static_cast<float>(point.z));
-              const Projected projected = project(world[static_cast<std::size_t>(i)]);
-              if (!projected.visible) {
-                visible = false;
-                break;
-              }
-              polygon << projected.point;
-            }
-            if (!visible) {
-              continue;
-            }
-            const QVector3D normal = QVector3D::crossProduct(world[1] - world[0], world[2] - world[0]).normalized();
-            const float shade = 0.42F + 0.58F * std::abs(QVector3D::dotProduct(normal, light));
-            const QVector4D clip = matrix_ * QVector4D((world[0] + world[1] + world[2]) / 3.0F, 1.0F);
-            const float depth = clip.z() / std::max(clip.w(), 1e-6F);
-            QColor color = base;
-            color.setRedF(std::clamp(color.redF() * shade, 0.0F, 1.0F));
-            color.setGreenF(std::clamp(color.greenF() * shade, 0.0F, 1.0F));
-            color.setBlueF(std::clamp(color.blueF() * shade, 0.0F, 1.0F));
-            color.setAlpha(235);
-            mesh_faces.push_back(MeshFace{depth, polygon, color});
-          }
-          drew_link = true;
-          continue;
-        }
-        const srf_engine::msgs::Transform transform = srf_engine::math::compose(link_tf->transform, origin_transform(geometry));
-        const QColor base = link_color(link.name);
-        const QColor fill = with_alpha(base, 150);
-        const QColor outline = with_alpha(base.lighter(140), 230);
-        if (geometry.geometry.type == srf_engine::UrdfGeometryType::Box) {
-          draw_box(painter, transform, geometry.geometry.size, fill, outline);
-        } else if (geometry.geometry.type == srf_engine::UrdfGeometryType::Cylinder) {
-          draw_cylinder(painter, transform, geometry.geometry.radius, geometry.geometry.length, fill, outline);
-        } else if (geometry.geometry.type == srf_engine::UrdfGeometryType::Sphere) {
-          draw_box(painter, transform,
-                   {geometry.geometry.radius * 2.0, geometry.geometry.radius * 2.0, geometry.geometry.radius * 2.0},
-                   fill, outline);
-        }
-        drew_link = true;
-      }
-      if (!drew_link) {
-        const auto& geometries = !link.collisions.empty() ? link.collisions : link.visuals;
-        for (const auto& geometry : geometries) {
-          if (geometry.geometry.type == srf_engine::UrdfGeometryType::None || geometry.geometry.type == srf_engine::UrdfGeometryType::Mesh) {
-            continue;
-          }
-          const srf_engine::msgs::Transform transform = srf_engine::math::compose(link_tf->transform, origin_transform(geometry));
-          const QColor base = link_color(link.name);
-          const QColor fill = with_alpha(base, 150);
-          const QColor outline = with_alpha(base.lighter(140), 230);
-          if (geometry.geometry.type == srf_engine::UrdfGeometryType::Box) {
-            draw_box(painter, transform, geometry.geometry.size, fill, outline);
-          } else if (geometry.geometry.type == srf_engine::UrdfGeometryType::Cylinder) {
-            draw_cylinder(painter, transform, geometry.geometry.radius, geometry.geometry.length, fill, outline);
-          } else if (geometry.geometry.type == srf_engine::UrdfGeometryType::Sphere) {
-            draw_box(painter, transform,
-                     {geometry.geometry.radius * 2.0, geometry.geometry.radius * 2.0, geometry.geometry.radius * 2.0},
-                     fill, outline);
-          }
-          drew = true;
-        }
-      }
-      if (enabled("collision")) {
-        for (const auto& geometry : link.collisions) {
-          if (geometry.geometry.type == srf_engine::UrdfGeometryType::None || geometry.geometry.type == srf_engine::UrdfGeometryType::Mesh) {
-            continue;
-          }
-          const srf_engine::msgs::Transform transform = srf_engine::math::compose(link_tf->transform, origin_transform(geometry));
-          const QColor fill(255, 176, 80, 34);
-          const QColor outline(255, 190, 100, 180);
-          if (geometry.geometry.type == srf_engine::UrdfGeometryType::Box) {
-            draw_box(painter, transform, geometry.geometry.size, fill, outline);
-          } else if (geometry.geometry.type == srf_engine::UrdfGeometryType::Cylinder) {
-            draw_cylinder(painter, transform, geometry.geometry.radius, geometry.geometry.length, fill, outline);
-          } else if (geometry.geometry.type == srf_engine::UrdfGeometryType::Sphere) {
-            draw_box(painter, transform,
-                     {geometry.geometry.radius * 2.0, geometry.geometry.radius * 2.0, geometry.geometry.radius * 2.0},
-                     fill, outline);
-          }
-        }
-      }
-      drew = drew || drew_link;
-    }
+  const auto parts = model_.robot_model().visuals(lookup);
+  draw_parts(painter, parts, 255);
+  if (enabled("collision")) {
+    draw_parts(painter, model_.robot_model().collisions(lookup), 70);
   }
-  std::sort(mesh_faces.begin(), mesh_faces.end(),
-            [](const MeshFace& a, const MeshFace& b) { return a.depth > b.depth; });
-  painter.setPen(Qt::NoPen);
-  for (const auto& face : mesh_faces) {
-    painter.setBrush(face.color);
-    painter.drawPolygon(face.polygon);
-  }
-  painter.setBrush(Qt::NoBrush);
-  if (!drew) {
-    const auto pose = robot_pose();
-    if (pose) {
-      const srf_engine::msgs::Transform t = transform_of(pose->pose);
-      draw_box(painter, t, {0.3, 0.3, 0.12}, QColor(170, 178, 195, 150), QColor(220, 225, 235, 220));
+  if (parts.empty()) {
+    if (const auto pose = robot_pose()) {
+      draw_box(painter, transform_of(pose->pose), {0.3, 0.3, 0.12}, QColor(170, 178, 195, 150), QColor(220, 225, 235, 220));
     }
   }
   const auto base = model_.transform_in_fixed("base_footprint");
@@ -1232,6 +1009,7 @@ void SceneView::paintEvent(QPaintEvent* event) {
     fps_clock_.restart();
   }
   draw_hud(painter);
+  model_.robot_model().draw_note(painter, rect());
 }
 
 void SceneView::add_overlay(Overlay overlay) {
@@ -1405,6 +1183,18 @@ void SceneView::draw_arm_preview(QPainter& painter) const {
     const srf_engine::msgs::Vector3 moved = srf_engine::math::apply(base->transform, point);
     return QVector3D(static_cast<float>(moved.x), static_cast<float>(moved.y), static_cast<float>(moved.z));
   };
+
+  // 유령 팔: 계획 · 미리보기 자세의 링크를 같은 메시로 비쳐 보인다
+  const auto posed = model_.robot_model().posed_links(arm_preview_.links);
+  auto ghost = model_.robot_model().visuals([&](const std::string& link) -> std::optional<srf_engine::msgs::Transform> {
+    const auto found = posed.find(link);
+    return found == posed.end() ? std::nullopt : std::optional(srf_engine::math::compose(base->transform, found->second));
+  });
+  for (auto& part : ghost) part.color = QColor(106, 169, 255);
+  draw_parts(painter, ghost, 90);
+
+  for (const auto& [box, size] : arm_preview_.touch_boxes)
+    draw_box(painter, srf_engine::math::compose(base->transform, box), size, QColor(255, 179, 107, 36), QColor(255, 179, 107, 230));
 
   const QColor arm_color(90, 205, 255, 220);
   const QColor joint_color(190, 235, 255, 245);

@@ -2,9 +2,60 @@
 
 # srf-viz — SRF 뷰어
 
-[SRF](https://github.com/dooboostore-robotics/srf#readme) 로봇용 뷰어 세 가지: **Qt** 데스크톱 뷰어(3D 와 2D 지도), SSH 로도 쓸 수 있는 **터미널** 뷰어, `:8080` 으로 어떤 브라우저에든 띄워 주는 **웹** 뷰어. 셋 다 srf 의 [PeerNetwork](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md) 로 로봇(또는 시뮬레이터)에 붙어서, 로봇이 publish 하는 것만 그린다 — TF, URDF, 지도, costmap, scan, 경로, 로그. 모든 패널과 탭은 plugin 이다.
+**로봇이 보는 것을, 나도 본다.** 같은 로봇을 세 곳에서 본다: 브라우저, 데스크톱 창, SSH로 붙은 터미널(글자). [소개 페이지](https://dooboostore-robotics.github.io/viz).
 
-![시뮬레이터(왼쪽, ground truth)와 Qt 뷰어(오른쪽, 로봇이 publish 한 topic)](docs/images/vnc.png)
+![웹 뷰어에서 로봇이 둘러볼수록 방의 3D 지도가 채워진다](docs/images/front/hero.gif)
+
+*로봇이 지도를 만드는 동안 웹 뷰어가 바로 그린다. 시뮬레이션.*
+
+| 브라우저에서 | 데스크톱에서 | SSH로 |
+|---|---|---|
+| <img src="docs/images/front/web.jpg" width="250" alt="웹 뷰어의 방 3D 지도"> | <img src="docs/images/front/qt.jpg" width="250" alt="Qt 뷰어의 3D 지도, 구역, costmap"> | <img src="docs/images/front/tui.jpg" width="250" alt="글자로 그린 지도와 라이다"> |
+| 2D · 3D 지도, 카메라, 조종을 한 페이지에서 본다. 로봇 하나든 여럿이든 된다. 보는 기기에는 아무것도 깔지 않는다. | Qt 뷰어는 지도, costmap, 구역, 로봇 모델, 3D 화면, 로그를 창 하나에 보여 준다. | 터미널 뷰어는 지도와 라이다를 글자로 그린다. 화면이 없는 로봇 안에서 바로 쓴다. |
+
+## 해 보기: 로봇이 달리는 것을 본다
+
+뷰어 옆에 시뮬레이터를 받아 로봇을 하나 켜고, 두 곳에서 본다:
+
+```bash
+git clone https://github.com/dooboostore-robotics/srf-viz.git
+git clone https://github.com/dooboostore-robotics/srf-simulator.git
+for p in srf-viz srf-simulator; do
+  cmake -S $p -B $p/build -DCMAKE_BUILD_TYPE=Release && cmake --build $p/build -j 4
+done
+
+# terminal 1: a robot drives for 10 minutes, and the desktop window
+./srf-simulator/build/srf_simulator --headless --server 9000 --duration 600 &
+./srf-viz/build/qt/srf_viz_app --server 127.0.0.1:9000
+
+# terminal 2: the same robot in text
+./srf-viz/build/tui/srf_viz_tui --robot 127.0.0.1:9000
+```
+
+창과 터미널에 같은 로봇, 지도, 라이다가 나온다. 터미널에서 `?`는 키 목록, `q`는 끝내기다.
+
+먼저 [준비물](#1-준비물)을 깐다. 브라우저로 보려면 [웹 뷰어](#웹-뷰어)를 본다: 이 저장소의 프로그램만으로는 토픽, 앱, 빈 격자가 나온다. 지도와 주행 패널은 다른 라이브러리의 플러그인이 더하고, [srf-examples](https://github.com/dooboostore-robotics/srf-examples/blob/main/README_KO.md)가 그렇게 쓴다.
+
+## 무엇이 들어 있나
+
+[SRF](https://github.com/dooboostore-robotics/srf/blob/main/README_KO.md) 로봇용 뷰어 세 가지: **Qt** 데스크톱 뷰어(3D 와 2D 지도), SSH 로도 쓸 수 있는 **터미널** 뷰어, `:8080` 으로 어떤 브라우저에든 띄워 주는 **웹** 뷰어. 셋 다 srf 의 [PeerNetwork](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md) 로 로봇(또는 시뮬레이터)에 붙어서, 로봇이 publish 하는 것만 그린다 — TF, URDF, 지도, costmap, scan, 경로, 로그. 모든 패널과 탭은 plugin 이다.
+
+![시뮬레이터(왼쪽, ground truth)와 Qt 뷰어(오른쪽, 로봇이 publish 한 토픽)](docs/images/vnc.png)
+
+## 흐름
+
+```mermaid
+flowchart LR
+    R["로봇<br/>srf-engine 앱"] <-->|"토픽 · 서비스"| Q["Qt 뷰어"]
+    R <-->|"토픽 · 서비스"| T["터미널 뷰어"]
+    R <-->|"토픽 · 서비스"| G["웹 게이트웨이<br/>srf_viz_web"]
+    G <-->|"WebSocket"| B["브라우저"]
+    P["플러그인<br/>패널 · 탭"] -.-> Q
+    P -.-> T
+    P -.-> G
+```
+
+셋이 나눠 쓰는 것, 스레드, 토픽 하나와 명령 하나가 처음부터 끝까지 가는 길: [architecture](docs/architecture_KO.md) (영어).
 
 ## 시작하기
 
@@ -12,20 +63,20 @@
 
 ### 1. 준비물
 
-CMake 3.25 이상, C++20 컴파일러, git, zlib · zstd(srf-engine 용). 웹 뷰어와 터미널 뷰어는 그 밖에 필요한 게 없다. Qt 뷰어는 Qt 6.4 이상이 필요하고, 없으면 건너뛴다.
+CMake 3.25 이상, C++20 컴파일러, git, zlib · zstd · libsodium(srf-engine 용). 웹 뷰어와 터미널 뷰어는 그 밖에 필요한 게 없다. Qt 뷰어는 Qt 6.4 이상이 필요하고, 없으면 건너뛴다.
 
 **macOS** — Xcode Command Line Tools(컴파일러, git, zlib)와 [Homebrew](https://brew.sh):
 
 ```bash
 xcode-select --install
-brew install cmake zstd
+brew install cmake zstd libsodium
 brew install qt        # optional: the Qt viewer
 ```
 
 **Ubuntu 24.04 / 26.04**:
 
 ```bash
-sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev
+sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev libsodium-dev
 sudo apt install -y qt6-base-dev        # optional: the Qt viewer
 ```
 
@@ -43,7 +94,7 @@ git clone https://github.com/dooboostore-robotics/srf-viz.git && cd srf-viz
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 ```
 
-srf-viz 는 [srf-engine](https://github.com/dooboostore-robotics/srf-engine) 이 필요하다. 이 repo 옆에 checkout 이 있으면(`../srf-engine`, 또는 `-DSRF_ENGINE_DIR=/path`) 그걸 쓰고, 없으면 첫 configure 때 GitHub 에서 받아 온다(`-DSRF_ENGINE_GIT_TAG=main`). [srf-tf](https://github.com/dooboostore-robotics/srf-tf)(TF 버퍼와 broadcaster)도 같은 방식이다(`../srf-tf`, `-DSRF_TF_DIR=`). 터미널 뷰어용 [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 6 도 설치돼 있지 않으면 내려받으므로, 첫 configure 에는 네트워크가 필요하다. Qt 가 없으면 `srf-viz: Qt6 not found — skipping the Qt viewer` 를 출력하고 나머지를 빌드한다. 빌드를 빠르게 하려면 `-G Ninja` 를 붙인다(`brew install ninja` / `sudo apt install ninja-build`).
+srf-viz 는 [srf-engine](https://github.com/dooboostore-robotics/srf-engine) 이 필요하다. 이 repo 옆에 checkout 이 있으면(`../srf-engine`, 또는 `-DSRF_ENGINE_DIR=/path`) 그걸 쓰고, 없으면 첫 configure 때 GitHub 에서 받아 온다(`-DSRF_ENGINE_GIT_TAG=main`). [srf-tf](https://github.com/dooboostore-robotics/srf-tf)(TF 버퍼와 broadcaster)도 같은 방식이다(`../srf-tf`, `-DSRF_TF_DIR=`). 터미널 뷰어용 [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 6.1.9 도 바로 그 버전이 설치돼 있지 않으면 내려받으므로, 첫 configure 에는 네트워크가 필요하다. Qt 가 없으면 `srf-viz: Qt6 not found — skipping the Qt viewer` 를 출력하고 나머지를 빌드한다. 빌드를 빠르게 하려면 `-G Ninja` 를 붙인다(`brew install ninja` / `sudo apt install ninja-build`).
 
 | 옵션 | 기본값 | 빌드 대상 |
 |---|---|---|
@@ -63,7 +114,7 @@ cmake --build build -j 4
 ctest --test-dir build --output-on-failure
 ```
 
-`100% tests passed, 0 tests failed out of 2` 가 나와야 한다(`srf_viz_web_tests`: HTTP, WebSocket, JSON RPC, `srf_viz_tui_tests`: 터미널 화면).
+`100% tests passed` 가 나와야 한다: `srf_viz_core_tests`, `srf_viz_qt_tests`, `srf_viz_web_tests`(HTTP, WebSocket, JSON RPC), `srf_viz_tui_tests`(터미널 화면), 그리고 웹 페이지의 계산을 보는 `srf_viz_*_js` 아홉. Qt 가 없으면 Qt 시험이, `node` 가 없으면 그 아홉이 빠진다.
 
 ### 6. 실행해 보기
 
@@ -71,7 +122,7 @@ ctest --test-dir build --output-on-failure
 ./build/web/srf_viz_web --port 8080
 ```
 
-`[viz-web] http://localhost:8080/  (robot 127.0.0.1:9000)` 이 출력된다. 브라우저에서 <http://localhost:8080/> 을 열면 패널과 빈 grid 가 있는 뷰어 페이지가 뜬다 — `127.0.0.1:9000` (기본값, 아직 거기서 돌고 있는 건 없다)의 로봇을 기다리는 상태다. Ctrl-C 로 멈춘다. 로봇을 보려면 peer 연결을 받는 로봇을 띄우고 `--robot HOST:PORT` 로 뷰어가 그쪽을 보게 한다 — 예를 들어 [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator#getting-started) 데모:
+`[viz-web] http://localhost:8080/  (robot 127.0.0.1:9000)` 이 출력된다. 브라우저에서 <http://localhost:8080/> 을 열면 패널과 빈 grid 가 있는 뷰어 페이지가 뜬다 — `127.0.0.1:9000` (기본값, 아직 거기서 돌고 있는 건 없다)의 로봇을 기다리는 상태다. Ctrl-C 로 멈춘다. 로봇을 보려면 peer 연결을 받는 로봇을 띄우고 `--robot HOST:PORT` 로 뷰어가 그쪽을 보게 한다 — 예를 들어 [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator/blob/main/README_KO.md#시작하기) 데모:
 
 ```
 ./build/srf_simulator --server 9000                             # in srf-simulator
@@ -118,55 +169,58 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 - **`srf-viz: Qt6 not found — skipping the Qt viewer`** — Qt 를 설치하고(`brew install qt` / `sudo apt install qt6-base-dev`) 다시 configure 한다. Homebrew 가 아닌 CMake 를 쓰면 Qt 위치를 알려 준다: `-DCMAKE_PREFIX_PATH="$(brew --prefix qt)"`.
 - **첫 configure 가 `srf_engine` 이나 `ftxui` 에서 멈추거나 실패한다** — GitHub 에서 clone 하는 중이다. 네트워크/proxy 를 확인하거나, srf-engine checkout 을 이 repo 옆에 둔다(`git clone https://github.com/dooboostore-robotics/srf-engine.git ../srf-engine`).
 - **`web: bind 실패` 로 종료된다** — 8080 포트를 이미 누가 쓰고 있다. `--port 8081` 을 쓴다.
-- **`--robot` 을 줬는데 페이지가 뜨고 계속 비어 있다** — 로봇이 그 주소에서 listen 하고 있지 않거나(서버 포트가 필요하다, 예: 시뮬레이터의 `--server 9000`), token 을 쓰고 있다(`--token-file`).
+- **`--robot` 을 줬는데 페이지가 뜨고 계속 비어 있다** — 로봇이 그 주소에서 listen 하고 있지 않거나(서버 포트가 필요하다, 예: 시뮬레이터의 `--server 9000`), 목록에 있는 App 만 받는다(`--key-file`, `--server-key`. 어느 키를 거절했는지는 로봇의 로그에 있다).
 - **`CMake 3.25 or higher is required`** — [Kitware 의 APT 저장소](https://apt.kitware.com/)나 `pip install cmake` 로 더 새 CMake 를 설치한다.
 - **빌드 중에 머신이 극도로 느려지거나 컴파일러가 kill 된다** — 기본 Makefile generator 에서 숫자 없는 `-j` 는 모든 컴파일 작업을 한꺼번에 시작한다. 그래서 여기 빌드 명령은 `-j 4` 로 적었다. 코어와 RAM 이 더 있으면 숫자를 올리거나(작업당 약 1 GB), 알아서 적당한 수를 고르는 `-G Ninja` 로 configure 한다.
 
 ## Qt 뷰어
 
-데스크톱 뷰어(Qt6 Widgets): TF, URDF mesh, map/costmap, scan, 경로, 로그, plugin 패널(`diagnostics`, `apps` — 기본 목록; [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) 의 `teleop`, [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent) 의 `resources`, [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins) 의 `slam` 과 `navigation`, [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation#viewer-plugin) 의 `manipulator`), remote 모드.
+데스크톱 뷰어(Qt6 Widgets): TF, URDF mesh, map/costmap, scan, 경로, 로그, plugin 패널(`diagnostics`, `apps` — 기본 목록; [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) 의 `teleop`, [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent) 의 `resources`, [srf-nav](https://github.com/dooboostore-robotics/srf-nav/blob/main/README_KO.md#뷰어-플러그인) 의 `slam` 과 `navigation`, [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation/blob/main/README_KO.md#뷰어-플러그인) 의 `moveit` 과 `manipulator`), remote 모드.
 
 ```bash
 ./build/qt/srf_viz_app --server 127.0.0.1:9000     # attach to a robot; --plugins a,b,… · --tab 3d|map|moveit
 ```
 
+그 밖에: `--fixed-frame F`(`odom`), `--no-plugins`, `--distance M`(3D 카메라), `--screenshot FILE` 과 `--duration SECONDS`(그 시간 뒤에 창을 저장하고 끝낸다), `--peer-port PORT`. 모르는 옵션은 무시한다.
+
 | 입력 | 동작 |
 |---|---|
-| `F` | 로봇 따라가기 |
-| `C` | 전체 보기 카메라 |
+| `F` | 로봇 따라가기 (높이도) |
+| `C` 나 `R` | 전체 보기 카메라 |
+| `Delete` | 지나온 길 지우기 |
 | `Ctrl+[` / `Ctrl+]` | 왼쪽 / 오른쪽 패널 접기 · 펼치기 |
 | 목표 도구: 끌기 · 표식 끌기(`Shift` / `Ctrl`) · `Enter` | 로봇의 지금 높이에 3D 목표를 놓고 방향 지정 · 옮기기(높이 / 방향) · 보내기 |
 | 드래그 · 휠 | 회전 · 이동 · 확대/축소 |
 
-![recycling-ws 시뮬레이터에 붙은 Qt 뷰어: 지도, costmap, 로봇 모델, teleop 패널](docs/images/qt.jpg)
+![multi-control-ws 시뮬레이터에 붙은 Qt 뷰어: 지도, costmap, 구역·마커, 로봇 모델, SLAM 패널](docs/images/qt.jpg)
 
 costmap 표시를 켜면 `<global|local>_costmap/costmap_voxels`(`PointCloud2`)도 그린다: 장애물 점은 자홍 껍질, 팽창은 옅은 안개(CPU 로 그리며 깊이 정렬 없음). HUD 에 로봇의 `x y z yaw` 가 나온다. 목표 표식을 받아 보내는 것은 내비게이션 패널(srf-nav)이다.
 
-패널: [docs/qt-plugins.md](docs/qt-plugins.md).
+패널: [docs/qt-plugins.md](docs/qt-plugins_KO.md).
 
 ## 웹 뷰어
 
 ```bash
-./build/simulator/srf_simulator --server 9000 &   # srf-simulator (or any robot) accepting peer connections on 9000
+./build/srf_simulator --server 9000 &   # srf-simulator (or any robot) accepting peer connections on 9000
 ./build/web/srf_viz_web --robot 127.0.0.1:9000 --port 8080
 # browser: http://localhost:8080/
 ```
 
-기본은 이 PC 에서만 열린다. 휴대폰이나 다른 PC 에서 보려면 `--bind 0.0.0.0` 을 더하고, 터미널에 나온 주소를 열어 PIN 6 자리를 넣는다 (켤 때마다 바뀐다). 암호화하지 않는 HTTP 라 같은 망에서 엿들을 수 있다: 믿지 못하는 망에서는 SSH 터널을 쓴다 — [docs/web.md](docs/web.md#opening-it-from-another-device).
+기본은 이 PC 에서만 열린다. 휴대폰이나 다른 PC 에서 보려면 `--bind 0.0.0.0` 을 더하고, 터미널에 나온 주소를 열어 PIN 6 자리를 넣는다 (켤 때마다 바뀐다). 암호화하지 않는 HTTP 라 같은 망에서 엿들을 수 있다: 믿지 못하는 망에서는 SSH 터널을 쓴다 — [docs/web.md](docs/web_KO.md#다른-기기에서-열기).
 
-![웹 뷰어 2D: 구역·마커가 있는 recycling-ws 지도, 로봇, scan, plugin 패널](docs/images/web-2d.jpg)
+![웹 뷰어 2D: 구역·마커가 있는 저장된 지도, 로봇, 경로, scan, teleop 패널](docs/images/web-2d.jpg)
 
 ![웹 뷰어 3D: 같은 로봇의 URDF mesh, TF, 지도 점](docs/images/web-3d.jpg)
 
-**로봇 여러 대를 한 뷰어에서**: `이름#id` 꼬리표가 붙은 로봇마다 상태를 따로 들고, 패널은 고른 로봇을 따라가며, **2D 맵 / 3D 맵** 화면은 모든 로봇을 지도 하나 위에 그린다. 왼쪽 아래 로봇 표에서 로봇마다 TF · Scan · Points · 모델 · Plan · Local · Trail · 마커를 따로 켜고 끈다 — [docs/web.md](docs/web.md#multiple-robots-2d-맵--3d-맵), [multi-control-ws](https://github.com/dooboostore-robotics/srf-examples/tree/main/multi-control-ws).
+**로봇 여러 대를 한 뷰어에서**: `이름#id` 꼬리표가 붙은 로봇마다 상태를 따로 들고, 패널은 고른 로봇을 따라가며, **2D 맵 / 3D 맵** 화면은 모든 로봇을 지도 하나 위에 그린다. 왼쪽 아래 로봇 표에서 로봇마다 TF · Scan · Points · 모델 · Plan · Local · Trail · 마커를 따로 켜고 끈다 — [docs/web.md](docs/web_KO.md#로봇-여러-대-2d-맵--3d-맵), [multi-control-ws](https://github.com/dooboostore-robotics/srf-examples/tree/main/examples/multi-control-ws).
 
 ![웹 뷰어: 지도 하나 위의 두 로봇과 로봇별 표시 표](docs/images/multi-robot-2d.png)
 
 웹의 3D 점(지도, 3D 지도 표면, 포인트 클라우드)은 WebGL(GPU)로 그리고, WebGL 이 없으면 Canvas 2D 로 그린다. 3D 지도는 칸을 채운 상자, voxel, 면으로도 볼 수 있다 (`Style`: `Points` · `Boxes` · `Voxels` · `Mesh`, `Size`, `Min points`). 로봇을 모는 것 (패널과 W/A/S/D 키) 은 [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) 의 `teleop` plugin 이고, 여기의 단독 뷰어에는 없다.
 
-작은 C++ gateway(Qt 없음)가 페이지를 서비스하고, topic·명령·JSON RPC 를 WebSocket 으로 중계한다. 모든 패널은 JS plugin(`www/plugins/*.js`)이고 C++ 쪽 짝인 `srf_viz::web::VizWebPlugin` 이 있다. 이 클래스의 `configure()` 가 패널에 필요한 topic, RPC, static 폴더를 추가한다 — Qt plugin, 터미널 plugin 과 같은 구조다. 자세한 내용: [docs/web.md](docs/web.md#the-c-side--vizwebplugin).
+작은 C++ gateway(Qt 없음)가 페이지를 서비스하고, 토픽·명령·JSON RPC 를 WebSocket 으로 중계한다. 모든 패널은 JS plugin(`www/plugins/*.js`)이고 C++ 쪽 짝인 `srf_viz::web::VizWebPlugin` 이 있다. 이 클래스의 `configure()` 가 패널에 필요한 토픽, RPC, static 폴더를 추가한다 — Qt plugin, 터미널 plugin 과 같은 구조다. 자세한 내용: [docs/web.md](docs/web_KO.md#c-쪽--vizwebplugin).
 
-코어 페이지는 격자만 그린다. 지도 위 레이어는 데이터를 가진 라이브러리의 표시 플러그인이다 — `map` (srf-map), costmap · 경로 · 목표 (srf-nav `navigation`), `tf` 와 로봇 모델 (srf-tf), `odometry` (srf-localization), 레이저 scan (lds03-srf). 그래서 `srf_viz_web` 만 띄우면 로봇에 붙어도 빈 격자이고, 프로젝트 게이트웨이가 필요한 플러그인을 등록한다 ([recycling-ws/viz/web/main.cpp](https://github.com/dooboostore-robotics/srf-examples/blob/main/recycling-ws/viz/web/main.cpp) 참고).
+코어 페이지는 격자만 그린다. 지도 위 레이어는 데이터를 가진 라이브러리의 표시 플러그인이다 — `map` (srf-map), costmap · 경로 · 목표 (srf-nav `navigation`), `tf` 와 로봇 모델 (srf-tf), `odometry` (srf-localization), 레이저 scan (lds03-srf). 그래서 `srf_viz_web` 만 띄우면 로봇에 붙어도 빈 격자이고, 프로젝트 게이트웨이가 필요한 플러그인을 등록한다 ([recycling-ws/viz/web/main.cpp](https://github.com/dooboostore-robotics/srf-examples/blob/main/examples/recycling-ws/viz/web/main.cpp) 참고).
 
 ## 터미널 뷰어 (SSH 로도 동작)
 
@@ -174,37 +228,21 @@ costmap 표시를 켜면 `<global|local>_costmap/costmap_voxels`(`PointCloud2`)�
 ./build/tui/srf_viz_tui --robot 127.0.0.1:9000      # ? keys · q to quit
 ```
 
-모든 기능은 plugin 이다: `map`, `topics`, `log`, `diagnostics`, `apps`. 라이브러리 기능 (텔레옵 · 주행 · SLAM · TF · odom · 마커 · 자원 · 장치) 은 각 라이브러리의 `viz/tui` 에서 온다. `?` 로 지금 화면의 키를 본다. [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 로 그린다. FTXUI 6 이상이 설치돼 있지 않으면 빌드할 때 받아 온다. plugin 을 만들려면 [docs/tui.md](docs/tui.md) 를 본다.
+모든 기능은 plugin 이다: `map`, `topics`, `log`, `diagnostics`, `apps`. 라이브러리 기능 (텔레옵 · 주행 · SLAM · TF · odom · 마커 · 자원 · 장치) 은 각 라이브러리의 `viz/tui` 에서 온다. `?` 로 지금 화면의 키를 본다. [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 로 그린다. FTXUI 6.1.9 가 설치돼 있지 않으면 configure 할 때 받아 온다. plugin 을 만들려면 [docs/tui.md](docs/tui_KO.md) 를 본다.
 
-```text
- srf  ● 연결됨 127.0.0.1:9000                                                                   1-9 탭 · q 종료
-토픽│주행│로그│진단
-────┴────┴────┴─────────────────────────────────────────────────────────────────────────────────────────────────
- 전체 OK · diagnostics_agg · ↑↓/jk 로 고르기
-───────────────────────────────────────────────────────────────────────────────────┬────────────────────────────
- OK    Nodes OK                                                                    │ Nodes
-   OK    node/arm_servo publisher 2 · service 5 · subscriber 5                     ├────────────────────────────
-   OK    node/behavior_server publisher 1 · service 5 · subscriber 1               │ 값 없음
-   OK    node/bt_navigator action_server 2 · publisher 2 · service 5 · subscriber 2│
-   OK    node/cartographer_node publisher 4 · service 5 · subscriber 5             │
-   OK    node/collision_monitor publisher 4 · service 5 · subscriber 6             │
-   OK    node/controller_manager action_server 1 · publisher 6 · service 9 · subscr│
-   OK    node/controller_server action_server 1 · publisher 2 · service 5 · subscri│
-   OK    node/depth_processor publisher 5 · service 5 · subscriber 4               │
-   …
-```
+![터미널 뷰어: 왼쪽에 App 과 토픽, 가운데에 scan 이 얹힌 2D 지도, 오른쪽에 plugin 탭](docs/images/tui.png)
 
-*recycling-ws 시뮬레이터에 붙은 터미널 뷰어의 진단 탭.*
+*multi-control-ws 시뮬레이터에 붙은 화면.*
 
 ### 진단 패널 (Qt · 터미널 · 웹)
 
-![웹 뷰어 진단 패널: 전체 상태와 모든 node](docs/images/web-diagnostics.jpg)
+![웹 뷰어 진단 패널: 전체 상태와 모든 노드](docs/images/web-diagnostics.jpg)
 
-세 뷰어 모두 `diagnostics` 패널이 있다. `diagnostics_toplevel_state`(전체 수준)와 `diagnostics_agg` 의 status 를 묶어서 보여 준다 — [diagnostic_aggregator](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/diagnostic_aggregator.md) 가 돌 때. 없으면 `diagnostics` 를 직접 모아 이름별 최신 값을 쓰고, 15 초 동안 갱신이 없으면 STALE 로 표시한다. 항목을 열면 값이 나온다. node(`node/<name>`)면 무엇을 publish·subscribe·제공·호출하는지, action, parameter 값이다. 관련 코드는 모두 [plugins/diagnostics/](plugins/diagnostics) 에 있다: `qt/`, `web/`(C++ plugin 과 `www/plugins/diagnostics.js`), 그리고 Qt·터미널 패널이 함께 쓰는 모델 `srf_viz::DiagnosticsView`(`diagnostics_view.hpp`, target `srf_viz::diagnostics`). 소스가 코어 plugin 라이브러리에 들어가므로 `register_web_plugins` · `register_qt_plugins` 에 `diagnostics` 를 넘기면 켜진다. 터미널 화면은 [features/diagnostics](features/diagnostics) 의 `diagnostics` 기능이다.
+세 뷰어 모두 `diagnostics` 패널이 있다. `diagnostics_toplevel_state`(전체 수준)와 `diagnostics_agg` 의 status 를 묶어서 보여 준다 — [diagnostic_aggregator](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/diagnostic_aggregator_KO.md) 가 돌 때. 없으면 `diagnostics` 를 직접 모아 이름별 최신 값을 쓰고, 15 초 동안 갱신이 없으면 STALE 로 표시한다. 항목을 열면 값이 나온다. 노드(`node/<name>`)면 무엇을 publish·subscribe·제공·호출하는지, 액션, 파라미터 값이다. 관련 코드는 모두 [plugins/diagnostics/](plugins/diagnostics) 에 있다: `qt/`, `web/`(C++ plugin 과 `www/plugins/diagnostics.js`), 그리고 Qt 패널의 모델 `srf_viz::DiagnosticsView`(`diagnostics_view.hpp`, target `srf_viz::diagnostics`). 소스가 코어 plugin 라이브러리에 들어가므로 `register_web_plugins` · `register_qt_plugins` 에 `diagnostics` 를 넘기면 켜진다. 터미널 화면은 [features/diagnostics](features/diagnostics) 의 `diagnostics` 기능이다.
 
 ### Apps 패널 (Qt · 터미널 · 웹)
 
-`srf/apps` 를 내는 App 마다(srf app 은 2 초마다 자기 소개를 한다) 카드 하나가 생긴다: 이름, id, 포트, 붙는 곳, 마지막 수신, 연결마다 왕복 지연, rate, 큐, 버림, 1 분 추이, 그리고 이 viz 와의 시계 차이(어긋나면 빨강 — [clock-sync](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/clock-sync.md)). 안 들리는 App 은 흐려지다 사라진다. App 을 고르면 그 App 이 내는 topic · 구독 · 제공하는 service 가 보인다. 여러 App 이 같이 내는 topic 이나 주인이 둘인 service 에는 `!` 가 붙는다(같은 App 을 두 번 띄운 실수). viz 자신도 App 으로 나온다. 관련 코드는 모두 [plugins/apps/](plugins/apps) (`qt/`, `web/`) 와 [features/apps](features/apps) (터미널) 에 있다:(C++ plugin 과 `www/plugins/apps.js`), 그리고 모델 `srf_viz::apps`(`apps_view.hpp`, target `srf_viz::apps`). 패널은 Qt 뷰어, 웹 뷰어, 터미널 뷰어의 기본 plugin 목록에 들어 있다.
+`srf/apps` 를 내는 App 마다(srf app 은 2 초마다 자기 소개를 한다) 카드 하나가 생긴다: 이름, id, 포트, 붙는 곳, 마지막 수신, 연결마다 왕복 지연, rate, 큐, 버림, 1 분 추이, 그리고 이 viz 와의 시계 차이(어긋나면 빨강 — [clock-sync](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/clock-sync_KO.md)). 안 들리는 App 은 흐려지다 사라진다. App 을 고르면 그 App 이 내는 토픽 · 구독 · 제공하는 서비스가 보인다. 여러 App 이 같이 내는 토픽이나 주인이 둘인 서비스에는 `!` 가 붙는다(같은 App 을 두 번 띄운 실수). viz 자신도 App 으로 나온다. 관련 코드는 모두 [plugins/apps/](plugins/apps) (`qt/`, `web/`: C++ plugin 과 `www/plugins/apps.js`, 그리고 Qt 패널의 모델 `srf_viz::AppsView` — `apps_view.hpp`, target `srf_viz::apps`) 와 [features/apps](features/apps) (터미널) 에 있다. 패널은 Qt 뷰어, 웹 뷰어, 터미널 뷰어의 기본 plugin 목록에 들어 있다.
 
 토픽을 열면 (웹 · Qt · 터미널) `ros2 topic info -v` 와 같은 내용이 나온다: 모든 App 의 발행자 · 구독자와 그 노드 · 클래스 · QoS, 구독자마다 그 App 이 받은 수 · 버린 수 (큐 넘침 / 늦음) · 마지막 메시지의 나이 · deadline 어김. `?` 는 그 App 이 알려 주지 않았거나 답하지 않았다는 뜻이다. 토픽을 열어 둔 동안만 묻는다.
 
@@ -222,11 +260,13 @@ costmap 표시를 켜면 `<global|local>_costmap/costmap_voxels`(`PointCloud2`)�
 cmake -S srf-viz -B build -DSRF_VIZ_WEB_PROJECT_DIR=/path/to/my-ws/viz/web
 ```
 
-예제: [docs/web.md › 프로젝트 gateway 만들기](docs/web.md#building-a-project-gateway) · [docs/tui.md › 프로젝트 앱에 추가하기](docs/tui.md#adding-to-a-project-app).
+예제: [docs/web.md › 프로젝트 gateway 만들기](docs/web_KO.md#프로젝트-게이트웨이-만들기) · [docs/tui.md › 프로젝트 앱에 추가하기](docs/tui_KO.md#프로젝트-앱에-더하기).
 
 ## 로봇 mesh
 
-Qt · 웹 뷰어는 `package://<package>/<path>` 로 주어진 URDF mesh 를 viz App 의 표 (`Context::Options::packages` — App 이 자기 app.yaml 을 `srf_engine::AppConfig::load(path).packages()` 로 읽어 넣는다) 에서 `packages[<package>]/<path>` 로 찾는다. 웹 뷰어는 `GET /package/<package>/<path>` 로 받고, 패키지 폴더 밖으로 나가는 경로는 거절한다. 찾지 못한 mesh 는 URDF collision 모양으로 그린다. 환경 변수는 보지 않는다.
+Qt · 웹 뷰어는 `package://<package>/<path>` 로 주어진 URDF mesh 를 viz App 의 표 (`Context::Options::packages` — App 이 자기 app.yaml 을 `srf_engine::AppConfig::load(path).packages()` 로 읽어 넣는다) 에서 `packages[<package>]/<path>` 로 찾는다. 웹 뷰어는 `GET /package/<package>/<path>` 로 받고, 패키지 폴더 밖으로 나가는 경로는 거절한다. 환경 변수는 보지 않는다.
+
+2D 지도, 3D, MoveIt 화면이 같은 것을 그린다: `<visual>` 마다 그 mesh(binary STL), 아니면 상자 / 원기둥 / 공(`qt/robot_model.hpp`, 웹: `host.urdfVisuals()`, `www/urdf_mesh.js`). 색은 URDF 의 `<material>` 색이고, 없으면 link 이름으로 정한 색(바퀴, 라이다, 카메라, 몸)이며 조금 밝게 한다. 읽지 못한 mesh 는 그 link 의 collision 모양으로(없으면 3 cm 상자) 바꿔 그리고, 어느 파일이 왜 안 됐는지 한 줄로 알린다: Qt 는 화면 아래, 웹은 화면 위이고 웹은 누르면 다시 받는다. 3D 와 MoveIt 화면은 mesh 를 그대로 그린다(삼각형 20,000 개가 넘으면 2 mm 격자로 줄인다. 웹: WebGL, Qt: 3D 지도의 CPU 그리기). 2D 지도와 WebGL 이 없는 브라우저는 성긴 것을 쓴다: 12 mm 격자, 작은 부품은 삼각형 900 개를 넘지 않는 만큼 더 촘촘히(3 mm 까지). collision 모양은 Collision 단추를 켰을 때만 나온다.
 
 ## 구성
 
@@ -238,16 +278,17 @@ src/qt/  src/web/  src/tui/      implementation and the stand-alone viewer execu
 plugins/<name>/                 Qt · web panels: qt/, web/ (+ shared model); now plugins/diagnostics/, plugins/apps/
 www/                    web viewer page: index.html, app.js (host API), style.css, plugins/*.js, vendor/
 tests/                  unit tests
-docs/                   qt-plugins.md · web.md · tui.md · images/
+docs/                   architecture.md · tui-design.md · qt-plugins.md · web.md · tui.md · images/
 ```
 
 ## 문서
 
 | 문서 | 내용 |
 |---|---|
-| [웹 뷰어](docs/web.md) | 사용법 · 화면 · core plugin · WebSocket frame · JSON RPC · JS plugin 과 host API · 프로젝트 gateway |
-| [Qt 뷰어 plugin](docs/qt-plugins.md) | core 패널 · plugin registry · 패널 만들기 |
-| [터미널 뷰어 (TUI)](docs/tui.md) | 기본 plugin · plugin 만들기 · 프로젝트 앱 |
+| [짜임](docs/architecture_KO.md) | 뷰어 셋이 나뉘는 모양 · 나눠 쓰는 것 · plugin 이 끼는 곳 · 스레드 (영어) |
+| [웹 뷰어](docs/web_KO.md) | 사용법 · 화면 · core plugin · WebSocket 프레임 · JSON RPC · JS plugin 과 host API · 프로젝트 gateway |
+| [Qt 뷰어 plugin](docs/qt-plugins_KO.md) | core 패널 · plugin registry · 패널 만들기 |
+| [터미널 뷰어 (TUI)](docs/tui_KO.md) | 기본 plugin · plugin 만들기 · 프로젝트 앱 ([설계](docs/tui-design_KO.md)) |
 
 ## 라이선스
 

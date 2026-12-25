@@ -1,6 +1,7 @@
-import { decodeMesh } from './mesh3d.js';
+import { decodeMesh, drawParts } from './mesh3d.js';
 import { drawPoints } from './points3d.js';
 import { urlState } from './url_state.js';
+import { parseStl, shapeTriangles, visualColor } from './urdf_mesh.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -480,6 +481,9 @@ function robotPose() {
   return odomMap ? compose(odomMap, pose) : pose;
 }
 
+// 떠 있는 높이 (드론 · 손에 든 카메라): base_footprint 는 바닥에 남으므로 base_link 로 본다
+const robotHeight = () => (lookup('map', 'base_link') || lookup('odom', 'base_link'))?.z || 0;
+
 function rotationY(angle) {
   const c = Math.cos(angle);
   const s = Math.sin(angle);
@@ -665,13 +669,19 @@ function urdfModel() {
   if (urdfCaches.has(text)) return ((urdfSource = text), (urdfCache = urdfCaches.get(text)));  // 로봇마다 다른 URDF 를 번갈아 그린다
   const document = new DOMParser().parseFromString(text, 'text/xml');
   const clean = (value) => String(value || '').replace(/\$\{namespace\}/g, '');
+  const materials = new Map();
+  for (const material of document.getElementsByTagName('material')) {  // 이름만 적힌 것은 다른 곳의 같은 이름을 가리킨다
+    const rgba = material.getElementsByTagName('color')[0]?.getAttribute('rgba');
+    if (rgba) materials.set(clean(material.getAttribute('name')), parseUrdfVector(rgba, [0.7, 0.7, 0.7]).slice(0, 3));
+  }
   const links = new Map();
   for (const link of document.getElementsByTagName('link')) {
     const name = clean(link.getAttribute('name'));
     const collect = (tag) => {
       const result = [];
       for (const item of link.getElementsByTagName(tag)) {
-        result.push({ origin: parseUrdfOrigin(item), ...parseUrdfGeometry(item) });
+        const material = item.getElementsByTagName('material')[0];
+        result.push({ origin: parseUrdfOrigin(item), color: visualColor(name, materials.get(clean(material?.getAttribute('name')))), ...parseUrdfGeometry(item) });
       }
       return result;
     };
@@ -760,8 +770,7 @@ function urdfLinkFrames() {
   return frames;
 }
 
-// URDF mesh(STL) 로더. Qt viz 의 load_mesh 와 같은 방식:
-//   binary STL → 12mm 격자로 정점/삼각형 단순화 → 캐시. (팔 81k → 약 2.4k triangles)
+// URDF 메시 (STL): 파일마다 한 번만 받고 모든 화면이 같이 쓴다. 못 읽은 것은 error 에 까닭을 남기고 화면에 적는다 (noteMeshErrors)
 const stlCache = new Map();
 
 // package://<패키지>/<경로> → /package/<패키지>/<경로> — 서버가 viz App 의 packages 표 (app.yaml) 로 푼다
@@ -770,55 +779,96 @@ function packageMeshUrl(filename) {
   return match ? `/package/${match[1]}/${match[2]}` : '';
 }
 
-function parseStl(buffer, scale) {
-  if (!buffer || buffer.byteLength < 84) return [];
-  const view = new DataView(buffer);
-  const count = view.getUint32(80, true);
-  if (count === 0 || count > 500000 || 84 + count * 50 > buffer.byteLength) return [];
-  const grid = 0.012;  // 12mm — Qt loader 와 같은 단순화
-  const points = new Map();
-  const seen = new Set();
-  const triangles = [];
-  for (let i = 0; i < count; ++i) {
-    const offset = 84 + i * 50;
-    const keys = [];
-    for (let vertex = 0; vertex < 3; ++vertex) {
-      const x = view.getFloat32(offset + 12 + vertex * 12, true) * (scale?.[0] ?? 1);
-      const y = view.getFloat32(offset + 16 + vertex * 12, true) * (scale?.[1] ?? 1);
-      const z = view.getFloat32(offset + 20 + vertex * 12, true) * (scale?.[2] ?? 1);
-      const key = `${Math.round(x / grid)},${Math.round(y / grid)},${Math.round(z / grid)}`;
-      keys.push(key);
-      if (!points.has(key)) {
-        const [ix, iy, iz] = key.split(',').map(Number);
-        points.set(key, [ix * grid, iy * grid, iz * grid]);
-      }
-    }
-    if (keys[0] === keys[1] || keys[1] === keys[2] || keys[0] === keys[2]) continue;
-    const triangleKey = keys.slice().sort().join('|');
-    if (seen.has(triangleKey)) continue;
-    seen.add(triangleKey);
-    triangles.push([points.get(keys[0]), points.get(keys[1]), points.get(keys[2])]);
-  }
-  return triangles;
-}
-
 function loadStlMesh(item) {
   const url = packageMeshUrl(item.filename);
-  if (!url) return null;
-  const key = `${url}|${(item.scale || [1, 1, 1]).join(',')}`;
+  const key = `${item.filename}|${item.scale.join(',')}`;
   let entry = stlCache.get(key);
   if (!entry) {
-    entry = { triangles: [], loading: true };
+    entry = { filename: item.filename, triangles: [], error: '' };
     stlCache.set(key, entry);
-    fetch(url)
-      .then((response) => {
-        if (!response.ok) throw new Error(String(response.status));
-        return response.arrayBuffer();
-      })
-      .then((buffer) => { entry.triangles = parseStl(buffer, item.scale); entry.loading = false; })
-      .catch(() => { entry.loading = false; });
+    (async () => {
+      if (!url) throw new Error('package://<패키지>/<경로> 가 아니다');
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`${response.status} — viz 의 app.yaml packages 에 그 패키지가 있나, 파일이 있나`);
+      entry.triangles = parseStl(await response.arrayBuffer(), item.scale);
+    })().catch((error) => { entry.error = error.message; }).then(noteMeshErrors);
   }
   return entry;
+}
+
+// 못 읽은 메시를 화면 아래에 한 줄로 (누르면 다시 받는다)
+function noteMeshErrors() {
+  const failed = [...stlCache].filter(([, entry]) => entry.error);
+  const note = $('mesh-note');
+  note.hidden = failed.length === 0;
+  if (failed.length === 0) return;
+  const lines = failed.map(([, entry]) => `${entry.filename}: ${entry.error}`);
+  note.textContent = `로봇 메시 ${failed.length} 개를 못 읽어 상자로 그린다 — ${lines[0]}${failed.length > 1 ? ` (그 밖에 ${failed.length - 1})` : ''} · 눌러서 다시`;
+  note.title = lines.join('\n');
+  note.onclick = () => { for (const [key] of failed) stlCache.delete(key); note.hidden = true; };
+}
+
+function urdfItemTransform(linkTransform, item) {
+  return mat4Multiply(linkTransform, mat4Multiply(mat4Translate(...item.origin.xyz), mat4Rpy(...item.origin.rpy)));
+}
+
+// 로봇의 겉모습: visual 마다 메시면 그 메시, 아니면 그 도형 — 모두 삼각형 { name, transform (base_link 기준), triangles }. 2D · 3D · MoveIt 이 이것을 그린다.
+//   메시를 아직 못 받았거나 못 읽었으면 그 링크의 충돌 도형, 그것도 없으면 3 cm 상자.
+//   transforms: 링크 → 변환 (기본: 지금 관절값). 거기 있는 링크만 그린다
+function urdfVisuals(transforms = urdfTransforms()) {
+  const model = urdfModel();
+  if (!model || !transforms) return [];
+  const items = [];
+  for (const [name, linkTransform] of transforms) {
+    const link = model.links.get(name);
+    if (!link) continue;
+    const add = (item, triangles, color = item.color) => items.push({ name, transform: urdfItemTransform(linkTransform, item), triangles, color });
+    const addShape = (item, color) => add(item, item.triangles ??= shapeTriangles(item), color);
+    let missing = null;
+    for (const item of link.visuals) {
+      if (item.type === 'none') continue;
+      if (item.type !== 'mesh') { addShape(item); continue; }
+      const { triangles } = loadStlMesh(item);
+      if (triangles.length > 0) add(item, triangles); else missing = item;
+    }
+    if (!missing) continue;
+    const shapes = link.collisions.filter((item) => item.type !== 'none' && item.type !== 'mesh');
+    if (shapes.length > 0) shapes.forEach((item) => addShape(item, missing.color));
+    else add(missing, shapeTriangles({ type: 'box', size: [0.03, 0.03, 0.03] }));
+  }
+  return items;
+}
+
+// 팔의 다른 자세 (moveit_arm: base → 팔 끝 사슬의 링크 자세들) 로 옮긴 링크 변환 — 지금 자세와 다른 링크만. 사슬에 매달린 링크 (그리퍼 · 손목 카메라) 도 따라간다
+function urdfPosedLinks(path, tip = 'end_effector_link') {
+  const model = urdfModel();
+  const now = urdfTransforms();
+  if (!model || !now) return new Map();
+  const chain = [];
+  for (let joint = model.joints.find((item) => item.child === tip); joint; joint = model.joints.find((item) => item.child === joint.parent)) {
+    chain.unshift(joint.child);
+    if (joint.parent === path.header.frame) break;
+  }
+  const posed = new Map();
+  if (chain.length !== path.poses.length) return posed;  // 다른 로봇 · 다른 사슬의 메시지
+  path.poses.forEach(({ pose: { position: p, orientation: q } }, i) => posed.set(chain[i], [
+    [1 - 2 * (q.y * q.y + q.z * q.z), 2 * (q.x * q.y - q.z * q.w), 2 * (q.x * q.z + q.y * q.w), p.x],
+    [2 * (q.x * q.y + q.z * q.w), 1 - 2 * (q.x * q.x + q.z * q.z), 2 * (q.y * q.z - q.x * q.w), p.y],
+    [2 * (q.x * q.z - q.y * q.w), 2 * (q.y * q.z + q.x * q.w), 1 - 2 * (q.x * q.x + q.y * q.y), p.z],
+    [0, 0, 0, 1],
+  ]));
+  for (const [name, transform] of now) {  // 부모가 먼저 나온다
+    if (posed.has(name)) continue;
+    const joint = model.joints.find((item) => item.child === name);
+    if (!joint || !posed.has(joint.parent)) continue;
+    const m = now.get(joint.parent);  // 부모 → 이 링크 (지금 관절값) 를 옮긴 부모에 붙인다
+    const inverse = [0, 1, 2].map((r) => [m[0][r], m[1][r], m[2][r], -(m[0][r] * m[0][3] + m[1][r] * m[1][3] + m[2][r] * m[2][3])]);
+    posed.set(name, mat4Multiply(posed.get(joint.parent), mat4Multiply([...inverse, [0, 0, 0, 1]], transform)));
+  }
+  for (const [name, transform] of posed) {
+    if ([0, 1, 2].every((r) => [0, 1, 2, 3].every((c) => Math.abs(transform[r][c] - now.get(name)[r][c]) < 0.003))) posed.delete(name);
+  }
+  return posed;
 }
 
 // 링크의 mesh visual/collision 을 base_link 기준 변환과 함께 모은다. 로딩 전/실패면 빈 배열.
@@ -897,11 +947,7 @@ function urdfMeshItems(filter, useVisual = true) {
       if (item.type !== 'mesh' || !item.filename) continue;
       const entry = loadStlMesh(item);
       if (!entry || entry.triangles.length === 0) continue;
-      const transform = mat4Multiply(
-          linkTransform,
-          mat4Multiply(
-              mat4Translate(item.origin.xyz[0], item.origin.xyz[1], item.origin.xyz[2]),
-              mat4Rpy(item.origin.rpy[0], item.origin.rpy[1], item.origin.rpy[2])));
+      const transform = urdfItemTransform(linkTransform, item);
       items.push({ name, transform, triangles: entry.triangles });
     }
   }
@@ -921,11 +967,7 @@ function urdfPrimitives(filter, useVisual = false) {
     const source = useVisual && visual ? link.visuals : link.collisions;
     for (const item of source) {
       if (item.type === 'none' || item.type === 'mesh') continue;
-      const transform = mat4Multiply(
-          linkTransform,
-          mat4Multiply(
-              mat4Translate(item.origin.xyz[0], item.origin.xyz[1], item.origin.xyz[2]),
-              mat4Rpy(item.origin.rpy[0], item.origin.rpy[1], item.origin.rpy[2])));
+      const transform = urdfItemTransform(linkTransform, item);
       if (item.type === 'box') {
         const half = item.size.map((value) => Math.max(0.001, value * 0.5));
         const corners = [];
@@ -1065,7 +1107,7 @@ function sendTwist(topicName, linear, angular, lateral = 0, vertical = 0, to = n
   const writer = new Writer();
   writer.f64(linear); writer.f64(lateral); writer.f64(vertical);
   writer.f64(0); writer.f64(0); writer.f64(angular);
-  return sendBinary(list.length ? `${topicName}\0${list.join(',')}` : topicName, 1, writer.data);
+  return sendBinary(list.length ? [topicName, ...list].join('\0') : topicName, 1, writer.data);
 }
 function sendString(topicName, text) {
   const writer = new Writer();
@@ -1438,7 +1480,7 @@ setInterval(forgetRestartedRobots, 1000);
 // ---- 대상 (명령을 같이 받는 로봇들) · 기준 ★ (= state.focus: 화면 · 따라가기 · 한 로봇에게만 가는 명령) — core::Robots 와 같은 규칙 ----
 //   로봇이 있으면 대상은 1 대 이상, 기준은 대상 안. 대상 모두에게: 텔레옵 · 정지 · 내비 취소 · SLAM 시작/정지 · 지도 load/unload · 충돌 토글
 //   (host.sendTwist · host.rpcTargets). 기준에게만: 목표 · initialpose · 경유점 · 경로 미리보기 · 지도 저장/복사 · 장치 패널 (host.rpc · sendBinary).
-//   사람이 고른 것만 이름으로 주소에 적는다 (targets=기준,나머지…). 저절로 고른 것은 적지 않는다
+//   사람이 고른 것만 이름으로 주소에 적는다 (targets=기준&targets=나머지…). 저절로 고른 것은 적지 않는다
 const targetNames = new Set();
 const savedTargets = urlState.list('targets');
 let choosingTargets = false;  // 저절로 고르는 중 (ensureTargets)
@@ -1945,11 +1987,9 @@ function renderHint() {
   const mode = viewMode();
   $('hint').textContent = mode === '3d'
     ? ['left drag orbit', 'right/shift drag pan', 'wheel zoom', ...pluginHints].join(' · ')
-    : activeView === 'moveit'
-      ? 'TCP 마커 드래그 X/Y · Shift+Z · Ctrl+Pitch · Plan/Execute는 control-panel'
-      : mode === 'map'
-        ? ['drag pan', 'wheel zoom', 'click 2D goal', ...pluginHints].join(' · ')
-        : '';  // 플러그인의 탭은 자기 자리에 설명을 둔다 (화면 위에 떠서 겹치지 않게)
+    : mode === 'map'
+      ? ['drag pan', 'wheel zoom', 'click 2D goal', ...pluginHints].join(' · ')
+      : '';  // 플러그인의 탭은 자기 자리에 설명을 둔다 (화면 위에 떠서 겹치지 않게)
 }
 
 function activateView(id) {
@@ -2535,7 +2575,7 @@ const host = {
     grid3d: (message, builder, alpha) => draw3dOccupancyGrid(message, builder, alpha),
     box3d: draw3dBox,
     primitive3d: draw3dPrimitive,  // urdfPrimitives 한 개를 base 변환 {x, y, yaw} 에
-    mesh3d: draw3dMesh,  // urdfMeshItems 를 base 변환에 ({color: [r, g, b], alpha})
+    mesh3d: draw3dMesh,  // urdfVisuals · urdfMeshItems 를 base 변환에 ({color: [r, g, b], alpha})
   },
   armPoints,
   urdfJointAxes,
@@ -2545,6 +2585,8 @@ const host = {
   // base_link 기준 링크 4x4 변환 (행 우선). 관절 상태가 반영된다. 없으면 null
   urdfLinkTransform(name) { const transforms = urdfTransforms(); return transforms ? transforms.get(name) || null : null; },
   urdfMeshItems,
+  urdfVisuals,
+  urdfPosedLinks,
   urdfArmOrigin,
   urdfWorkspace,
   isArmLink,
@@ -2991,6 +3033,7 @@ new ResizeObserver(() => renderViewRobots()).observe(controls3d);  // 줄이 커
 
 const view = { cx: 0, cy: 0, scale: 60 };
 const camera3d = { yaw: -0.55, pitch: 0.62, distance: 2.4, tx: 0, ty: 0, tz: 0 };  // tz: 보는 점의 높이 (PageUp/PageDown · Shift+휠)
+let followedHeight = 0;  // tz 가운데 따라가는 로봇의 높이 몫 (나머지는 손으로 올린 만큼). null: 따라가지 않던 주소로 열었다 — tz 에 이미 들어 있다
 const raise3d = (dz) => { camera3d.tz = Math.max(-2, Math.min(15, camera3d.tz + dz)); };
 let dragging = false;
 let dragged = false;
@@ -3321,7 +3364,7 @@ let placedTags = [];  // 이번 그림에 놓은 이름표 (겹치면 위로 올
 function drawRobotTag(ctx, project) {
   const pose = robotPose();
   if (!pose || !drawingRobot) return;
-  const projected = project(pose.x, pose.y, (pose.z || 0) + 0.45);
+  const projected = project(pose.x, pose.y, robotHeight() + 0.45);
   if (!projected) return;
   const at = { x: projected.x, y: projected.y };
   while (placedTags.some((tag) => Math.abs(tag.x - at.x) < 90 && Math.abs(tag.y - at.y) < 14)) at.y -= 15;
@@ -3493,13 +3536,16 @@ function draw3dPrimitive(primitive, transform) {
 }
 
 function draw3dMesh(items, transform, options = {}) {
+  const width = size3d ? size3d.width : canvas3d.clientWidth, height = size3d ? size3d.height : canvas3d.clientHeight;
+  if (drawParts(context3d, items, { camera: camera3d, width, height }, { ...options, frame: transform })) return;
+  // WebGL 이 없다: 성긴 메시를 canvas 로
   const c = Math.cos(transform.yaw);
   const s = Math.sin(transform.yaw);
   const light = [0.35, -0.45, 0.82];
-  const color = options.color || [185, 195, 210];
   const alpha = options.alpha ?? 1.0;  // 3D 뷰는 불투명 (겹친 부분이 비쳐 보이지 않게)
   const faces = [];
   for (const item of items) {
+    const color = options.color || item.color || [185, 195, 210];
     for (const triangle of item.triangles) {
       const world = [];
       let ok = true;
@@ -3529,14 +3575,14 @@ function draw3dMesh(items, transform, options = {}) {
                    (world[2].projected.x - world[0].projected.x) * (world[1].projected.y - world[0].projected.y);
       if (Math.abs(area) < 0.08) continue;
       const depth = (world[0].projected.depth + world[1].projected.depth + world[2].projected.depth) / 3;
-      faces.push({ depth, shade, points: [world[0].projected, world[1].projected, world[2].projected] });
+      faces.push({ depth, shade, color, points: [world[0].projected, world[1].projected, world[2].projected] });
     }
   }
   faces.sort((a, b) => b.depth - a.depth);
-  const [r, g, b] = color;
   context3d.lineJoin = 'round';
   const styles = new Map();  // 같은 색 문자열을 면마다 다시 만들지 않는다 (색은 shade 로 몇백 가지뿐)
   for (const face of faces) {
+    const [r, g, b] = face.color;
     const key = Math.round(r * face.shade) * 65536 + Math.round(g * face.shade) * 256 + Math.round(b * face.shade);
     let style = styles.get(key);
     if (!style) {
@@ -3666,6 +3712,9 @@ function draw3dScene(width, height) {
     if (pose) {
       camera3d.tx += (pose.x - camera3d.tx) * 0.05;
       camera3d.ty += (pose.y - camera3d.ty) * 0.05;
+      const height = withRobot(followedRobot(), robotHeight), step = (height - (followedHeight ?? height)) * 0.05;
+      followedHeight = (followedHeight ?? height) + step;
+      raise3d(step);
     }
   }
   draw3dGrid();
@@ -3796,7 +3845,7 @@ canvas3d.addEventListener('pointercancel', (event) => {
 canvas3d.addEventListener('dblclick', () => {
   camera3d.tx = 0;
   camera3d.ty = 0;
-  camera3d.tz = 0;
+  camera3d.tz = followedHeight = 0;
   camera3d.distance = 2.4;
   camera3d.yaw = -0.55;
   camera3d.pitch = 0.62;
@@ -4094,11 +4143,12 @@ loadPlugins();
   const round = (value) => +value.toFixed(3), home3d = '-0.55,0.62,2.4,0';
   const [yaw, pitch, distance, tz, tx = 0, ty = 0] = urlState.numbers('cam3') ?? [];
   if (tz !== undefined) Object.assign(camera3d, { yaw, pitch: clamp(pitch, 0.12, 1.25), distance: clamp(distance, 0.6, 12), tz: clamp(tz, -2, 15), tx, ty });
+  if (tz !== undefined && !$('follow').checked) followedHeight = null;
   const [scale, cx = 0, cy = 0] = urlState.numbers('cam2') ?? [];
   if (scale !== undefined) Object.assign(view, { scale: clamp(scale, 5, 400), cx, cy });
   const remember = () => {
     const follow = $('follow').checked, at = (x, y) => (follow || (!round(x) && !round(y)) ? [] : [x, y]);
-    const three = [camera3d.yaw, camera3d.pitch, camera3d.distance, camera3d.tz, ...at(camera3d.tx, camera3d.ty)].map(round).join(',');
+    const three = [camera3d.yaw, camera3d.pitch, camera3d.distance, camera3d.tz - (follow ? followedHeight : 0), ...at(camera3d.tx, camera3d.ty)].map(round).join(',');
     const two = [view.scale, ...at(view.cx, view.cy)].map(round).join(',');
     urlState.set('follow', follow ? null : '0');
     urlState.set('cam3', three === home3d ? null : three);

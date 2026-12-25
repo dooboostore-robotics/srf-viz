@@ -1,12 +1,14 @@
+English · [한국어](tui_KO.md)
+
 # tui/ — terminal viewer
 
-A viewer you can use over SSH on the robot, or on a device without a desktop. It is built on [FTXUI](https://github.com/ArthurSonzogni/FTXUI) with the OOP framework described in [architecture.md](architecture.md) (App · Window · Page · Menu · Dialog · View), and **every feature is a plugin**.
+A viewer you can use over SSH on the robot, or on a device without a desktop. It is built on [FTXUI](https://github.com/ArthurSonzogni/FTXUI) with the OOP framework described in [tui-design.md](tui-design.md) (App · Window · Page · Menu · Dialog · View), and **every feature is a plugin**.
 
 ```bash
-./build/tui/srf_viz_tui --robot 127.0.0.1:9000 [--robot HOST:PORT]... [--token-file FILE] [--plugins map,topics,log] [--title T] [--fixed-frame F]
+./build/tui/srf_viz_tui --robot 127.0.0.1:9000 [--robot HOST:PORT]... [--key-file FILE] [--server-key KEY] [--config APP_YAML] [--plugins map,topics,log] [--title T] [--fixed-frame F]
 ```
 
-`?` shows the keys of the current screen; `q` · Ctrl+C quits (engine logs go to `$TMPDIR/srf_viz_tui.log` while it runs). `Ctrl+L` redraws everything if the terminal got garbled.
+`?` shows the keys of the current screen; `q` · Ctrl+C quits (engine logs go to `$TMPDIR/srf_viz_tui.log` while it runs). `Ctrl+L` redraws everything if the terminal got garbled. `--robot` defaults to `127.0.0.1:9000`, `--title` to `srf viz`, `--fixed-frame` to `map`; `--peer-port PORT` opens a port for other srf apps to attach through this viewer.
 
 Only the cells that changed are written, at most ten times a second (plus once per key), and nothing when nothing changed — it is meant to be watched over SSH. If the locale says the terminal is not UTF-8 (`LANG=C`) or `TERM=dumb`, bars and boxes are drawn in ASCII; terminals without colour keep bold and inverse. Korean text is sent as it is.
 
@@ -29,12 +31,16 @@ Library features live in each library's `viz/tui` (target `<lib>::viz_tui`), wit
 A plugin gets the `App` once in `install` and adds routes, main-menu lines, state cells and map layers (see any `viz/tui/*_plugin.cpp`, e.g. opencr-srf):
 
 ```cpp
+#include "srf_viz/core/models/diagnostics/device_status.hpp"
+#include "srf_viz/tui/app.hpp"
+#include "srf_viz/tui/menus/go_menu.hpp"
+
 class OpenCrTuiPlugin final : public srf_viz::tui::Plugin {
  public:
   [[nodiscard]] srf_viz::tui::PluginInfo info() const override { return {"opencr", "OpenCR"}; }
   void install(srf_viz::tui::App& app) override {
     status_ = std::make_unique<srf_viz::core::DeviceStatus>(app.store(), "OpenCR");  // core model (viz/core)
-    app.navigator().route("opencr", [this](const srf_viz::core::Params&) { return std::make_unique<OpenCrPage>(*status_); });
+    app.navigator().route("opencr", [this](const srf_viz::core::Params&) { return std::make_unique<OpenCrPage>(*status_); });  // your srf_viz::tui::Page
     app.window().main_menu().add<srf_viz::tui::GoMenu>("c", "OpenCR", app.window(), [&app] { return app.navigator().make("opencr"); });
   }
  private:
@@ -68,11 +74,24 @@ lines.push_back({.text = "배터리", .figure = core::Progress{0.73}, .value = c
 The project owns its `main`: the launcher + the default plugins + its own (like `src/tui/launch/main.cpp`).
 
 ```cpp
-auto parsed = srf_viz::tui::CommandLine::parse(argc, argv);
-srf_viz::tui::PluginRegistry registry;
-srf_viz::features::DefaultTuiPlugins::add_to(registry);
-registry.add("opencr", [] { return std::make_unique<opencr_srf::viz::OpenCrTuiPlugin>(); });
-return srf_viz::tui::Launcher(parsed.options, std::move(registry)).run();
+#include <iostream>
+
+#include "features/default_tui_plugins.hpp"
+#include "srf_viz/tui/launch/command_line.hpp"
+#include "srf_viz/tui/launch/launcher.hpp"
+#include "tui/opencr_plugin.hpp"  // opencr-srf's viz/
+
+int main(int argc, char** argv) {
+  const auto parsed = srf_viz::tui::CommandLine::parse(argc, argv);
+  if (parsed.help || !parsed.error.empty()) {
+    std::cerr << parsed.error << "\n" << srf_viz::tui::CommandLine::usage(argv[0]);
+    return parsed.help ? 0 : 1;
+  }
+  srf_viz::tui::PluginRegistry registry;
+  srf_viz::features::DefaultTuiPlugins::add_to(registry);
+  registry.add("opencr", [] { return std::make_unique<opencr_srf::viz::OpenCrTuiPlugin>(); });
+  return srf_viz::tui::Launcher(parsed.options, std::move(registry)).run();
+}
 ```
 
 ```bash

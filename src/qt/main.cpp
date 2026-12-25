@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "srf_engine/app.hpp"
+#include "srf_engine/app_config.hpp"
 #include "srf_viz/qt/plugins/registry.hpp"
 #include "srf_viz/qt/viz.hpp"
 #include "srf_viz/qt/viz_cli.hpp"
@@ -32,7 +33,14 @@ int main(int argc, char** argv) {
   srf_viz::qt::register_qt_plugins(registry, options.plugins);
 
   // 원격 Viz도 별도 net::Client 대신 App + PeerNetwork를 쓴다.
-  srf_engine::App app(nullptr, srf_viz::qt::peer_network_options(options));
+  auto network = srf_viz::qt::peer_network_options(options);
+  try {
+    (options.config.empty() ? srf_engine::AppConfig() : srf_engine::AppConfig::load(options.config)).add_tool_network(network, options.peer_port != 0, options.security);  // security · key_file · clients · servers · apps
+  } catch (const std::exception& exception) {
+    std::fprintf(stderr, "[viz] %s\n", exception.what());
+    return 1;
+  }
+  srf_engine::App app(nullptr, network);
   srf_viz::qt::Viz viz(app.context(), std::move(options), std::move(registry));
   if (!viz.initialize(error)) {
     std::fprintf(stderr, "[viz] %s\n", error.c_str());

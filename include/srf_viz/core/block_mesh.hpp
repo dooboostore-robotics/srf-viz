@@ -26,6 +26,12 @@ struct MeshVertex {
 
 struct MeshLook {
   bool live = true, loaded = true;  // 지금 쌓은 면 · 불러온 면
+  // 로봇 부품 (qt/robot_model.hpp): 꼭짓점 색 대신 한 색, 모양이 보이게 빛을 더 세게. light = 메시 좌표의 빛 방향 (길이 1)
+  struct Paint {
+    std::uint32_t rgb;  // 0xRRGGBB
+    std::array<float, 3> light;
+  };
+  std::optional<Paint> paint{};
 };
 
 class BlockMesh {

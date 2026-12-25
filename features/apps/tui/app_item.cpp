@@ -47,7 +47,7 @@ tui::Lines AppItem::card_lines() const {
     meta += " · 붙는 곳";
     for (const auto& s : c.servers) meta += " " + s;
   }
-  meta += c.token ? " · 토큰" : " · 토큰 없음";
+  meta += c.authenticated ? " · 키 확인" : " · 누구나";
   meta += " · v" + std::to_string(c.protocol);
   meta += " · " + c.relay;
   tui::Lines lines = {{c.label() + (target_ ? "  ◀ 대상" : ""), core::Tone::Accent, true},

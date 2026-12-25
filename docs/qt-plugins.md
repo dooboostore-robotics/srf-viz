@@ -1,3 +1,5 @@
+English · [한국어](qt-plugins_KO.md)
+
 # Qt viewer plugins
 
 Core Viz panels are not hardcoded into `VizWindow`. You pick and attach only the plugins you need.
@@ -9,32 +11,50 @@ Implemented in srf-viz (`srf_viz::qt::register_qt_plugins(registry, {...})` take
 - `resources` — machine status (CPU per core, RAM, swap, GPU, temperatures): moved to [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent)'s `viz/qt` (`srf_system_agent::viz::register_qt_plugins`, target `srf_system_agent::viz_qt`).
 - `teleop` — direction pad, speed and W/A/S/D · U/O · I/K keys: moved to [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop)'s `viz/qt` (`srf_teleop::viz::register_qt_plugins`, target `srf_teleop::viz_qt`).
 
-Panels that need a library's types live with that library and are added through the same registry: `slam` (map list load/save/delete/unload, SLAM start/stop) and `navigation` (Initialpose Estimate, goals, preview/go/cancel) come from [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins) (`srf_nav::viz::register_qt_plugins`), `manipulator` (joint sliders, gripper, Torque/STOW/HOME/E-STOP/Reset) from [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation#viewer-plugin) (`srf_manipulation::viz::register_qt_plugin`). Project-specific panels (arm motion planning, learned controllers, etc.) are added by the project the same way.
+Panels that need a library's types live with that library and are added through the same registry: `slam` (map list load/save/delete/unload, SLAM start/stop) and `navigation` (Initialpose Estimate, goals, preview/go/cancel) come from [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins) (`srf_nav::viz::register_qt_plugins`), `moveit` (MoveIt tab: drag the TCP target, plan, preview, execute) and `manipulator` (joint sliders, gripper, Torque/poses of the robot/E-STOP/Reset) from [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation#viewer-plugins) (`srf_manipulation::viz::register_qt_plugins`). Project-specific panels (arm motion planning, learned controllers, etc.) are added by the project the same way.
 
 Usage:
 
 ```cpp
-srf_viz::qt::VizPluginRegistry registry;
-srf_viz::qt::register_qt_plugins(registry, {"diagnostics", "apps"});
-srf_teleop::viz::register_qt_plugins(registry, {"teleop"});   // srf-teleop (link srf_teleop::viz_qt)
-registry.add("my_plugin", [] { return std::make_unique<MyPlugin>(); });
+#include <QApplication>
 
-srf_viz::qt::VizCliDefaults defaults;   // fixed frame, first tab, default plugin list
-srf_viz::qt::VizOptions options;
-bool help = false;
-std::string error;
-srf_viz::qt::parse_viz_options(argc, argv, defaults, options, help, error);
+#include "srf_engine/app.hpp"
+#include "srf_teleop_qt_plugins.hpp"
+#include "srf_viz/qt/plugins/registry.hpp"
+#include "srf_viz/qt/viz.hpp"
+#include "srf_viz/qt/viz_cli.hpp"
 
-srf_engine::App app(nullptr, srf_viz::qt::peer_network_options(options));
-srf_viz::qt::Viz viz(app.context(), std::move(options), std::move(registry));
-if (!viz.initialize(error)) return 1;
-return viz.run();
+int main(int argc, char** argv) {
+  QApplication application(argc, argv);
+
+  srf_viz::qt::VizCliDefaults defaults;   // fixed frame, first tab, default plugin list
+  defaults.plugins = "diagnostics,apps,teleop,my_plugin";
+  srf_viz::qt::VizOptions options;
+  bool help = false;
+  std::string error;
+  if (!srf_viz::qt::parse_viz_options(argc, argv, defaults, options, help, error)) return 1;
+  if (help) return 0;
+
+  srf_viz::qt::VizPluginRegistry registry;
+  srf_viz::qt::register_qt_plugins(registry, {"diagnostics", "apps"});
+  srf_teleop::viz::register_qt_plugins(registry, {"teleop"});   // srf-teleop (link srf_teleop::viz_qt)
+  registry.add("my_plugin", [] { return std::make_unique<MyPlugin>(); });   // your srf_viz::qt::VizPlugin
+
+  srf_engine::App app(nullptr, srf_viz::qt::peer_network_options(options));
+  srf_viz::qt::Viz viz(app.context(), std::move(options), std::move(registry));
+  if (!viz.initialize(error)) return 1;
+  return viz.run();
+}
 ```
 
 `VizWindow` builds **only the base UI**: fixed frame, Follow, Reset, Displays, Topics, TF and the like.
 SLAM/map, goals, teleop and arm panels are all plugins. A plugin that adds keys says so itself: it puts them in front of the text of the `keyHelp` label and the status bar (`host.window()`).
 `Viz` owns the Context, window, plugin loading, timers, screenshots and shutdown;
 `main.cpp` only passes external parameters through `VizOptions`.
+
+## Robot model
+
+`host.model().robot_model()` (`qt/robot_model.hpp`) is the robot as every Qt view draws it: `visuals(lookup)` · `collisions(lookup)` give the parts of the links for which `lookup(link)` returns a transform, with their triangles and colour (the URDF material, else a colour by link name). `posed_links(chain)` moves the arm links to another pose, `draw_from_above` paints the parts on a 2D view and `draw_note` writes the meshes that can't be read in one line at the bottom. Call it on the screen thread only.
 
 ## Point clouds in 3D
 

@@ -180,10 +180,10 @@ void AppsPlugin::refresh() {
   if (finding_.valid() && finding_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
     QStringList lines;
     for (const auto& peer : finding_.get()) {
-      lines << QString("○ %1 — 찾음 %2:%3 · 이 viz 에 안 붙었다 (그 App 의 붙는 곳 · 토큰%4)")
+      lines << QString("○ %1 — 찾음 %2:%3 · 이 viz 에 안 붙었다 (그 App 의 붙는 곳%4)")
                    .arg(q(peer.name).toHtmlEscaped(), q(peer.host).toHtmlEscaped())
                    .arg(peer.port)
-                   .arg(peer.auth ? " 필요" : "");
+                   .arg(peer.auth ? " · 목록 (network.clients) 의 App 만 받는다" : "");
     }
     found_->setText(lines.isEmpty() ? "네트워크에서 찾은 App 이 모두 붙어 있다" : lines.join("<br>"));
     found_->show();
@@ -237,7 +237,7 @@ void AppsPlugin::refresh() {
     QStringList meta;
     meta << (card.listen ? QString("받음 :%1").arg(card.listen) : QString("받지 않음"));
     if (!card.servers.empty()) meta << "붙는 곳 " + join(card.servers);
-    meta << (card.token ? "토큰" : "토큰 없음") << QString("v%1").arg(card.protocol) << q(card.relay);
+    meta << (card.authenticated ? "키 확인" : "누구나") << QString("v%1").arg(card.protocol) << q(card.relay);
     item->setText(kInfo + 1, meta.join(" · "));
     item->setFirstColumnSpanned(false);
     QFont bold = item->font(0);
@@ -299,10 +299,10 @@ void AppsPlugin::show_detail(const AppDetail& detail) {
   // 웹 상세처럼: 요약 줄 + 연결별 endpoint · rtt · 속도 · 누적 바이트 · 버림
   for (const auto& card : view_->snapshot()) {
     if (card.id != selected_) continue;
-    html += QString("<div style='color:#8e9bb0'>%1 · 프로토콜 %2 · 토큰 %3%4</div>")
+    html += QString("<div style='color:#8e9bb0'>%1 · 프로토콜 %2 · 받는 App: %3%4</div>")
                 .arg(q(app_label(card.app, card.id)).toHtmlEscaped())
                 .arg(card.protocol)
-                .arg(card.token ? "있음" : "없음", card.servers.empty() ? QString() : " · 붙는 곳 " + join(card.servers).toHtmlEscaped());
+                .arg(card.authenticated ? "목록의 App 만" : "누구나", card.servers.empty() ? QString() : " · 붙는 곳 " + join(card.servers).toHtmlEscaped());
     html += QString("<h4 style='color:#8e9bb0'>연결 (%1)</h4><div style='font-family:monospace'>").arg(card.links.size());
     for (const auto& link : card.links) {
       html += QString("%1 %2  %3  %4  ↑%5/s ↓%6/s  누적 ↑%7 ↓%8  버림 %9<br>")

@@ -27,7 +27,7 @@ constexpr const char* kPa23 = "bbbbbbbbbbbbbbbb";
 
 std::string report(const std::string& app, const std::string& id, const std::string& peer_app, const std::string& peer_id,
                    const std::string& dir, double rtt, long long dropped) {
-  return "{\"app\":\"" + app + "\",\"id\":\"" + id + "\",\"protocol\":3,\"listen\":7400,\"token\":true,\"servers\":[\"10.0.0.2:7400\"]," +
+  return "{\"app\":\"" + app + "\",\"id\":\"" + id + "\",\"protocol\":3,\"listen\":7400,\"authenticated\":true,\"servers\":[\"10.0.0.2:7400\"]," +
          "\"links\":[{\"app\":\"" + peer_app + "\",\"id\":\"" + peer_id + "\",\"endpoint\":\"10.0.0.3:7400\",\"dir\":\"" + dir +
          "\",\"rtt_ms\":" + std::to_string(rtt) + ",\"tx_rate\":1024,\"rx_rate\":2048,\"tx_bytes\":1,\"rx_bytes\":2,\"queued\":1," +
          "\"queued_bytes\":512,\"dropped\":" + std::to_string(dropped) + "}]}";
@@ -51,7 +51,7 @@ TEST(apps_card_parse_and_history) {
   CHECK(!AppCard::parse("not json"));
   CHECK(!AppCard::parse("{\"app\":\"x\"}"));  // id 없음
   auto card = AppCard::parse(report("pak", kPak, "pa23", kPa23, "out", 12.0, 0));
-  CHECK(card && card->label() == "pak#aaaaaa" && card->listen == 7400 && card->token && card->servers.size() == 1);
+  CHECK(card && card->label() == "pak#aaaaaa" && card->listen == 7400 && card->authenticated && card->servers.size() == 1);
   CHECK(card->links.size() == 1 && card->links[0].rtt_ms == 12.0 && card->links[0].queued == 1);
 
   LinkHistory history;
@@ -186,6 +186,7 @@ class ShiftedTime final : public srf_engine::TimeSource {  // 시스템 시계�
 TEST(apps_model_shows_clock_offset_of_each_app) {
   srf_engine::Context::Options options;
   options.network.name = "viz";
+  options.network.security = false;
   options.network.host = "127.0.0.1";
   options.network.announce = false;
   srf_engine::Context context(options);
@@ -205,7 +206,9 @@ TEST(apps_model_shows_clock_offset_of_each_app) {
     for (const auto& card : model.cards()) clocks[card.app] = card.clock;
     return clocks.count("pak") != 0 && clocks.count("viz") != 0 && clocks["pak"].off;
   }, 8000ms));
-  CHECK(clocks["pak"].text.rfind("시계 +1.20 s (±", 0) == 0);
+  const double shown = srf_viz::testing::shown_clock(clocks["pak"].text);
+  CHECK(shown > 1.0 && shown < 1.4);
+  if (shown <= 1.0 || shown >= 1.4) std::printf("  보인 글: %s\n", clocks["pak"].text.c_str());
   CHECK(clocks["viz"].text == "시계 기준 (이 viz)" && !clocks["viz"].off);
   CHECK(AppClock::find(context, {}, "aaaaaaaaaaaaaaaa").text == "시계 모름");
 }

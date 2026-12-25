@@ -175,7 +175,7 @@ void BlockMesh::draw(const ScreenMatrix& m, PointCanvas& canvas, const MeshLook&
     for (const auto& [index, block] : chunk.blocks) visible.push_back(&block);
   }
   if (visible.empty()) return;
-  const std::size_t workers = std::clamp<std::size_t>(std::thread::hardware_concurrency() / 2, 1, 8);
+  const std::size_t workers = std::min(visible.size(), std::clamp<std::size_t>(std::thread::hardware_concurrency() / 2, 1, 8));
   // 2) 꼭짓점: 자리 · 색 (블록을 나눠)
   std::vector<std::vector<ScreenVertex>> projected(visible.size());
   in_parallel(workers, [&](std::size_t worker) {
@@ -189,8 +189,10 @@ void BlockMesh::draw(const ScreenMatrix& m, PointCanvas& canvas, const MeshLook&
         out.x = static_cast<float>(project(v.position, 0)) * out.inverse, out.y = static_cast<float>(project(v.position, 1)) * out.inverse;
         float facing = 0.0F, light = 0.0F;
         for (int a = 0; a < 3; ++a) facing += v.normal[a] * (static_cast<float>(eye[a]) - v.position[a]), light += v.normal[a] * kLight[a];
-        const float shade = 0.80F + 0.20F * (facing < 0.0F ? -light : light);  // 뒷면은 법선을 뒤집어 본다
-        for (int c = 0; c < 3; ++c) out.rgb[c] = static_cast<float>((v.rgb >> (16 - 8 * c)) & 255) * shade;
+        float shade = 0.80F + 0.20F * (facing < 0.0F ? -light : light);  // 뒷면은 법선을 뒤집어 본다
+        if (look.paint) shade = 0.5F + 0.5F * std::abs(v.normal[0] * look.paint->light[0] + v.normal[1] * look.paint->light[1] + v.normal[2] * look.paint->light[2]);
+        const std::uint32_t rgb = look.paint ? look.paint->rgb : v.rgb;
+        for (int c = 0; c < 3; ++c) out.rgb[c] = static_cast<float>((rgb >> (16 - 8 * c)) & 255) * shade;
       }
     }
   });

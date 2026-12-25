@@ -21,6 +21,7 @@
 #include "srf_engine/math.hpp"
 #include "srf_viz/qt/costmap_color.hpp"
 #include "srf_viz/qt/key_bindings.hpp"
+#include "srf_viz/qt/robot_model.hpp"
 #include "srf_tf/buffer.hpp"
 
 namespace srf_viz::qt {
@@ -472,10 +473,15 @@ void MapView2D::paintEvent(QPaintEvent* event) {
     const double c = std::cos(yaw);
     const double s = std::sin(yaw);
     const auto point = [&](double forward, double left) { return to_screen(x + c * forward - s * left, y + s * forward + c * left); };
+    const auto parts = model_.robot_model().visuals([&tf](const std::string& link) -> std::optional<srf_engine::msgs::Transform> {
+      const auto at = tf("map", link);
+      return at ? std::optional(at->transform) : std::nullopt;
+    });
+    model_.robot_model().draw_from_above(painter, parts, [this](double mx, double my) { return to_screen(mx, my); }, zoom_);
     QPolygonF triangle;
     triangle << point(0.27, 0.0) << point(-0.14, 0.12) << point(-0.14, -0.12);
-    painter.setBrush(QColor(70, 140, 255, 200));
-    painter.setPen(QPen(QColor(210, 225, 255, 240), 1.5));
+    painter.setBrush(parts.empty() ? QBrush(QColor(70, 140, 255, 200)) : QBrush(Qt::NoBrush));  // 메시를 그렸으면 방향 표시는 테두리만
+    painter.setPen(QPen(parts.empty() ? QColor(210, 225, 255, 240) : QColor(70, 140, 255, 230), 1.5));
     painter.drawPolygon(triangle);
     painter.setBrush(Qt::NoBrush);
     painter.drawEllipse(point(0.0, 0.0), 3.0, 3.0);
@@ -539,6 +545,7 @@ void MapView2D::paintEvent(QPaintEvent* event) {
   if (has_cursor_ && underMouse()) info += QString("   cursor %1, %2").arg(cursor_map_.x(), 0, 'f', 2).arg(cursor_map_.y(), 0, 'f', 2);
   painter.fillRect(QRect(8, 8, painter.fontMetrics().horizontalAdvance(info) + 16, 24), QColor(8, 10, 14, 185));
   painter.drawText(16, 25, info);
+  model_.robot_model().draw_note(painter, rect());
 }
 
 void MapView2D::mousePressEvent(QMouseEvent* event) {

@@ -65,7 +65,7 @@ class Robots {
   [[nodiscard]] std::string label(const std::string& name) const;
   // 기준에게만 보낼 필터 (기준이 없으면 모두)
   [[nodiscard]] srf_engine::net::AppFilter target() const;
-  // 대상 모두에게 보낼 필터들 (대상이 없으면 {모두} 하나)
+  // 대상마다 하나씩: 서비스는 답이 하나라 App 마다 부른다 (대상이 없으면 {모두} 하나). 토픽은 Bus::publish_targets 가 목록 하나로 한 번 낸다
   [[nodiscard]] std::vector<srf_engine::net::AppFilter> target_filters() const;
   // 대상 고르기 (웹 팝업 · Qt 팝업 · TUI 창) 의 줄: 로봇마다 ☑ 대상 · ★ 기준 · ● 살아 있음 · "이름#id" · 마지막 수신
   struct Row {

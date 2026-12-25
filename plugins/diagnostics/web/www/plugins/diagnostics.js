@@ -6,6 +6,7 @@ import { element } from './util.js';
 const LEVELS = ['OK', 'WARN', 'ERROR', 'STALE'];
 const AGG_FRESH_MS = 5000;
 const RAW_STALE_MS = 15000;
+const DIAGNOSTIC_OFF = '진단을 꺼 두었다';  // the text of srf_engine::DIAGNOSTIC_OFF: switched off, or the node has ended — forget the entry
 
 const levelColor = (level) =>
   level >= 3 ? 'var(--muted)' : level === 2 ? 'var(--bad)' : level === 1 ? 'var(--warn)' : 'var(--accent)';
@@ -80,7 +81,10 @@ export function init(host) {
 
   host.onTopic('diagnostics', (message, origin = '') => {
     if (!raw.has(origin)) raw.set(origin, new Map());
-    for (const status of message.status || []) raw.get(origin).set(status.name || '-', { status, at: Date.now() });
+    for (const status of message.status || []) {
+      if (status.message === DIAGNOSTIC_OFF) raw.get(origin).delete(status.name || '-');
+      else raw.get(origin).set(status.name || '-', { status, at: Date.now() });
+    }
   }, { allOrigins: true });  // 보는 로봇과 상관없이 모든 로봇의 진단
   host.onTopic('diagnostics_agg', (message, origin = '') => {
     aggregated.set(origin, { message, at: Date.now() });

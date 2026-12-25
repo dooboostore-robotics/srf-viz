@@ -556,11 +556,11 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent) : QMainWindo
 }
 
 VizWindow::~VizWindow() {
+  model_.node().shutdown();  // 구독부터 끊고 도는 콜백을 기다린다: 플러그인을 먼저 지우면 그 사이 온 메시지가 지워진 플러그인에 쓴다 (나갈 때 abort)
   for (auto& plugin : plugins_) {
     plugin->shutdown();
   }
   plugins_.clear();
-  model_.node().shutdown();
   if (scene_ != nullptr) {
     scene_->setParent(nullptr);
     delete scene_;
@@ -738,6 +738,7 @@ void VizWindow::add_dock(QDockWidget* dock, Qt::DockWidgetArea area) {
     route->setProperty("srfRoute", dock->property("srfRoute").isValid() ? dock->property("srfRoute") : QVariant("reference"));
     route->setProperty("srfRouteNote", dock->property("srfRouteNote"));
     route->setContentsMargins(12, 6, 12, 2);
+    route->setWordWrap(true);  // 긴 로봇 이름이 패널을 오른쪽 폭보다 넓혀 단추가 잘리지 않게
     route->setStyleSheet("color: #8e9bb0; font-size: 11px;");
     route->hide();
     route_lines_.emplace_back(route);

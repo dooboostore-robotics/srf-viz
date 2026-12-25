@@ -14,6 +14,7 @@
 #include "srf_engine/net/topic_codec.hpp"
 #include "srf_viz/core/models/apps/app_card.hpp"
 #include "srf_viz/core/robots.hpp"
+#include "srf_viz/qt/robot_model.hpp"
 
 namespace srf_viz::qt {
 
@@ -22,7 +23,7 @@ constexpr const char* kRosoutTopic = "rosout";
 }
 
 VizModel::VizModel(srf_engine::Context& context)
-    : context_(context), node_(context, "Viz") {
+    : context_(context), node_(context, "Viz"), robot_model_(std::make_unique<RobotModel>(*this)) {
   // srf_tf::TransformListener 대신 직접 받는다 — 보는 로봇의 TF 만 넣으려고 (로봇마다 odom → base_link 가 있다)
   node_.subscribe<srf_engine::msgs::TFMessage>(
       srf_tf::TF_TOPIC_NAME, [this](const srf_engine::msgs::TFMessage& message) { store_tf(message, false); },
@@ -540,9 +541,7 @@ void VizModel::publish_cmd_vel(double linear, double angular, double lateral, do
     node_.publish("cmd_vel_teleop", twist, srf_engine::QOS_CMD_VEL);
     return;
   }
-  for (const auto& name : names) {
-    node_.publish("cmd_vel_teleop", twist, srf_engine::QOS_CMD_VEL, srf_engine::net::app_named(name));
-  }
+  node_.publish("cmd_vel_teleop", twist, srf_engine::QOS_CMD_VEL, srf_engine::net::apps_named(names));
 }
 
 bool VizModel::from_focus() const {
@@ -665,6 +664,7 @@ std::vector<VizModel::RobotSnapshot> VizModel::robot_snapshots() const {
         if (!snapshot.base) snapshot.base = chain(data.tf, data.tf_static, root, base);
       }
       if (snapshot.base) {
+        if (const auto body = chain(data.tf, data.tf_static, root, "base_link")) snapshot.base->translation.z = body->translation.z;  // 드론: base_footprint 는 바닥에 남는다
         if (snapshot.scan) snapshot.scan_frame = chain(data.tf, data.tf_static, root, snapshot.scan->header.frame_id);
         break;
       }

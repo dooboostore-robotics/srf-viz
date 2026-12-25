@@ -1,5 +1,11 @@
 // 진단 모델: 직접 모음 · agg · toplevel 신선도 규칙, 노드마다 낸 배열을 놓치지 않음, 로봇별 묶음 · 보는 로봇 거르기
 #include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <memory>
+#include <string>
 #include <thread>
 
 #include "srf_engine/context.hpp"
@@ -68,6 +74,25 @@ TEST(diagnostics_raw_merges_and_goes_stale) {
   CHECK(d.source(t0).label() == "직접 모음");
   rows = d.rows("pak", t0 + 16s);  // motor · lidar 는 16 s 째 소식 없음 → STALE, camera 는 6 s
   CHECK(rows[0].level == DiagnosticsRow::kError && rows[1].level == DiagnosticsRow::kStale && rows[2].level == DiagnosticsRow::kStale);
+}
+
+TEST(diagnostics_raw_forgets_a_node_that_ended) {
+  srf_engine::Context context;
+  QueueDispatcher dispatcher;
+  Robots robots(context, dispatcher);
+  Store store(context, dispatcher, robots);
+  DiagnosticsModel model(store, robots);
+  auto node = std::make_unique<srf_engine::Node>(context, "driver", std::map<std::string, srf_engine::ParamValue>{{"node_diagnostics_period", 0.0}});
+  node->publish(srf_engine::DIAGNOSTICS_TOPIC_NAME, array({status("lidar", 0)}));
+  CHECK(pump_until(dispatcher, [&] { return find_row(model.groups(), "", "lidar"); }));
+  node.reset();  // 정상으로 끝나면 DIAGNOSTIC_OFF 를 낸다: OK 로도 STALE 로도 남지 않는다
+  CHECK(pump_until(dispatcher, [&] { return !find_row(model.groups(), "", "lidar"); }));
+}
+
+TEST(diagnostics_web_panel_knows_the_same_off_text) {  // JS 는 엔진의 상수를 못 읽어 글을 따로 적는다: 어긋나면 여기서 안다
+  std::ifstream file(std::filesystem::path(__FILE__).parent_path() / "../../plugins/diagnostics/web/www/plugins/diagnostics.js");
+  const std::string js((std::istreambuf_iterator<char>(file)), {});
+  CHECK(js.find(std::string("'") + srf_engine::DIAGNOSTIC_OFF + "'") != std::string::npos);
 }
 
 TEST(diagnostics_agg_groups_while_fresh_then_falls_back) {

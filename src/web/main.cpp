@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "srf_engine/app.hpp"
+#include "srf_engine/app_config.hpp"
 #include "srf_viz/web/viz_web.hpp"
 #include "srf_viz/web/viz_web_cli.hpp"
 #include "srf_viz/web/viz_web_plugins.hpp"
@@ -25,14 +26,20 @@ int main(int argc, char** argv) {
   srf_viz::web::register_web_plugins(registry, {"diagnostics", "apps"});
 
   srf_engine::net::PeerNetworkOptions network;
-  network.receive_from_known_apps = true;  // 보기만 하는 App: 이 viz 에 토큰이 있어도, 토큰을 아는 로봇의 지도 · 스캔을 받는다
+  network.trust_known_apps = true;  // 보기만 하는 App: 이 viz 에 목록 (clients) 이 있어도, 공개키를 아는 로봇의 지도 · 스캔을 받는다
   network.name = "srf_viz_web";
   if (!options.robot_host.empty()) {
-    network.add_server(options.robot_host, options.robot_port, options.token);
+    network.add_server(options.robot_host, options.robot_port, options.server_key);
   }
-  network.token = options.peer_token;
+  network.secret_key = options.secret_key;
+  try {
+    (options.config.empty() ? srf_engine::AppConfig() : srf_engine::AppConfig::load(options.config)).add_tool_network(network, options.peer_port != 0, options.security);  // security · key_file · clients · servers · apps
+  } catch (const std::exception& exception) {
+    std::fprintf(stderr, "[viz-web] %s\n", exception.what());
+    return 1;
+  }
   network.relay = options.peer_port != 0;  // 다른 앱이 이 viz 를 거쳐 붙을 때만 중계
-  if (options.peer_port != 0) {  // 다른 srf 앱이 이 게이트웨이를 거쳐 로봇에 붙는다 (--peer-token-file)
+  if (options.peer_port != 0) {  // 다른 srf 앱이 이 게이트웨이를 거쳐 로봇에 붙는다 (--config 의 network.clients 에 적은 것만, security: false 면 누구나)
     network.host = "0.0.0.0";
     network.port = options.peer_port;
     network.announce = false;

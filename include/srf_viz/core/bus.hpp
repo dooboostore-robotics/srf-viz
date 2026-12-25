@@ -41,14 +41,14 @@ class Bus {
   // 대상 모두에게
   template <class T>
   void publish_targets(const std::string& topic, const T& message, srf_engine::QoS qos = srf_engine::QOS_COMMAND) {
-    for (const auto& to : robots_.target_filters()) publish_filtered(topic, message, qos, to);
+    publish_filtered(topic, message, qos, srf_engine::net::apps_named(robots_.targets()));
   }
   // 정한 로봇들에게 (비면 보는 로봇)
   template <class T>
   void publish_to(const std::vector<std::string>& names, const std::string& topic, const T& message,
                   srf_engine::QoS qos = srf_engine::QOS_COMMAND) {
     if (names.empty()) return publish(topic, message, qos);
-    for (const auto& name : names) publish_filtered(topic, message, qos, srf_engine::net::app_named(name));
+    publish_filtered(topic, message, qos, srf_engine::net::apps_named(names));
   }
 
   // 서비스 호출 (보는 로봇의 서비스)
@@ -75,7 +75,7 @@ class Bus {
     return run([&context, service, request = std::move(request), filters] {
       std::vector<TargetReply<Res>> out;
       for (const auto& filter : filters) {
-        TargetReply<Res> reply{filter.name, std::nullopt, {}};
+        TargetReply<Res> reply{filter.any() ? std::string() : filter.entries().front().name, std::nullopt, {}};
         try {
           reply.value = context.services().call<Req, Res>(service, request, filter);
         } catch (const std::exception& e) {

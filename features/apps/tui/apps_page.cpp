@@ -66,8 +66,8 @@ void AppsPage::find() {
     }
     for (const auto& peer : result.value()) {
       if (heard.count(peer.name) != 0) continue;
-      found_.push_back("○ " + peer.name + " — 찾음 " + peer.host + ":" + std::to_string(peer.port) + " · 이 viz 에 안 붙었다 (붙는 곳 · 토큰" +
-                       (peer.auth ? " 필요" : "") + ")");
+      found_.push_back("○ " + peer.name + " — 찾음 " + peer.host + ":" + std::to_string(peer.port) + " · 이 viz 에 안 붙었다 (붙는 곳" +
+                       (peer.auth ? " · 목록의 App 만 받는다" : "") + ")");
     }
     if (found_.empty()) found_.push_back("네트워크에서 찾은 " + std::to_string(result.value().size()) + "개 모두 붙어 있다");
     dirty_ = true;

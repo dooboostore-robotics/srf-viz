@@ -188,7 +188,7 @@ TEST(robots_focus_and_label) {
   CHECK(robots.names() == (std::vector<std::string>{"pa23", "pak"}));
   CHECK(changed == 2);
   robots.set_focus("pak");
-  CHECK(robots.target().name == "pak");
+  CHECK(robots.target().entries().front().name == "pak");
   CHECK(robots.label("pak") == "pak");  // id 를 모르면 이름만
   robots.identify("pak", "00f7d6c3aaaaaaaa");
   CHECK(robots.label("pak") == "pak#00f7d6");  // "이름#id" — 별칭 없음
@@ -210,8 +210,8 @@ TEST(robots_targets_and_reference) {
   robots.set_targeted("robot2", true);
   CHECK(robots.targets().size() == 2 && robots.focus() == "robot1");
   CHECK(robots.targets_text() == "★ robot1 +1");
-  CHECK(robots.target().name == "robot1");                    // 기준에게만 (목표 · initialpose)
-  CHECK(robots.target_filters().size() == 2 && robots.target_filters()[1].name == "robot2");  // 대상 모두 (텔레옵 · 정지)
+  CHECK(robots.target().entries().front().name == "robot1");                    // 기준에게만 (목표 · initialpose)
+  CHECK(robots.target_filters().size() == 2 && robots.target_filters()[1].entries().front().name == "robot2");  // 대상 모두 (텔레옵 · 정지)
   robots.set_targeted("robot1", false);                       // 기준을 빼면 남은 대상이 기준
   CHECK(robots.targets() == (std::vector<std::string>{"robot2"}) && robots.focus() == "robot2");
   robots.set_targeted("robot2", false);                       // 마지막 대상은 못 뺀다

@@ -2,9 +2,60 @@ English · [한국어](README_KO.md)
 
 # srf-viz — SRF viewers
 
+**See what your robot sees.** One robot, seen from three places: a browser, a desktop window, or text in a terminal over SSH. [See it on the site](https://dooboostore-robotics.github.io/viz).
+
+![A 3D map of a room fills in as the robot looks around, in the web viewer](docs/images/front/hero.gif)
+
+*The web viewer draws the map while the robot builds it. Simulation.*
+
+| In the browser | On the desktop | Over SSH |
+|---|---|---|
+| <img src="docs/images/front/web.jpg" width="250" alt="3D map of a room in the web viewer"> | <img src="docs/images/front/qt.jpg" width="250" alt="3D map, zones and costmap in the Qt viewer"> | <img src="docs/images/front/tui.jpg" width="250" alt="Map and lidar drawn with characters"> |
+| 2D and 3D maps, cameras and controls on one page, for one robot or several at once. Nothing to install on the device you look from. | The Qt viewer shows the map, costmaps, zones, robot model, 3D view and logs in one window. | The terminal viewer draws the map and the lidar with characters, right on the robot, with no display. |
+
+## Try it: watch a robot drive
+
+Get the simulator next to the viewer, start a robot and look at it from two places:
+
+```bash
+git clone https://github.com/dooboostore-robotics/srf-viz.git
+git clone https://github.com/dooboostore-robotics/srf-simulator.git
+for p in srf-viz srf-simulator; do
+  cmake -S $p -B $p/build -DCMAKE_BUILD_TYPE=Release && cmake --build $p/build -j 4
+done
+
+# terminal 1: a robot drives for 10 minutes, and the desktop window
+./srf-simulator/build/srf_simulator --headless --server 9000 --duration 600 &
+./srf-viz/build/qt/srf_viz_app --server 127.0.0.1:9000
+
+# terminal 2: the same robot in text
+./srf-viz/build/tui/srf_viz_tui --robot 127.0.0.1:9000
+```
+
+The window and the terminal show the same robot, map and lidar. In the terminal `?` lists the keys and `q` quits.
+
+First install the [prerequisites](#1-prerequisites). For the browser see [Web viewer](#web-viewer): the program in this repo shows topics, apps and an empty grid; the map and driving panels come from the plugins of the other libraries, as in [srf-examples](https://github.com/dooboostore-robotics/srf-examples#readme).
+
+## What is inside
+
 Three viewers for [SRF](https://github.com/dooboostore-robotics/srf#readme) robots: a **Qt** desktop viewer (3D and 2D map), a **terminal** viewer that works over SSH, and a **web** viewer served on `:8080` to any browser. All three attach to a robot (or the simulator) over srf's [PeerNetwork](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md) and draw only what the robot publishes — TF, URDF, maps, costmaps, scans, paths, logs — and every panel or tab is a plugin.
 
 ![Simulator (left, ground truth) and Qt viewer (right, topics published by the robot)](docs/images/vnc.png)
+
+## Flow
+
+```mermaid
+flowchart LR
+    R["robot<br/>srf-engine App"] <-->|"topics, services"| Q["Qt viewer"]
+    R <-->|"topics, services"| T["terminal viewer"]
+    R <-->|"topics, services"| G["web gateway<br/>srf_viz_web"]
+    G <-->|"WebSocket"| B["browser"]
+    P["plugins<br/>panels, tabs"] -.-> Q
+    P -.-> T
+    P -.-> G
+```
+
+What the three share, their threads, and one topic and one command from start to end: [architecture](docs/architecture.md).
 
 ## Getting started
 
@@ -12,20 +63,20 @@ Copy the blocks in order. Each one was run as written on macOS and on clean Ubun
 
 ### 1. Prerequisites
 
-CMake 3.25 or newer, a C++20 compiler, git, zlib and zstd (for srf-engine). The web and terminal viewers need nothing else; the Qt viewer needs Qt 6.4 or newer and is skipped without it.
+CMake 3.25 or newer, a C++20 compiler, git, zlib, zstd and libsodium (for srf-engine). The web and terminal viewers need nothing else; the Qt viewer needs Qt 6.4 or newer and is skipped without it.
 
 **macOS** — the Xcode Command Line Tools (compiler, git, zlib) and [Homebrew](https://brew.sh):
 
 ```bash
 xcode-select --install
-brew install cmake zstd
+brew install cmake zstd libsodium
 brew install qt        # optional: the Qt viewer
 ```
 
 **Ubuntu 24.04 / 26.04**:
 
 ```bash
-sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev
+sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev libsodium-dev
 sudo apt install -y qt6-base-dev        # optional: the Qt viewer
 ```
 
@@ -43,7 +94,7 @@ git clone https://github.com/dooboostore-robotics/srf-viz.git && cd srf-viz
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 ```
 
-srf-viz needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine): a checkout next to this repo (`../srf-engine`, or `-DSRF_ENGINE_DIR=/path`) is used, otherwise the first configure downloads it from GitHub (`-DSRF_ENGINE_GIT_TAG=main`). [srf-tf](https://github.com/dooboostore-robotics/srf-tf) (TF buffer and broadcasters) is handled the same way (`../srf-tf`, `-DSRF_TF_DIR=`). [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 6 for the terminal viewer is downloaded too unless it is installed, so the first configure needs network access. Without Qt it prints `srf-viz: Qt6 not found — skipping the Qt viewer` and builds the rest. For faster builds add `-G Ninja` (`brew install ninja` / `sudo apt install ninja-build`).
+srf-viz needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine): a checkout next to this repo (`../srf-engine`, or `-DSRF_ENGINE_DIR=/path`) is used, otherwise the first configure downloads it from GitHub (`-DSRF_ENGINE_GIT_TAG=main`). [srf-tf](https://github.com/dooboostore-robotics/srf-tf) (TF buffer and broadcasters) is handled the same way (`../srf-tf`, `-DSRF_TF_DIR=`). [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 6.1.9 for the terminal viewer is downloaded too unless exactly that version is installed, so the first configure needs network access. Without Qt it prints `srf-viz: Qt6 not found — skipping the Qt viewer` and builds the rest. For faster builds add `-G Ninja` (`brew install ninja` / `sudo apt install ninja-build`).
 
 | Option | Default | Builds |
 |---|---|---|
@@ -63,7 +114,7 @@ cmake --build build -j 4
 ctest --test-dir build --output-on-failure
 ```
 
-You should see `100% tests passed, 0 tests failed out of 2` (`srf_viz_web_tests`: HTTP, WebSocket, JSON RPC; `srf_viz_tui_tests`: the terminal screens).
+You should see `100% tests passed`: `srf_viz_core_tests`, `srf_viz_qt_tests`, `srf_viz_web_tests` (HTTP, WebSocket, JSON RPC), `srf_viz_tui_tests` (the terminal screens) and nine `srf_viz_*_js` tests of the web page's calculations. Without Qt the Qt test is left out, without `node` the nine.
 
 ### 6. Try it
 
@@ -118,27 +169,30 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 - **`srf-viz: Qt6 not found — skipping the Qt viewer`** — install Qt (`brew install qt` / `sudo apt install qt6-base-dev`) and configure again. With a CMake that is not from Homebrew, point it at Qt: `-DCMAKE_PREFIX_PATH="$(brew --prefix qt)"`.
 - **The first configure hangs or fails at `srf_engine` or `ftxui`** — it is cloning them from GitHub. Check the network/proxy, or put a srf-engine checkout next to this repo (`git clone https://github.com/dooboostore-robotics/srf-engine.git ../srf-engine`).
 - **It exits with `web: bind 실패` (bind failed)** — port 8080 is taken; use `--port 8081`.
-- **The page loads but stays empty with `--robot`** — the robot is not listening at that address (it needs a server port, e.g. the simulator's `--server 9000`), or it uses a token (`--token-file`).
+- **The page loads but stays empty with `--robot`** — the robot is not listening at that address (it needs a server port, e.g. the simulator's `--server 9000`), or it accepts only listed Apps (`--key-file`, `--server-key`; the robot's log says which key was refused).
 - **`CMake 3.25 or higher is required`** — install a newer CMake from [Kitware's APT repository](https://apt.kitware.com/) or with `pip install cmake`.
 - **The machine slows to a crawl or the compiler gets killed during the build** — with the default Makefile generator, `-j` without a number starts every compile job at once, which is why the build commands here say `-j 4`. Raise the number if you have more cores and RAM (about 1 GB per job), or configure with `-G Ninja`, which picks a sensible number by itself.
 
 ## Qt viewer
 
-Desktop viewer (Qt6 Widgets): TF, URDF meshes, map/costmap, scans, paths, logs, plugin panels (`diagnostics`, `apps` — the default list; `teleop` from [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop), `resources` from [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent), `slam` and `navigation` from [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins), `manipulator` from [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation#viewer-plugin)), remote mode.
+Desktop viewer (Qt6 Widgets): TF, URDF meshes, map/costmap, scans, paths, logs, plugin panels (`diagnostics`, `apps` — the default list; `teleop` from [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop), `resources` from [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent), `slam` and `navigation` from [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins), `moveit` and `manipulator` from [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation#viewer-plugins)), remote mode.
 
 ```bash
 ./build/qt/srf_viz_app --server 127.0.0.1:9000     # attach to a robot; --plugins a,b,… · --tab 3d|map|moveit
 ```
 
+Also: `--fixed-frame F` (`odom`), `--no-plugins`, `--distance M` (3D camera), `--screenshot FILE` with `--duration SECONDS` (saves the window after that time and quits), `--peer-port PORT`. An unknown option is ignored.
+
 | Input | Action |
 |---|---|
-| `F` | Follow robot |
-| `C` | Overview camera |
+| `F` | Follow robot (its height too) |
+| `C` or `R` | Overview camera |
+| `Delete` | Clear the trail |
 | `Ctrl+[` / `Ctrl+]` | Collapse / expand the left / right panel |
 | Goal tool: drag · drag the marker (`Shift` / `Ctrl`) · `Enter` | Place a 3D goal at the robot's height and set its heading · move it (height / heading) · send |
 | Drag · wheel | Rotate · pan · zoom |
 
-![Qt viewer attached to the recycling-ws simulator: map, costmaps, robot model, teleop panel](docs/images/qt.jpg)
+![Qt viewer attached to the multi-control-ws simulator: map, costmaps, zones and markers, robot model, SLAM panel](docs/images/qt.jpg)
 
 With a costmap display on, `<global|local>_costmap/costmap_voxels` (`PointCloud2`) is drawn too: lethal points as a magenta shell, inflation as faint haze (CPU-drawn, no depth sorting). The HUD shows the robot's `x y z yaw`. The goal marker is filled and sent by a navigation panel (srf-nav).
 
@@ -147,18 +201,18 @@ Panels: [docs/qt-plugins.md](docs/qt-plugins.md).
 ## Web viewer
 
 ```bash
-./build/simulator/srf_simulator --server 9000 &   # srf-simulator (or any robot) accepting peer connections on 9000
+./build/srf_simulator --server 9000 &   # srf-simulator (or any robot) accepting peer connections on 9000
 ./build/web/srf_viz_web --robot 127.0.0.1:9000 --port 8080
 # browser: http://localhost:8080/
 ```
 
 Only this PC can open it. For a phone or another PC add `--bind 0.0.0.0`, then open the address and enter the 6-digit PIN the terminal shows (new at every start). It is plain HTTP: on a network you do not trust use an SSH tunnel instead — [docs/web.md](docs/web.md#opening-it-from-another-device).
 
-![Web viewer, 2D: the recycling-ws map with zones and markers, the robot, the scan and plugin panels](docs/images/web-2d.jpg)
+![Web viewer, 2D: a saved map with zones and markers, the robot, its plan, the scan and the teleop panel](docs/images/web-2d.jpg)
 
 ![Web viewer, 3D: the same robot with its URDF mesh, TF and map points](docs/images/web-3d.jpg)
 
-**Several robots in one viewer**: robots tagged `name#id` get their own state, panels follow the focused robot, and the **2D 맵 / 3D 맵** views draw all of them over one floor map with a per-robot table of displays (TF · Scan · Points · Model · Plan · Local · Trail · Markers) — see [docs/web.md](docs/web.md#multiple-robots-2d-맵--3d-맵) and [multi-control-ws](https://github.com/dooboostore-robotics/srf-examples/tree/main/multi-control-ws).
+**Several robots in one viewer**: robots tagged `name#id` get their own state, panels follow the focused robot, and the **2D 맵 / 3D 맵** views draw all of them over one floor map with a per-robot table of displays (TF · Scan · Points · Model · Plan · Local · Trail · Markers) — see [docs/web.md](docs/web.md#multiple-robots-2d-맵--3d-맵) and [multi-control-ws](https://github.com/dooboostore-robotics/srf-examples/tree/main/examples/multi-control-ws).
 
 ![Web viewer, two robots on one floor map with a per-robot display table](docs/images/multi-robot-2d.png)
 
@@ -166,7 +220,7 @@ Only this PC can open it. For a phone or another PC add `--bind 0.0.0.0`, then o
 
 A small C++ gateway (no Qt) serves the page and relays topics, commands and JSON RPC over WebSocket; every panel is a JS plugin (`www/plugins/*.js`) with a C++ side, `srf_viz::web::VizWebPlugin`, whose `configure()` adds the topics, RPCs and static folder the panel needs — the same shape as the Qt and terminal plugins. Details: [docs/web.md](docs/web.md#the-c-side--vizwebplugin).
 
-The core page draws only the grid; the map layers are display plugins of the libraries that own the data — `map` (srf-map), costmaps · plan · goal (srf-nav `navigation`), `tf` with the robot model (srf-tf), `odometry` (srf-localization), the laser scan (lds03-srf). `srf_viz_web` alone therefore shows an empty grid next to the robot; a project gateway registers the plugins it needs (see [recycling-ws/viz/web/main.cpp](https://github.com/dooboostore-robotics/srf-examples/blob/main/recycling-ws/viz/web/main.cpp)).
+The core page draws only the grid; the map layers are display plugins of the libraries that own the data — `map` (srf-map), costmaps · plan · goal (srf-nav `navigation`), `tf` with the robot model (srf-tf), `odometry` (srf-localization), the laser scan (lds03-srf). `srf_viz_web` alone therefore shows an empty grid next to the robot; a project gateway registers the plugins it needs (see [recycling-ws/viz/web/main.cpp](https://github.com/dooboostore-robotics/srf-examples/blob/main/examples/recycling-ws/viz/web/main.cpp)).
 
 ## Terminal viewer (works over SSH)
 
@@ -174,38 +228,22 @@ The core page draws only the grid; the map layers are display plugins of the lib
 ./build/tui/srf_viz_tui --robot 127.0.0.1:9000      # ? keys · q to quit
 ```
 
-Every feature is a plugin: `map`, `topics`, `log`, `diagnostics`, `apps`; library features (driving, navigation, SLAM, TF, odometry, markers, resources, devices) come from each library's `viz/tui`. `?` shows the keys of the current screen. It is drawn with [FTXUI](https://github.com/ArthurSonzogni/FTXUI); if FTXUI 6+ is not installed, it is fetched at build time. To write a plugin, see [docs/tui.md](docs/tui.md).
+Every feature is a plugin: `map`, `topics`, `log`, `diagnostics`, `apps`; library features (driving, navigation, SLAM, TF, odometry, markers, resources, devices) come from each library's `viz/tui`. `?` shows the keys of the current screen. It is drawn with [FTXUI](https://github.com/ArthurSonzogni/FTXUI); if FTXUI 6.1.9 is not installed, it is fetched when you configure. To write a plugin, see [docs/tui.md](docs/tui.md).
 
 
-```text
- srf  ● 연결됨 127.0.0.1:9000                                                                   1-9 탭 · q 종료
-토픽│주행│로그│진단
-────┴────┴────┴─────────────────────────────────────────────────────────────────────────────────────────────────
- 전체 OK · diagnostics_agg · ↑↓/jk 로 고르기
-───────────────────────────────────────────────────────────────────────────────────┬────────────────────────────
- OK    Nodes OK                                                                    │ Nodes
-   OK    node/arm_servo publisher 2 · service 5 · subscriber 5                     ├────────────────────────────
-   OK    node/behavior_server publisher 1 · service 5 · subscriber 1               │ 값 없음
-   OK    node/bt_navigator action_server 2 · publisher 2 · service 5 · subscriber 2│
-   OK    node/cartographer_node publisher 4 · service 5 · subscriber 5             │
-   OK    node/collision_monitor publisher 4 · service 5 · subscriber 6             │
-   OK    node/controller_manager action_server 1 · publisher 6 · service 9 · subscr│
-   OK    node/controller_server action_server 1 · publisher 2 · service 5 · subscri│
-   OK    node/depth_processor publisher 5 · service 5 · subscriber 4               │
-   …
-```
+![Terminal viewer: Apps and topics on the left, the 2D map with the scan in the middle, the plugin tabs on the right](docs/images/tui.png)
 
-*The terminal viewer's diagnostics tab, attached to the recycling-ws simulator.*
+*Attached to the multi-control-ws simulator.*
 
 ### Diagnostics panel (Qt · terminal · web)
 
 ![Web viewer diagnostics panel: overall state and every node](docs/images/web-diagnostics.jpg)
 
-All three viewers have a `diagnostics` panel. It shows `diagnostics_toplevel_state` (the overall level) and the statuses from `diagnostics_agg`, grouped, when a [diagnostic_aggregator](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/diagnostic_aggregator.md) runs; without one it gathers `diagnostics` itself, latest per name, and marks a status STALE after 15 s without an update. Opening an entry shows its values; for a node (`node/<name>`) that is what it publishes, subscribes, serves and calls, its actions and its parameter values. Everything for it is in [plugins/diagnostics/](plugins/diagnostics): `qt/`, `web/` (the C++ plugin and `www/plugins/diagnostics.js`) and the model the Qt and terminal panels share, `srf_viz::DiagnosticsView` (`diagnostics_view.hpp`, target `srf_viz::diagnostics`). Its sources go into the core plugin libraries, so `register_web_plugins` · `register_qt_plugins` with `diagnostics` turns it on; the terminal screen is the `diagnostics` feature in [features/diagnostics](features/diagnostics).
+All three viewers have a `diagnostics` panel. It shows `diagnostics_toplevel_state` (the overall level) and the statuses from `diagnostics_agg`, grouped, when a [diagnostic_aggregator](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/diagnostic_aggregator.md) runs; without one it gathers `diagnostics` itself, latest per name, and marks a status STALE after 15 s without an update. Opening an entry shows its values; for a node (`node/<name>`) that is what it publishes, subscribes, serves and calls, its actions and its parameter values. Everything for it is in [plugins/diagnostics/](plugins/diagnostics): `qt/`, `web/` (the C++ plugin and `www/plugins/diagnostics.js`) and the model of the Qt panel, `srf_viz::DiagnosticsView` (`diagnostics_view.hpp`, target `srf_viz::diagnostics`). Its sources go into the core plugin libraries, so `register_web_plugins` · `register_qt_plugins` with `diagnostics` turns it on; the terminal screen is the `diagnostics` feature in [features/diagnostics](features/diagnostics).
 
 ### Apps panel (Qt · terminal · web)
 
-Every App that publishes `srf/apps` (each srf app introduces itself every 2 s) gets a card: name, id, port, where it connects, when it was last heard, round-trip time per connection, rate, queue, drops and a one-minute trend, and how far its clock is from the viewer's (red when it is off — [clock-sync](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/clock-sync.md)). An App that goes silent fades out and disappears. Select an App to see the topics it publishes and subscribes to and the services it serves; a `!` marks a topic that several Apps publish or a service with two owners (usually the same App started twice). The viz itself is listed as an App too. Everything for it is in [plugins/apps/](plugins/apps) (`qt/`, `web/`) and [features/apps](features/apps) (terminal): (the C++ plugin and `www/plugins/apps.js`) and the model `srf_viz::apps` (`apps_view.hpp`, target `srf_viz::apps`). The panel is in the default plugin lists of the Qt viewer, the web viewer and the terminal viewer.
+Every App that publishes `srf/apps` (each srf app introduces itself every 2 s) gets a card: name, id, port, where it connects, when it was last heard, round-trip time per connection, rate, queue, drops and a one-minute trend, and how far its clock is from the viewer's (red when it is off — [clock-sync](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/clock-sync.md)). An App that goes silent fades out and disappears. Select an App to see the topics it publishes and subscribes to and the services it serves; a `!` marks a topic that several Apps publish or a service with two owners (usually the same App started twice). The viz itself is listed as an App too. Everything for it is in [plugins/apps/](plugins/apps) (`qt/`, `web/`: the C++ plugin and `www/plugins/apps.js`, and the model of the Qt panel, `srf_viz::AppsView` in `apps_view.hpp`, target `srf_viz::apps`) and [features/apps](features/apps) (terminal). The panel is in the default plugin lists of the Qt viewer, the web viewer and the terminal viewer.
 
 Opening a topic (web, Qt, terminal) shows what `ros2 topic info -v` shows: its publishers and subscribers in every App with node, class and QoS, and for each subscriber what that App received and dropped (queue full / too late), the age of the last message and missed deadlines. `?` means the App did not say or did not answer. It is asked only while the topic is open.
 
@@ -227,7 +265,9 @@ Examples: [docs/web.md › Building a project gateway](docs/web.md#building-a-pr
 
 ## Robot meshes
 
-The Qt and web viewers draw URDF meshes given as `package://<package>/<path>`, found as `packages[<package>]/<path>` in the viz App's own table (`Context::Options::packages`, which the App fills from its app.yaml with `srf_engine::AppConfig::load(path).packages()`). The web viewer fetches them from `GET /package/<package>/<path>`; paths that leave the package folder are refused. Meshes that can't be found are drawn with the URDF collision shapes. Nothing is read from the environment.
+The Qt and web viewers draw URDF meshes given as `package://<package>/<path>`, found as `packages[<package>]/<path>` in the viz App's own table (`Context::Options::packages`, which the App fills from its app.yaml with `srf_engine::AppConfig::load(path).packages()`). The web viewer fetches them from `GET /package/<package>/<path>`; paths that leave the package folder are refused. Nothing is read from the environment.
+
+The 2D map, the 3D view and the MoveIt view draw the same thing: for every `<visual>` its mesh (binary STL), or its box / cylinder / sphere (`qt/robot_model.hpp`; web: `host.urdfVisuals()`, `www/urdf_mesh.js`). Its colour is the `<material>` colour of the URDF, else one by link name (wheel, lidar, camera, body), a little brighter. A mesh that can't be read is replaced by the collision shapes of its link (a 3 cm box if it has none), and one line says which file and why: at the bottom of the view in Qt, at the top on the web, where a click tries again. The 3D and MoveIt views draw the mesh as it is (on a 2 mm grid above 20,000 triangles; web: WebGL, Qt: the CPU painter of the 3D map). The 2D map, and a browser without WebGL, use a coarse copy: a 12 mm grid, finer for small parts (down to 3 mm) as long as the part stays under 900 triangles. Collision shapes appear only with the Collision button.
 
 ## Layout
 
@@ -239,16 +279,17 @@ src/qt/  src/web/  src/tui/      implementation and the stand-alone viewer execu
 plugins/<name>/                 Qt · web panels: qt/, web/ (+ shared model); now plugins/diagnostics/, plugins/apps/
 www/                    web viewer page: index.html, app.js (host API), style.css, plugins/*.js, vendor/
 tests/                  unit tests
-docs/                   qt-plugins.md · web.md · tui.md · images/
+docs/                   architecture.md · tui-design.md · qt-plugins.md · web.md · tui.md · images/
 ```
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
+| [Architecture](docs/architecture.md) | How the three viewers are divided · what they share · where a plugin fits · threads |
 | [Web viewer](docs/web.md) | Usage · screen · core plugins · WebSocket frames · JSON RPC · JS plugins and the host API · project gateways |
 | [Qt viewer plugins](docs/qt-plugins.md) | Core panels · plugin registry · writing a panel |
-| [Terminal viewer (TUI)](docs/tui.md) | Default plugins · writing a plugin · project apps |
+| [Terminal viewer (TUI)](docs/tui.md) | Default plugins · writing a plugin · project apps ([design notes](docs/tui-design.md)) |
 
 ## License
 

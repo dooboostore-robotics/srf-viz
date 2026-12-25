@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <vector>
 
+#include "srf_engine/net/keys.hpp"
 #include "srf_engine/util/args.hpp"
 #include "srf_engine/util/strings.hpp"
 
@@ -31,7 +32,7 @@ void remove_plugin(std::vector<std::string>& plugins, const std::string& id) {
 
 void print_usage(const std::string& program, const VizCliDefaults& defaults) {
   std::printf(
-      "usage: %s [--server HOST[:PORT]] [--fixed-frame FRAME] [--tab 3d|map|moveit]\n"
+      "usage: %s [--server HOST[:PORT]] [--key-file FILE] [--server-key KEY] [--security on|off] [--fixed-frame FRAME] [--tab 3d|map|moveit]\n"
       "       [--plugins a,b,...] [--manual|--teleop|--manipulator|--no-manual] [--no-plugins]\n"
       "       [--distance M] [--screenshot PATH] [--duration SEC] [--peer-port PORT] [--config APP_YAML]%s\n",
       program.c_str(),
@@ -68,8 +69,9 @@ bool parse_viz_options(int argc, char** argv, const VizCliDefaults& defaults, Vi
     }
     options.screenshot = args.get("--screenshot", options.screenshot);
     options.duration = args.get("--duration", options.duration);
-    if (args.value("--token-file") || args.value("--token")) options.token = srf_engine::net::token_argument(args);
-    if (args.value("--peer-token-file")) options.peer_token = srf_engine::net::token_argument(args, "--peer-token-file");
+    options.secret_key = srf_engine::net::key_argument(args);  // 없앤 토큰 옵션이면 오류다 (모르는 인자로 넘기지 않는다)
+    options.security = srf_engine::net::security_argument(args);
+    options.server_key = args.get("--server-key", options.server_key);
     options.config = args.get("--config", options.config);
     options.server = args.get("--server", options.server);
     options.fixed_frame = args.get("--fixed-frame", options.fixed_frame);
@@ -87,7 +89,7 @@ bool parse_viz_options(int argc, char** argv, const VizCliDefaults& defaults, Vi
     manipulator = args.flag("--manipulator") || manipulator;
     no_manual = args.flag("--no-manual");
     if (args.flag("--no-plugins")) plugins_text.clear();
-  } catch (const std::exception& exception) {  // 틀린 숫자 · 못 읽는 토큰 파일
+  } catch (const std::exception& exception) {  // 틀린 숫자 · 못 읽는 열쇠 파일 · 없앤 옵션
     error = exception.what();
     return false;
   }

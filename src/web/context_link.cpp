@@ -1,6 +1,7 @@
 #include "srf_viz/web/context_link.hpp"
 
 #include "srf_engine/net/origin.hpp"
+#include "srf_engine/util/strings.hpp"
 
 #include <set>
 
@@ -170,27 +171,18 @@ struct ContextLink::Impl {
     }
     // 문자열 (터미널 입력 같은 명령) 은 버리지 않는다 — KEEP_LAST 면 선이 막힐 때 오래된 것부터 버려 글자가 빠진다
     const srf_engine::QoS qos = frame.kind == srf_engine::net::Kind::Twist ? srf_engine::QOS_CMD_VEL : frame.kind == srf_engine::net::Kind::String ? srf_engine::QOS_KEEP_ALL : srf_engine::QOS_DEFAULT;
-    // 토픽 "이름\0a,b": 연결된 App a · b 에게만 (publish to). 이름뿐이면 지금까지처럼 모두에게
+    // 토픽 "이름\0a\0/b.*/": 고른 App 들에게만, 저마다 한 번 (publish to). 이름뿐이면 모두에게
     const auto nul = frame.topic.find('\0');
     const std::string topic = frame.topic.substr(0, nul);
     if (nul == std::string::npos) {
       codec->publish(context.topics(), topic, message, qos);
       return true;
     }
-    for (std::size_t begin = nul + 1; begin <= frame.topic.size();) {
-      std::size_t end = frame.topic.find(',', begin);
-      if (end == std::string::npos) end = frame.topic.size();
-      if (end > begin) {
-        srf_engine::net::AppFilter app;
-        try {
-          app = srf_engine::net::parse_app(frame.topic.substr(begin, end - begin));
-        } catch (const std::invalid_argument&) {
-          return false;  // 브라우저가 준 글이다
-        }
-        const srf_engine::net::detail::PublishTargetScope target(app);
-        codec->publish(context.topics(), topic, message, qos);
-      }
-      begin = end + 1;
+    try {
+      const srf_engine::net::detail::PublishTargetScope target(srf_engine::net::AppFilter(srf_engine::strings::split(frame.topic.substr(nul + 1), '\0')));
+      codec->publish(context.topics(), topic, message, qos);
+    } catch (const std::invalid_argument&) {
+      return false;  // 브라우저가 준 글이다
     }
     return true;
   }

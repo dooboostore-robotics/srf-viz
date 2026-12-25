@@ -23,6 +23,8 @@
 
 namespace srf_viz::qt {
 
+class RobotModel;  // qt/robot_model.hpp (Qt 를 끌어오지 않게 — core 의 emit 과 부딪힌다)
+
 // viz가 구독하는 최신 값과 토픽 통계. 구독 콜백(시뮬레이션/실행 스레드)과 화면(Qt 스레드)이
 // 락 안에서 shared_ptr만 맞바꾸므로 그리는 쪽은 복사 없이 읽는다.
 class VizModel {
@@ -49,6 +51,8 @@ class VizModel {
   // URDF package:// 메시를 푸는 표 (viz App 의 Context::Options::packages)
   [[nodiscard]] const std::map<std::string, std::string>& packages() const { return context_.packages(); }
   [[nodiscard]] srf_tf::Buffer& tf_buffer() { return buffer_; }
+  // 로봇의 겉모습 (URDF · 메시): 2D · 3D · MoveIt 화면이 같이 쓴다. 화면 스레드에서만
+  [[nodiscard]] RobotModel& robot_model() { return *robot_model_; }
 
   void set_fixed_frame(std::string frame);
 
@@ -68,7 +72,7 @@ class VizModel {
   void prefer_targets(std::vector<std::string> names, const std::string& reference);
   // 붙은 로봇이 바뀐 뒤 (창의 1 초 타이머): 첫 로봇 = 대상 + 기준 · 저장한 고름 적용 · 바뀌었으면 true
   bool ensure_targets();
-  // 대상 모두에게 보낼 필터 (대상이 없으면 {모두} 하나) — PublishTargetScope 로 하나씩 걸고 부른다
+  // 대상마다 하나씩: 서비스는 답이 하나라 App 마다 부른다 (대상이 없으면 {모두} 하나) — PublishTargetScope 로 하나씩 걸고 부른다
   [[nodiscard]] std::vector<srf_engine::net::AppFilter> target_filters() const;
   // 막히는 일 (토픽 상세를 다른 App 에게 묻기) 을 화면 스레드 밖에서
   [[nodiscard]] core::Worker& worker() { return worker_; }
@@ -94,7 +98,7 @@ class VizModel {
   // 로봇 (보낸 App) 마다 마지막 값 — 여러 로봇을 한 화면에 겹쳐 그린다 (웹 robots Map · App 표). 보는 로봇도 들어 있다
   struct RobotSnapshot {
     std::string name;
-    std::optional<srf_engine::msgs::Transform> base;  // map (없으면 odom) → base_footprint (없으면 base_link)
+    std::optional<srf_engine::msgs::Transform> base;  // map (없으면 odom) → base_footprint (없으면 base_link). 높이는 base_link 것
     std::optional<srf_engine::msgs::Transform> scan_frame;  // map (없으면 odom) → scan 프레임
     std::shared_ptr<const srf_engine::msgs::LaserScan> scan;
     std::shared_ptr<const srf_engine::msgs::Path> plan;
@@ -274,6 +278,7 @@ class VizModel {
   std::map<std::string, std::string> remote_topics_;
   double remote_requested_ = -1e9;
   std::string fixed_frame_ = "map";
+  std::unique_ptr<RobotModel> robot_model_;
   core::Worker worker_{1};  // 맨 뒤 — 먼저 사라지며 도는 일을 기다린다
 };
 

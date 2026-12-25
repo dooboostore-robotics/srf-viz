@@ -29,7 +29,7 @@ struct AppCard {
   std::string app, id;
   int protocol = 0;
   int listen = 0;  // 0 = 받지 않음
-  bool token = false;
+  bool authenticated = false;
   bool receives = true;  // 구독 · 서비스가 하나라도 있다 (없으면 중계만 하는 App — 저절로 대상이 되지 않는다)
   std::string relay;     // relay_text
   std::vector<std::string> servers;

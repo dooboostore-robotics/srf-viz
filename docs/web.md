@@ -1,3 +1,5 @@
+English · [한국어](web_KO.md)
+
 # Web viewer (web/)
 
 > **In one line**: a small C++ gateway (`srf_viz_web`) that attaches to the robot, serves the page over HTTP, and relays topics, commands and RPC over WebSocket. With **just a browser** and nothing to install, you can view maps, 3D, scans and URDF, set goals, drive, and edit map markers and schedules. Every panel is a JS plugin.
@@ -25,9 +27,9 @@ flowchart LR
     PLG -- "host API" --> APP
   end
   subgraph GW["srf_viz_web (gateway)"]
-    HTTP["HttpServer<br/>GET /, /plugins.json, static files<br/>/ws WebSocket"]
+    HTTP["HttpServer<br/>page, plugins.json, static files,<br/>package meshes, /ws WebSocket"]
     LINK["ContextLink<br/>topics ↔ frames"]
-    RPC["WebRpc<br/>JSON RPC worker"]
+    RPC["WebRpc<br/>JSON RPC, two workers"]
     CTX(("Context<br/>+ PeerNetwork"))
     HTTP --- LINK --- CTX
     HTTP --- RPC --- CTX
@@ -49,12 +51,14 @@ cmake --build build --target srf_viz_web -j 4
 | Option | Default | Meaning |
 |---|---|---|
 | `--robot HOST[:PORT]` | `127.0.0.1:9000` | Robot to connect to (port defaults to 9000 if omitted or invalid) |
-| `--token-file FILE` | — | File with the robot's token |
+| `--key-file FILE` | — | This gateway's secret key ([how to make one](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#keys-one-pair-per-app)), needed for a robot with security on |
+| `--security on\|off` | — | overrides `network.security` of `--config`. Without both: off, or on when a key was given or the file has any security field. With `--peer-port` a key or any security field (`key_file`, `clients`, …) without a word about security is an error |
+| `--server-key KEY` | — | The robot's public key (`srf-key:…`) |
+| `--config APP_YAML` | — | app.yaml with a `network` section: `key_file`, `servers`, `apps`, and in `clients` the Apps that may connect to `--peer-port` |
 | `--port PORT` | `8080` | Web server port (1–65535) |
 | `--bind ADDRESS` | `127.0.0.1` | IPv4 address to listen on. The default is this PC only; `0.0.0.0` opens it to other devices, which must enter the PIN |
 | `--www DIR` | `www/` in the source tree | Static files folder (`share/srf/viz-web` when installed) |
 | `--peer-port PORT` | `0` (off) | Peer port that other srf apps (e.g. object-detector) connect to through this gateway; they reach the robot's topics, services and actions without a second robot connection |
-| `--peer-token-file FILE` | — | File with this gateway's own token: Apps connecting to `--peer-port` must know it |
 | `-h`, `--help` | | Usage |
 
 Unknown arguments are an error. Unlike the `srf` command, it does not read the `SRF_ROBOT` environment variable.
@@ -77,9 +81,9 @@ The terminal shows the addresses to open and a random 6-digit PIN, new at every 
 | Area | Contents |
 |---|---|
 | Top bar | WebSocket status (robot connection status when no robot App is connected) and, at the right end next to ◨, the **target picker** "대상 [★ robot1#9b9993 +1 ▾]" (see *Targets* below). `Fit` and **follow (F)** sit in the 2D · 3D tools strip; the cursor coordinates are on the map info line next to "★ robot x y z yaw" |
-| Left: Displays | Grid (core) + what the display plugins add: Map (srf-map), Global/Local costmap · Plan · Local plan (srf-nav), Robot model · URDF visual/collision · TF axes · Axes · Joint axes (srf-tf), Odom · Odometry filtered · Robot trail (srf-localization), Laser scan (lds03-srf), Map zones / markers (srf-map) … With no plugin only the grid is drawn. A display that draws an App's topics is listed under that App in Apps instead |
-| Left: Apps | One block per App the gateway sees (the viz itself included; this replaces the old Robots panel). Under each App, the topics it publishes: a subscribe toggle (the gateway stops forwarding that App's topic) and a display toggle (draws that topic with the displays that declare it) |
-| Left: Topics | Topics no App publishes, with kind, source (core / plugin name), live Hz and a subscribe toggle. Hidden when empty. Click a name for details (image below) |
+| Left: Displays | Grid (core) + what the display plugins add: Map (srf-map), Global/Local costmap · Plan · Local plan (srf-nav), Robot model · URDF visual/collision · TF axes · Axes · Joint axes (srf-tf), Odom · Odometry filtered · Robot trail (srf-localization), Laser scan (lds03-srf), Map zones / markers (srf-map) … With no plugin only the grid is drawn. A display that draws an App's topics is not listed here: it draws while the topic is subscribed |
+| Left: App Topics | One block per App the gateway sees (the viz itself included), with a box that draws that App in 2D · 3D. Under each App, the topics it publishes: a subscribe toggle (off: the gateway stops forwarding that App's topic), the name and the Hz. A topic a plugin waits for and no App publishes is under the viz itself, marked `받기만`. Click a name for details (image below) |
+| Left: Topics | The gateway's topics with kind, source (core / plugin name), live Hz and a subscribe toggle, while no App is known. Hidden when empty |
 | Center | `2D` / `3D` tabs (plugins can add tabs) |
 | Right | Plugin tabs |
 
@@ -93,29 +97,29 @@ The terminal shows the addresses to open and a random 6-digit PIN, new at every 
 
 Driving keys (W/A/S/D …) come with the `teleop` plugin of [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop).
 
-The top left of both views shows the robot's pose (`x y z yaw` of `base_link` in `map`, or in `odom`, marked, when there is no `map → odom`). Heights come from TF; roll and pitch are ignored.
+The top left of both views shows the robot's pose (`x y z yaw` of `base_link` in `map`, or in `odom`, marked, when there is no `map → odom`). Heights come from TF; roll and pitch are ignored. Follow in 3D follows the robot's height too.
 
 ### The address holds what you see
 
-Every view choice is in the query (`www/url_state.js`, plugins: `host.urlState`), so a reload or the same link in another browser shows the same screen. Only what differs from the default is written. A link with any query is taken as it is: what it does not say is the default. The bare address opens what this browser showed last (one `localStorage` entry, `srf.view`). `replaceState` is used, so Back still leaves the page.
+Every view choice is in the query (`www/url_state.js`, plugins: `host.urlState`), so a reload or the same link in another browser shows the same screen. Only what differs from the default is written. A choice of several repeats its name: `targets=pak&targets=pa23`. A link with any query is taken as it is: what it does not say is the default. The bare address opens what this browser showed last (one `localStorage` entry, `srf.view`). `replaceState` is used, so Back still leaves the page.
 
 | Name | What it holds |
 |---|---|
 | `view` · `tab` | Tab in the middle (always written) · tab on the right |
-| `displays` | Displays and tool buttons switched away from their default: `map,-grid` |
+| `displays` | Displays and tool buttons switched away from their default: `displays=map&displays=-grid` |
 | `follow=0` · `cam3=yaw,pitch,distance,z[,x,y]` · `cam2=scale[,x,y]` | Follow off · 3D and 2D camera. While following, the point looked at is not written |
 | `targets` | Robots picked by hand, the reference ★ first. A link that names robots picks them as command targets too |
 | `off.<robot>` · `hide.<view>` | Columns switched off in the robot table (`*` = the robot is not drawn) · robots not drawn in that view |
 | `views` · `left=0` · `right=0` | Tabs opened or closed · side columns folded |
 | `topicsoff` · `topic.<key>` | Topics switched off (the gateway stops them for every browser) · topic picked in a topic field |
-| `dots` · `surface` · `fill.<robot>` · `floor` · `markersoff` | 3D dot size · 3D map style and box size (`Boxes,0.03`), or voxel size and min points (`Voxels,0.1,3`) · holes of the loaded 3D map to fill, by diameter in m · floor map · hidden markers and zones (srf-map) |
+| `dots` · `surface` · `fill.<robot>` · `floor` · `markersoff` | 3D dot size · 3D map style and box size (`surface=Boxes&surface=0.03`), or voxel size and min points (`Voxels`, `0.1`, `3`) · holes of the loaded 3D map to fill, by diameter in m · floor map · hidden markers and zones (srf-map) |
 | `cameraoff` · `cameraoff.<app>` | Cameras and camera panes switched off (realsense-srf) |
 
 Robots are written by name, because the `#id` changes at every start. Two apps with the same name share one entry. `fill.<robot>` only changes what this screen draws, never the robot or the map file. A name nobody reads is dropped, and names like `token`, `pin` or `password` are refused. Values come from whoever made the link, so check them and never put them in `innerHTML`.
 
 ### Multiple robots (2D 맵 / 3D 맵)
 
-When several robots connect to one gateway (each app is a robot, tagged `name#id`), the page keeps a registry per robot: last values, TF, display switches. Every App is shown as `name#id` (`host.robotLabel`; the name is the App's network name and is never renamed). The built-in **Apps** tab lists every App; every App (no robot / tool distinction — the viz server, probe and tui are Apps too) gets a **대상으로** checkbox and **★ 기준** button (the same state as the header picker), **2D** / **3D** (make it ★ and open the map tab) and a draw toggle. A restarted App's old id is merged into the new one. **로봇 찾기** lists beacons that are not connected (rpc `apps/discover`, which also reports the peer port for the hint). When the ws has no built-in 2D/3D views (`builtin_views` empty, e.g. multi-control-ws) the Apps plugin registers one **2D 맵** and one **3D 맵** (`host.addSceneView({mode})`) — there are no per-robot views: the maps draw the robots picked as targets in the header.
+When several robots connect to one gateway (each app is a robot, tagged `name#id`), the page keeps a registry per robot: last values, TF, display switches. Every App is shown as `name#id` (`host.robotLabel`; the name is the App's network name and is never renamed). The built-in **Apps** tab lists every App; every App (no robot / tool distinction — the viz server, probe and tui are Apps too) gets a **대상으로** checkbox and **★ 기준** button (the same state as the header picker), **2D** / **3D** (make it ★ and open the map tab) and a draw toggle. A restarted App's old id is merged into the new one. **App 찾기** lists beacons that are not connected (rpc `apps/discover`, which also reports the peer port for the hint). When the ws has no built-in 2D/3D views (`builtin_views` empty, e.g. multi-control-ws) the Apps plugin registers one **2D 맵** and one **3D 맵** (`host.addSceneView({mode})`) — there are no per-robot views: the maps draw the robots picked as targets in the header.
 
 **Targets (대상) and reference (기준 ★).** The header picker (a custom popup layer, not a native select) lists every connected App by name (no robot distinction): ☑ target · ★ reference · ● live / ○ gone · `name#id` · rtt · last seen, with 모두 선택 / 모두 해제; ↑↓ · Space (check) · `*` / Enter (★) · Esc. The page picks a first target by itself: never an App that receives nothing (a router), nor this viewer itself as soon as another App is there. While Apps are connected there is at least one target and exactly one reference, which is always a target (clicking ★ on an unchecked row checks it). The choice is kept by App **name** in the address (`targets`). Commands to **all targets**: teleop (WASD, buttons — `host.sendTwist`), stop, navigation cancel, SLAM start/stop, map load/unload, collision toggle (`host.rpcTargets`). Commands to the **reference only**: initial pose, goal, waypoints, path preview, map save/delete/copy, device panels (`host.rpc` / `host.sendBinary` default) — with a toast "→ robot1(…) 에게만" when several robots are targets (`host.noteReferenceOnly`). Each right panel starts with one line "→ ★ robot1(…) +1" instead of a per-panel App selector. The map follows the reference; its label gets ★, other targets a bold outline.
 
@@ -124,7 +128,7 @@ When several robots connect to one gateway (each app is a robot, tagged `name#id
 | Bottom-left: **robot table** | |
 |---|---|
 | Row | One **target** robot (robots not picked in the header are not in the table and not drawn). First box "전체" turns the whole robot on / off in this view. ★ marks the reference; a plugin can add a note under the name (`host.setViewRobotExtra` → `{note, tone}`) |
-| Columns | One box per display, per robot: TF (+ Axes) · Scan · Points · Model · Plan · Local · Trail · Markers (only the displays that exist). The boxes are the same values as the per-robot toggles in the left Apps panel. The second header row turns a whole column on or off for every robot (`모두` = every robot) |
+| Columns | One box per display, per robot: TF (+ Axes) · Scan · Points · Model · Plan · Local · Trail · Markers (only the displays that exist). The boxes are the same values as the per-App toggles on the left. The second header row turns a whole column on or off for every robot (`모두` = every robot) |
 | Persistence | Both the "전체" boxes (per view, by robot name) and the columns are kept in the address (`hide.<view>`, `off.<robot>`). By default every target is drawn |
 
 | Bottom-right: **floor map** | |
@@ -166,13 +170,13 @@ A single WebSocket (`/ws`) carries both **binary** and **text** frames.
 | Direction | Type | Contents |
 |---|---|---|
 | Gateway → browser | binary `kFrameTopic = 1` | Topic message. body = `[u8 type][u16 topic_len][topic][u8 kind][payload]` (same `net_protocol.hpp` definition as PeerNetwork, minus the length prefix) |
-| Browser → gateway | binary `kFramePublish = 2` | Published by the browser (`cmd_vel_teleop` Twist, JointState …). The gateway publishes to its local Context → PeerNetwork → robot. Twist uses `QOS_COMMAND`, everything else `QOS_DEFAULT` |
-| Gateway → browser | binary `kWebPart = 100` | One 64 KiB part of a message over 256 KiB: `[u8 100][u32 number][u32 offset][u32 total][bytes]`. Small topics go in between; `app.js` puts the parts together and the topic callback runs once. Only for `/ws?parts=1`: a tab still running an older `app.js` gets whole messages |
-| Browser → gateway | text | `{"type":"listen","topics":[…]}`: the `on_demand` topics this browser shows now |
+| Browser → gateway | binary `kFramePublish = 2` | Published by the browser (`cmd_vel_teleop` Twist, JointState …). The gateway publishes to its local Context → PeerNetwork → robot. Twist uses `QOS_CMD_VEL`, String `QOS_KEEP_ALL`, everything else `QOS_DEFAULT` |
+| Gateway → browser | binary `kWebPart = 100` | One 64 KiB part of a message over 256 KiB (or of a smaller one of the same topic that waits behind it): `[u8 100][u32 number][u32 offset][u32 total][bytes]`. Small topics go in between; `app.js` puts the parts together and the topic callback runs once. Only for `/ws?parts=1`: a tab still running an older `app.js` gets whole messages |
+| Browser → gateway | text | `{"type":"listen","fresh":…,"topics":[…]}`: the `on_demand` topics this browser shows now |
 | Gateway → browser | text | `{"type":"incoming","items":[{topic, origin, part}]}`: large messages on their way from the robot. `{"type":"changed","topic","origin"}`: an `on_demand` topic changed while this browser did not listen |
 | Both | text | JSON RPC requests and responses, RPC events, robot status `{"type":"robot","connected":true}` |
 
-`kind` is the message type number: Twist 1, String 2, TF 3, Scan 4, Imu 5, Odometry 6, JointState 7, Grid 8, Path 9, Diagnostics 10, Log 11, Pose 12, PoseCov 13, Empty 14, Bool 15, Image 17, ParameterEvent 18, MapMarkers 19, DiagnosticStatus 20, PointCloud2 21, NavSatFix 22, CameraInfo 23 (1–63 reserved for SRF, 64–255 user types).
+`kind` is the message type number: Twist 1, String 2, TF 3, Scan 4, Imu 5, Odometry 6, JointState 7, Grid 8, Path 9, Diagnostics 10, Log 11, Pose 12, PoseCov 13, Empty 14, Bool 15, Rpc 16, Image 17, ParameterEvent 18, MapMarkers 19, DiagnosticStatus 20, PointCloud2 21, NavSatFix 22, CameraInfo 23, Mesh 24 (1–63 reserved for SRF, 64–255 user types).
 
 ### Forwarded topics (forward_topics)
 
@@ -192,7 +196,7 @@ Strings in binary payloads use a `u16` length; from 65535 bytes on, `0xFFFF` + `
 
 ### JSON RPC
 
-Low-rate commands (maps, parameters, actions) go as JSON RPC in text frames. A gateway worker thread receives them and turns them into **local/remote SRF service calls**.
+Low-rate commands (maps, parameters, actions) go as JSON RPC in text frames. The gateway turns them into **local/remote SRF service calls** on a worker thread; long ones (map copy, whole messages) have a second one, so other commands do not wait. The answer of a method added with `add_message` comes as a binary frame.
 
 ```jsonc
 // request (browser → gateway)
@@ -206,9 +210,12 @@ Low-rate commands (maps, parameters, actions) go as JSON RPC in text frames. A g
 
 | method | params | SRF service / action called |
 |---|---|---|
-| `topic/list` | — | gateway topic list (`name, kind, source, subscribed, qos`) |
+| `topic/list` | — | gateway topic list (`name, kind, source, subscribed, qos, stats, stats_short, attention, muted`) |
 | `topic/register` | `name, kind, qos(default/sensor/latched/command/keep_all), source, subscribe, on_demand` | add a topic to forward to browsers |
-| `topic/subscribe`, `topic/unsubscribe` | `name` | toggle subscription |
+| `topic/subscribe`, `topic/unsubscribe` | `name, app` | toggle the subscription; with `app` (a name) only forward or stop that App's |
+| `topic/detail` | `name` | publishers and subscribers in every App |
+| `app/info` | `app` (`name#id`, all 16 digits) | `srf/apps/<id>` of that App: what it publishes, subscribes to and serves |
+| `viz/self` | — | name and id of the gateway's own App |
 | `params/get` | `node, names: [...]` | `<node>/get_parameters` |
 | `params/set` | `node, parameters: {name: value}` (reads the current type first to preserve int/double) | `<node>/set_parameters` |
 | `params/describe` | `node, names: [...]` → `descriptors: {name: {type, read_only, description}}` (read-only parameters are rejected by `params/set` with a reason) | `<node>/describe_parameters` |
@@ -217,7 +224,7 @@ Low-rate commands (maps, parameters, actions) go as JSON RPC in text frames. A g
 
 Plugins add their own methods in `configure()` — e.g. srf-nav's `nav/*` (navigate_to_pose, compute_path_to_pose, navigate_through_poses, compute_path_through_poses, cancel) and `map/*` (load, save, delete, unload, slam_mode, image, image_put); see [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins).
 
-Requests are limited to 1 MiB; the queue holds 256 (oldest dropped on overflow). The default response timeout on the browser side is 10 s.
+A request may carry `app` (`name#id`): the call goes to that App only. Requests are limited to 1 MiB; each of the two queues holds 256 (oldest dropped on overflow). The default response timeout on the browser side is 10 s.
 
 ## Extending — plugins
 
@@ -254,7 +261,7 @@ The browser fetches `/plugins.json`, `import()`s each `module` and calls `init(h
 
 ### The C++ side — `VizWebPlugin`
 
-Each web plugin is also a C++ class, the same shape as the Qt (`srf_viz::qt::VizPlugin`) and terminal (`srf_viz::tui::TuiPlugin`) plugins. `VizWeb::initialize()` creates every registered plugin and calls its `configure(VizWebHost&)` before it starts serving, so the plugin's topics, RPCs and files are in place for the first browser:
+Each web plugin is also a C++ class, the same shape as the Qt (`srf_viz::qt::VizPlugin`) and terminal (`srf_viz::tui::Plugin`) plugins. `VizWeb::initialize()` creates every registered plugin and calls its `configure(VizWebHost&)` before it starts serving, so the plugin's topics, RPCs and files are in place for the first browser:
 
 | `VizWebHost` | What it does |
 |---|---|
@@ -278,7 +285,7 @@ class BatteryWebPlugin final : public srf_viz::web::VizWebPlugin {
 registry.add("battery", [] { return std::make_unique<BatteryWebPlugin>(); });
 ```
 
-A plugin that only needs its JS (no topics, RPCs or folder of its own) is registered with the one-line helper `registry.add("battery", "Battery", "/plugins/battery.js")`; the core plugins are registered that way. Registration order is the tab order; adding an id again replaces it in place. A library can ship a plugin this way — e.g. the hardware drivers [realsense-srf](https://github.com/dooboostore-robotics/realsense-srf), [lds03-srf](https://github.com/dooboostore-robotics/lds03-srf) and [opencr-srf](https://github.com/dooboostore-robotics/opencr-srf) each carry a `viz/web` plugin whose `configure()` adds the driver's own `www` folder.
+A plugin that only needs its JS (no topics, RPCs or folder of its own) is registered with the one-line helper `registry.add("battery", "Battery", "/plugins/battery.js")`. Registration order is the tab order; adding an id again replaces it in place. A library can ship a plugin this way — e.g. the hardware drivers [realsense-srf](https://github.com/dooboostore-robotics/realsense-srf), [lds03-srf](https://github.com/dooboostore-robotics/lds03-srf) and [opencr-srf](https://github.com/dooboostore-robotics/opencr-srf) each carry a `viz/web` plugin whose `configure()` adds the driver's own `www` folder.
 
 ### host API
 
@@ -287,14 +294,15 @@ A plugin that only needs its JS (no topics, RPCs or folder of its own) is regist
 | `addPanel(title, options)` → `HTMLElement` | Create a collapsible panel in this plugin's tab and return its body element (options: see `addPanel` under targets) |
 | `addRow(parent, label, value?)` → value element | One label-value row |
 | `addView({id, title, robots, closable = true, open, tools, key})` → `{tab, panel, activate(), open(), close(), setTitle()}` | New view tab in the tab strip at the top of the center column. Every view is closable by default (×; closing hides the tab, the panel stays; the **+ ▾** menu at the right end of the strip reopens it) — pass `closable: false` only to pin one. The last open view cannot be closed. Open/closed is kept in the address under `key` (default `id`). `open: false`: starts closed (only in **+ ▾**). `tools`: `true` = the 2D · 3D toggle strip (Fit · follow · Grid + `addOverlay` tools) under the tab strip while this view is active, `[{label, key}]` = this view's own setting toggles, none = no tools strip. `robots`: `'scene'` (2D · 3D: the robot table bottom-left) or `'none'` |
+| `view(id)` · `views()` · `removeView(id)` | An open or closed view by id, all of them, take one away |
 | `addOverlay({key, label, color, visible, tool, order, order3d, bounds(), draw2d(ctx, {worldToScreen, screenToWorld, scale, view, width, height}), draw3d(ctx, {project3d, camera, width, height})})` → dispose function | Draw over the 2D and 3D map. `key` adds a Displays toggle (`tool`: a button above the map too); a key with no draw is a plain toggle others read via `settings`. Smaller `order` draws first (map 10, costmaps 20, plan 30, scan 40, TF 45, odom 46, goal 50, default 60, robot 80). `bounds()` → `{minX, minY, maxX, maxY}` is what `Fit` fits |
 | `captureMapClick(cb)` | Receive left clicks on the 2D map as `cb({x, y}, event)`; `null` releases |
 | `addMapTool({active(), down(world, e), move(world, e), up(world, e), cancel()})` → dispose function | Press-drag-release on the 2D map while `active()` is true (srf-nav goal / Initialpose Estimate / waypoints) |
 | `add3dTool({active(), down(pointer, e) → bool, move(pointer, e), up(pointer, e), cancel()})` → dispose function | Press-drag-release on the 3D view: a tool whose `down` returns true takes the drag (otherwise orbit / pan). `pointer` = `{x, y, onPlane(z) → {x, y} \| null, heightAt(x, y) → z \| null}` (srf-nav 3D goal) |
-| `onTopic(name, cb, {kind, qos}?)` → dispose function | Receive a topic. Called once immediately if a last value exists |
-| `urlState` | `get(name)` · `set(name, value)` (`null` = default) · `list` · `setList` · `flag` · `setFlag`: this plugin's view choices in the address (above). Read each name once in `init`, or it is dropped |
+| `onTopic(name, cb, {kind, qos, onDemand}?)` → dispose function | Receive a topic. Called once immediately if a last value exists. `onDemand`: only while this callback is there (large latched topics) |
+| `urlState` | `get(name)` · `set(name, value)` (`null` = default) · `list` · `setList` · `flag` · `setFlag` · `numbers`: this plugin's view choices in the address (above). Read each name once in `init`, or it is dropped |
 | `latest(name)` | Last value of a topic |
-| `registerTopic({name, kind, qos, source, subscribe})`, `subscribeTopic(name)`, `unsubscribeTopic(name)`, `refreshTopics()` | Manage gateway topics |
+| `registerTopic({name, kind, qos, source, subscribe, onDemand})`, `subscribeTopic(name)`, `unsubscribeTopic(name)`, `refreshTopics()` | Manage gateway topics |
 | `receivingText(name, origin?)` | `로봇에서 40 %` or `화면으로 40 %` while a large message of that topic is arriving, else `''` |
 | `rpc(method, params, timeoutMs=10000, app?)` → `Promise` | JSON RPC (rejects on failure). `app` = a robot tag `name#id` to call that robot instead of the focused one |
 | `robots()` · `robotLabel(origin)` · `setRobotVisible(origin, on)` · `focusRobot()` / `reference()` · `setFocusRobot(origin)` · `drawingRobot()` | Connected robots `{origin, name, id, visible, label}`, their label `name#id`, the draw toggle, the reference ★ (set it — also makes it a target), and the robot an overlay is being drawn for (inside `draw2d` / `draw3d`) |
@@ -304,15 +312,18 @@ A plugin that only needs its JS (no topics, RPCs or folder of its own) is regist
 | `setRobotLinks(map)` | `Map(origin → {rtt_ms})` for the picker's rtt column (the Apps plugin feeds it) |
 | `onTopic(name, cb, {allOrigins: true})` | `cb(message, origin)` for every robot instead of only the focused one |
 | `addSceneView({mode, title, closable, open})` | The one **2D 맵** (`mode: 'map'`) or **3D 맵** (`'3d'`) tab of a ws without built-in views; it draws the header targets with the robot table. Always has the 2D · 3D tools strip |
-| `setMapSource(source)` · `mapSource()` · `addSceneControl(element, mode)` · `setViewRobotExtra(fn)` | The floor map of the multi-robot views, the bottom-right box (`mode` `'3d'` = the point-size row of the 3D view instead, shown without robots too), and extra note / button per robot row (see above) |
+| `setMapSource(source)` · `mapSource()` · `addSceneControl(element, mode)` · `setViewRobotExtra(fn)` | The floor map of the multi-robot views, the bottom-right box (`mode` `'3d'` = the point-size row of the 3D view instead, shown without robots too), and a note with its tone per robot row (see above) |
 | `onEvent(name, cb)` → dispose function | Receive events during RPC processing |
 | `getParameters(node, names)`, `setParameters(node, params)`, `describeParameters(node, names)` | `params/get` · `params/set` · `params/describe` |
 | `sendTwist(topic, linear, angular, lateral = 0, vertical = 0, to?)`, `sendJointState(topic, names, positions)` | Publish from the browser. `sendTwist` goes to every header target (`to` = a list of tags overrides, e.g. stop-all) |
 | `addHint(text)` | Adds a text to the help line at the bottom left of the 2D and 3D views (e.g. `WASD teleop`) |
 | `topicInfo(name)` | `{name, kind, qos, source, subscribed}` as the gateway knows it |
+| `sendString(topic, text)` | Publish a `std_msgs/String` (up to 65,535 bytes) |
 | `sendBinary(topic, kind, payload)`, `Writer` | Publish a binary message (`Writer` builds the payload; kind = `net_protocol` Kind) |
-| `robotPose()`, `lookup(target, source)`, `frameTransform(frame)`, `transformPoint(t, x, y)`, `yawOf(q)`, `tfFrames()` | Poses from the TF buffer `{x, y, z, yaw}` (`frameTransform`: frame → map, or odom) |
-| `urdfPrimitives(filter, visual)`, `urdfMeshItems(filter, visual)`, `urdfBoxes(filter)`, `urdfLinkFrames()`, `urdfJointAxes()`, `armPoints()`, `isArmLink(name)`, `mat4Apply(m, p)` | URDF information |
+| `plugin(name)` · `plugins()` · `requirePlugin(name, why)` · `controlPanel()` | The other plugins on the page, and the element that holds the tabs on the right |
+| `robotPose()`, `lookup(target, source)`, `frameTransform(frame)`, `frameTransform3d(frame)`, `transformPoint(t, x, y)`, `yawOf(q)`, `tfFrames()` | Poses from the TF buffer `{x, y, z, yaw}` (`frameTransform`: frame → map, or odom; `frameTransform3d`: the same with roll and pitch, `{r: 3×3, t: [x, y, z]}`) |
+| `urdfPrimitives(filter, visual)`, `urdfMeshItems(filter, visual)`, `urdfBoxes(filter)`, `urdfLinkFrames()`, `urdfLinkTransform(name)`, `urdfJointAxes()`, `urdfArmOrigin()`, `urdfWorkspace(pitch, q1)`, `armPoints()`, `isArmLink(name)`, `mat4Apply(m, p)` | URDF information |
+| `urdfVisuals(transforms?)` · `urdfPosedLinks(path)` | What the robot looks like: `[{name, transform, triangles, color}]` for every `<visual>` (mesh, or its shape), base_link frame — draw it with `draw.mesh3d`, or in a plugin's own canvas with `drawParts(context2d, items, { camera, width, height }, { frame, color, alpha })` from `../mesh3d.js`. `transforms` = `Map(link → 4x4)` draws only those links there; `urdfPosedLinks(moveit_arm)` gives the links of the planned arm pose |
 | `draw.arrow2d`, `draw.grid2d(msgOrTopic, builder, alpha)`, `draw.grid3d`, `draw.box3d`, `draw.primitive3d`, `draw.mesh3d` | Drawing helpers for `draw2d` / `draw3d` |
 | `fitMap()`, `toast(text)`, `settings` | Fit the view to the displays' `bounds()`, notification, Displays settings object |
 | `setArmTorque(on)`, `stopArm()`, `resetArm(target)`, `beep(freq, dur)` | Arm and buzzer RPCs (`arm/*`, `buzzer` — work only in projects that register those RPCs) |
@@ -325,13 +336,13 @@ A plugin tab with its own canvas and camera calls the same renderer: `import { d
 
 Meshes (`nvblox_msgs/Mesh`, kind 24: only the blocks that changed) work the same way: `import { BlockMesh, drawMesh } from '../mesh3d.js'`, `mesh.apply(message)` in the `onTopic` callback, then `drawMesh(context2d, mesh, info, { frame, live, loaded })`; `false` = no WebGL, draw the points instead and say so. After subscribing call `mesh.waitWhole()`, ask the publisher for the whole mesh (`host.rpc('map/get_mesh', { topic })`, the answer is the decoded message and reaches only this browser) and give it to `mesh.applyWhole(answer)`: messages that arrive meanwhile are kept and applied when they are newer than the answer. `apply` and `applyWhole` return `false` when a message was lost (its `seq` skipped): ask again. Subscribe with `qos: 'keep_all'` and only while the mesh is shown — without subscribers the publisher does not build it. `mesh.fill(diameter)` closes the holes that are left up to this diameter (m, `0` = as received) in a Web Worker (`www/hole_fill.js`) and draws them with the mesh; call it as often as you like, `mesh.holes` is the number closed (`null` while it works). The rule is the reconstruction node's: the ball around the hole is smaller than the diameter, least area, at most 1000 edges. About 7 % of the triangles it adds lie on the back of a face that is already there (measured on two maps).
 
-`import { topicPicker } from './topic_picker.js'` is one panel row that chooses a topic (RViz's Topic field): `topicPicker(body, host, { label, type: 'sensor_msgs/Imu', kind: 5, topic: 'imu/data', key: 'iphone.imu', qos, onMessage, onChange })` → `{ topic, available, choose(name) }`. The list holds the topics of that type the reference robot publishes; any name can be typed. The choice is remembered in this browser under `key` and wins over the default `topic`; a topic nobody publishes now says so. `onMessage` always gets the chosen topic; `listening: false` with `picker.listen(true / false)` receives it only while it is needed (large topics); with `qos: 'latched'` the topic becomes `on_demand`.
+`import { topicPicker } from './topic_picker.js'` is one panel row that chooses a topic (RViz's Topic field): `topicPicker(body, host, { label, type: 'sensor_msgs/Imu', kind: 5, topic: 'imu/data', key: 'iphone.imu', qos, onMessage, onChange, allOrigins, watch })` → `{ topic, available, choose(name), ready() }`. The list holds the topics of that type the reference robot publishes; any name can be typed. The choice is kept in the address (`topic.<key>`) and wins over the default `topic`; a topic nobody publishes now says so. `onMessage` always gets the chosen topic; `listening: false` with `picker.listen(true / false)` receives it only while it is needed (large topics); with `qos: 'latched'` the topic becomes `on_demand`.
 
 Gaussian splats (`PointCloud2` with the columns of a 3DGS `.ply`): `import { SplatCloud, drawSplats } from '../splats3d.js'`, `cloud.apply(message)`, then while drawing `if (cloud.ready()) drawSplats(context2d, cloud, info, { frame })`. Needs WebGL 2 (`cloud.failed`).
 
 `import { timeChart, axisLines } from './time_chart.js'` draws live lines, several cells on one time axis, for a tab: `const chart = timeChart(parent)`; put `chart.controls` (10 · 30 · 60 s, pause) into the tab's toolbar; `const cell = chart.cell({ title, unit, lines: axisLines(), gap, minRange, floor, wrap, digits, optional })`; `cell.push(message.header.stamp, [x, y, z])`; `chart.notice(text)` says in the middle why there is nothing; `chart.clear()` when another robot is chosen. The last 60 s are kept, lines are reduced to the least and the greatest value per pixel column, and nothing is drawn while the tab is hidden. `import { attitude } from './attitude.js'` draws a box with its x · y · z axes: `attitude(parent, [0.5, 1, 0.07]).set({ x, y, z, w })`.
 
-`util.js` provides `element`, `row`, `button`, `buttonRow`, `input`, `select`, `setLevel` and `parseFields` for building panels quickly, and `pointStyle(parent, storageKey, styles)`: the `Style` · `Size (m)` controls (`Voxels`: `Size` 2 · 5 · 10 · 20 cm and `Min points`) for `drawPoints`, remembered in the browser (`disable(style, reason)` greys one out).
+`util.js` provides `element`, `row`, `button`, `buttonRow`, `input`, `select`, `setLevel`, `number`, `numberDialog` and `parseFields` for building panels quickly, and `pointStyle(parent, name, styles)`: the `Style` · `Size (m)` controls (`Voxels`: `Size` 2 · 5 · 10 · 20 cm and `Min points`) for `drawPoints`, kept in the address under `name` (`disable(style, reason)` greys one out).
 
 ### Building a project gateway
 
@@ -339,6 +350,10 @@ To add plugins, topics or RPCs, the project owns its own main (same shape as `sr
 
 ```cpp
 #include "srf_engine/app.hpp"
+#include "srf_engine/app_config.hpp"
+#include "srf_map_web_plugins.hpp"
+#include "srf_nav_web_plugins.hpp"
+#include "srf_teleop_web_plugins.hpp"
 #include "srf_viz/web/viz_web.hpp"
 #include "srf_viz/web/viz_web_cli.hpp"
 
@@ -360,8 +375,9 @@ int main(int argc, char** argv) {
 
   srf_engine::net::PeerNetworkOptions network;
   network.name = "my_viz_web";
-  network.add_server(options.robot_host, options.robot_port);
-  network.token = options.peer_token;
+  network.secret_key = options.secret_key;
+  network.add_server(options.robot_host, options.robot_port, options.server_key);
+  if (!options.config.empty()) srf_engine::AppConfig::load(options.config).add_network(network);  // key_file, clients, servers, apps
   srf_engine::App app(nullptr, network);
   srf_viz::web::VizWeb web(std::move(options), std::move(registry), app.context());
   web.rpc().add("battery/reset", [&](const srf_engine::Json& params, const srf_viz::web::WebRpc::Notify&) {
@@ -385,7 +401,7 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 
 - **Plain HTTP**: the PIN and the session cookie travel unencrypted. Someone who can listen in on the same network (open Wi-Fi, a shared switch) can read them and drive the robot until the viewer restarts. On networks you do not trust keep the default `--bind 127.0.0.1` and use an SSH tunnel.
 - **Do not forward the port from this PC** (reverse proxy, `ssh -R` / `ssh -g`, `socat`, a tunnel service): what such a program passes on arrives from this PC itself, and with `Host: localhost` or `127.0.0.1` it is not asked for the PIN. nginx sends exactly that by default, so everyone who reaches the proxy gets in. A proxy that keeps its own domain name as `Host` is refused.
-- The PIN protects the web page only. The peer port (`--peer-port`) and the robots' own ports are protected by their tokens (`--peer-token-file` for the peer port).
+- The PIN protects the web page only. The peer port (`--peer-port`) and the robots' own ports are protected by keys only with `network.security: true`: then list who may attach in `network.clients` (`--config` for the peer port). Security is off by default, and then anyone on the network can attach.
 - The `teleop` plugin (srf-teleop) publishes on `cmd_vel_teleop` (twist_mux teleop priority). In apps without twist_mux (e.g. the simulator demo) the robot will not move.
 - Topics without a supported kind (types with no codec) cannot be forwarded. Also, the browser (`decodeFrame` in `app.js`) **decodes only built-in kinds** — user types (64–255) reach the gateway but arrive at plugins as `null`. The easiest way to ship your own data is a String (JSON) topic.
 - srf-nav's Navigation panel reads parameters of the `global_costmap`/`local_costmap` nodes, so without a navigation stack it shows an error message (first image above).
@@ -393,7 +409,7 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 ## Related documents
 
 - [viz overview — Qt / Web / TUI comparison](../README.md)
-- [Peer network](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md) — how the gateway connects to the robot, tokens
+- [Peer network](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md) — how the gateway connects to the robot, keys
 - [Engine concepts](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/README.md) — topics, services, actions, QoS
 - [Simulator (srf-simulator)](https://github.com/dooboostore-robotics/srf-simulator#readme) — a demo to view in the web viewer
 

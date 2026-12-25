@@ -72,7 +72,7 @@ std::vector<AppCard> AppsView::snapshot(Clock::time_point now) {
     card.id = (*json)["id"].as_string();
     card.protocol = static_cast<int>((*json)["protocol"].as_int());
     card.listen = static_cast<int>((*json)["listen"].as_int());
-    card.token = (*json)["token"].as_bool();
+    card.authenticated = (*json)["authenticated"].as_bool();
     card.relay = core::relay_text(*json);
     card.servers = strings((*json)["servers"]);
     card.clock = core::AppClock::find(node_.context(), clocks, card.id);

@@ -2,6 +2,7 @@
 // 아주 작은 시험 틀: CHECK 는 Release 에서도 돈다 (assert 와 달리). 실패하면 이름과 줄을 찍고 세어 둔다.
 //   TEST(store_shares_slot) { CHECK(&a == &b); }   main 은 tests/core/main.cpp 처럼 run_all() 을 부른다
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <string>
 #include <vector>
@@ -43,6 +44,13 @@ inline int run_all(const std::string& filter = {}) {
   }
   std::printf("%d cases, %d failures\n", ran, failures());
   return failures();
+}
+
+// 화면 글 "시계 +1.21 s (±10 ms)" 의 값 (없으면 0). 바쁘면 표본이 늦어 몇십 ms 어긋나게 재니, 글이 아니라 값의 범위로 본다
+inline double shown_clock(const std::string& text) {
+  const std::string mark = "시계 +";
+  const auto at = text.find(mark);
+  return at == std::string::npos ? 0.0 : std::strtod(text.c_str() + at + mark.size(), nullptr);
 }
 
 }  // namespace srf_viz::testing

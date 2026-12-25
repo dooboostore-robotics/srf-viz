@@ -529,6 +529,23 @@ aside {
 .edit-dialog input { width: 100%; }
 .edit-dialog .btn-row { margin-top: 2px; }
 .moveit-check { display: flex; align-items: center; gap: 6px; grid-column: 1 / -1; color: #b9c6d8; }
+#mesh-note {
+  position: absolute;
+  left: 50%;
+  top: 32px;  /* 아래는 지도 고르기 · 3D 지도 단추 자리 */
+  transform: translateX(-50%);
+  z-index: 5;
+  max-width: 70%;
+  padding: 4px 10px;
+  border: 1px solid var(--bad);
+  border-radius: 6px;
+  background: rgba(8, 11, 16, 0.9);
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+}
+#mesh-note[hidden] { display: none; }
+
 #hint {
   position: absolute;
   left: 10px;

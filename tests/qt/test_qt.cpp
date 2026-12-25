@@ -9,8 +9,14 @@
 #include <QTabWidget>
 #include <QToolButton>
 
+#include <atomic>
 #include <chrono>
+#include <cmath>
+#include <cstdint>
 #include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -20,6 +26,7 @@
 #include "srf_engine/net/origin.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_viz/qt/point_cloud_view.hpp"
+#include "srf_viz/qt/robot_model.hpp"
 #include "srf_viz/qt/topic_echo.hpp"
 #include "srf_viz/qt/topic_picker.hpp"
 #include "srf_viz/qt/viz_model.hpp"
@@ -299,6 +306,97 @@ TEST(point_cloud_view_remembers_style_and_draws_boxes) {
     CHECK(view.style_name() == "Mesh");  // 저장한 말이 목록에 없으면 첫째
   }
   QSettings("srf", "viz").remove("test_cloud");
+}
+
+TEST(robot_model_draws_each_visual_and_moves_the_links_on_the_arm) {
+  const auto folder = std::filesystem::temp_directory_path() / "srf_viz_robot_model";
+  std::filesystem::create_directories(folder / "meshes");
+  {  // 삼각형 하나짜리 이진 STL (mm)
+    std::string data(84 + 50, '\0');
+    const std::uint32_t count = 1;
+    const float corners[9] = {0, 0, 0, 10, 0, 0, 0, 10, 0};
+    std::memcpy(data.data() + 80, &count, 4);
+    std::memcpy(data.data() + 84 + 12, corners, sizeof corners);
+    std::ofstream(folder / "meshes" / "part.stl", std::ios::binary) << data;
+  }
+  srf_engine::Context::Options options;
+  options.packages = {{"bot", folder.string()}};
+  srf_engine::Context context(options);
+  srf_viz::qt::VizModel model(context);
+  srf_engine::Node node(context, "pub");
+  srf_engine::msgs::String urdf;
+  urdf.data = R"(<robot name="r"><link name="base_link">
+    <visual><geometry><mesh filename="package://bot/meshes/part.stl" scale="0.001 0.001 0.001"/></geometry></visual>
+    <visual><geometry><box size="0.1 0.1 0.1"/></geometry></visual></link>
+    <link name="arm"><visual><geometry><mesh filename="package://bot/meshes/none.stl"/></geometry></visual>
+      <collision><geometry><cylinder radius="0.02" length="0.1"/></geometry></collision></link>
+    <link name="end_effector_link"/><link name="finger"/>
+    <joint name="j" type="revolute"><parent link="base_link"/><child link="arm"/><limit lower="-1" upper="1" effort="1" velocity="1"/></joint>
+    <joint name="e" type="fixed"><parent link="arm"/><child link="end_effector_link"/></joint>
+    <joint name="f" type="fixed"><parent link="arm"/><child link="finger"/></joint></robot>)";
+  node.publish("robot_description", urdf, srf_engine::QOS_LATCHED);
+  CHECK(wait_for([&] { return model.robot_description() != nullptr; }));
+  const auto here = [](const std::string&) { return std::optional(srf_engine::msgs::Transform{}); };
+  const auto parts = model.robot_model().visuals(here);
+  CHECK(parts.size() == 3);  // 메시 · 상자 (visual 마다) · 못 읽은 메시 대신 충돌 원통
+  if (parts.size() == 3) {
+    CHECK(parts[0].triangles->size() == 1 && std::abs((*parts[0].triangles)[0][1].x() - 0.01F) < 1e-6F);
+    CHECK(parts[0].solid->triangles() == 1 && parts[1].solid->triangles() == 12);
+    CHECK(parts[1].triangles->size() == 12);
+    CHECK(parts[2].triangles->size() > 12);
+  }
+  // 사슬 (arm · end_effector_link) 을 옮기면 TF 를 모르는 finger 는 빠지고 사슬은 옮긴 자세 그대로
+  const auto posed = model.robot_model().posed_links({{{0, 0, 1}, {}}, {{0, 0, 2}, {}}});
+  CHECK(posed.size() == 2 && posed.at("end_effector_link").translation.z == 2.0);
+  CHECK(model.robot_model().posed_links({{{0, 0, 1}, {}}}).empty());  // 길이가 다른 사슬
+  node.shutdown();
+  std::filesystem::remove_all(folder);
+}
+
+// 창을 닫는 동안에도 메시지는 온다: 지워지는 플러그인에 콜백이 돌지 않고, 플러그인이 닫히며 내는 것 (텔레옵의 정지) 은 나간다
+TEST(closing_the_window_ends_callbacks_before_plugins) {
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  struct Seen {
+    std::atomic<bool> closed{false};
+    std::atomic<int> before{0}, after{0};
+  };
+  struct Listener : srf_viz::qt::VizPlugin {
+    explicit Listener(std::shared_ptr<Seen> value) : VizPlugin({"listener", "Listener", "1.0", {}}), seen(std::move(value)) {}
+    void initialize(srf_viz::qt::VizHost& value) override {
+      host = &value;
+      host->model().node().subscribe<srf_engine::msgs::String>("busy", [seen = seen](const srf_engine::msgs::String&) { ++(seen->closed ? seen->after : seen->before); });
+    }
+    void shutdown() override {
+      seen->closed = true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      host->model().publish_cmd_vel(0.0, 0.0);
+    }
+    std::shared_ptr<Seen> seen;
+    srf_viz::qt::VizHost* host = nullptr;
+  };
+  const auto seen = std::make_shared<Seen>();
+  srf_engine::Context context;
+  srf_engine::Node robot(context, "robot");
+  std::atomic<int> stops{0};
+  robot.subscribe<srf_engine::msgs::Twist>("cmd_vel_teleop", [&](const srf_engine::msgs::Twist&) { ++stops; });
+  std::atomic<bool> done{false};
+  std::thread busy([&] { while (!done) robot.publish("busy", srf_engine::msgs::String{"x"}), std::this_thread::sleep_for(std::chrono::microseconds(200)); });
+  {
+    srf_viz::qt::VizWindow window(context);
+    srf_viz::qt::VizPluginRegistry registry;
+    registry.add("listener", [&] { return std::make_unique<Listener>(seen); });
+    window.load_plugins(registry, {"listener"});
+    CHECK(wait_for([&] { return seen->before > 0; }));
+  }
+  done = true;
+  busy.join();
+  CHECK(seen->closed && seen->after == 0);
+  CHECK(wait_for([&] { return stops == 1; }));
 }
 
 TEST(topic_picker_lists_remembers_and_says_what_is_missing) {

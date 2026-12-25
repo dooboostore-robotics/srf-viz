@@ -24,15 +24,16 @@ assert.deepEqual(state.list('topicsoff'), ['a/b', 'x,y', '50%']);
 state.setFlag('displays', 'scan', false, true);
 state.setFlag('displays', 'map', true, false);
 state.setFlag('displays', 'grid', true, true);
-assert.equal(state.get('displays'), '-scan,map');
+assert.deepEqual(state.list('displays'), ['-scan', 'map']);
 assert.deepEqual([state.flag('displays', 'scan', true), state.flag('displays', 'map', false), state.flag('displays', 'new', true)], [false, true, true]);
 state.flush();
+assert.ok(page.query.endsWith('displays=-scan&displays=map'), page.query);  // 여럿은 같은 이름을 되풀이
 const [again] = open('?' + page.query);  // 같은 주소를 새로 열면 같다
-assert.deepEqual([again.list('topicsoff'), again.get('displays'), again.get('fill.pak')], [['a/b', 'x,y', '50%'], '-scan,map', '0.3']);
+assert.deepEqual([again.list('topicsoff'), again.list('displays'), again.get('fill.pak')], [['a/b', 'x,y', '50%'], ['-scan', 'map'], '0.3']);
 
 // 주소에 하나라도 있으면 그 주소만, 없으면 마지막 것
 assert.deepEqual([open('', 'view=map&follow=0')[0].get('follow'), open('?', 'view=map')[0].get('view'), open('?view=3d', 'follow=0')[0].get('follow')], ['0', 'map', null]);
 
 // 못 쓰는 값
-const [bad] = open('?cam3=1,x&cam2=60,1.5,-2&empty=1,,2&topicsoff=%25zz,ok');
+const [bad] = open('?cam3=1,x&cam2=60,1.5,-2&empty=1,,2&topicsoff=&topicsoff=ok');
 assert.deepEqual([bad.numbers('cam3'), bad.numbers('cam2'), bad.numbers('empty'), bad.numbers('none'), bad.list('topicsoff')], [null, [60, 1.5, -2], null, null, ['ok']]);

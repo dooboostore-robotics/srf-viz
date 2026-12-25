@@ -4,6 +4,7 @@
 //     info: { camera: { yaw, pitch, distance, tx, ty, tz }, width, height (CSS px) } — drawPoints 와 같다
 //     look: { frame: {x, y, z, yaw} (없으면 0), live, loaded (지금 쌓은 면 · 불러온 면), — 기본 true }
 //   mesh.fill(지름 m) → 남은 구멍을 그만큼 메워 같이 그린다 (hole_fill.js 를 Worker 로. 0 = 온 그대로)
+// drawParts(context2d, [{ transform: 4×4, triangles, color }], info, { frame, color: [r, g, b] (주면 모두 이 색), alpha }) → 위와 같은 true | false — 로봇 메시 (host.urdfVisuals). 버퍼는 triangles 배열마다 한 번, 자세만 옮긴다
 // 규칙은 C++ core/block_mesh.cpp (Qt) 와 같다: 블록을 2 m 쯤의 덩이로 묶어 GPU 버퍼 하나에 두고, 블록이 바뀌면 그 덩이만 다시 올린다. 양면을 다 그리고 (채운 면은 앞만. 보는 쪽으로 법선을 뒤집어) 약한 방향 빛을 준다.
 import { PROJECT } from './points3d.js';
 
@@ -18,23 +19,31 @@ attribute vec4 color;   // a = 종류: 지금 본 1.0 · 불러온 0.9 · 지금
 ${PROJECT}
 uniform vec3 eye;
 uniform vec2 show;      // 지금 쌓은 면 · 불러온 면 (0 숨김)
+uniform mat4 model;     // 로봇 부품의 자세 (지도의 면은 그대로)
+uniform vec4 paint;     // 로봇 부품의 한 색 (a = 1). a = 0 이면 꼭짓점 색
 varying vec3 normal_, view_;
 varying float shown, filled;
 void main() {
-  gl_Position = project(position);
+  vec3 at = (model * vec4(position, 1.0)).xyz;
+  gl_Position = project(at);
   filled = color.a < 0.7 ? 1.0 : 0.0;
-  tint = vec4(color.rgb, 1.0);
+  tint = vec4(mix(color.rgb, paint.rgb, paint.a), 1.0);
   shown = color.a < 0.45 || (color.a >= 0.7 && color.a < 0.95) ? show.y : show.x;
-  normal_ = normal;
-  view_ = eye - position;
+  normal_ = (model * vec4(normal, 0.0)).xyz;
+  view_ = eye - at;
 }`;
 const FRAGMENT = `
 precision highp float;
+uniform vec4 paint;
 varying vec4 tint;
 varying vec3 normal_, view_;
 varying float shown, filled;
 void main() {
   if (shown < 0.5 || (filled > 0.5 && !gl_FrontFacing)) discard;  // 채운 면 (본 적 없다) 은 앞만: 뒤에서 보면 뚜껑 · 바깥 껍데기가 방 안을 가린다
+  if (paint.a > 0.5) {  // 부품: 한 색이라 음영이 모양을 보여 준다 (canvas 로 그릴 때와 같은 빛)
+    gl_FragColor = vec4(tint.rgb * (0.5 + 0.5 * abs(dot(normalize(normal_), normalize(vec3(0.35, -0.45, 0.82))))), 1.0);
+    return;
+  }
   float side = dot(normal_, view_) < 0.0 ? -1.0 : 1.0;
   gl_FragColor = vec4(tint.rgb * (0.80 + 0.20 * side * dot(normal_, vec3(0.35, 0.25, 0.90))), 1.0);
 }`;
@@ -225,7 +234,7 @@ function createRenderer() {
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
     at = Object.fromEntries(['position', 'normal', 'color'].map((name) => [name, gl.getAttribLocation(program, name)]));
-    u = Object.fromEntries(['frame', 'camera', 'lens', 'eye', 'show'].map((name) => [name, gl.getUniformLocation(program, name)]));
+    u = Object.fromEntries(['frame', 'camera', 'lens', 'eye', 'show', 'model', 'paint'].map((name) => [name, gl.getUniformLocation(program, name)]));
     ++era;
   };
   try { start(); } catch (error) {
@@ -284,6 +293,9 @@ function createRenderer() {
       gl.uniform2f(u.show, look.live === false ? 0 : 1, look.loaded === false ? 0 : 1);
       for (const location of Object.values(at)) gl.enableVertexAttribArray(location);
       for (const chunk of mesh.chunks.values()) {
+        gl.uniformMatrix4fv(u.model, false, mesh.poses?.get(chunk) ?? IDENTITY);
+        const color = mesh.paints?.get(chunk);
+        gl.uniform4f(u.paint, ...(color ?? [0, 0, 0]).map((value) => value / 255), color ? 1 : 0);
         if (chunk.dirty || chunk.era !== era) upload(chunk);
         gl.bindBuffer(gl.ARRAY_BUFFER, chunk.vertices);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, chunk.indices);
@@ -292,14 +304,49 @@ function createRenderer() {
         gl.vertexAttribPointer(at.color, 4, gl.UNSIGNED_BYTE, true, STRIDE, 16);
         gl.drawElements(gl.TRIANGLES, chunk.count, gl.UNSIGNED_INT, 0);
       }
+      context2d.save();
+      context2d.globalAlpha *= look.alpha ?? 1;  // 다 그린 그림을 한 번에 비친다: 겹친 부품이 진해지지 않는다
       context2d.drawImage(canvas, 0, 0, width, height);
+      context2d.restore();
       return true;
     },
   };
 }
 
+const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 let renderer;  // 하나를 같이 쓴다 (브라우저의 WebGL 컨텍스트 수에 한도가 있다)
 export function drawMesh(context2d, mesh, info, look = {}) {
   if (renderer === undefined) renderer = createRenderer();
   return renderer ? renderer.draw(context2d, mesh, info, look) : false;
+}
+
+const parts = new WeakMap();  // triangles 배열 → 덩이 (GPU 버퍼). 모양은 안 바뀐다
+function partChunk(triangles) {
+  let chunk = parts.get(triangles);
+  if (chunk) return chunk;
+  const position = triangles.fine ?? Float32Array.from(triangles.flat(2)), count = position.length / 3, normal = new Int8Array(count * 4);
+  for (let i = 0; i < position.length; i += 9) {  // 삼각형마다 한 법선 (꺾인 모서리가 뭉개지지 않는다)
+    const [ux, uy, uz, vx, vy, vz] = [3, 4, 5, 6, 7, 8].map((k) => position[i + k] - position[i + k % 3]);
+    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], length = Math.hypot(...n) || 1;
+    for (let corner = 0; corner < 3; ++corner) for (let k = 0; k < 3; ++k) normal[(i / 3 + corner) * 4 + k] = Math.round(n[k] / length * 127);
+  }
+  const block = { position, normal, color: new Uint8Array(count * 4).fill(255), triangles: Uint32Array.from({ length: count }, (_, i) => i) };
+  parts.set(triangles, chunk = { blocks: new Map([['', block]]), dirty: true, count: 0 });
+  return chunk;
+}
+export function drawParts(context2d, items, info, { frame, color, alpha = 1 } = {}) {
+  // 같은 메시를 두 자리에 쓰는 로봇은 (양쪽이 같은 바퀴) 나눠 그린다
+  let rest = items;
+  while (rest.length) {
+    const poses = new Map(), paints = new Map(), later = [];
+    for (const item of rest) {
+      const chunk = partChunk(item.triangles), m = item.transform;
+      if (poses.has(chunk)) { later.push(item); continue; }
+      paints.set(chunk, color ?? item.color ?? [185, 195, 210]);
+      poses.set(chunk, [0, 1, 2, 3].flatMap((k) => [m[0][k], m[1][k], m[2][k], k === 3 ? 1 : 0]));
+    }
+    if (!drawMesh(context2d, { chunks: new Map([...poses.keys()].map((chunk, i) => [i, chunk])), poses, paints }, info, { frame, alpha })) return false;
+    rest = later;
+  }
+  return true;
 }

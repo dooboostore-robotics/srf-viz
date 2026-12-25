@@ -2,40 +2,39 @@
 //   - 기본값은 적지 않는다. 그래서 주소에 없는 것 = 기본값
 //   - 주소에 아무것도 없이 열면 이 브라우저가 마지막에 쓰던 주소 (localStorage 한 칸) 로 연다. 하나라도 있으면 그 주소만 본다
 //   - 화면을 읽고 쓰는 쪽 (코어 · 플러그인) 이 물어본 이름만 주소에 남는다. 모르는 이름 (token …) 은 처음 쓸 때 사라진다
+//   - 여럿이면 같은 이름을 되풀이한다 (targets=pak&targets=pa23)
 //   - 이름은 '무리.무엇' (예: fill.로봇이름) — 무리를 한 번이라도 물어봤으면 그 무리는 모두 남는다 (아직 안 붙은 로봇의 것)
 //   - 로봇은 이름으로 적는다 (#id 는 켤 때마다 바뀐다). 같은 이름이 둘이면 둘 다에 먹는다
 //   값은 남이 준 글이다: 읽는 쪽이 아는 값인지 보고, HTML 로 넣지 않는다
 const STORE = 'srf.view';
 const SECRET = /token|pin$|pass|secret|password/i;
 const EVERY_MS = 400;  // 끌거나 도는 동안 묶어서 쓴다 (브라우저는 replaceState 를 30 초에 100 번쯤에서 막는다)
-const pack = (item) => String(item).replace(/[%,]/g, encodeURIComponent);
-const unpack = (item) => { try { return decodeURIComponent(item); } catch { return ''; } };
 
 export class UrlState {
   #values; #known = new Set(); #page; #timer = null; #on = false; #written = null;
   // page: { search, stored() → 글, write(query) }
   constructor(page) {
     this.#page = page;
-    this.#values = new Map(new URLSearchParams(page.search.length > 1 ? page.search : page.stored()));
+    this.#values = new Map();  // 이름 → 값들
+    for (const [name, text] of new URLSearchParams(page.search.length > 1 ? page.search : page.stored())) this.#values.set(name, [...(this.#values.get(name) ?? []), text]);
   }
   #know(name) {
     const root = name.split('.')[0];
     if (SECRET.test(root)) throw new Error(`url_state: 비밀값은 주소에 적지 않는다 (${root})`);
     this.#known.add(root);
   }
-  get(name) { this.#know(name); return this.#values.get(name) ?? null; }  // 없으면 null = 기본값
+  get(name) { this.#know(name); return this.#values.get(name)?.[0] ?? null; }  // 없으면 null = 기본값
   // null · '' = 기본값 (주소에서 뺀다)
-  set(name, value) {
-    this.#know(name);
-    const text = value === null || value === undefined ? '' : String(value);
-    if (text === (this.#values.get(name) ?? '')) return;
-    if (text) this.#values.set(name, text); else this.#values.delete(name);
+  set(name, value) { this.setList(name, [value ?? '']); }
+  // 이름 여럿 (토픽 · 로봇 …)
+  list(name) { this.#know(name); return (this.#values.get(name) ?? []).filter(Boolean); }
+  setList(name, items) {
+    const texts = [...items].map(String).filter(Boolean), before = this.list(name);
+    if (texts.length === before.length && texts.every((text, i) => text === before[i])) return;
+    if (texts.length) this.#values.set(name, texts); else this.#values.delete(name);
     this.#touch();
   }
-  // 이름 여럿 (토픽 · 로봇 …)
-  list(name) { return (this.get(name) ?? '').split(',').map(unpack).filter(Boolean); }
-  setList(name, items) { this.set(name, [...items].map(pack).join(',')); }
-  // 켬 · 끔 여럿: 기본과 다른 것만 'a,-b' (a 를 켰다, b 를 껐다)
+  // 켬 · 끔 여럿: 기본과 다른 것만 'a' · '-b' (a 를 켰다, b 를 껐다)
   flag(name, key, standard) {
     const items = this.list(name);
     return items.includes(key) ? true : items.includes('-' + key) ? false : standard;
@@ -51,7 +50,7 @@ export class UrlState {
     return all.length && all.every(Number.isFinite) ? all : null;
   }
   query() {
-    const params = new URLSearchParams([...this.#values].filter(([name]) => this.#known.has(name.split('.')[0])));
+    const params = new URLSearchParams([...this.#values].filter(([name]) => this.#known.has(name.split('.')[0])).flatMap(([name, texts]) => texts.map((text) => [name, text])));
     return params.toString().replace(/%2C/g, ',').replace(/%2F/g, '/').replace(/%3A/g, ':');  // 읽기 쉽게
   }
   // 플러그인이 다 읽은 뒤부터 주소에 쓴다 (그 전에 쓰면 아직 안 물어본 것이 사라진다)

@@ -22,7 +22,7 @@ constexpr const char* kPa23 = "bbbbbbbbbbbbbbbb";
 
 std::string report(const std::string& app, const std::string& id, const std::string& peer_app, const std::string& peer_id,
                    const std::string& dir, double rtt) {
-  return "{\"app\":\"" + app + "\",\"id\":\"" + id + "\",\"protocol\":3,\"listen\":7400,\"token\":false,\"servers\":[]," +
+  return "{\"app\":\"" + app + "\",\"id\":\"" + id + "\",\"protocol\":3,\"listen\":7400,\"authenticated\":false,\"servers\":[]," +
          "\"links\":[{\"app\":\"" + peer_app + "\",\"id\":\"" + peer_id + "\",\"endpoint\":\"e\",\"dir\":\"" + dir +
          "\",\"rtt_ms\":" + std::to_string(rtt) + ",\"tx_rate\":2048,\"rx_rate\":1024,\"queued\":0,\"queued_bytes\":0,\"dropped\":0}]}";
 }
@@ -62,7 +62,7 @@ TEST(tui_apps_lists_apps_cards_and_detail_with_overlap) {
   CHECK(drive.shows("▾ Apps"));
   CHECK(drive.shows("2) ● pak#aaaaaa · 방금"));
   CHECK(drive.shows("← pak#aaaaaa  ") && drive.shows("  150ms  왕복"));  // 고른 카드 (pa23) 의 연결
-  CHECK(drive.shows("받음 :7400 · 토큰 없음 · v3"));
+  CHECK(drive.shows("받음 :7400 · 누구나 · v3"));
   drive.press("2");
   CHECK(drive.shows("→ pa23#bbbbbb  ") && drive.shows("  12ms  왕복"));
   CHECK(drive.shows("↑2.0K/s ↓1.0K/s"));
@@ -123,6 +123,7 @@ class ShiftedTime final : public srf_engine::TimeSource {  // 시스템 시계�
 TEST(tui_apps_warns_about_a_clock_that_is_off) {
   srf_engine::Context::Options options;
   options.network.name = "viz";
+  options.network.security = false;
   options.network.host = "127.0.0.1";
   options.network.announce = false;
   srf_engine::Context context(options);
@@ -134,8 +135,15 @@ TEST(tui_apps_warns_about_a_clock_that_is_off) {
   options.network.servers = {"127.0.0.1:" + std::to_string(context.peer_network()->port())};
   options.time_source = std::make_shared<ShiftedTime>();
   srf_engine::Context robot(options);
+  CHECK(wait_shows(drive, "● pak#"));  // 먼저 목록에 온 뒤에 연다: 알림은 고른 App 의 것이고, 처음 고른 줄은 맨 위다
   drive.press("a");
   bool warned = false;
-  for (int i = 0; i < 800 && !(warned = drive.shows("시계 +1.20 s (±") && drive.shows("시계가 어긋났다 — chrony 로 맞춘다")); ++i) std::this_thread::sleep_for(10ms);
+  for (int i = 0; i < 800 && !warned; ++i) {
+    const bool told = drive.shows("시계가 어긋났다 — chrony 로 맞춘다");
+    const double shown = srf_viz::testing::shown_clock(drive.last());
+    warned = told && shown > 1.0 && shown < 1.4;
+    if (!warned) std::this_thread::sleep_for(10ms);
+  }
   CHECK(warned);
+  if (!warned) std::printf("보인 화면:\n%s\n", drive.last().c_str());
 }

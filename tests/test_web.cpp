@@ -75,12 +75,13 @@ class ProbePlugin final : public VizWebPlugin {
 };
 
 
-// 브라우저가 "토픽\0a,b" 로 보내면 연결된 App a · b 에게만 간다 (이름뿐이면 모두에게)
+// 브라우저가 "토픽\0a\0b" 로 보내면 연결된 App a · b 에게만, 한 번씩 간다 (이름뿐이면 모두에게)
 void context_link_send_reaches_only_the_chosen_robot() {
   using srf_engine::msgs::Twist;
   const auto options = [](const std::string& name, const std::vector<std::uint16_t>& servers = {}) {
     srf_engine::Context::Options o;
     o.network.name = name;
+    o.network.security = false;
     o.network.host = "127.0.0.1";
     o.network.port = 0;
     for (const auto port : servers) o.network.add_server("127.0.0.1", port);
@@ -112,7 +113,7 @@ void context_link_send_reaches_only_the_chosen_robot() {
     assert(link.send(frame(std::string("cmd_vel_teleop") + '\0' + "tg_r1")));
     pause();
   }
-  assert(link.send(frame(std::string("cmd_vel_teleop") + '\0' + "tg_r1,tg_r2")));
+  assert(link.send(frame(std::string("cmd_vel_teleop") + '\0' + "tg_r1" + '\0' + "/tg_r.*/")));  // r1 은 두 칸에 맞아도 한 번
   for (int i = 0; i < 100 && (got1 < 4 || got2 < 1); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
   std::this_thread::sleep_for(std::chrono::milliseconds(300));
   assert(got1 == 4 && got2 == 1);
@@ -126,6 +127,7 @@ void context_link_send_by_id_tag_splits_same_named_robots() {
   const auto options = [](const std::vector<std::uint16_t>& servers = {}) {
     srf_engine::Context::Options o;
     o.network.name = "tg_same";
+    o.network.security = false;
     o.network.host = "127.0.0.1";
     o.network.port = 0;
     for (const auto port : servers) o.network.add_server("127.0.0.1", port);
@@ -150,7 +152,7 @@ void context_link_send_by_id_tag_splits_same_named_robots() {
   std::this_thread::sleep_for(std::chrono::milliseconds(300));
   got1 = 0;
   got2 = 0;
-  assert(!link.send(frame(std::string("cmd_vel_teleop") + '\0' + "tg_same#12")));  // id 가 너무 짧다
+  for (const char* wrong : {"tg_same#12", "", "/tg("}) assert(!link.send(frame(std::string("cmd_vel_teleop") + '\0' + wrong)));  // id 가 너무 짧다 · 비었다 (모두가 아니다) · 잘못된 regex
   for (int i = 0; i < 3; ++i) {
     assert(link.send(frame(std::string("cmd_vel_teleop") + '\0' + srf_engine::net::app_tag("tg_same", r2.id(), 16))));
     std::this_thread::sleep_for(std::chrono::milliseconds(60));
@@ -166,6 +168,7 @@ void web_rpc_app_routes_service_calls_to_that_robot() {
   const auto options = [](const std::string& name, const std::vector<std::uint16_t>& servers = {}) {
     srf_engine::Context::Options o;
     o.network.name = name;
+    o.network.security = false;
     o.network.host = "127.0.0.1";
     o.network.port = 0;
     for (const auto port : servers) o.network.add_server("127.0.0.1", port);
