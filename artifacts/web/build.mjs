@@ -14,13 +14,14 @@ const here = dirname(fileURLToPath(import.meta.url)), src = join(here, 'src'), a
 const out = resolve(process.argv[2] ?? join(here, 'dist'));
 const packages = resolve(here, '../../../dooboostore-develop/packages');
 
-// Plugins of other repositories import these by their address, and workers load two of them: never a second copy inside another file
+// Plugins of other repositories import these by their address, workers load two of them and /plugins.json names the last two: never a second copy inside another file
 const MODULES = new Map([
   ...['i18n', 'url_state'].map((name) => ['utils/' + name, name]),
   ...['mesh3d', 'points3d', 'splats3d', 'hole_fill', 'point_boxes'].map((name) => ['draw/' + name, name]),
   ...['attitude', 'fill_choice', 'time_chart', 'topic_picker', 'util'].map((name) => ['plugin-parts/' + name, 'plugins/' + name]),
+  ...['apps', 'diagnostics'].map((name) => ['plugins/' + name, 'plugins/' + name]),
 ]);
-const addressOf = (file) => MODULES.get(relative(src, file).replaceAll('\\', '/').replace(/\.ts$/, ''));
+const addressOf = (file) => MODULES.get(relative(src, file).replaceAll('\\', '/').replace(/\.[jt]s$/, ''));
 
 const resolver = {
   name: 'srf-viz',
@@ -49,7 +50,7 @@ cpSync(assets, out, { recursive: true, filter: (from) => !from.endsWith('.DS_Sto
 writeFileSync(join(out, 'index.html'), readFileSync(join(src, 'index.html'), 'utf8').replace('</head>', '    <script type="module" src="/app.js"></script>\n</head>'));
 await esbuild.build({
   absWorkingDir: here,
-  entryPoints: [['index', 'app'], ...MODULES].map(([source, name]) => ({ in: join(src, source + '.ts'), out: name })),
+  entryPoints: [['index', 'app'], ...MODULES].map(([source, name]) => ({ in: join(src, source), out: name })),
   outdir: out,
   bundle: true, format: 'esm', target: 'es2022', charset: 'utf8', legalComments: 'none', minify: true,
   tsconfigRaw: { compilerOptions: { experimentalDecorators: true, useDefineForClassFields: false } },

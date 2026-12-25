@@ -1,7 +1,7 @@
 #include "srf_viz/web/viz_web_plugins.hpp"
 
-#include "apps_web_plugin.hpp"         // plugins/apps/web
-#include "diagnostics_web_plugin.hpp"  // plugins/diagnostics/web
+#include "plugins/apps/apps_web_plugin.hpp"
+#include "plugins/diagnostics/diagnostics_web_plugin.hpp"
 #include "srf_engine/util/json.hpp"
 
 namespace srf_viz::web {

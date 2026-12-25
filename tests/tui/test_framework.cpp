@@ -2,7 +2,7 @@
 #include <memory>
 #include <optional>
 
-#include "features/default_tui_plugins.hpp"
+#include "srf_viz/tui/plugins/default_tui_plugins.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_viz/core/map/layers.hpp"
 #include "srf_viz/core/map/tools.hpp"

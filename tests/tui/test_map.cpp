@@ -2,7 +2,7 @@
 #include <chrono>
 #include <thread>
 
-#include "features/map/tui/map_plugin.hpp"
+#include "tui/plugins/map/map_plugin.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/node.hpp"

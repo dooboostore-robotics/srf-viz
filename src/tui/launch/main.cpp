@@ -1,7 +1,7 @@
 // 터미널 viz (새 OOP 판): srf-viz 기본 기능만. 프로젝트 viz 는 자기 main 에서 registry 에 플러그인을 더한다.
 #include <cstdio>
 
-#include "features/default_tui_plugins.hpp"
+#include "srf_viz/tui/plugins/default_tui_plugins.hpp"
 #include "srf_viz/tui/launch/command_line.hpp"
 #include "srf_viz/tui/launch/launcher.hpp"
 

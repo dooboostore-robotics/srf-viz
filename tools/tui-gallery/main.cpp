@@ -13,7 +13,7 @@
 #include <ftxui/screen/screen.hpp>
 #include <ftxui/screen/terminal.hpp>
 
-#include "features/default_tui_plugins.hpp"
+#include "srf_viz/tui/plugins/default_tui_plugins.hpp"
 #include "gallery_view.hpp"
 #include "srf_engine/app.hpp"
 #include "srf_viz/tui/frame_patch.hpp"

@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The panels that ship with srf-viz stand in the viewer they belong to: `src/qt/plugins`, `src/web/plugins`, `src/tui/plugins` and `artifacts/web/src/plugins` (were `plugins/` and `features/`). A project's terminal viewer includes `srf_viz/tui/plugins/default_tui_plugins.hpp` (was `features/default_tui_plugins.hpp`). The targets `srf_viz::apps` and `srf_viz::diagnostics` are part of `srf_viz::qt_plugins`.
 - Web viewer: the page is made in `artifacts/web` (`src` in TypeScript, starting at `index.html` and `index.ts`; `assets`) and the viewer serves `artifacts/web/dist`; `www/` and `web/` are gone. Its components write both languages side by side, `t('Fit', '맞춤')`, and CSS shows one; plugins keep `tr`. The addresses that plugins import (`/i18n.js`, `/mesh3d.js`, `/plugins/util.js`, …) are the same.
 - Saved maps have a panel of their own, **Map** (id `maps`, from srf-map); the Qt default panels are `slam,maps,navigation,resources`.
 - Web plugins: `host.toast(text, ms, true)` is green (done, notice); without it a toast stays red (failure).
@@ -66,7 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Teleop (web, Qt, terminal) publishes `cmd_vel_teleop` with `QOS_CMD_VEL`: a command older than 0.3 s is not executed.
 - Topic lists (web, Qt, terminal): messages dropped (queue and lifespan), age of the last one, missed deadlines and messages received, red when something is late or a deadline does not match.
 - Apps panel (web, Qt, terminal): each App's clock against the viewer's (`시계 +1.23 s (±4 ms)`), red with the reason when it is off, `시뮬 시간` for simulated time.
-- `diagnostics` panel for the Qt, terminal and web viewers: overall state (`diagnostics_toplevel_state`) and the grouped statuses of `diagnostics_agg`, or `diagnostics` gathered per name (STALE after 15 s) when no aggregator runs; entries open to their values (a node's publishers, subscribers, services, clients, actions and parameters). All of it lives in `plugins/diagnostics/` (`qt/`, `tui/`, `web/`, shared model `srf_viz::DiagnosticsView`, target `srf_viz::diagnostics`). The web plugin forwards `diagnostics_agg` and `diagnostics_toplevel_state` and no longer merges queued `diagnostics` frames (each node sends its own).
+- `diagnostics` panel for the Qt, terminal and web viewers: overall state (`diagnostics_toplevel_state`) and the grouped statuses of `diagnostics_agg`, or `diagnostics` gathered per name (STALE after 15 s) when no aggregator runs; entries open to their values (a node's publishers, subscribers, services, clients, actions and parameters). All of it lived in `plugins/diagnostics/` (`qt/`, `tui/`, `web/`, shared model `srf_viz::DiagnosticsView`, target `srf_viz::diagnostics`). The web plugin forwards `diagnostics_agg` and `diagnostics_toplevel_state` and no longer merges queued `diagnostics` frames (each node sends its own).
 
 ### Changed
 

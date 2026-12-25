@@ -12,7 +12,7 @@ A viewer you can use over SSH on the robot, or on a device without a desktop. It
 
 Only the cells that changed are written, at most ten times a second (plus once per key), and nothing when nothing changed — it is meant to be watched over SSH. If the locale says the terminal is not UTF-8 (`LANG=C`) or `TERM=dumb`, bars and boxes are drawn in ASCII; terminals without colour keep bold and inverse. Texts of other languages are sent as they are.
 
-## Default plugins (features/)
+## Default plugins (src/tui/plugins/)
 
 | id | What it does |
 |---|---|
@@ -76,7 +76,7 @@ The project owns its `main`: the launcher + the default plugins + its own (like 
 ```cpp
 #include <iostream>
 
-#include "features/default_tui_plugins.hpp"
+#include "srf_viz/tui/plugins/default_tui_plugins.hpp"
 #include "srf_viz/tui/launch/command_line.hpp"
 #include "srf_viz/tui/launch/launcher.hpp"
 #include "tui/opencr_plugin.hpp"  // opencr-srf's viz/

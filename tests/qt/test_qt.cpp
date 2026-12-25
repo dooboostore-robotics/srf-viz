@@ -32,7 +32,7 @@
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/qt/viz_window.hpp"
 #include "srf_viz/qt/translator.hpp"
-#include "apps_view.hpp"
+#include "qt/plugins/apps/apps_view.hpp"
 #include "support/check.hpp"
 
 using srf_viz::qt::echo_text;

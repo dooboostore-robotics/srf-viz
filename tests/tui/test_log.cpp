@@ -4,7 +4,7 @@
 #include <string>
 #include <thread>
 
-#include "features/log/tui/log_plugin.hpp"
+#include "tui/plugins/log/log_plugin.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/log/log.hpp"
 #include "srf_engine/msgs.hpp"

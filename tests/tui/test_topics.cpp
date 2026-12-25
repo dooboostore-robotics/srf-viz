@@ -4,7 +4,7 @@
 #include <string>
 #include <thread>
 
-#include "features/topics/tui/topics_plugin.hpp"
+#include "tui/plugins/topics/topics_plugin.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/net/origin.hpp"

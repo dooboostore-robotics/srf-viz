@@ -189,11 +189,11 @@ include/srf_viz/tui/
   dialog/  dialog · confirm_dialog · input_dialog · select_dialog · multi_select_dialog · pager_dialog · busy_dialog · form_dialog
   views/   view · text_view · tail_view · map_view · figure_view          painter/ tui_map_painter          testing/ tui_driver
   launch/  launch_options · command_line · stderr_redirect · launcher (srf_viz_tui 의 main 이 쓴다)
-features/<기능>/feature.cmake · tui/      srf-viz 기본 기능 — 기능마다 core 모델 (include/srf_viz/core/models/<기능>) + TUI 화면
-  topics/tui   topics_page · topics_section · topics_plugin              log/tui     log_page · log_alert_state · log_plugin
-  diagnostics/tui diagnostics_page · diagnostic_item · diag_state · diagnostics_plugin
-  apps/tui     apps_page · apps_section · app_item · app_detail_page · apps_plugin
-  map/tui      map_page · displays_section · map_plugin
+src/tui/plugins/<이름>/      srf-viz 기본 플러그인 — 플러그인마다 core 모델 (include/srf_viz/core/models/<기능>) + TUI 화면
+  topics   topics_page · topics_section · topics_plugin              log     log_page · log_alert_state · log_plugin
+  diagnostics diagnostics_page · diagnostic_item · diag_state · diagnostics_plugin
+  apps     apps_page · apps_section · app_item · app_detail_page · apps_plugin
+  map      map_page · displays_section · map_plugin
 tests/  core/ (단위 — test_presentation = 창 · 메뉴 · 화면 틀 규칙의 기준) · tui/ (헤드리스 시나리오 — 그리기 · 바꾸기만) · qt/ · test_web.cpp · test_*.mjs (웹의 JS, node) · support/
 ```
 

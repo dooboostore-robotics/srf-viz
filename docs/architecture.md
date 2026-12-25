@@ -28,7 +28,7 @@ flowchart LR
 | web page | `artifacts/web/src` | Keeps the values per robot, draws 2D · 3D, gives plugins the `host` API |
 | Qt viewer | `src/qt`: `Viz`, `VizWindow`, `VizModel`, `MapView2D`, `SceneView` | `VizModel` subscribes and keeps the last values, the views draw them |
 | terminal viewer | `src/tui`: `App`, `Window`, `Page` | Draws with FTXUI what the core store and models hold |
-| panels | `plugins/diagnostics`, `plugins/apps` (web · Qt), `features/*` (terminal) | The panels that ship with srf-viz |
+| panels | `src/{qt,web,tui}/plugins/<name>`, `artifacts/web/src/plugins/<name>.js` | The panels that ship with srf-viz |
 
 ### What the three share
 

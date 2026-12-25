@@ -2,8 +2,8 @@
 
 #include <memory>
 
-#include "apps_qt_plugin.hpp"         // plugins/apps/qt
-#include "diagnostics_qt_plugin.hpp"  // plugins/diagnostics/qt
+#include "apps/apps_qt_plugin.hpp"
+#include "diagnostics/diagnostics_qt_plugin.hpp"
 
 namespace srf_viz::qt {
 

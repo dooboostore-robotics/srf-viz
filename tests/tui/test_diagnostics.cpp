@@ -3,7 +3,7 @@
 #include <string>
 #include <thread>
 
-#include "features/diagnostics/tui/diagnostics_plugin.hpp"
+#include "tui/plugins/diagnostics/diagnostics_plugin.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/node.hpp"

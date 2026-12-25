@@ -12,7 +12,7 @@
 
 바뀐 칸만, 많아야 1초에 열 번(키를 누를 때마다 한 번 더) 쓰고, 바뀐 것이 없으면 아무것도 쓰지 않는다. SSH로 보라고 만든 것이다. locale이 UTF-8이 아니라고 하거나(`LANG=C`) `TERM=dumb`이면 막대와 상자를 ASCII로 그린다. 색이 없는 터미널에서도 굵은 글씨와 반전은 남는다. 한국어 글은 그대로 보낸다.
 
-## 기본 플러그인 (features/)
+## 기본 플러그인 (src/tui/plugins/)
 
 | id | 하는 일 |
 |---|---|
@@ -76,7 +76,7 @@ lines.push_back({.text = tr("Battery"), .figure = core::Progress{0.73}, .value =
 ```cpp
 #include <iostream>
 
-#include "features/default_tui_plugins.hpp"
+#include "srf_viz/tui/plugins/default_tui_plugins.hpp"
 #include "srf_viz/tui/launch/command_line.hpp"
 #include "srf_viz/tui/launch/launcher.hpp"
 #include "tui/opencr_plugin.hpp"  // opencr-srf's viz/

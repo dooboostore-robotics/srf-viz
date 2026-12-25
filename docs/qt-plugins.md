@@ -6,8 +6,8 @@ Core Viz panels are not hardcoded into `VizWindow`. You pick and attach only the
 
 Implemented in srf-viz (`srf_viz::qt::register_qt_plugins(registry, {...})` takes these ids; `srf_viz_app` enables `diagnostics,apps` by default, `--plugins` changes that):
 
-- `diagnostics` — overall state and statuses (`plugins/diagnostics/`)
-- `apps` — the Apps dashboard: one card per App that publishes `srf/apps`, with its topics and services (`plugins/apps/`)
+- `diagnostics` — overall state and statuses (`src/qt/plugins/diagnostics/`)
+- `apps` — the Apps dashboard: one card per App that publishes `srf/apps`, with its topics and services (`src/qt/plugins/apps/`)
 - `resources` — machine status (CPU per core, RAM, swap, GPU, temperatures): moved to [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent)'s `viz/qt` (`srf_system_agent::viz::register_qt_plugins`, target `srf_system_agent::viz_qt`).
 - `teleop` — direction pad, speed and W/A/S/D · U/O · I/K keys: moved to [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop)'s `viz/qt` (`srf_teleop::viz::register_qt_plugins`, target `srf_teleop::viz_qt`).
 

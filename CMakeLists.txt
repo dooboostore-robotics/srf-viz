@@ -47,17 +47,6 @@ option(SRF_BUILD_VIZ_TUI "Build the terminal viewer (FTXUI)" ON)
 set(SRF_VIZ_INCLUDE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>)
 
 # ---------------------------------------------------------------------------
-# 기본 기능 (features/<기능>/feature.cmake): 기능마다 core 모델 · 화면 소스 · 시험을 아래 목록에 더한다.
-# 기능을 더할 때 이 파일을 고치지 않고 목록에 이름만 넣는다.
-set(SRF_VIZ_FEATURES map topics log diagnostics apps)
-set(SRF_VIZ_CORE_FEATURE_SOURCES)
-set(SRF_VIZ_CORE_FEATURE_TESTS)
-set(SRF_VIZ_TUI_FEATURE_SOURCES)
-set(SRF_VIZ_TUI_FEATURE_TESTS)
-foreach(feature IN LISTS SRF_VIZ_FEATURES)
-  include(${CMAKE_CURRENT_SOURCE_DIR}/features/${feature}/feature.cmake OPTIONAL)
-endforeach()
-
 # core (srf_viz::core): 프레임워크를 모르는 공용층 — Store · Bus · Robots · Frames · Task · 지도 계산 (docs/architecture.md)
 add_library(srf_viz_core STATIC
   src/core/point_boxes.cpp
@@ -105,7 +94,25 @@ add_library(srf_viz_core STATIC
   src/core/presentation/window/key_help.cpp
   src/core/presentation/window/pane_layout.cpp
   src/core/presentation/menus/section_cursor.cpp
-  ${SRF_VIZ_CORE_FEATURE_SOURCES})
+  src/core/models/map/map_layer_set.cpp
+  src/core/models/topics/pretty_json.cpp
+  src/core/models/topics/topic_catalog.cpp
+  src/core/models/topics/topic_detail.cpp
+  src/core/models/topics/topic_choice.cpp
+  src/core/models/topics/topic_probe.cpp
+  src/core/models/topics/topics_model.cpp
+  src/core/models/log/log_buffer.cpp
+  src/core/models/log/log_filter.cpp
+  src/core/models/log/log_model.cpp
+  src/core/models/diagnostics/raw_diagnostics.cpp
+  src/core/models/diagnostics/aggregated_diagnostics.cpp
+  src/core/models/diagnostics/robot_diagnostics.cpp
+  src/core/models/diagnostics/diagnostics_model.cpp
+  src/core/models/apps/app_card.cpp
+  src/core/models/apps/link_history.cpp
+  src/core/models/apps/app_detail.cpp
+  src/core/models/apps/apps_format.cpp
+  src/core/models/apps/apps_model.cpp)
 add_library(srf_viz::core ALIAS srf_viz_core)
 srf_engine_translations(srf_viz_core)  # lang/ko.json: Qt · TUI · 웹이 같이 쓴다
 target_include_directories(srf_viz_core PUBLIC ${SRF_VIZ_INCLUDE})
@@ -115,7 +122,7 @@ target_compile_options(srf_viz_core PRIVATE -Wall -Wextra -Wpedantic)
 set_source_files_properties(src/core/hole_fill.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)  # ARM 의 FMA 는 끝자리를 바꾼다: 웹과 같은 삼각형이 되게
 install(TARGETS srf_viz_core ARCHIVE DESTINATION lib)
 if(SRF_BUILD_TESTS)
-  add_executable(srf_viz_core_tests tests/core/test_core.cpp tests/core/test_map.cpp tests/core/test_point_boxes.cpp tests/core/test_block_mesh.cpp tests/core/test_splats.cpp tests/core/test_hole_fill.cpp tests/core/test_fill_choice.cpp tests/core/test_presentation.cpp tests/core/test_time_chart.cpp ${SRF_VIZ_CORE_FEATURE_TESTS} tests/core/main.cpp)
+  add_executable(srf_viz_core_tests tests/core/test_core.cpp tests/core/test_map.cpp tests/core/test_point_boxes.cpp tests/core/test_block_mesh.cpp tests/core/test_splats.cpp tests/core/test_hole_fill.cpp tests/core/test_fill_choice.cpp tests/core/test_presentation.cpp tests/core/test_time_chart.cpp tests/core/test_topics.cpp tests/core/test_log.cpp tests/core/test_diagnostics.cpp tests/core/test_apps.cpp tests/core/main.cpp)
   target_include_directories(srf_viz_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
   target_link_libraries(srf_viz_core_tests PRIVATE srf_viz::core)
   add_test(NAME srf_viz_core_tests COMMAND srf_viz_core_tests)
@@ -200,6 +207,14 @@ if(SRF_BUILD_VIZ)
     # Built-in panels, split out of VizWindow as plugins.
     add_library(srf_viz_qt_plugins STATIC
       src/qt/plugins/registry.cpp
+      src/qt/plugins/apps/apps_view.cpp
+      src/qt/plugins/apps/apps_view.hpp
+      src/qt/plugins/apps/apps_qt_plugin.cpp
+      src/qt/plugins/apps/apps_qt_plugin.hpp
+      src/qt/plugins/diagnostics/diagnostics_view.cpp
+      src/qt/plugins/diagnostics/diagnostics_view.hpp
+      src/qt/plugins/diagnostics/diagnostics_qt_plugin.cpp
+      src/qt/plugins/diagnostics/diagnostics_qt_plugin.hpp
       include/srf_viz/qt/plugins/registry.hpp)
     add_library(srf_viz::qt_plugins ALIAS srf_viz_qt_plugins)
     set_target_properties(srf_viz_qt_plugins PROPERTIES AUTOMOC ON)
@@ -210,8 +225,8 @@ if(SRF_BUILD_VIZ)
     # Stand-alone viewer: an empty grid with the built-in panels, to try the viewer itself.
     if(SRF_BUILD_TESTS)
       add_executable(srf_viz_qt_tests tests/qt/test_qt.cpp tests/qt/main.cpp)
-      target_include_directories(srf_viz_qt_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
-      target_link_libraries(srf_viz_qt_tests PRIVATE srf_viz::qt srf_viz::apps)
+      target_include_directories(srf_viz_qt_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src)
+      target_link_libraries(srf_viz_qt_tests PRIVATE srf_viz::qt srf_viz::qt_plugins)
       target_compile_options(srf_viz_qt_tests PRIVATE -Wall -Wextra -Wpedantic)
       add_test(NAME srf_viz_qt_tests COMMAND srf_viz_qt_tests)
     endif()
@@ -237,6 +252,8 @@ if(SRF_BUILD_VIZ_WEB)
     src/web/viz_web.cpp
     src/web/viz_web_cli.cpp
     src/web/viz_web_plugins.cpp
+    src/web/plugins/apps/apps_web_plugin.cpp
+    src/web/plugins/diagnostics/diagnostics_web_plugin.cpp
     src/web/context_link.cpp
     src/web/http_server.cpp
     src/web/web_auth.cpp
@@ -345,17 +362,36 @@ if(SRF_BUILD_VIZ_TUI)
   target_include_directories(srf_viz_tui PUBLIC ${SRF_VIZ_INCLUDE})
   target_link_libraries(srf_viz_tui PUBLIC srf_viz::core ftxui::component ftxui::dom ftxui::screen)
   target_compile_options(srf_viz_tui PRIVATE -Wall -Wextra -Wpedantic)
-  # srf-viz 기본 기능 (features/<기능>/tui) — 기능마다 core 모델 + TUI 화면
-  add_library(srf_viz_features_tui STATIC features/default_tui_plugins.cpp ${SRF_VIZ_TUI_FEATURE_SOURCES})
+  # 기본 플러그인 (src/tui/plugins/<이름>) — 모델은 src/core/models/<이름>
+  add_library(srf_viz_features_tui STATIC
+    src/tui/plugins/default_tui_plugins.cpp
+    src/tui/plugins/map/displays_section.cpp
+    src/tui/plugins/map/map_page.cpp
+    src/tui/plugins/map/map_plugin.cpp
+    src/tui/plugins/topics/topics_page.cpp
+    src/tui/plugins/topics/topics_plugin.cpp
+    src/tui/plugins/topics/topics_section.cpp
+    src/tui/plugins/log/log_page.cpp
+    src/tui/plugins/log/log_alert_state.cpp
+    src/tui/plugins/log/log_plugin.cpp
+    src/tui/plugins/diagnostics/diagnostic_item.cpp
+    src/tui/plugins/diagnostics/diagnostics_page.cpp
+    src/tui/plugins/diagnostics/diag_state.cpp
+    src/tui/plugins/diagnostics/diagnostics_plugin.cpp
+    src/tui/plugins/apps/app_item.cpp
+    src/tui/plugins/apps/apps_page.cpp
+    src/tui/plugins/apps/app_detail_page.cpp
+    src/tui/plugins/apps/apps_plugin.cpp
+    src/tui/plugins/apps/apps_section.cpp)
   add_library(srf_viz::features_tui ALIAS srf_viz_features_tui)
-  target_include_directories(srf_viz_features_tui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+  target_include_directories(srf_viz_features_tui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
   target_link_libraries(srf_viz_features_tui PUBLIC srf_viz::tui)
   target_compile_options(srf_viz_features_tui PRIVATE -Wall -Wextra -Wpedantic)
   if(SRF_BUILD_TESTS)
     # map_score · tui_map_painter (옛 지도 그림) 는 지도가 정보를 잃는지 견주는 데만 쓴다
     add_executable(srf_viz_tui_tests tests/tui/test_framework.cpp tests/tui/test_figures.cpp tests/tui/test_launch.cpp tests/tui/test_expressions.cpp tests/tui/test_screen_facts.cpp
-      tools/tui-gallery/map_score.cpp src/tui/painter/tui_map_painter.cpp ${SRF_VIZ_TUI_FEATURE_TESTS} tests/core/main.cpp)
-    target_include_directories(srf_viz_tui_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/tools/tui-gallery)
+      tools/tui-gallery/map_score.cpp src/tui/painter/tui_map_painter.cpp tests/tui/test_map.cpp tests/tui/test_topics.cpp tests/tui/test_log.cpp tests/tui/test_diagnostics.cpp tests/tui/test_apps.cpp tests/core/main.cpp)
+    target_include_directories(srf_viz_tui_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/tools/tui-gallery)
     target_link_libraries(srf_viz_tui_tests PRIVATE srf_viz::tui srf_viz::features_tui)
     add_test(NAME srf_viz_tui_tests COMMAND srf_viz_tui_tests)
   endif()
@@ -372,10 +408,5 @@ if(SRF_BUILD_VIZ_TUI)
   endif()
   install(TARGETS srf_viz_tui srf_viz_features_tui ARCHIVE DESTINATION lib)
 endif()
-
-# ---------------------------------------------------------------------------
-# Plugins with a panel in every viewer: plugins/<name>/{qt,web}, added to the core plugin libraries above.
-add_subdirectory(plugins/diagnostics)
-add_subdirectory(plugins/apps)
 
 install(DIRECTORY include/ DESTINATION include)

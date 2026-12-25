@@ -6,8 +6,8 @@ Viz의 핵심 패널은 `VizWindow`에 박혀 있지 않다. 필요한 플러그
 
 srf-viz에 들어 있는 것(`srf_viz::qt::register_qt_plugins(registry, {...})`가 이 id를 받는다. `srf_viz_app`은 기본으로 `diagnostics,apps`를 켜고 `--plugins`로 바꾼다):
 
-- `diagnostics` — 전체 상태와 항목별 상태 (`plugins/diagnostics/`)
-- `apps` — Apps 화면: `srf/apps`를 내는 App마다 카드 하나, 그 토픽과 서비스 (`plugins/apps/`)
+- `diagnostics` — 전체 상태와 항목별 상태 (`src/qt/plugins/diagnostics/`)
+- `apps` — Apps 화면: `srf/apps`를 내는 App마다 카드 하나, 그 토픽과 서비스 (`src/qt/plugins/apps/`)
 - `resources` — 컴퓨터 상태(코어마다 CPU, RAM, 스왑, GPU, 온도): [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent)의 `viz/qt`로 옮겼다 (`srf_system_agent::viz::register_qt_plugins`, target `srf_system_agent::viz_qt`).
 - `teleop` — 방향 패드, 속도, W/A/S/D · U/O · I/K 키: [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop)의 `viz/qt`로 옮겼다 (`srf_teleop::viz::register_qt_plugins`, target `srf_teleop::viz_qt`).
 

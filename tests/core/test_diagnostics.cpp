@@ -90,7 +90,7 @@ TEST(diagnostics_raw_forgets_a_node_that_ended) {
 }
 
 TEST(diagnostics_web_panel_knows_the_same_off_text) {  // JS 는 엔진의 상수를 못 읽어 글을 따로 적는다: 어긋나면 여기서 안다
-  std::ifstream file(std::filesystem::path(__FILE__).parent_path() / "../../plugins/diagnostics/web/www/plugins/diagnostics.js");
+  std::ifstream file(std::filesystem::path(__FILE__).parent_path() / "../../artifacts/web/src/plugins/diagnostics.js");
   const std::string js((std::istreambuf_iterator<char>(file)), {});
   CHECK(js.find(std::string("'") + srf_engine::DIAGNOSTIC_OFF + "'") != std::string::npos);
 }

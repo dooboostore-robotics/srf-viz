@@ -190,11 +190,11 @@ include/srf_viz/tui/
   dialog/  dialog · confirm_dialog · input_dialog · select_dialog · multi_select_dialog · pager_dialog · busy_dialog · form_dialog
   views/   view · text_view · tail_view · map_view · figure_view          painter/ tui_map_painter          testing/ tui_driver
   launch/  launch_options · command_line · stderr_redirect · launcher (used by the main of srf_viz_tui)
-features/<feature>/feature.cmake · tui/      built-in features of srf-viz — each is a core model (include/srf_viz/core/models/<feature>) + TUI pages
-  topics/tui   topics_page · topics_section · topics_plugin              log/tui     log_page · log_alert_state · log_plugin
-  diagnostics/tui diagnostics_page · diagnostic_item · diag_state · diagnostics_plugin
-  apps/tui     apps_page · apps_section · app_item · app_detail_page · apps_plugin
-  map/tui      map_page · displays_section · map_plugin
+src/tui/plugins/<name>/      built-in plugins of srf-viz — each is a core model (include/srf_viz/core/models/<feature>) + TUI pages
+  topics   topics_page · topics_section · topics_plugin              log     log_page · log_alert_state · log_plugin
+  diagnostics diagnostics_page · diagnostic_item · diag_state · diagnostics_plugin
+  apps     apps_page · apps_section · app_item · app_detail_page · apps_plugin
+  map      map_page · displays_section · map_plugin
 tests/  core/ (unit — test_presentation = the reference for dialog · menu · frame rules) · tui/ (headless scenarios — drawing and input mapping only) · qt/ · test_web.cpp · test_*.mjs (the JS of the web viewer, node) · support/
 ```
 
