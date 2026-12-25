@@ -157,6 +157,38 @@ try {
   await evaluate("one.setTitle('Uno'); srfViz.host.removeView('two')");
   assert.deepEqual(await evaluate("[one.tab.firstChild.data, document.querySelector('#view-tabs [data-view=two]'), two.panel.isConnected]"), ['Uno', null, false]);
 
+  // <srf-view-tools>
+  await evaluate(`(() => {
+    globalThis.on = new Set(['b']);
+    globalThis.line = document.createElement('srf-view-tools');
+    globalThis.tools = () => [line.classList.contains('has-tools'), [...line.children].filter((group) => !group.hidden).flatMap((group) => [...group.children].map((one) => [one.textContent, one.classList.contains('active')]))];
+    line.innerHTML = '<div data-group="scene" hidden><button>Fit</button></div><div data-group="empty" hidden></div>';
+    line.page = { isOn: (key) => on.has(key), toggle: (key) => { on[on.has(key) ? 'delete' : 'add'](key); line.sync(); } };
+    document.body.append(line);
+    line.add('scene', 'a', ${JSON.stringify(NAME)});
+    line.add('scene', 'b', 'B');
+    line.add('scene', 'b', 'again');
+    line.add('own view', 'b', 'Mine');
+  })()`);
+  await sleep(300);
+  assert.deepEqual(await evaluate('tools()'), [false, []]);
+  await evaluate("line.show('scene')");
+  assert.deepEqual(await evaluate('tools()'), [true, [['Fit', false], [NAME, false], ['B', true]]]);
+  await evaluate("line.querySelector('[data-setting=a]').click(); line.querySelector('[data-setting=b]').click()");
+  assert.deepEqual(await evaluate('tools()'), [true, [['Fit', false], [NAME, true], ['B', false]]]);
+  await evaluate("line.show('own view')");
+  assert.deepEqual(await evaluate('tools()'), [true, [['Mine', false]]]);
+  for (const none of ['null', "'empty'", "'nobody'"]) { await evaluate(`line.show(${none})`); assert.deepEqual(await evaluate('tools()'), [false, []], none); }
+
+  // <srf-toast>
+  await evaluate("globalThis.said = document.body.appendChild(document.createElement('srf-toast')); said.show('first', 100, false); said.show(" + JSON.stringify(NAME) + ", 600, true)");
+  await sleep(300);  // the time of the first one is over, the second one stays
+  assert.deepEqual(await evaluate('[said.textContent, said.className]'), [NAME, 'show ok']);
+  await sleep(500);
+  assert.equal(await evaluate('said.className'), 'ok');
+  await evaluate("srfViz.host.toast('from a plugin')");
+  assert.deepEqual(await evaluate("[document.querySelector('#toast').textContent, document.querySelector('#toast').className]"), ['from a plugin', 'toast show']);
+
   // <srf-diagnostics>
   await evaluate(`(() => {
     globalThis.view = document.createElement('srf-diagnostics');
@@ -187,5 +219,5 @@ try {
   await evaluate("(() => { try { new Function('1')(); } catch { /* swallowed, like in SWC */ } })()");  // the list above would have told
   await sleep(200);
   assert.ok(page.troubles.some((text) => text.includes('the script policy stopped eval')), 'nobody watches for eval');
-  console.log('parts: topic window, topic list, display list, view tabs, diagnostics');
+  console.log('parts: topic window, topic list, display list, view tabs, view tools, toast, diagnostics');
 } finally { await page.close(); await server.stop(); }

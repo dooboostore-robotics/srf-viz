@@ -1898,12 +1898,7 @@ setInterval(() => {
 }, 5000);
 
 function toast(message, ms = 4000, ok = false) {  // ok: 됐다는 말 · 알림 (초록), 아니면 안 됐다는 말 (빨강)
-  const element = $('toast');
-  element.classList.toggle('ok', ok);
-  element.textContent = message;
-  element.classList.add('show');
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => element.classList.remove('show'), ms);
+  $('toast').show(message, ms, ok);  // web/src/toast.ts
 }
 
 let currentPluginView = null;
@@ -1919,7 +1914,7 @@ function activateNextView() {
   activeView = null;
   const next = [...viewRegistry.values()].find((view) => !view.closed);
   if (next) activateView(next.id);
-  else showViewTools(null);
+  else viewTools.show(null);
 }
 function setViewClosed(view, closed) {
   if (view.closed === closed) return;
@@ -1960,8 +1955,8 @@ function activateView(id) {
   const sceneMode = sceneViews.get(id);
   if (sceneMode) moveScene(sceneMode, selected.panel);  // 코어 2D/3D 화면 (canvas · 위에 얹힌 것들) 을 이 탭으로 옮긴다
   renderHint();
-  showViewTools(selected.tools === true ? 'scene' : Array.isArray(selected.tools) ? id : null);
-  syncViewTools();
+  viewTools.show(selected.tools === true ? 'scene' : Array.isArray(selected.tools) ? id : null);
+  viewTools.sync();
   renderViewRobots();
   scheduleUrlState();
   if (typeof resizeCanvas === 'function') {
@@ -1969,63 +1964,17 @@ function activateView(id) {
   }
 }
 
-const viewToolDefs = [
-  [tr('Grid'), 'grid'],
-];  // 나머지 (Visual · Collision · Axes · Scan …) 는 플러그인이 addOverlay 의 tool 로 더한다
-
-function syncViewTools() {
-  for (const button of document.querySelectorAll('.view-tool')) {
-    button.classList.toggle('active', Boolean(state.settings[button.dataset.setting]));
-  }
-}
+// 도구 줄 (탭 줄 바로 아래, web/src/view-tools.ts) 은 지금 뷰의 버튼 묶음만 보인다: 'scene' = 코어 2D · 3D 화면 토글 (Grid + addOverlay 의 tool) —
+//   addView({ tools: true }) 인 뷰 (2D · 3D · 로봇 뷰 · MoveIt), addView({ tools: [{ label, key }] }) 는 그 뷰만의 묶음 (열쇠 = 뷰 id)
+const viewTools = $('view-tools');
+viewTools.page = { isOn: (key) => Boolean(state.settings[key]), toggle: (key) => applyViewSetting(key, !state.settings[key]) };
+viewTools.add('scene', 'grid', tr('Grid'));  // 나머지 (Visual · Collision · Axes · Scan …) 는 플러그인이 addOverlay 의 tool 로 더한다
 
 function applyViewSetting(key, value) {
   state.settings[key] = value;
   scheduleUrlState();
   displaysPanel.mark(key, value);
-  syncViewTools();
-}
-
-// 도구 줄 (탭 줄 바로 아래) 은 지금 뷰의 버튼 묶음만 보인다: 'scene' = 코어 2D · 3D 화면 토글 (Grid + addOverlay 의 tool) —
-//   addView({ tools: true }) 인 뷰 (2D · 3D · 로봇 뷰 · MoveIt), addView({ tools: [{ label, key }] }) 는 그 뷰만의 묶음 (열쇠 = 뷰 id)
-function viewToolGroup(name) {
-  const bar = $('view-tools');
-  let group = [...bar.children].find((item) => item.dataset.group === name);
-  if (!group) {
-    group = document.createElement('div');
-    group.className = 'view-tool-group';
-    group.dataset.group = name;
-    group.hidden = true;
-    bar.append(group);
-  }
-  return group;
-}
-
-function showViewTools(name) {
-  const bar = $('view-tools');
-  let shown = false;
-  for (const group of bar.children) {
-    group.hidden = group.dataset.group !== name || group.childElementCount === 0;
-    shown ||= !group.hidden;
-  }
-  bar.classList.toggle('has-tools', shown);  // 버튼이 없는 뷰 (Robots · Apps …) 는 줄째 숨긴다
-}
-
-function addViewToolButton(label, key, groupName = 'scene') {
-  const bar = viewToolGroup(groupName);
-  if (bar.querySelector(`[data-setting="${key}"]`)) return;
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'view-tool';
-  button.dataset.setting = key;
-  button.textContent = label;
-  button.addEventListener('click', () => applyViewSetting(key, !state.settings[key]));
-  bar.append(button);
-  syncViewTools();
-}
-
-function buildViewTools() {
-  for (const [label, key] of viewToolDefs) addViewToolButton(label, key);
+  viewTools.sync();
 }
 
 function topicMetaText(info) {
@@ -2150,7 +2099,7 @@ const host = {
       state.settings[overlay.key] = urlState.flag('displays', overlay.key, overlay.visible !== false);
       addDisplay(overlay.key, overlay.label || overlay.key, overlay.color, overlay.topics);
     }
-    if (overlay.key && overlay.tool) addViewToolButton(overlay.tool, overlay.key);  // 3D·Map 위쪽 토글 버튼
+    if (overlay.key && overlay.tool) viewTools.add('scene', overlay.key, overlay.tool);  // 3D·Map 위쪽 토글 버튼
     overlays.push(overlay);
     return () => { const index = overlays.indexOf(overlay); if (index >= 0) overlays.splice(index, 1); };
   },
@@ -2310,7 +2259,7 @@ const host = {
       },
       setTitle(text) { view.title = text; showViewTabs(); },
     };
-    if (Array.isArray(tools)) for (const tool of tools) addViewToolButton(tool.label, tool.key, viewId);
+    if (Array.isArray(tools)) for (const tool of tools) viewTools.add(viewId, tool.key, tool.label);
     viewRegistry.set(viewId, view);
     showViewTabs();
     view.tab = viewTabs.tab(viewId);
@@ -2697,7 +2646,6 @@ if (typeof ResizeObserver !== 'undefined') {
   const stageElement = $('stage');
   if (stageElement) new ResizeObserver(() => resizeCanvas()).observe(stageElement);
 }
-buildViewTools();
 activateView('map');
 
 function screenToWorld(x, y) {

@@ -40,7 +40,7 @@
     <section id="stage">
       <div id="view-panel">
         <srf-view-tabs id="view-tabs"></srf-view-tabs>
-        <div id="view-tools"><div class="view-tool-group" data-group="scene" hidden><button id="fit" class="view-tool" type="button" data-t title="Fit all into the view">Fit</button><label class="view-tool view-follow" data-t title="Follow the reference robot ★ (F key; Q/Z: drive speed)"><input id="follow" type="checkbox" checked> <span data-t>follow (F)</span></label></div></div>
+        <srf-view-tools id="view-tools"><div class="view-tool-group" data-group="scene" hidden><button id="fit" class="view-tool" type="button" data-t title="Fit all into the view">Fit</button><label class="view-tool view-follow" data-t title="Follow the reference robot ★ (F key; Q/Z: drive speed)"><input id="follow" type="checkbox" checked> <span data-t>follow (F)</span></label></div></srf-view-tools>
         <div id="view-body">
           <div id="view-robots" hidden></div>
           <div id="view-map" hidden></div>
@@ -63,7 +63,7 @@
       </div>
     </aside>
   </main>
-  <div id="toast" class="toast"></div>
+  <srf-toast id="toast" class="toast"></srf-toast>
   <srf-topic-window id="topic-window" class="modal" hidden></srf-topic-window>
   <script type="module" src="/app.js"></script>
 </body>
