@@ -106,7 +106,7 @@ The top left of both views shows the robot's pose (`x y z yaw` of `base_link` in
 
 ### The address holds what you see
 
-Every view choice is in the query (`artifacts/web/src/utils/url_state.ts`, plugins: `host.urlState`), so a reload or the same link in another browser shows the same screen. Only what differs from the default is written. A choice of several repeats its name: `targets=pak&targets=pa23`. A link with any query is taken as it is: what it does not say is the default. The bare address opens what this browser showed last (one `localStorage` entry, `srf.view`). The router of SWC reads and writes the address, always with `replace`, so Back still leaves the page.
+Every view choice is in the query (the router of SWC, plugins: `host.router`), so a reload or the same link in another browser shows the same screen. Only what differs from the default is written. A choice of several repeats its name: `targets=pak&targets=pa23`. A link with any query is taken as it is: what it does not say is the default. The bare address opens what this browser showed last (one `localStorage` entry, `srf.view`). The router of SWC reads and writes the address, always with `replace`, so Back still leaves the page.
 
 | Name | What it holds |
 |---|---|
@@ -305,7 +305,7 @@ A plugin that only needs its JS (no topics, RPCs or folder of its own) is regist
 | `addMapTool({active(), down(world, e), move(world, e), up(world, e), cancel()})` → dispose function | Press-drag-release on the 2D map while `active()` is true (srf-nav goal / Initialpose Estimate / waypoints) |
 | `add3dTool({active(), down(pointer, e) → bool, move(pointer, e), up(pointer, e), cancel()})` → dispose function | Press-drag-release on the 3D view: a tool whose `down` returns true takes the drag (otherwise orbit / pan). `pointer` = `{x, y, onPlane(z) → {x, y} \| null, heightAt(x, y) → z \| null}` (srf-nav 3D goal) |
 | `onTopic(name, cb, {kind, qos, onDemand}?)` → dispose function | Receive a topic. Called once immediately if a last value exists. `onDemand`: only while this callback is there (large latched topics) |
-| `urlState` | `get(name)` · `set(name, value)` (`null` = default) · `list` · `setList` · `flag` · `setFlag` · `numbers`: this plugin's view choices in the address (above). Read each name once in `init`, or it is dropped |
+| `router` | The router of SWC: this plugin's view choices in the address (above). `getSearchParams().getAll(name)`, `replaceUpsertSearchParam({ name: [values] })`, `[]` = default |
 | `latest(name)` | Last value of a topic |
 | `registerTopic({name, kind, qos, source, subscribe, onDemand})`, `subscribeTopic(name)`, `unsubscribeTopic(name)`, `refreshTopics()` | Manage gateway topics |
 | `receivingText(name, origin?)` | `from the robot: 40%` or `to the screen: 40%` while a large message of that topic is arriving, else `''` |

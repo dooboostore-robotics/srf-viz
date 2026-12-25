@@ -7,8 +7,7 @@
 // The list: topics of the same type that the reference App ★ publishes (without one: all Apps), any other name can be typed. The choice stays in the address
 // (topic.<key>) and wins over the default. It says so when nobody publishes the topic now.
 import { attribute, createElement, elementDefine, eventChangeDelegateLight, eventWindow, innerText, onConnectedAfter, onConnectedBody, property, query, replaceChildren, setInterval, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
-import { LANG_CHANGED, type Lang } from '../utils/lang.ts';
-import { urlState } from '../utils/url_state.ts';
+import { LANG_CHANGED, type Lang } from '../VizAppBody.ts';
 import { t } from './shared.ts';
 
 /** what an App says about itself */
@@ -49,7 +48,7 @@ export interface TopicPicker extends HTMLElement {
 
 /** the same as core/models/topics/topic_choice.cpp */
 const topicsOfType = (info: AppInfo | null, type: string) => (info?.endpoints ?? []).filter((end) => end.publisher && end.type === type).map((end) => end.topic);
-const kept = (key: string) => { const name = urlState.get('topic.' + key) ?? ''; return /^[\w~\/.-]{1,200}$/.test(name) ? name : ''; };
+const kept = (host: TopicPickerHost, key: string) => { const name = host.router.getSearchParams().get('topic.' + key) ?? ''; return /^[\w~\/.-]{1,200}$/.test(name) ? name : ''; };
 
 export default (w: Window) => {
   const tagName = 'srf-topic-picker';
@@ -82,7 +81,7 @@ export default (w: Window) => {
       this.classList.add('field');
       this.host = host;
       this.options = options;
-      this.topic = kept(options.key) || options.topic;
+      this.topic = kept(host, options.key) || options.topic;
       this.listening = options.listening ?? true;
       this.follow();
       this.refresh();
@@ -97,7 +96,7 @@ export default (w: Window) => {
 
     choose(next: string) {
       const { key, topic: standard, onChange } = this.options, name = next || standard;
-      urlState.set('topic.' + key, name === standard ? null : name);  // the default is not kept: it follows the App when that changes its default
+      this.host.router.replaceUpsertSearchParam({ ['topic.' + key]: name === standard ? [] : [name] });  // the default is not kept: it follows the App when that changes its default
       const moved = name !== this.topic;
       this.topic = name;
       if (moved && this.available !== null) this.available = this.found.includes(name);

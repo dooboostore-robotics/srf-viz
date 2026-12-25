@@ -1,7 +1,7 @@
-// 화면의 글: 소스는 영어, 한국어는 게이트웨이가 주는 표 (저장소마다의 lang/ko.json 을 모은 것). 언어 고르기는 lang.ts
-import { type Lang, resolveInitialLang } from './lang.ts';
+// 화면의 글: 소스는 영어, 한국어는 게이트웨이가 주는 표 (저장소마다의 lang/ko.json 을 모은 것). 언어 고르기는 VizAppBody
+import type { Lang } from '../VizAppBody.ts';
 
-export const language: Lang = globalThis.location ? resolveInitialLang(window) : 'en';  // node 의 시험은 영어
+export const language: Lang = globalThis.document?.documentElement?.lang === 'ko' ? 'ko' : 'en';  // node 의 시험은 영어
 
 let table: Record<string, string> = {};
 if (language === 'ko') {

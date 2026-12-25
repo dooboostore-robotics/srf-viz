@@ -1,6 +1,6 @@
 import { decodeMesh, drawParts } from '../../draw/mesh3d.ts';
 import { drawPoints } from '../../draw/points3d.ts';
-import { urlState } from '../../utils/url_state.ts';
+import { throttleTime } from '@dooboostore/core';
 import { parseStl, shapeTriangles, visualColor } from '../../draw/urdf_mesh.ts';
 
 // 위의 import 는 앱을 켜기 전에 불린다. i18n 은 주소의 언어를 읽으니 라우터가 생긴 지금 부른다
@@ -47,17 +47,28 @@ const taggedTopics = new Set();
 const registeredTopics = new Map();  // 플러그인이 등록한 topic (재연결 때 게이트웨이가 비어 있어도 다시 등록한다)
 let currentPluginEntry = null;
 
-// ---- 화면 상태는 주소에 (url_state.js, 플러그인은 host.urlState) ----
+// ---- 화면 상태는 주소에 (SWC 의 라우터, 플러그인은 host.router): 기본과 다른 것만. 여럿이면 이름을 되풀이한다 (targets=pak&targets=pa23) ----
+//   이름은 '무리.무엇' (off.로봇이름). 로봇은 이름으로 적는다 (#id 는 켤 때마다 바뀐다). 값은 남이 준 글이다: 아는 값인지 보고, HTML 로 넣지 않는다
+const { router } = document.querySelector('#app');
+const kept = (name) => router.getSearchParams().getAll(name).filter(Boolean);
+const keep = (params) => {  // { 이름: 값들 }, [] = 기본값. 그대로면 쓰지 않는다 (브라우저는 주소를 너무 자주 바꾸는 것을 막는다)
+  if (Object.entries(params).some(([name, values]) => values.join('\n') !== kept(name).join('\n'))) router.replaceUpsertSearchParam(params);
+};
+// 켬 · 끔 여럿: 기본과 다른 것만 'a' · '-b' (a 를 켰다, b 를 껐다)
+const keptOn = (name, key, standard) => (kept(name).includes(key) ? true : kept(name).includes('-' + key) ? false : standard);
+const withFlag = (list, key, on, standard) => [...list.filter((item) => item !== key && item !== '-' + key), ...(on === standard ? [] : [on ? key : '-' + key])];
+const keptNumbers = (name) => { const all = kept(name)[0]?.split(',').map((item) => (item.trim() ? Number(item) : NaN)) ?? []; return all.every(Number.isFinite) ? all : []; };
 const displayDefaults = new Map([['grid', true]]);  // 표시 → 처음 값 (기본과 다른 것만 주소에)
-state.settings.grid = urlState.flag('displays', 'grid', true);
-for (const later of ['off', 'hide', 'topicsoff']) urlState.get(later);  // 로봇이 붙은 뒤에야 읽는 것들: 그 전에 주소에서 사라지지 않게
+state.settings.grid = keptOn('displays', 'grid', true);
 let activeControlTab = null, firstControlTab = null;
 let urlStateReady = false;  // 플러그인을 다 부르고 주소가 말한 탭을 연 뒤
 function scheduleUrlState() {
   if (!urlStateReady) return;
-  urlState.set('view', activeView);
-  urlState.set('tab', activeControlTab === firstControlTab ? null : activeControlTab);
-  for (const [key, standard] of displayDefaults) urlState.setFlag('displays', key, state.settings[key], standard);
+  keep({
+    view: activeView ? [activeView] : [],
+    tab: !activeControlTab || activeControlTab === firstControlTab ? [] : [activeControlTab],
+    displays: [...displayDefaults].reduce((list, [key, standard]) => withFlag(list, key, state.settings[key], standard), kept('displays')),
+  });
 }
 
 class Reader {
@@ -1216,12 +1227,12 @@ let selfOrigin = '';  // 이 viz 자신의 App 꼬리표 "이름#id" (viz/self) 
 const robots = new Map();
 // 로봇마다 끈 표시 (off.<이름>, '*' = 그 로봇을 안 그린다)
 function saveRobotDisplays(robot) {
-  urlState.setList('off.' + robot.name, [...(robot.visible ? [] : ['*']), ...Object.keys(robot.settings).filter((key) => robot.settings[key] === false)]);
+  keep({ ['off.' + robot.name]: [...(robot.visible ? [] : ['*']), ...Object.keys(robot.settings).filter((key) => robot.settings[key] === false)] });
 }
 function robotOf(origin) {
   let robot = robots.get(origin);
   if (!robot) {
-    const off = urlState.list('off.' + originName(origin));
+    const off = kept('off.' + originName(origin));
     robot = { origin, name: originName(origin), id: originId(origin), latest: new Map(), tf: new Map(), stats: new Map(),
       settings: Object.fromEntries(off.map((key) => [key, false])), visible: !off.includes('*'), at: 0 };
     robots.set(origin, robot);
@@ -1258,8 +1269,8 @@ const viewRobotSelection = new Map();
 //   App 사이에 구분이 없다 (로봇 · viz · probe · tui 모두 같다): 대상 고르기 · App 표 · host.apps() 는 붙은 App 모두 (이름순)
 function allApps() { return [...robots.values()].sort((a, b) => a.origin.localeCompare(b.origin)); }
 // 여러 로봇 뷰에서 끈 로봇 (hide.<뷰 id> = 이름들) 은 새로고침 · 다시 연결 뒤에도 꺼 둔다. 새로 붙은 로봇은 켜진 채
-const viewRobotsOff = (id) => new Set(urlState.list('hide.' + id));
-const saveViewRobotsOff = (id, names) => urlState.setList('hide.' + id, names);
+const viewRobotsOff = (id) => new Set(kept('hide.' + id));
+const saveViewRobotsOff = (id, names) => keep({ ['hide.' + id]: [...names] });
 function viewSelection(id = activeView) {
   if (!viewRobotSelection.has(id)) {
     const stored = viewRobotsOff(id);  // 없음 = 모두 그린다 (무엇을 그릴지는 헤더의 대상이 정한다)
@@ -1480,7 +1491,7 @@ setInterval(forgetRestartedRobots, 1000);
 //   (host.sendTwist · host.rpcTargets). 기준에게만: 목표 · initialpose · 경유점 · 경로 미리보기 · 지도 저장/복사 · 장치 패널 (host.rpc · sendBinary).
 //   사람이 고른 것만 이름으로 주소에 적는다 (targets=기준&targets=나머지…). 저절로 고른 것은 적지 않는다
 const targetNames = new Set();
-const savedTargets = urlState.list('targets');
+const savedTargets = kept('targets');
 let choosingTargets = false;  // 저절로 고르는 중 (ensureTargets)
 const savedApplied = new Set();  // 저장한 고름을 이미 적용한 이름 (붙을 때 한 번)
 const liveRobot = (robot) => performance.now() - robot.at < 5000;
@@ -1498,7 +1509,7 @@ function targetsChanged() {
   if (signature === targetsSignature) return;
   targetsSignature = signature;
   const reference = originName(state.focus);
-  if (!choosingTargets) urlState.setList('targets', [reference, ...[...targetNames].filter((name) => name !== reference)].filter(Boolean));
+  if (!choosingTargets) keep({ targets: [reference, ...[...targetNames].filter((name) => name !== reference)].filter(Boolean) });
   renderTargetButton();
   renderTargetMenu();
   viewRobotsSignature = '';
@@ -1523,7 +1534,7 @@ function chooseTargets() {
   // 대상이 없거나 저절로 고를 것이 아닌 App 뿐이면: 고를 만한 App 중 첫째 (없으면 아무 App — core::Robots 와 같다).
   //   고를 것이 아닌 것 = 받는 것 (구독 · 서비스) 이 없는 App (중계만 하는 router), 이 viz 자신 (사람이 골라 주소에 적힌 것이면 둔다):
   //   viz 의 소식이 로봇보다 먼저 온 날은 viz 가 ★ 로 남아 화면이 비었다
-  const picked = urlState.list('targets');
+  const picked = kept('targets');
   const passOver = (robot) => !robot || robot.silent || (robot.origin === selfOrigin && !picked.includes(robot.name));
   if (targetOrigins().every((origin) => passOver(robots.get(origin)))) {
     const next = list.find((robot) => !passOver(robot));
@@ -1921,7 +1932,7 @@ function setViewClosed(view, closed) {
   if (view.closed === closed) return;
   view.closed = closed;
   showViewTabs();
-  urlState.setFlag('views', view.key, !closed, view.standardOpen);
+  keep({ views: withFlag(kept('views'), view.key, !closed, view.standardOpen) });
   if (closed) {
     view.panel.classList.remove('active');
     const sceneMode = sceneViews.get(view.id);
@@ -2005,11 +2016,11 @@ topicList.page = {
 };
 
 // 사용자가 끈 topic 은 새로고침 · 재연결 뒤에도 꺼 둔다 (플러그인이 다시 구독해도 끈다)
-const topicsOff = () => new Set(urlState.list('topicsoff'));
+const topicsOff = () => new Set(kept('topicsoff'));
 function rememberTopicOff(name, off) {
   const set = topicsOff();
   if (off) set.add(name); else set.delete(name);
-  urlState.setList('topicsoff', set);
+  keep({ topicsoff: [...set] });
 }
 
 function renderTopics(topics) {
@@ -2078,8 +2089,8 @@ function enhancePanel(section) {
 }
 
 const host = {
-  // 화면의 보기 상태를 주소에 읽고 쓴다 (url_state.js): get · set · list · setList · flag · setFlag. init 에서 한 번은 읽어야 그 이름이 주소에 남는다
-  urlState,
+  // 화면에서 고른 것은 주소에: SWC 의 라우터. router.getSearchParams().getAll(이름) · router.replaceUpsertSearchParam({ 이름: 값들 }), [] = 기본값
+  router,
   onTopic,
   // 지도 위에 덧그린다: { key, label, visible, draw2d(ctx, { worldToScreen, screenToWorld, scale }), draw3d(ctx, { project3d }) }
   //   key·label을 주면 Displays에 켜고 끄는 칸이 생긴다 (visible: 처음 켜짐 여부, 기본 true · color: 범례 색 CSS). tool 도 주면 3D·Map 위쪽 토글 버튼도 생긴다
@@ -2097,7 +2108,7 @@ const host = {
   addOverlay(overlay) {
     if (overlay.key && !(overlay.key in state.settings)) {
       displayDefaults.set(overlay.key, overlay.visible !== false);
-      state.settings[overlay.key] = urlState.flag('displays', overlay.key, overlay.visible !== false);
+      state.settings[overlay.key] = keptOn('displays', overlay.key, overlay.visible !== false);
       addDisplay(overlay.key, overlay.label || overlay.key, overlay.color, overlay.topics);
     }
     if (overlay.key && overlay.tool) viewTools.add('scene', overlay.key, overlay.tool);  // 3D·Map 위쪽 토글 버튼
@@ -2249,7 +2260,7 @@ const host = {
       apps: appsMode,
       closable,
       standardOpen: open,
-      closed: closable && !urlState.flag('views', storeKey, open),
+      closed: closable && !keptOn('views', storeKey, open),
       tools,
       activate() { activateView(viewId); },
       open(activate = true) { setViewClosed(view, false); if (activate) activateView(viewId); },
@@ -2355,16 +2366,16 @@ for (const side of ['left', 'right']) {
     button?.classList.toggle('off', hidden);
     button?.setAttribute('aria-pressed', String(!hidden));
   };
-  let hidden = urlState.get(side) === '0';
+  let hidden = kept(side)[0] === '0';
   apply(hidden);
   button?.addEventListener('click', () => {
     hidden = !hidden;
     apply(hidden);
-    urlState.set(side, hidden ? '0' : null);
+    keep({ [side]: hidden ? ['0'] : [] });
   });
 }
 
-if (urlState.get('follow') === '0' && $('follow')) $('follow').checked = false;
+if (kept('follow')[0] === '0' && $('follow')) $('follow').checked = false;
 
 // [key, 이름, 범례 색 (CSS background)] — 코어는 격자만. 나머지는 플러그인 (host.addOverlay)
 const displays = [
@@ -2372,7 +2383,7 @@ const displays = [
 ];
 
 // 3D 점 크기 배수 (3D 화면의 슬라이더, 주소의 dots). shortcut: WebGL 이 없을 때의 CPU 그리기는 안 따른다
-let pointScale = clamp(urlState.numbers('dots')?.[0] ?? 1, 0.25, 4);
+let pointScale = clamp(keptNumbers('dots')[0] ?? 1, 0.25, 4);
 
 // 왼쪽 표시 목록 (components/DisplayList.ts)
 const displaysPanel = $('displays');
@@ -2610,8 +2621,8 @@ new ResizeObserver(() => renderViewRobots()).observe(controls3d);  // 줄이 커
   slider.addEventListener('input', () => {
     pointScale = Number(slider.value);
     value.textContent = pointScale + '×';
-    urlState.set('dots', pointScale === 1 ? null : pointScale);
   });
+  slider.addEventListener('change', () => keep({ dots: pointScale === 1 ? [] : [String(pointScale)] }));
   wrapper.append(document.createTextNode(tr('Point size')), slider, value);
   controls3d.append(wrapper);
 }
@@ -3621,13 +3632,13 @@ async function loadPlugins() {
   document.body.classList.toggle('no-plugins', views.length === 0);
   window.dispatchEvent(new Event('resize'));
   if (views.length > 0) {
-    const requestedTab = urlState.get('tab');
+    const requestedTab = kept('tab')[0];
     firstControlTab = views[0].tab.dataset.tab;
     activate(views.find((item) => item.tab.dataset.tab === requestedTab) || views[0]);
   }
 
   // 플러그인이 만든 view 탭까지 모두 등록된 뒤 요청한 view를 연다.
-  const requestedView = urlState.get('view');
+  const requestedView = kept('view')[0];
   if (requestedView && viewRegistry.has(requestedView)) {
     activateView(requestedView);
   } else if (!activeView) {
@@ -3635,7 +3646,6 @@ async function loadPlugins() {
   }
   urlStateReady = true;
   scheduleUrlState();
-  urlState.start();
   await refreshTopics();
   setInterval(refreshTopics, 5000);
 }
@@ -3712,20 +3722,20 @@ loadPlugins();
 // 카메라 자리 (3D cam3 · 2D cam2) 와 따라가기: 손을 뗀 때 적는다. 따라가는 동안에는 보는 점을 적지 않는다 (로봇이 정한다)
 {
   const round = (value) => +value.toFixed(3), home3d = '-0.55,0.62,2.4,0';
-  const [yaw, pitch, distance, tz, tx = 0, ty = 0] = urlState.numbers('cam3') ?? [];
+  const [yaw, pitch, distance, tz, tx = 0, ty = 0] = keptNumbers('cam3');
   if (tz !== undefined) Object.assign(camera3d, { yaw, pitch: clamp(pitch, 0.12, 1.25), distance: clamp(distance, 0.15, 12), tz: clamp(tz, -2, 15), tx, ty });
   if (tz !== undefined && !$('follow').checked) followedHeight = null;
-  const [scale, cx = 0, cy = 0] = urlState.numbers('cam2') ?? [];
+  const [scale, cx = 0, cy = 0] = keptNumbers('cam2');
   if (scale !== undefined) Object.assign(view, { scale: clamp(scale, 5, 4000), cx, cy });
   const remember = () => {
     const follow = $('follow').checked, at = (x, y) => (follow || (!round(x) && !round(y)) ? [] : [x, y]);
     const three = [camera3d.yaw, camera3d.pitch, camera3d.distance, camera3d.tz - (follow ? followedHeight : 0), ...at(camera3d.tx, camera3d.ty)].map(round).join(',');
     const two = [view.scale, ...at(view.cx, view.cy)].map(round).join(',');
-    urlState.set('follow', follow ? null : '0');
-    urlState.set('cam3', three === home3d ? null : three);
-    urlState.set('cam2', two === '60' ? null : two);
+    keep({ follow: follow ? [] : ['0'], cam3: three === home3d ? [] : [three], cam2: two === '60' ? [] : [two] });
   };
-  for (const target of [canvas, canvas3d]) for (const type of ['pointerup', 'pointercancel', 'wheel', 'dblclick']) target.addEventListener(type, remember);
+  const rememberSoon = throttleTime(remember, 400);  // 휠은 이어서 온다: 묶어서
+  window.addEventListener('pagehide', remember);  // 돌리고 바로 새로고침해도 남게
+  for (const target of [canvas, canvas3d]) for (const type of ['pointerup', 'pointercancel', 'wheel', 'dblclick']) target.addEventListener(type, rememberSoon);
   $('fit').addEventListener('click', remember);
   $('follow').addEventListener('change', remember);
   window.addEventListener('keyup', (event) => { if (event.key === 'PageUp' || event.key === 'PageDown') remember(); });

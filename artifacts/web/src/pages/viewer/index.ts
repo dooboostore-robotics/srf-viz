@@ -2,7 +2,7 @@
 import { attribute, elementDefine, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
 import { t } from '../../components/shared.ts';
 import { GlobalStyle } from '../../styles/GlobalStyle.ts';
-import { LANG_CHANGED, type Lang } from '../../utils/lang.ts';
+import { LANG_CHANGED, type Lang } from '../../VizAppBody.ts';
 
 export default (w: Window) => {
   const tagName = 'srf-viewer-page';

@@ -190,6 +190,7 @@ try {
     const says = { 'a#1': { endpoints: [end('imu/data', 'Imu'), end('phone/imu', 'Imu'), end('phone/imu', 'Imu'), end('other/imu', 'Imu', false), end('scan', 'Scan'), end(${JSON.stringify(NAME)}, 'Imu')] }, 'b#2': { endpoints: [] } };
     globalThis.at = 'a#1';
     globalThis.fakeHost = {
+      router: srfViz.host.router,
       reference: () => at, apps: () => Object.keys(says).map((origin) => ({ origin })), topicInfo: () => undefined, toast: (text) => asked.push(['toast', text]),
       onTopic: (name, callback) => { heard[name] = callback; return () => delete heard[name]; },
       registerTopic: async ({ name, subscribe }) => { asked.push([subscribe === false ? 'off' : 'on', name]); },

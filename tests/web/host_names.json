@@ -47,6 +47,7 @@
  "requirePlugin",
  "resetArm",
  "robotPose",
+ "router",
  "rpc",
  "rpcTargets",
  "selectAllTargets",
@@ -83,7 +84,6 @@
  "urdfPrimitives",
  "urdfVisuals",
  "urdfWorkspace",
- "urlState",
  "view",
  "views",
  "yawOf"

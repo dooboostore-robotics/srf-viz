@@ -1,6 +1,6 @@
 // <srf-topic-list>: a line for every topic of this viewer: receive it or not, its name, its rate, its kind
 import { attribute, createElement, elementDefine, eventChangeDelegateLight, eventClickDelegateLight, onConnectedAfter, onConnectedBody, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
-import { LANG_CHANGED, type Lang } from '../utils/lang.ts';
+import { LANG_CHANGED, type Lang } from '../VizAppBody.ts';
 import type { Topic } from './TopicWindow.ts';
 
 /** What the list asks of the page (pages/viewer/viewer.js) */

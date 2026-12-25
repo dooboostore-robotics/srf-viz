@@ -1,5 +1,5 @@
 import { tr } from '../utils/i18n.ts';
-import { urlState } from '../utils/url_state.ts';
+import type { SwcAppInterface } from '@dooboostore/simple-web-component';
 
 export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -68,7 +68,8 @@ export interface PointStyle {
 }
 export function pointStyle(parent: ParentNode, name: string, styles: readonly string[] = ['Points', 'Boxes', 'Voxels']): PointStyle {
   const choice = { style: styles[0], boxSize: 0, minPoints: 1 };
-  const [kept, edge, least] = urlState.list(name);
+  const router = document.querySelector<HTMLElement & SwcAppInterface>('#app')!.router!;
+  const [kept, edge, least] = router.getSearchParams().getAll(name);
   if (styles.includes(kept)) choice.style = kept;
   const pointsOf = (text: string) => Math.min(1000, Math.max(1, Math.round(Number(text)) || 1));
   const voxel = kept === 'Voxels' ? { size: VOXEL_SIZES.includes(Number(edge)) ? Number(edge) : VOXEL_SIZE, minPoints: pointsOf(least) } : { size: VOXEL_SIZE, minPoints: 1 };
@@ -107,8 +108,9 @@ export function pointStyle(parent: ParentNode, name: string, styles: readonly st
     choice.minPoints = voxels ? Number(minPoints.value) : 1;
     sizeLabel.hidden = choice.style !== 'Boxes';
     voxelLabel.hidden = leastLabel.hidden = !voxels;
-    if (voxels) urlState.setList(name, [choice.style, ...(choice.minPoints > 1 ? [choice.boxSize, choice.minPoints] : choice.boxSize === VOXEL_SIZE ? [] : [choice.boxSize])]);
-    else urlState.setList(name, choice.boxSize ? [choice.style, choice.boxSize] : choice.style === styles[0] ? [] : [choice.style]);
+    const chosen = voxels ? [choice.style, ...(choice.minPoints > 1 ? [choice.boxSize, choice.minPoints] : choice.boxSize === VOXEL_SIZE ? [] : [choice.boxSize])]
+      : choice.boxSize ? [choice.style, choice.boxSize] : choice.style === styles[0] ? [] : [choice.style];
+    router.replaceUpsertSearchParam({ [name]: chosen.map(String) });
   };
   for (const control of [style, size, voxelSize, minPoints]) control.addEventListener('change', apply);
   apply();

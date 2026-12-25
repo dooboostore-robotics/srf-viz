@@ -11,12 +11,11 @@ const NAMES = new URL('./host_names.json', import.meta.url), WWW = new URL('../.
 
 // The probe is an ordinary plugin
 const PROBE = `
-import { urlState } from '/url_state.js';
 export function init(host) {
   const seen = globalThis.probe = { events: [] };
   const names = (object, front = '') => Object.keys(object).flatMap((key) => [front + key, ...(key === 'draw' ? names(object[key], 'draw.') : [])]);
   seen.names = names(host).sort();
-  seen.sameUrlState = host.urlState === urlState;
+  seen.router = host.router === document.querySelector('#app').router;
   for (const name of ['app-reference', 'app-targets', 'app-offline']) window.addEventListener(name, (event) => seen.events.push([name, event.detail ?? null]));
 
   const body = host.addPanel('Probe panel');
@@ -41,11 +40,11 @@ try {
   const manifest = await (await fetch(server.url + 'plugins.json')).json();
   page = await open(server.url + '?debug', { files: { '/plugins.json': JSON.stringify([...manifest, { name: 'probe', title: 'Probe', module: '/plugins/probe_test.js' }]), '/plugins/probe_test.js': PROBE } });
   for (let i = 0; i < 100 && !await page.evaluate('Boolean(globalThis.probe && globalThis.srfViz?.host.plugin("probe"))'); ++i) await sleep(100);
-  const { names, sameUrlState, panel, row, view, looks } = await page.evaluate('(({ active, ...rest }) => rest)(probe)');
+  const { names, router, panel, row, view, looks } = await page.evaluate('(({ active, ...rest }) => rest)(probe)');
 
   if (process.argv.includes('--write')) writeFileSync(NAMES, JSON.stringify(names, null, 1) + '\n');
   assert.deepEqual(JSON.parse(readFileSync(NAMES, 'utf8')).filter((name) => !names.includes(name)), [], 'names that went away from the host object');
-  assert.ok(sameUrlState, 'host.urlState is the one of /url_state.js');
+  assert.ok(router, 'host.router is the router of the page');
   assert.ok(panel && row && view, 'addPanel, addRow and addView give their element at once, in the page');
   assert.deepEqual(looks, { bad: true, warn: true, primary: true, field: true }, 'classes of style.css');
 
@@ -63,6 +62,21 @@ try {
   await page.evaluate('document.body.insertAdjacentHTML("beforeend", "<img src=x onerror=globalThis.ran=1>")');
   await sleep(500);
   assert.equal(await page.evaluate('globalThis.ran ?? 0'), 0, 'the script policy is on');
+
+  // the address: secrets do not stay in it, what is chosen does, and the bare address opens what was shown last
+  const go = async (address) => { await page.evaluate(`location.href = ${JSON.stringify(address)}; 0`); await sleep(500); for (let i = 0; i < 100 && !await page.evaluate("Boolean(globalThis.probe && globalThis.probe.names && document.querySelector('.view-tab.active'))").catch(() => false); ++i) await sleep(100); await sleep(700); };
+  const params = (name) => page.evaluate(`new URLSearchParams(location.search).getAll(${JSON.stringify(name)})`);
+  await go('/?token=abc&PIN=1&lang=ko&view=probe&displays=-grid&off.pak=scan&off.pak=map');
+  assert.deepEqual([await params('token'), await params('PIN'), await params('lang'), await params('view'), await params('displays'), await params('off.pak')], [[], [], ['ko'], ['probe'], ['-grid'], ['scan', 'map']]);
+  assert.deepEqual(await page.evaluate("[document.documentElement.lang, document.querySelector('#displays input[data-key=grid]').checked, document.querySelector('.view-tab.active').dataset.view]"), ['ko', false, 'probe']);
+  await page.evaluate("globalThis.kept = document.querySelector('srf-viewer-page'); document.querySelector('#displays input[data-key=grid]').click()");
+  assert.deepEqual([await params('displays'), await page.evaluate("kept === document.querySelector('srf-viewer-page')")], [[], true]);
+  assert.ok(!(await page.evaluate("localStorage.getItem('srf.view')")).includes('abc'));
+  await go('/');
+  assert.deepEqual([await params('lang'), await params('view'), await params('off.pak')], [['ko'], ['probe'], ['scan', 'map']]);
+  await page.evaluate("const list = document.querySelector('#language'); list.value = 'en'; list.dispatchEvent(new Event('change', { bubbles: true }))");
+  await sleep(2500);
+  assert.equal(await page.evaluate('document.documentElement.lang'), 'en');
 
   await page.evaluate('probe.events.length = 0');
   await server.stop();

@@ -1,7 +1,7 @@
 // <srf-topic-window>: one topic up close: its rate, who publishes and subscribes, and its last message
 import { ClipBoardUtils } from '@dooboostore/core-web';
 import { attribute, elementDefine, eventChangeDelegateLight, eventClick, eventClickDelegateLight, eventDocument, innerHtml, innerText, onConnectedBody, property, replaceChildren, setInterval, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, updateClass, type SwcAppMessage } from '@dooboostore/simple-web-component';
-import { LANG_CHANGED, type Lang } from '../utils/lang.ts';
+import { LANG_CHANGED, type Lang } from '../VizAppBody.ts';
 import { line, t, tText } from './shared.ts';
 
 export interface Topic { name: string; kind: number; source?: string; qos?: string; subscribed?: boolean; stats?: string; attention?: boolean }

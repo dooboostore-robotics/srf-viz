@@ -1,6 +1,13 @@
+import { StorageUtils } from '@dooboostore/core-web';
 import { elementDefine, SwcAppMixin, type SwcAppInterface } from '@dooboostore/simple-web-component';
-import { LANG_CHANGED, type Lang, persistLang, resolveInitialLang } from './utils/lang.ts';
-import { urlState } from './utils/url_state.ts';
+
+/** published by the app, elements hear it with @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED) */
+export const LANG_CHANGED = 'viz:lang-changed';
+export const LANGS = { en: 'English', ko: '한국어' };
+export type Lang = keyof typeof LANGS;
+
+const LAST_ADDRESS = 'srf.view';
+const SECRET = /token|pin$|pass|secret|password/i;
 
 export const vizAppBodyTagName = 'swc-app-viz-body';
 
@@ -15,14 +22,33 @@ export const defineVizAppBody = async (w: Window) => {
     override onConnected(): void {}
     override onDisconnected(): void {}
 
-    // connect() is done, there is a router: what the address says, then the language once, elements that come later get it too
+    // connect() is done, there is a router: first the address, then the language once, elements that come later get it too
     override onSwcAppConnected(): void {
-      urlState.connect(this.router!);
-      this.applyLang(resolveInitialLang(w));
+      this.openAddress();
+      const chosen = this.router!.getSearchParams().get('lang') ?? '';
+      this.applyLang(Object.hasOwn(LANGS, chosen) ? chosen as Lang : this.browserLang());
     }
 
+    /** What is chosen in the page is in the query. The bare address opens what this browser showed last. Secrets do not stay in it */
+    private openAddress(): void {
+      const router = this.router!, secrets = [...router.getSearchParams().keys()].filter((name) => SECRET.test(name));
+      if (secrets.length) router.replaceDeleteSearchParam(secrets);
+      try {
+        const last = router.getSearch() ? '' : StorageUtils.getLocalStorageItem(LAST_ADDRESS, w);
+        if (last) router.replace(`${router.getPathName()}?${last}`);
+      } catch { /* a browser that keeps nothing: the defaults */ }
+      router.observable.subscribe(({ triggerPoint, searchParams }) => {
+        if (triggerPoint !== 'end') return;
+        const shown = new URLSearchParams(searchParams);
+        shown.delete('debug');
+        try { StorageUtils.setLocalStorageItem(LAST_ADDRESS, shown.toString(), w); } catch { /* only in the address */ }
+      });
+    }
+
+    private browserLang(): Lang { return (w.navigator.language ?? '').toLowerCase().startsWith('ko') ? 'ko' : 'en'; }
+
     changeLang(lang: Lang): void {
-      persistLang(w, lang);
+      this.router!.replaceUpsertSearchParam({ lang: lang === this.browserLang() ? [] : [lang] });
       this.applyLang(lang);
       // Plugins of other repositories and viewer.js write their texts once, with tr(): open the page again for them
       w.location.reload();

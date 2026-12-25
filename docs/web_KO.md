@@ -106,7 +106,7 @@ cmake --build build --target srf_viz_web -j 4
 
 ### 주소에 보이는 것이 담긴다
 
-화면에서 고른 것은 모두 query에 있다(`artifacts/web/src/utils/url_state.ts`, 플러그인은 `host.urlState`). 그래서 새로 고치거나 같은 링크를 다른 브라우저에서 열어도 같은 화면이 나온다. 기본값과 다른 것만 적는다. 여러 개를 고른 것은 이름을 되풀이한다: `targets=pak&targets=pa23`. query가 하나라도 있는 링크는 그대로 받아들인다: 적혀 있지 않은 것은 기본값이다. query 없는 주소는 이 브라우저가 마지막에 보던 것을 연다(`localStorage` 항목 하나, `srf.view`). 주소는 SWC의 라우터가 읽고 쓴다. 늘 `replace`이므로 뒤로 가기는 여전히 페이지를 떠난다.
+화면에서 고른 것은 모두 query에 있다(SWC의 라우터, 플러그인은 `host.router`). 그래서 새로 고치거나 같은 링크를 다른 브라우저에서 열어도 같은 화면이 나온다. 기본값과 다른 것만 적는다. 여러 개를 고른 것은 이름을 되풀이한다: `targets=pak&targets=pa23`. query가 하나라도 있는 링크는 그대로 받아들인다: 적혀 있지 않은 것은 기본값이다. query 없는 주소는 이 브라우저가 마지막에 보던 것을 연다(`localStorage` 항목 하나, `srf.view`). 주소는 SWC의 라우터가 읽고 쓴다. 늘 `replace`이므로 뒤로 가기는 여전히 페이지를 떠난다.
 
 | 이름 | 담는 것 |
 |---|---|
@@ -305,7 +305,7 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 | `addMapTool({active(), down(world, e), move(world, e), up(world, e), cancel()})` → 없애는 함수 | `active()`가 true인 동안 2D 지도에서 누르기 - 끌기 - 놓기 (srf-nav 목표 / 초기 위치 추정 / 경유점) |
 | `add3dTool({active(), down(pointer, e) → bool, move(pointer, e), up(pointer, e), cancel()})` → 없애는 함수 | 3D 화면에서 누르기 - 끌기 - 놓기: `down`이 true를 준 도구가 끌기를 가져간다(아니면 돌리기 / 옮기기). `pointer` = `{x, y, onPlane(z) → {x, y} \| null, heightAt(x, y) → z \| null}` (srf-nav 3D 목표) |
 | `onTopic(name, cb, {kind, qos, onDemand}?)` → 없애는 함수 | 토픽을 받는다. 마지막 값이 있으면 바로 한 번 부른다. `onDemand`: 이 콜백이 있는 동안만 (큰 latched 토픽) |
-| `urlState` | `get(name)` · `set(name, value)` (`null` = 기본값) · `list` · `setList` · `flag` · `setFlag` · `numbers`: 이 플러그인이 화면에서 고른 것을 주소에 (위 참고). 이름마다 `init`에서 한 번 읽지 않으면 버려진다 |
+| `router` | SWC의 라우터: 이 플러그인이 화면에서 고른 것을 주소에 (위 참고). `getSearchParams().getAll(이름)`, `replaceUpsertSearchParam({ 이름: [값들] })`, `[]` = 기본값 |
 | `latest(name)` | 토픽의 마지막 값 |
 | `registerTopic({name, kind, qos, source, subscribe, onDemand})`, `subscribeTopic(name)`, `unsubscribeTopic(name)`, `refreshTopics()` | 게이트웨이의 토픽 다루기 |
 | `receivingText(name, origin?)` | 그 토픽의 큰 메시지가 오는 동안 `로봇에서 오는 중: 40%` 또는 `화면으로 오는 중: 40%`, 아니면 `''` |

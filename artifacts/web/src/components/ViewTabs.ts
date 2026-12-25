@@ -1,6 +1,6 @@
 // <srf-view-tabs>: the tabs of the views in the middle, and "+ ▾" to open again what was closed
 import { attribute, createElement, elementDefine, eventClickDelegateLight, eventDocument, insertBeforeEnd, onConnectedAfter, onConnectedBody, query, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
-import { LANG_CHANGED, type Lang } from '../utils/lang.ts';
+import { LANG_CHANGED, type Lang } from '../VizAppBody.ts';
 import { t } from './shared.ts';
 
 export interface View { id: string; title: string; closable: boolean; closed: boolean }

@@ -16,7 +16,7 @@ const packages = resolve(here, '../../../dooboostore-develop/packages');
 
 // Plugins of other repositories import these by their address, workers load two of them and /plugins.json names the last two: never a second copy inside another file
 const MODULES = new Map([
-  ...['i18n', 'url_state'].map((name) => ['utils/' + name, name]),
+  ['utils/i18n', 'i18n'],
   ...['mesh3d', 'points3d', 'splats3d', 'hole_fill', 'point_boxes'].map((name) => ['draw/' + name, name]),
   ...['attitude', 'fill_choice', 'time_chart', 'util'].map((name) => ['plugin-parts/' + name, 'plugins/' + name]),
   ...['apps', 'diagnostics'].map((name) => ['plugins/' + name, 'plugins/' + name]),

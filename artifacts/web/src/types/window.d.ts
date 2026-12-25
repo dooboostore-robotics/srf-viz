@@ -33,6 +33,8 @@ declare global {
      * 모양을 더하지 않은 토픽 · rpc 의 값은 unknown 이다.
      */
     interface Host {
+      // 화면에서 고른 것은 주소에: SWC 의 라우터
+      router: import('@dooboostore/core-web').Router;
       // 데이터
       onTopic(name: string, callback: (message: unknown, origin: string) => void, options?: TopicOptions): () => void;
       registerTopic(topic: { name: string; kind?: number; qos?: string; source?: string; subscribe?: boolean; onDemand?: boolean }): Promise<unknown>;
