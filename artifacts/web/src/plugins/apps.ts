@@ -1,3 +1,4 @@
+import type { Host, TopicOptions, View } from '../types/Host.ts';
 import { language, tr } from '../utils/i18n.ts';
 import { element, button } from '../plugin-parts/util.ts';
 
@@ -65,25 +66,17 @@ interface AppInfo extends AppId {
 interface AppDetail extends AppInfo { publishes?: string[]; subscribes?: string[]; services?: string[] }
 interface Discovered { port?: number; self?: string; self_id?: string; apps?: { name: string; host: string; port: number; auth?: boolean }[] }
 
-// 화면의 host 가운데 여기서 쓰는 것
-interface AppsHost {
-  addView(options: { id: string; title: string; robots: 'none' }): { panel: HTMLElement };
-  addSceneView(options: { mode: SceneMode }): unknown;
-  view(id: string): { open(): void } | null;
-  onTopic(name: 'srf/apps', callback: (message: { data: string }) => void, options: { allOrigins: boolean }): unknown;
+type AppsHost = {
+  onTopic(name: 'srf/apps', callback: (message: { data: string }) => void, options: TopicOptions): () => void;
   rpc(method: 'apps/discover', params: { seconds: number }, timeoutMs?: number): Promise<Discovered | undefined>;
   rpc(method: 'apps/detail', params: { id: string }): Promise<AppDetail>;
-  toast(text: string): void;
-  reference(): string;
-  setFocusRobot(origin: string): void;
-  robots(): { origin: string; visible: boolean }[];
-  robotLabel(origin: string): string;
+  addSceneView(options: { mode: SceneMode }): View;
   setRobotVisible(origin: string, on: boolean): void;
   setRobotLinks(links: Map<string, { rtt_ms: number | undefined }>): void;
   targetsText(): string;
   isTarget(origin: string): boolean;
   setTarget(origin: string, on: boolean): void;
-}
+} & Host;
 type SceneMode = 'map' | '3d';
 const SCENES: SceneMode[] = ['map', '3d'];
 

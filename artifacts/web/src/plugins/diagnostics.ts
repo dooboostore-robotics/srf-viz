@@ -1,4 +1,5 @@
 import type { Diagnostics, DiagnosticStatus, RobotDiagnostics } from '../components/Diagnostics.ts';
+import type { Host, TopicOptions } from '../types/Host.ts';
 import { tr } from '../utils/i18n.ts';
 
 // 진단 패널: 전체 상태(diagnostics_toplevel_state) + 항목 목록.
@@ -8,14 +9,10 @@ const AGG_FRESH_MS = 5000;
 const RAW_STALE_MS = 15000;
 const DIAGNOSTIC_OFF = '진단을 꺼 두었다';  // the text of srf_engine::DIAGNOSTIC_OFF: switched off, or the node has ended — forget the entry
 
-// 화면의 host 가운데 여기서 쓰는 것
-interface DiagnosticsHost {
-  addPanel(title: string): HTMLElement;
-  onTopic(name: 'diagnostics_toplevel_state', callback: (status: DiagnosticStatus, origin?: string) => void, options: { allOrigins: boolean }): unknown;
-  onTopic(name: 'diagnostics' | 'diagnostics_agg', callback: (message: { status?: DiagnosticStatus[] }, origin?: string) => void, options: { allOrigins: boolean }): unknown;
-  focusRobot?(): string;
-  robotLabel?(origin: string): string;
-}
+type DiagnosticsHost = {
+  onTopic(name: 'diagnostics_toplevel_state', callback: (status: DiagnosticStatus, origin?: string) => void, options: TopicOptions): () => void;
+  onTopic(name: 'diagnostics' | 'diagnostics_agg', callback: (message: { status?: DiagnosticStatus[] }, origin?: string) => void, options: TopicOptions): () => void;
+} & Host;
 
 export function init(host: DiagnosticsHost) {
   const body = host.addPanel(tr('Diagnostics'));  // 로봇 여럿: 다른 패널처럼 맨 위 "로봇" 에서 고른 로봇 것 (안 고르면 모두, 로봇별로 묶어)
@@ -31,7 +28,7 @@ export function init(host: DiagnosticsHost) {
   window.addEventListener('robot-focus', () => render());  // 고른 로봇이 바뀌면 바로 다시 그린다
   function render() {
     const now = Date.now();
-    const focus = host.focusRobot?.() || '';
+    const focus = host.focusRobot();
     const origins = [...new Set([...raw.keys(), ...aggregated.keys(), ...toplevel.keys()])].sort().filter((origin) => !focus || !origin || origin === focus);
     view.show(origins.map((origin) => {
       const agg = aggregated.get(origin), top = toplevel.get(origin), items: RobotDiagnostics['items'] = [];
@@ -49,7 +46,7 @@ export function init(host: DiagnosticsHost) {
           items.push({ status: now - entry.at > RAW_STALE_MS ? { ...entry.status, level: 3 } : entry.status, label, depth: 0 });
         }
       }
-      return { origin, label: origin ? host.robotLabel?.(origin) || origin : '', level: top && now - top.at < AGG_FRESH_MS ? top.status.level : undefined, aggregated: Boolean(fresh), items };
+      return { origin, label: origin ? host.robotLabel(origin) : '', level: top && now - top.at < AGG_FRESH_MS ? top.status.level : undefined, aggregated: Boolean(fresh), items };
     }));
   }
 

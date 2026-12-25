@@ -1,3 +1,4 @@
+import type { Host } from '../types/Host.ts';
 import { tr } from '../utils/i18n.ts';
 import { urlState } from '../utils/url_state.ts';
 import { element, select } from './util.ts';
@@ -17,17 +18,8 @@ const kept = (key: string) => { const name = urlState.get('topic.' + key) ?? '';
 interface AppInfo { endpoints?: { publisher?: boolean; type: string; topic: string }[] }
 export const topicsOfType = (info: AppInfo | null | undefined, type: string): string[] => [...new Set((info?.endpoints || []).filter((endpoint) => endpoint.publisher && endpoint.type === type).map((endpoint) => endpoint.topic))].sort();
 
-// 화면의 host 가운데 여기서 쓰는 것
 type OnMessage = (message: any, origin: string) => void;  // 메시지의 모양은 토픽마다 다르다
-interface PickerHost {
-  onTopic(name: string, callback: OnMessage, options: { allOrigins: boolean; onDemand: boolean }): () => void;
-  registerTopic(topic: { name: string; kind?: number; qos?: string; source?: string; subscribe?: boolean; onDemand?: boolean }): Promise<unknown>;
-  topicInfo(name: string): { subscribed?: boolean } | undefined;
-  rpc(method: string, params: Record<string, unknown>): Promise<any>;
-  toast(text: string): void;
-  reference(): string | null | undefined;
-  robots(): { origin: string }[];
-}
+type PickerHost = { rpc(method: 'app/info', params: { app: string }): Promise<AppInfo | null> } & Host;
 interface PickerOptions {
   label: string;
   type: string;
