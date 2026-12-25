@@ -10,4 +10,4 @@ if [ ! -f ../../dooboostore-develop/packages/@dooboostore/simple-web-component/s
 fi
 pnpm install --frozen-lockfile "$@"
 node build.mjs
-node_modules/.bin/tsc --noEmit | grep '^src' && exit 1   # shortcut: SWC's own sources do not pass strict, only ours are looked at; drop the grep when they do
+if node_modules/.bin/tsc --noEmit | grep '^src'; then exit 1; fi   # shortcut: SWC's own sources do not pass strict, only ours are looked at; drop the grep when they do
