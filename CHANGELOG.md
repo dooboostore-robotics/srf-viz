@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The three viewers speak English and Korean. Qt and terminal: `--lang en|ko`, else the system language. Web: `?lang=`, else the browser's language, with an `EN`/`KO` select box at the top right. Plugins: `tr` from `www/i18n.js`, `QObject::tr` in Qt, `srf_viz::i18n::tr` elsewhere, Korean in the repository's `lang/ko.json` ([how](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/translations.md)).
 
+- Web viewer: a script policy (only the gateway's own `.js` files run), and a test in a real Chrome of what plugins rely on ([docs](docs/web.md)).
+
 ### Fixed
 
 - Terminal viewer: a two-cell letter (Korean) cut by the right edge no longer spills into the next line.

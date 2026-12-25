@@ -136,6 +136,9 @@ std::string content_type(const std::string& path) {
   return "application/octet-stream";
 }
 
+// 바깥에서 온 글 (App 이름 · 토픽 이름 · 녹화 이름) 이 어쩌다 HTML 로 들어가도 프로그램이 되지 않게: 이 서버의 파일만 돌린다. blob: 은 splats3d.js 의 Worker
+constexpr char kScriptPolicy[] = "Content-Security-Policy: script-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'\r\n";
+
 // extra: 더 넣을 헤더 줄 ("이름: 값\r\n")
 bool send_response(int fd, int status, const std::string& reason, const std::string& body,
                    const std::string& type, const std::string& extra = {}) {
@@ -662,7 +665,8 @@ bool HttpServer::serve_static(int fd, const std::string& target) {
     std::ostringstream buffer;
     buffer << file.rdbuf();
     const std::string body = buffer.str();
-    return send_response(fd, 200, "OK", body, content_type(path.string()));
+    // pin.html 은 혼자 서는 파일이라 스크립트가 안에 있다. 바깥에서 온 글은 거기 없다
+    return send_response(fd, 200, "OK", body, content_type(path.string()), target == "/pin.html" ? "" : kScriptPolicy);
   }
   return false;
 }
@@ -690,7 +694,7 @@ void HttpServer::serve_package(int fd, const std::string& target) {
   }
   std::ostringstream buffer;
   buffer << file.rdbuf();
-  send_response(fd, 200, "OK", buffer.str(), content_type(path.string()));
+  send_response(fd, 200, "OK", buffer.str(), content_type(path.string()), kScriptPolicy);
 }
 
 namespace {

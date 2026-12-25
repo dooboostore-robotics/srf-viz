@@ -1,0 +1,72 @@
+// What a plugin (plain js in another repository) may rely on: the names of the host object, that adding a panel gives its element at once,
+// the events of the window and the classes of style.css. Runs in a real Chrome on a real gateway: node test_host.mjs <srf_viz_web>
+// A name was added on purpose: node test_host.mjs <srf_viz_web> --write
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { hasChrome, open, sleep } from './browser.mjs';
+import { gateway } from './gateway.mjs';
+
+if (!hasChrome()) { console.log('skipped: no Chrome'); process.exit(77); }
+const NAMES = new URL('./host_names.json', import.meta.url), WWW = new URL('../../www', import.meta.url).pathname;
+
+// The probe is an ordinary plugin
+const PROBE = `
+import { urlState } from '/url_state.js';
+export function init(host) {
+  const seen = globalThis.probe = { events: [] };
+  const names = (object, front = '') => Object.keys(object).flatMap((key) => [front + key, ...(key === 'draw' ? names(object[key], 'draw.') : [])]);
+  seen.names = names(host).sort();
+  seen.sameUrlState = host.urlState === urlState;
+  for (const name of ['robot-focus', 'robot-targets', 'robot-offline']) window.addEventListener(name, (event) => seen.events.push([name, event.detail ?? null]));
+
+  const body = host.addPanel('Probe panel');
+  seen.panel = body instanceof HTMLElement && body.isConnected && body.className === 'body' && body.parentElement.matches('section.panel') && body.closest('.plugin-view') !== null;
+  const value = host.addRow(body, 'left', 'right');
+  seen.row = value instanceof HTMLElement && value.className === 'value' && value.textContent === 'right' && value.parentElement.matches('.field') && value.parentElement.parentElement === body;
+  const view = host.addView({ id: 'probe', title: 'Probe' });
+  seen.view = view.panel instanceof HTMLElement && view.panel.isConnected && view.panel.className === 'view-panel' && host.view('probe') === view;
+  seen.active = () => view.panel.classList.contains('active');
+
+  // the look that plugins take from style.css: the class changes the element
+  const look = (tag, name, property, inside = '') => {
+    const make = (className) => { const node = document.createElement(tag); node.className = className; body.append(node); const at = inside ? node.appendChild(document.createElement(inside)) : node; const value = getComputedStyle(at)[property]; node.remove(); return value; };
+    return make(name) !== make(name.split(' ').slice(0, -1).join(' '));
+  };
+  seen.looks = { bad: look('span', 'value bad', 'color'), warn: look('span', 'value warn', 'color'), primary: look('button', 'primary', 'backgroundColor'), field: look('div', 'field', 'display') };
+}`;
+
+const server = await gateway(process.argv[2], { www: WWW });
+let page;
+try {
+  const manifest = await (await fetch(server.url + 'plugins.json')).json();
+  page = await open(server.url + '?debug', { files: { '/plugins.json': JSON.stringify([...manifest, { name: 'probe', title: 'Probe', module: '/plugins/probe_test.js' }]), '/plugins/probe_test.js': PROBE } });
+  for (let i = 0; i < 100 && !await page.evaluate('Boolean(globalThis.probe && globalThis.srfViz?.host.plugin("probe"))'); ++i) await sleep(100);
+  const { names, sameUrlState, panel, row, view, looks } = await page.evaluate('(({ active, ...rest }) => rest)(probe)');
+
+  if (process.argv.includes('--write')) writeFileSync(NAMES, JSON.stringify(names, null, 1) + '\n');
+  assert.deepEqual(JSON.parse(readFileSync(NAMES, 'utf8')).filter((name) => !names.includes(name)), [], 'names that went away from the host object');
+  assert.ok(sameUrlState, 'host.urlState is the one of /url_state.js');
+  assert.ok(panel && row && view, 'addPanel, addRow and addView give their element at once, in the page');
+  assert.deepEqual(looks, { bad: true, warn: true, primary: true, field: true }, 'classes of style.css');
+
+  await page.evaluate('srfViz.host.view("probe").activate()');
+  assert.equal(await page.evaluate('probe.active()'), true, 'the view that is shown has the class active');
+
+  // two Apps, as if they had sent something
+  await page.evaluate('for (const app of ["probe_a#1111", "probe_b#2222"]) srfViz.withRobot(app, () => {}); probe.events.length = 0; srfViz.host.setFocusRobot("probe_b#2222")');
+  assert.deepEqual(await page.evaluate('probe.events'), [['robot-focus', 'probe_b#2222'], ['robot-targets', null]]);
+
+  assert.deepEqual(page.troubles, [], 'errors in the console');  // the script policy too
+  // splats3d.js sorts in a Worker made from text
+  assert.equal(await page.evaluate("new Promise((ok) => { const made = new Worker(URL.createObjectURL(new Blob(['postMessage(7)'], { type: 'text/javascript' }))); made.onmessage = ({ data }) => ok(data); made.onerror = () => ok('blocked'); })"), 7);
+  // text from outside that ends up as HTML does not run
+  await page.evaluate('document.body.insertAdjacentHTML("beforeend", "<img src=x onerror=globalThis.ran=1>")');
+  await sleep(500);
+  assert.equal(await page.evaluate('globalThis.ran ?? 0'), 0, 'the script policy is on');
+
+  await page.evaluate('probe.events.length = 0');
+  await server.stop();
+  for (let i = 0; i < 30 && !await page.evaluate('probe.events.length'); ++i) await sleep(100);
+  assert.equal((await page.evaluate('probe.events'))[0]?.[0], 'robot-offline');
+  console.log(`host: ${names.length} names, panel, row, view, events, classes, script policy`);
+} finally { await page?.close(); await server.stop(); }

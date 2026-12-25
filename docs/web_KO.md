@@ -402,6 +402,12 @@ add_executable(my_viz_web main.cpp)
 target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 ```
 
+### 플러그인이 기대도 되는 것, 화면이 막는 것
+
+- 페이지는 `Content-Security-Policy: script-src 'self'` 와 함께 나간다: 이 게이트웨이가 내주는 `.js` 파일만 돈다. HTML 글 안의 `<script>` · `onclick="…"`, `eval`, `new Function` 은 돌지 않으니, 바깥에서 온 글(앱 이름, 토픽 이름)이 프로그램이 될 수 없다. `addEventListener` 와 `textContent` 를 쓴다. Worker 는 `blob:` 로도 만들 수 있다.
+- `tests/web/host_names.json` 에 host 객체의 이름이 있다. 하나라도 없어지면 진짜 Chrome 으로 도는 시험(`ctest` 의 `srf_viz_web_host`, Chrome 이 없으면 건너뜀)이 떨어진다. 이름을 더한 뒤에는 `node tests/web/test_host.mjs <srf_viz_web> --write`.
+- 화면 자체를 고치기 전과 뒤에, 녹화 하나로: `tests/web/inventory.mjs` 는 모든 뷰와 탭의 글 · 도움말 · 단추를(영어, 한국어, 넓은 화면, 휴대폰) 적고 없어진 것을 알려 준다. `tests/web/speed.mjs` 는 첫 그림까지의 시간과 3D 의 초당 그림 수를 잰다.
+
 ## 주의할 점과 한계
 
 - **암호화하지 않는 HTTP다**: PIN과 세션 쿠키가 그대로 오간다. 같은 네트워크에서 엿들을 수 있는 사람(열린 Wi-Fi, 함께 쓰는 스위치)은 그것을 읽고 뷰어가 다시 시작할 때까지 로봇을 몰 수 있다. 믿지 못하는 네트워크에서는 기본값 `--bind 127.0.0.1`을 두고 SSH 터널을 쓴다.

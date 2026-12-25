@@ -402,6 +402,12 @@ add_executable(my_viz_web main.cpp)
 target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 ```
 
+### What a plugin may rely on, and what the page refuses
+
+- Pages are sent with `Content-Security-Policy: script-src 'self'`: only `.js` files that this gateway serves run. A `<script>` or `onclick="…"` inside HTML text, `eval` and `new Function` do not run, so text from outside (an App name, a topic name) cannot become a program. Use `addEventListener` and `textContent`. A Worker may also come from a `blob:`.
+- `tests/web/host_names.json` holds the names of the host object. A test in a real Chrome (`srf_viz_web_host` in `ctest`, skipped without Chrome) fails when one goes away. After adding one: `node tests/web/test_host.mjs <srf_viz_web> --write`.
+- Before and after changing the page itself, with a recording: `tests/web/inventory.mjs` lists every text, tooltip and button in all views and tabs (English, Korean, wide, phone) and names those that are gone; `tests/web/speed.mjs` measures the first picture and the 3D frames.
+
 ## Caveats and limits
 
 - **Plain HTTP**: the PIN and the session cookie travel unencrypted. Someone who can listen in on the same network (open Wi-Fi, a shared switch) can read them and drive the robot until the viewer restarts. On networks you do not trust keep the default `--bind 127.0.0.1` and use an SSH tunnel.

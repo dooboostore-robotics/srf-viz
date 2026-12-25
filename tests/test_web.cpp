@@ -226,6 +226,8 @@ void only_the_pin_page_is_served_before_login() {
   const std::string page = http(port, "GET /?view=map", phone);
   assert(starts(page, "200") && page.find("one-time-code") != std::string::npos && page.find("app.js") == std::string::npos);
   assert(page.find(server.pin()) == std::string::npos);
+  const std::string policy = "Content-Security-Policy: script-src 'self';";  // PIN 화면만 스크립트가 안에 있다
+  assert(page.find(policy) == std::string::npos);
 
   assert(starts(http(port, "POST /login", phone), "403"));  // PIN 없이
   const std::string opened = http(port, "POST /login", phone + "X-Srf-Pin: " + server.pin() + "\r\n");
@@ -246,7 +248,10 @@ void only_the_pin_page_is_served_before_login() {
 
   // 이 PC: PIN 없이. 다른 사이트의 페이지 · 리바인딩한 도메인 · 프록시는 아니다
   const std::string local = "Host: localhost:" + std::to_string(port) + "\r\n";
-  assert(starts(http(port, "GET /app.js", local), "200"));
+  for (const std::string path : {"/", "/index.html", "/app.js", "/package/demo/index.html"}) {
+    const std::string answer = http(port, "GET " + path, local);
+    assert(starts(answer, "200") && answer.substr(0, answer.find("\r\n\r\n")).find(policy) != std::string::npos);
+  }
   assert(starts(http(port, "GET /ws", local + upgrade + "Origin: http://localhost:" + std::to_string(port) + "\r\n"), "101"));
   for (const std::string origin : {"http://evil.example", "http://localhost:3000", "null"}) {
     assert(starts(http(port, "GET /ws", local + upgrade + "Origin: " + origin + "\r\n"), "403"));
