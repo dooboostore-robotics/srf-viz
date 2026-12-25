@@ -1,5 +1,5 @@
 #pragma once
-// 화면에서 토픽 고르기 (RViz Display 의 Topic 칸): 같은 타입을 내는 토픽의 이름들. Qt 는 qt/topic_picker.hpp, 웹은 artifacts/web/src/plugin-parts/topic_picker.ts.
+// 화면에서 토픽 고르기 (RViz Display 의 Topic 칸): 같은 타입을 내는 토픽의 이름들. Qt 는 qt/topic_picker.hpp, 웹은 artifacts/web/src/components/TopicPicker.ts.
 #include <string>
 #include <vector>
 

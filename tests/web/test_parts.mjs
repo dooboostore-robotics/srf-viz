@@ -182,6 +182,45 @@ try {
   assert.deepEqual(await evaluate('tools()'), [true, [['Mine', false]]]);
   for (const none of ['null', "'nobody'"]) { await evaluate(`line.show(${none})`); assert.deepEqual(await evaluate('tools()'), [false, []], none); }
 
+  // <srf-topic-picker>
+  await evaluate(`(() => {
+    globalThis.asked = [];
+    globalThis.heard = {};
+    const end = (topic, type, publisher = true) => ({ topic, type, publisher });
+    const says = { 'a#1': { endpoints: [end('imu/data', 'Imu'), end('phone/imu', 'Imu'), end('phone/imu', 'Imu'), end('other/imu', 'Imu', false), end('scan', 'Scan'), end(${JSON.stringify(NAME)}, 'Imu')] }, 'b#2': { endpoints: [] } };
+    globalThis.at = 'a#1';
+    globalThis.fakeHost = {
+      reference: () => at, apps: () => Object.keys(says).map((origin) => ({ origin })), topicInfo: () => undefined, toast: (text) => asked.push(['toast', text]),
+      onTopic: (name, callback) => { heard[name] = callback; return () => delete heard[name]; },
+      registerTopic: async ({ name, subscribe }) => { asked.push([subscribe === false ? 'off' : 'on', name]); },
+      rpc: async (method, params) => { if (method === 'app/info') { if (!says[params.app]) throw new Error('silent'); return says[params.app]; } asked.push([method, params.name]); },
+    };
+    globalThis.picker = document.createElement('srf-topic-picker');
+    globalThis.names = () => [...picker.querySelectorAll('option')].map((one) => one.textContent);
+    globalThis.missing = () => picker.querySelector('.warn').checkVisibility();
+    globalThis.picked = () => [picker.topic, picker.available, picker.querySelector('select').value, missing(), Object.keys(heard)];
+    globalThis.choose = (name) => { const list = picker.querySelector('select'); list.value = name; list.dispatchEvent(new Event('change', { bubbles: true })); };
+    picker.start(fakeHost, { label: ${JSON.stringify(NAME)}, type: 'Imu', kind: 5, topic: 'imu/data', key: 'test', onMessage: () => {}, onChange: (name) => asked.push(['changed', name]) });
+    document.body.append(picker);
+  })()`);
+  await sleep(300);
+  assert.deepEqual(await evaluate("[picker.querySelector('label').textContent, names(), picked(), asked]"), [NAME, [NAME, 'imu/data (default)', 'phone/imu', 'Type a name…'], ['imu/data', true, 'imu/data', false, ['imu/data']], [['on', 'imu/data']]]);
+  await evaluate("asked = []; choose('phone/imu')");
+  await sleep(600);
+  assert.deepEqual(await evaluate("[picked(), asked, new URLSearchParams(location.search).get('topic.test')]"), [['phone/imu', true, 'phone/imu', false, ['phone/imu']], [['changed', 'phone/imu'], ['off', 'imu/data'], ['topic/unsubscribe', 'imu/data'], ['on', 'phone/imu']], 'phone/imu']);
+  await evaluate("asked = []; window.prompt = () => ' typed/imu '; choose('')");  // a name that nobody publishes: it says so
+  await evaluate('picker.ready()');
+  assert.deepEqual(await evaluate("[names(), picked()]"), [[NAME, 'imu/data (default)', 'phone/imu', 'typed/imu', 'Type a name…'], ['typed/imu', false, 'typed/imu', true, ['typed/imu']]]);
+  await evaluate("window.prompt = () => null; choose(''); picker.listen(false); picker.ready()");  // cancelled, then no messages
+  assert.deepEqual(await evaluate('picked()'), ['typed/imu', false, 'typed/imu', true, []]);
+  await evaluate("picker.listen(true); picker.choose(''); at = 'c#3'; window.dispatchEvent(new CustomEvent('app-reference', { detail: at }))");  // back to the default, and an App that does not answer: not known
+  await sleep(600);
+  assert.deepEqual(await evaluate("[names(), picked(), location.search.includes('topic.test')]"), [['imu/data (default)', 'Type a name…'], ['imu/data', null, 'imu/data', false, ['imu/data']], false]);
+  await evaluate("at = 'b#2'; window.dispatchEvent(new CustomEvent('app-reference', { detail: at }))");
+  await sleep(200);
+  assert.deepEqual(await evaluate('picked()'), ['imu/data', false, 'imu/data', true, ['imu/data']]);
+  await evaluate('picker.remove()');
+
   // <srf-toast>
   await evaluate("globalThis.said = document.body.appendChild(document.createElement('srf-toast')); 0");
   await sleep(100);

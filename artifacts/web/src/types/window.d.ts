@@ -19,6 +19,7 @@ declare global {
     'srf-display-list': import('../components/DisplayList.ts').DisplayList;
     'srf-toast': import('../components/Toast.ts').Toast;
     'srf-topic-list': import('../components/TopicList.ts').TopicList;
+    'srf-topic-picker': import('../components/TopicPicker.ts').TopicPicker;
     'srf-topic-window': import('../components/TopicWindow.ts').TopicWindow;
     'srf-view-tabs': import('../components/ViewTabs.ts').ViewTabs;
     'srf-view-tools': import('../components/ViewTools.ts').ViewTools;

@@ -141,7 +141,6 @@ if(SRF_BUILD_TESTS)
     add_test(NAME srf_viz_splats3d_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_splats3d.mjs)
     add_test(NAME srf_viz_mesh3d_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mesh3d.mjs)
     add_test(NAME srf_viz_urdf_mesh_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_urdf_mesh.mjs)
-    add_test(NAME srf_viz_topic_picker_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_topic_picker.mjs)
   endif()
 endif()
 

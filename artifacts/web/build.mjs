@@ -18,7 +18,7 @@ const packages = resolve(here, '../../../dooboostore-develop/packages');
 const MODULES = new Map([
   ...['i18n', 'url_state'].map((name) => ['utils/' + name, name]),
   ...['mesh3d', 'points3d', 'splats3d', 'hole_fill', 'point_boxes'].map((name) => ['draw/' + name, name]),
-  ...['attitude', 'fill_choice', 'time_chart', 'topic_picker', 'util'].map((name) => ['plugin-parts/' + name, 'plugins/' + name]),
+  ...['attitude', 'fill_choice', 'time_chart', 'util'].map((name) => ['plugin-parts/' + name, 'plugins/' + name]),
   ...['apps', 'diagnostics'].map((name) => ['plugins/' + name, 'plugins/' + name]),
 ]);
 const addressOf = (file) => MODULES.get(relative(src, file).replaceAll('\\', '/').replace(/\.ts$/, ''));
