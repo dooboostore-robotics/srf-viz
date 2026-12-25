@@ -3137,7 +3137,7 @@ canvas.addEventListener('pointermove', (event) => {
       const midX = (a.x + b.x) / 2 - rect.left;
       const midY = (a.y + b.y) / 2 - rect.top;
       const before = screenToWorld(midX, midY);
-      view.scale = Math.min(400, Math.max(5, view.scale * (distance / mapPinch.distance)));
+      view.scale = Math.min(4000, Math.max(5, view.scale * (distance / mapPinch.distance)));
       const after = screenToWorld(midX, midY);
       view.cx += before.x - after.x;
       view.cy += before.y - after.y;
@@ -3196,7 +3196,7 @@ canvas.addEventListener('wheel', (event) => {
   const rect = canvas.getBoundingClientRect();
   const before = screenToWorld(event.clientX - rect.left, event.clientY - rect.top);
   const factor = event.deltaY < 0 ? 1.15 : 1 / 1.15;
-  view.scale = Math.min(400, Math.max(5, view.scale * factor));
+  view.scale = Math.min(4000, Math.max(5, view.scale * factor));
   const after = screenToWorld(event.clientX - rect.left, event.clientY - rect.top);
   view.cx += before.x - after.x;
   view.cy += before.y - after.y;
@@ -3787,7 +3787,7 @@ canvas3d.addEventListener('pointermove', (event) => {
     const [a, b] = [...pointers3d.values()];
     const distance = Math.hypot(a.x - b.x, a.y - b.y);
     if (pinch3d.distance > 1 && distance > 1) {
-      camera3d.distance = Math.max(0.6, Math.min(12.0, camera3d.distance * (pinch3d.distance / distance)));
+      camera3d.distance = Math.max(0.15, Math.min(12.0, camera3d.distance * (pinch3d.distance / distance)));
     }
     pinch3d.distance = distance;
     // 두 손가락 중점 이동 = 화면(맵) pan
@@ -3855,7 +3855,7 @@ canvas3d.addEventListener('dblclick', () => {
 canvas3d.addEventListener('wheel', (event) => {
   event.preventDefault();
   if (event.shiftKey) return raise3d((event.deltaY || event.deltaX) < 0 ? 0.25 : -0.25);  // Shift+휠: 보는 점 위 · 아래
-  camera3d.distance = Math.max(0.6, Math.min(12.0, camera3d.distance * (event.deltaY < 0 ? 0.9 : 1.1)));
+  camera3d.distance = Math.max(0.15, Math.min(12.0, camera3d.distance * (event.deltaY < 0 ? 0.9 : 1.1)));
 }, { passive: false });
 
 function render() {
@@ -4146,10 +4146,10 @@ loadPlugins();
 {
   const round = (value) => +value.toFixed(3), home3d = '-0.55,0.62,2.4,0';
   const [yaw, pitch, distance, tz, tx = 0, ty = 0] = urlState.numbers('cam3') ?? [];
-  if (tz !== undefined) Object.assign(camera3d, { yaw, pitch: clamp(pitch, 0.12, 1.25), distance: clamp(distance, 0.6, 12), tz: clamp(tz, -2, 15), tx, ty });
+  if (tz !== undefined) Object.assign(camera3d, { yaw, pitch: clamp(pitch, 0.12, 1.25), distance: clamp(distance, 0.15, 12), tz: clamp(tz, -2, 15), tx, ty });
   if (tz !== undefined && !$('follow').checked) followedHeight = null;
   const [scale, cx = 0, cy = 0] = urlState.numbers('cam2') ?? [];
-  if (scale !== undefined) Object.assign(view, { scale: clamp(scale, 5, 400), cx, cy });
+  if (scale !== undefined) Object.assign(view, { scale: clamp(scale, 5, 4000), cx, cy });
   const remember = () => {
     const follow = $('follow').checked, at = (x, y) => (follow || (!round(x) && !round(y)) ? [] : [x, y]);
     const three = [camera3d.yaw, camera3d.pitch, camera3d.distance, camera3d.tz - (follow ? followedHeight : 0), ...at(camera3d.tx, camera3d.ty)].map(round).join(',');
