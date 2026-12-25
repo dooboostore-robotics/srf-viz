@@ -1909,6 +1909,11 @@ function toast(message, ms = 4000, ok = false) {  // ok: 됐다는 말 · 알림
 let currentPluginView = null;
 const viewRegistry = new Map();
 let activeView = null;
+// 가운데 탭 줄과 끝의 "+ ▾" (닫힌 뷰를 골라 다시 연다 — web/src/view-tabs.ts)
+const viewTabs = $('view-tabs');
+viewTabs.page = { activate: activateView, open: (id) => viewRegistry.get(id).open(), close: (id) => viewRegistry.get(id).close() };
+const showViewTabs = () => viewTabs.show(viewRegistry.values(), activeView);
+showViewTabs();
 // 지금 뷰가 닫히거나 지워졌다: 열린 첫 뷰로 (없으면 빈 가운데)
 function activateNextView() {
   activeView = null;
@@ -1919,7 +1924,7 @@ function activateNextView() {
 function setViewClosed(view, closed) {
   if (view.closed === closed) return;
   view.closed = closed;
-  view.tab.hidden = closed;
+  showViewTabs();
   urlState.setFlag('views', view.key, !closed, view.standardOpen);
   if (closed) {
     view.panel.classList.remove('active');
@@ -1929,48 +1934,6 @@ function setViewClosed(view, closed) {
   }
   scheduleUrlState();
 }
-// 탭 줄 끝 "+ ▾": 닫힌 뷰 (× 로 닫은 것 · 처음엔 닫힌 로봇별 뷰) 를 골라 다시 연다
-function toggleViewMenu() {
-  const button = $('view-add');
-  const existing = document.querySelector('.view-add-menu');
-  if (existing) { existing.dispatchEvent(new Event('close')); return; }
-  const menu = document.createElement('div');
-  menu.className = 'view-add-menu';
-  menu.setAttribute('role', 'menu');
-  const closed = [...viewRegistry.values()].filter((view) => view.closed);
-  for (const view of closed) {
-    const item = document.createElement('button');
-    item.type = 'button';
-    item.setAttribute('role', 'menuitem');
-    item.textContent = view.title;
-    item.addEventListener('click', () => { done(); view.open(); });
-    menu.append(item);
-  }
-  if (!closed.length) {
-    const empty = document.createElement('div');
-    empty.className = 'muted';
-    empty.textContent = tr('All views are open');
-    menu.append(empty);
-  }
-  const rect = button.getBoundingClientRect();
-  menu.style.left = `${Math.max(4, Math.min(rect.left, window.innerWidth - 220))}px`;
-  menu.style.top = `${rect.bottom + 2}px`;
-  document.body.append(menu);
-  button.setAttribute('aria-expanded', 'true');
-  menu.querySelector('button')?.focus();
-  const outside = (event) => { if (!menu.contains(event.target) && event.target !== button) done(); };
-  const escape = (event) => { if (event.key === 'Escape') done(); };
-  function done() {
-    menu.remove();
-    button.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('pointerdown', outside, true);
-    document.removeEventListener('keydown', escape, true);
-  }
-  menu.addEventListener('close', done);
-  document.addEventListener('pointerdown', outside, true);
-  document.addEventListener('keydown', escape, true);
-}
-$('view-add').addEventListener('click', toggleViewMenu);
 const sceneViews = new Map();  // 장면 뷰 id → 'map' | '3d' (host.addSceneView — 코어 2D/3D 화면을 그 탭에서 그린다)
 const viewMode = (id = activeView) => sceneViews.get(id) ?? id;  // 'map' · '3d' · 그 밖의 뷰 id
 
@@ -1991,9 +1954,9 @@ function activateView(id) {
   }
   activeView = id;
   for (const item of viewRegistry.values()) {
-    item.tab.classList.toggle('active', item.id === id);
     item.panel.classList.toggle('active', item.id === id);
   }
+  showViewTabs();
   const sceneMode = sceneViews.get(id);
   if (sceneMode) moveScene(sceneMode, selected.panel);  // 코어 2D/3D 화면 (canvas · 위에 얹힌 것들) 을 이 탭으로 옮긴다
   renderHint();
@@ -2324,21 +2287,14 @@ const host = {
     if (viewRegistry.has(viewId)) {
       return viewRegistry.get(viewId);
     }
-    const tab = document.createElement('button');
-    tab.type = 'button';
-    tab.className = 'view-tab';
-    tab.dataset.view = viewId;
-    tab.append(document.createTextNode(title || viewId));
     const panel = document.createElement('div');
     panel.className = 'view-panel';
-    $('view-tab-list').append(tab);
     $('view-panels').append(panel);
     const storeKey = key || viewId;
     const view = {
       id: viewId,
       key: storeKey,
       title: title || viewId,
-      tab,
       panel,
       robots: robotsMode,
       closable,
@@ -2352,20 +2308,12 @@ const host = {
         if (![...viewRegistry.values()].some((other) => other !== view && !other.closed)) { toast(tr('The last view stays open. Open another one with + ▾ first.')); return; }
         setViewClosed(view, true);
       },
-      setTitle(text) { view.title = text; tab.firstChild.nodeValue = text; },
+      setTitle(text) { view.title = text; showViewTabs(); },
     };
-    tab.hidden = view.closed;
-    if (closable) {
-      const close = document.createElement('span');
-      close.className = 'view-tab-close';
-      close.textContent = '×';
-      close.title = tr('Close this view (open it again with + ▾)');
-      close.addEventListener('click', (event) => { event.stopPropagation(); view.close(); });
-      tab.append(close);
-    }
     if (Array.isArray(tools)) for (const tool of tools) addViewToolButton(tool.label, tool.key, viewId);
-    tab.addEventListener('click', view.activate);
     viewRegistry.set(viewId, view);
+    showViewTabs();
+    view.tab = viewTabs.tab(viewId);
     return view;
   },
   // 장면 뷰 (멀티 로봇 ws — 코어 2D · 3D 가 없을 때): 코어 2D (mode 'map') · 3D (mode '3d') 화면을 그리는 탭 "2D 맵" · "3D 맵".
@@ -2383,7 +2331,7 @@ const host = {
     if (sceneMode && sceneHolders[sceneMode] === view.panel) moveScene(sceneMode, sceneHomes[sceneMode]);  // 화면을 원래 자리로
     sceneViews.delete(id);
     viewRegistry.delete(id);
-    view.tab.remove();
+    showViewTabs();
     view.panel.remove();
     if (activeView === id) activateNextView();
     scheduleUrlState();

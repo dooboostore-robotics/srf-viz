@@ -5,7 +5,7 @@ import { gateway } from './gateway.mjs';
 
 if (!hasChrome()) { console.log('skipped: no Chrome'); process.exit(77); }
 const server = await gateway(process.argv[2], { www: new URL('../../www', import.meta.url).pathname });
-const page = await open(server.url + '?lang=en');
+const page = await open(server.url + '?lang=en&debug');
 const { evaluate } = page;
 const NAME = '<img src=x onerror=globalThis.ran=1>{{= globalThis.ran = 1 }}';  // names come from other programs
 try {
@@ -110,6 +110,53 @@ try {
   await sleep(500);
   assert.deepEqual(await evaluate(grid), [true, true, false]);
 
+  // <srf-view-tabs>
+  await evaluate(`(() => {
+    globalThis.asked = [];
+    globalThis.strip = document.createElement('srf-view-tabs');
+    globalThis.views = [{ id: 'a', title: 'A', closable: true, closed: false }, { id: 'b', title: ${JSON.stringify(NAME)}, closable: false, closed: false }, { id: 'c', title: ${JSON.stringify(NAME)}, closable: true, closed: true }];
+    globalThis.tabs = () => [...strip.querySelectorAll('.view-tab')].map((tab) => [tab.dataset.view, tab.textContent, tab.hidden, tab.classList.contains('active')]);
+    globalThis.menu = () => { const open = document.querySelector('.view-add-menu'); return [open && [...open.children].map((line) => line.textContent), strip.querySelector('.view-add').getAttribute('aria-expanded')]; };
+    strip.page = { activate: (id) => asked.push(['activate', id]), open: (id) => asked.push(['open', id]), close: (id) => asked.push(['close', id]) };
+    document.body.append(strip);
+    strip.show(views, 'a');
+    strip.tab('b').addEventListener('click', () => asked.push(['plugin', 'b']));
+  })()`);
+  await sleep(300);
+  assert.deepEqual(await evaluate('tabs()'), [['a', 'A×', false, true], ['b', NAME, false, false], ['c', NAME + '×', true, false]]);
+  await evaluate("strip.tab('b').click(); strip.tab('a').querySelector('.view-tab-close').click()");  // a plugin that listens to its tab comes after the page; × is no click on the tab
+  assert.deepEqual(await evaluate('asked'), [['activate', 'b'], ['plugin', 'b'], ['close', 'a']]);
+  await evaluate("asked = []; strip.querySelector('.view-add').click()");
+  assert.deepEqual(await evaluate("[menu(), document.activeElement.textContent]"), [[[NAME], 'true'], NAME]);
+  await evaluate("document.querySelector('.view-add-menu button').click()");
+  assert.deepEqual(await evaluate('[asked, menu()]'), [[['open', 'c']], [null, 'false']]);
+  for (const away of ["strip.querySelector('.view-add').click()", "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))", "strip.tab('a').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))"]) {
+    await evaluate("strip.querySelector('.view-add').click()");
+    assert.ok((await evaluate('menu()'))[0]);
+    await evaluate(away);
+    assert.deepEqual(await evaluate('menu()'), [null, 'false'], away);
+  }
+  await evaluate("globalThis.kept = strip.tab('b'); strip.show([{ ...views[1], title: 'B' }, { id: 'd', title: 'D', closable: true, closed: false }], 'd')");  // gone, renamed (the same button), new
+  assert.deepEqual(await evaluate("[tabs(), strip.tab('b') === kept, strip.tab('a') === undefined]"), [[['b', 'B', false, false], ['d', 'D×', false, true]], true, true]);
+  await evaluate("strip.querySelector('.view-add').click()");
+  assert.deepEqual(await evaluate('menu()'), [['All views are open'], 'true']);
+  await evaluate("strip.querySelector('.view-add').click()");
+  // and in the page itself: closed and opened again, kept in the address, and the last one stays
+  await evaluate("globalThis.one = srfViz.host.addView({ id: 'one', title: 'One' }); globalThis.two = srfViz.host.addView({ id: 'two', title: 'Two' }); two.tab.click()");
+  const shown = "[one.tab.hidden, two.tab.hidden, two.tab.classList.contains('active'), two.panel.classList.contains('active'), location.search.includes('views=-two')]";
+  await sleep(500);
+  assert.deepEqual(await evaluate(shown), [false, false, true, true, false]);
+  await evaluate("two.tab.querySelector('.view-tab-close').click()");
+  await sleep(500);
+  assert.deepEqual(await evaluate(shown), [false, true, false, false, true]);
+  await evaluate("document.querySelector('#view-tabs .view-add').click(); [...document.querySelectorAll('.view-add-menu button')].find((item) => item.textContent === 'Two').click()");
+  await sleep(500);
+  assert.deepEqual(await evaluate(shown), [false, false, true, true, false]);
+  await evaluate("for (const view of srfViz.host.views()) view.close()");
+  assert.equal(await evaluate('srfViz.host.views().filter((view) => !view.closed).length'), 1);
+  await evaluate("one.setTitle('Uno'); srfViz.host.removeView('two')");
+  assert.deepEqual(await evaluate("[one.tab.firstChild.data, document.querySelector('#view-tabs [data-view=two]'), two.panel.isConnected]"), ['Uno', null, false]);
+
   // <srf-diagnostics>
   await evaluate(`(() => {
     globalThis.view = document.createElement('srf-diagnostics');
@@ -140,5 +187,5 @@ try {
   await evaluate("(() => { try { new Function('1')(); } catch { /* swallowed, like in SWC */ } })()");  // the list above would have told
   await sleep(200);
   assert.ok(page.troubles.some((text) => text.includes('the script policy stopped eval')), 'nobody watches for eval');
-  console.log('parts: topic window, topic list, display list, diagnostics');
+  console.log('parts: topic window, topic list, display list, view tabs, diagnostics');
 } finally { await page.close(); await server.stop(); }
