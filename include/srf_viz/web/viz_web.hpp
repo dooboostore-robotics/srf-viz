@@ -30,7 +30,7 @@ struct VizWebOptions {
   std::uint16_t robot_port = 9000;
   std::optional<bool> security;  // --security on|off. 안 주면 --config 의 network.security, 그것도 없으면: 붙기만 할 때는 열쇠를 줬으면 켬, 아니면 끔 (--peer-port 를 열면서 열쇠 · clients 만 적으면 뜨지 않는다) (AppConfig::add_tool_network)
   std::string secret_key;  // 이 게이트웨이의 비밀키 (--key-file)
-  std::string server_key;  // 붙을 로봇의 공개키 (--server-key). --peer-port 로 붙어도 되는 App 은 --config 의 network.clients
+  std::string server_key;  // 붙을 App 의 공개키 (--server-key). --peer-port 로 붙어도 되는 App 은 --config 의 network.clients
   // App 설정 파일 (--config, 보통 <App 폴더>/configs/app.yaml). VizWeb 은 읽지 않는다 — App main 이 AppConfig::load 로 읽어
   //   packages 를 Context::Options::packages 에 넣는다 (/package/… 메시). 비우면 설정 없음
   std::string config;

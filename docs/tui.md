@@ -5,10 +5,10 @@ English · [한국어](tui_KO.md)
 A viewer you can use over SSH on the robot, or on a device without a desktop. It is built on [FTXUI](https://github.com/ArthurSonzogni/FTXUI) with the OOP framework described in [tui-design.md](tui-design.md) (App · Window · Page · Menu · Dialog · View), and **every feature is a plugin**.
 
 ```bash
-./build/tui/srf_viz_tui --robot 127.0.0.1:9000 [--robot HOST:PORT]... [--key-file FILE] [--server-key KEY] [--config APP_YAML] [--plugins map,topics,log] [--title T] [--fixed-frame F]
+./build/tui/srf_viz_tui --server 127.0.0.1:9000 [--server HOST:PORT]... [--key-file FILE] [--server-key KEY] [--config APP_YAML] [--plugins map,topics,log] [--title T] [--fixed-frame F]
 ```
 
-`?` shows the keys of the current screen; `q` · Ctrl+C quits (engine logs go to `$TMPDIR/srf_viz_tui.log` while it runs). `Ctrl+L` redraws everything if the terminal got garbled. `--robot` defaults to `127.0.0.1:9000`, `--title` to `srf viz`, `--fixed-frame` to `map`; `--peer-port PORT` opens a port for other srf apps to attach through this viewer.
+`?` shows the keys of the current screen; `q` · Ctrl+C quits (engine logs go to `$TMPDIR/srf_viz_tui.log` while it runs). `Ctrl+L` redraws everything if the terminal got garbled. `--server` defaults to `127.0.0.1:9000`, `--title` to `srf viz`, `--fixed-frame` to `map`; `--peer-port PORT` opens a port for other srf apps to attach through this viewer.
 
 Only the cells that changed are written, at most ten times a second (plus once per key), and nothing when nothing changed — it is meant to be watched over SSH. If the locale says the terminal is not UTF-8 (`LANG=C`) or `TERM=dumb`, bars and boxes are drawn in ASCII; terminals without colour keep bold and inverse. Korean text is sent as it is.
 

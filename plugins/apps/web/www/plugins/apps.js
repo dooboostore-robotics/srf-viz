@@ -108,7 +108,7 @@ export function init(host) {
   const showHint = () => {
     hint.textContent = (peerPort
       ? `로봇은 이 PC 의 :${peerPort} 로 붙어 온다 (로봇의 SRF_VIZ_SERVER). 안 보이면 로봇 엔진 · 와이파이 · PC 방화벽을 본다. `
-      : '이 viz 는 로봇 쪽 자리로 붙는다 (--robot). ') +
+      : '이 viz 는 저쪽 App 의 포트로 붙는다 (--server). ') +
       '헤더 왼쪽 "대상" (여기 · 2D/3D 의 App 표와 같은 값): ☑ 대상 = 텔레옵 · 정지 · SLAM · 지도 load 를 같이 받음, ★ 기준 = 화면 · 목표 · initialpose 를 받는 한 대.';
   };
   host.rpc('apps/discover', { seconds: 0 }).then((reply) => { peerPort = reply?.port || 0; self = reply?.self || self; selfId = reply?.self_id || ''; showHint(); }).catch(() => showHint());

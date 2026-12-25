@@ -26,7 +26,7 @@ int Launcher::run() {
   srf_engine::net::PeerNetworkOptions network;
   network.trust_known_apps = true;  // 보기만 하는 App: 이 viz 에 목록 (clients) 이 있어도, 공개키를 아는 로봇의 지도 · 스캔을 받는다
   network.name = "srf_viz_tui";
-  for (const auto& robot : options_.robots.empty() ? std::vector<std::string>{"127.0.0.1:9000"} : options_.robots) network.servers.emplace_back(robot, options_.server_key);
+  for (const auto& robot : options_.servers.empty() ? std::vector<std::string>{"127.0.0.1:9000"} : options_.servers) network.servers.emplace_back(robot, options_.server_key);
   network.secret_key = options_.secret_key;
   try {
     (options_.config.empty() ? srf_engine::AppConfig() : srf_engine::AppConfig::load(options_.config)).add_tool_network(network, options_.peer_port != 0, options_.security);  // security · key_file · clients · servers · apps

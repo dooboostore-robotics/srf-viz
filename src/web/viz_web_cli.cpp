@@ -14,11 +14,11 @@ namespace {
 
 void print_usage(const std::string& program) {
   std::printf(
-      "usage: %s [--robot HOST:PORT] [--key-file FILE] [--server-key KEY] [--security on|off] [--port PORT] [--bind ADDRESS] [--peer-port PORT] [--www DIR] [--config APP_YAML]\n",
+      "usage: %s [--server HOST:PORT] [--key-file FILE] [--server-key KEY] [--security on|off] [--port PORT] [--bind ADDRESS] [--peer-port PORT] [--www DIR] [--config APP_YAML]\n",
       program.c_str());
 }
 
-void parse_robot(const std::string& text, VizWebOptions& options) {
+void parse_server(const std::string& text, VizWebOptions& options) {
   const std::size_t colon = text.rfind(':');
   if (colon == std::string::npos) {
     options.robot_host = text;
@@ -52,7 +52,7 @@ bool parse_viz_web_options(int argc, char** argv, VizWebOptions& options, bool& 
     options.secret_key = srf_engine::net::key_argument(args);
     options.security = srf_engine::net::security_argument(args);
     options.server_key = args.get("--server-key", options.server_key);
-    if (const auto robot = args.value("--robot")) parse_robot(*robot, options);
+    if (const auto robot = args.value("--server")) parse_server(*robot, options);
     const int port = args.get("--port", static_cast<int>(options.port));
     if (port <= 0 || port > 65535) {
       error = "--port 값이 포트 범위(1..65535)가 아니다: " + std::to_string(port);

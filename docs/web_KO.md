@@ -6,7 +6,7 @@
 
 ![웹 뷰어 — 지도, scan, 플러그인 패널](images/web.png)
 
-*시뮬레이터 데모(`srf_simulator --server 9310`)에 붙은 웹 뷰어. 왼쪽: Displays와 Topics(실제 Hz), 가운데: 지도 + scan + TF, 오른쪽: 플러그인 탭.*
+*시뮬레이터 데모(`srf_simulator --port 9310`)에 붙은 웹 뷰어. 왼쪽: Displays와 Topics(실제 Hz), 가운데: 지도 + scan + TF, 오른쪽: 플러그인 탭.*
 
 ## 언제 쓰나
 
@@ -44,16 +44,16 @@ flowchart LR
 
 ```bash
 cmake --build build --target srf_viz_web -j 4
-./build/web/srf_viz_web --robot 192.168.0.10:9000            # → http://localhost:8080/
-./build/web/srf_viz_web --robot 127.0.0.1:9310 --port 8110 --bind 0.0.0.0   # phones and other PCs too, with the PIN
+./build/web/srf_viz_web --server 192.168.0.10:9000            # → http://localhost:8080/
+./build/web/srf_viz_web --server 127.0.0.1:9310 --port 8110 --bind 0.0.0.0   # phones and other PCs too, with the PIN
 ```
 
 | 옵션 | 기본값 | 뜻 |
 |---|---|---|
-| `--robot HOST[:PORT]` | `127.0.0.1:9000` | 붙을 로봇 (포트가 없거나 잘못되면 9000) |
+| `--server HOST[:PORT]` | `127.0.0.1:9000` | 붙을 App (포트가 없거나 잘못되면 9000) |
 | `--key-file FILE` | — | 이 게이트웨이의 비밀 열쇠 ([만드는 법](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#열쇠-app마다-한-쌍)). 보안을 켠 로봇에 필요하다 |
 | `--security on\|off` | — | 아래의 모든 것을 이긴다. 이것이 없으면, 붙기만 하는 뷰어는 명령줄로 열쇠를 받았을 때 켜고, 아니면 `--config`의 `network.security`를 따르고, 그것도 없으면 파일에 보안 칸이 하나라도 있을 때 켜고 없으면 끈다. `--peer-port`로 포트를 열 때는 `network.security`를 따르고, 안 적었으면 끈다. 그때 열쇠나 보안 칸(`key_file`, `clients` 등)을 주고 보안을 말하지 않으면 오류다 |
-| `--server-key KEY` | — | 로봇의 공개 열쇠 (`srf-key:…`) |
+| `--server-key KEY` | — | 그 App 의 공개 열쇠 (`srf-key:…`) |
 | `--config APP_YAML` | — | `network` 칸이 있는 app.yaml: `key_file`, `servers`, `apps`, 그리고 `clients`에 `--peer-port`로 붙을 수 있는 App들 |
 | `--port PORT` | `8080` | 웹 서버 포트 (1–65535) |
 | `--bind ADDRESS` | `127.0.0.1` | 들을 IPv4 주소. 기본은 이 PC뿐이다. `0.0.0.0`이면 다른 기기에도 열리고, 그 기기는 PIN을 넣어야 한다 |
@@ -61,12 +61,12 @@ cmake --build build --target srf_viz_web -j 4
 | `--peer-port PORT` | `0` (끔) | 다른 srf 앱(예: object-detector)이 이 게이트웨이를 거쳐 붙는 peer 포트. 로봇 연결을 하나 더 만들지 않고 로봇의 토픽, 서비스, 액션에 닿는다 |
 | `-h`, `--help` | | 사용법 |
 
-모르는 인자는 오류다. `srf` 명령과 달리 환경 변수 `SRF_ROBOT`을 읽지 않는다.
+모르는 인자는 오류다. `srf` 명령과 달리 환경 변수 `SRF_SERVER`을 읽지 않는다.
 
 ### 다른 기기에서 열기
 
 ```bash
-./build/web/srf_viz_web --robot 192.168.0.10:9000 --bind 0.0.0.0
+./build/web/srf_viz_web --server 192.168.0.10:9000 --bind 0.0.0.0
 ```
 
 터미널에 열 주소와 무작위 6자리 PIN이 나온다. PIN은 시작할 때마다 새로 만든다. 다른 기기의 브라우저에는 PIN 화면이 먼저 나오고, 맞게 넣으면 뷰어가 다시 시작할 때까지 들어온 채로 있다(다시 시작하면 PIN 화면이 저절로 다시 나온다).

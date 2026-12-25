@@ -6,7 +6,7 @@ English · [한국어](web_KO.md)
 
 ![Web viewer — map, scan and plugin panels](images/web.png)
 
-*The web viewer attached to the simulator demo (`srf_simulator --server 9310`). Left: Displays and Topics (actual Hz); center: map + scan + TF; right: plugin tabs.*
+*The web viewer attached to the simulator demo (`srf_simulator --port 9310`). Left: Displays and Topics (actual Hz); center: map + scan + TF; right: plugin tabs.*
 
 ## When to use it
 
@@ -44,16 +44,16 @@ flowchart LR
 
 ```bash
 cmake --build build --target srf_viz_web -j 4
-./build/web/srf_viz_web --robot 192.168.0.10:9000            # → http://localhost:8080/
-./build/web/srf_viz_web --robot 127.0.0.1:9310 --port 8110 --bind 0.0.0.0   # phones and other PCs too, with the PIN
+./build/web/srf_viz_web --server 192.168.0.10:9000            # → http://localhost:8080/
+./build/web/srf_viz_web --server 127.0.0.1:9310 --port 8110 --bind 0.0.0.0   # phones and other PCs too, with the PIN
 ```
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--robot HOST[:PORT]` | `127.0.0.1:9000` | Robot to connect to (port defaults to 9000 if omitted or invalid) |
+| `--server HOST[:PORT]` | `127.0.0.1:9000` | App to attach to (port defaults to 9000 if omitted or invalid) |
 | `--key-file FILE` | — | This gateway's secret key ([how to make one](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#keys-one-pair-per-app)), needed for a robot with security on |
 | `--security on\|off` | — | wins over everything below. Without it, a viewer that only attaches turns security on when a key was given on the command line; else it does what `network.security` of `--config` says; else it is on when the file has any security field, and off when not. With `--peer-port`: what `network.security` says, off when not written; a key or any security field (`key_file`, `clients`, …) without a word about security is an error |
-| `--server-key KEY` | — | The robot's public key (`srf-key:…`) |
+| `--server-key KEY` | — | That App's public key (`srf-key:…`) |
 | `--config APP_YAML` | — | app.yaml with a `network` section: `key_file`, `servers`, `apps`, and in `clients` the Apps that may connect to `--peer-port` |
 | `--port PORT` | `8080` | Web server port (1–65535) |
 | `--bind ADDRESS` | `127.0.0.1` | IPv4 address to listen on. The default is this PC only; `0.0.0.0` opens it to other devices, which must enter the PIN |
@@ -61,12 +61,12 @@ cmake --build build --target srf_viz_web -j 4
 | `--peer-port PORT` | `0` (off) | Peer port that other srf apps (e.g. object-detector) connect to through this gateway; they reach the robot's topics, services and actions without a second robot connection |
 | `-h`, `--help` | | Usage |
 
-Unknown arguments are an error. Unlike the `srf` command, it does not read the `SRF_ROBOT` environment variable.
+Unknown arguments are an error. Unlike the `srf` command, it does not read the `SRF_SERVER` environment variable.
 
 ### Opening it from another device
 
 ```bash
-./build/web/srf_viz_web --robot 192.168.0.10:9000 --bind 0.0.0.0
+./build/web/srf_viz_web --server 192.168.0.10:9000 --bind 0.0.0.0
 ```
 
 The terminal shows the addresses to open and a random 6-digit PIN, new at every start. A browser on another device gets the PIN page first; after the right PIN it stays logged in until the viewer restarts (then the PIN page comes back by itself).

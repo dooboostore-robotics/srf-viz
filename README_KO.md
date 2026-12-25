@@ -25,11 +25,11 @@ for p in srf-viz srf-simulator; do
 done
 
 # terminal 1: a robot drives for 10 minutes, and the desktop window
-./srf-simulator/build/srf_simulator --headless --server 9000 --duration 600 &
+./srf-simulator/build/srf_simulator --headless --port 9000 --duration 600 &
 ./srf-viz/build/qt/srf_viz_app --server 127.0.0.1:9000
 
 # terminal 2: the same robot in text
-./srf-viz/build/tui/srf_viz_tui --robot 127.0.0.1:9000
+./srf-viz/build/tui/srf_viz_tui --server 127.0.0.1:9000
 ```
 
 창과 터미널에 같은 로봇, 지도, 라이다가 나온다. 터미널에서 `?`는 키 목록, `q`는 끝내기다.
@@ -122,14 +122,14 @@ ctest --test-dir build --output-on-failure
 ./build/web/srf_viz_web --port 8080
 ```
 
-`[viz-web] http://localhost:8080/  (robot 127.0.0.1:9000)` 이 출력된다. 브라우저에서 <http://localhost:8080/> 을 열면 패널과 빈 grid 가 있는 뷰어 페이지가 뜬다 — `127.0.0.1:9000` (기본값, 아직 거기서 돌고 있는 건 없다)의 로봇을 기다리는 상태다. Ctrl-C 로 멈춘다. 로봇을 보려면 peer 연결을 받는 로봇을 띄우고 `--robot HOST:PORT` 로 뷰어가 그쪽을 보게 한다 — 예를 들어 [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator/blob/main/README_KO.md#시작하기) 데모:
+`[viz-web] http://localhost:8080/  (server 127.0.0.1:9000)` 이 출력된다. 브라우저에서 <http://localhost:8080/> 을 열면 패널과 빈 grid 가 있는 뷰어 페이지가 뜬다 — `127.0.0.1:9000` (기본값, 아직 거기서 돌고 있는 건 없다)의 App 을 기다리는 상태다. Ctrl-C 로 멈춘다. 로봇을 보려면 peer 연결을 받는 로봇을 띄우고 `--server HOST:PORT` 로 뷰어가 그쪽을 보게 한다 — 예를 들어 [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator/blob/main/README_KO.md#시작하기) 데모:
 
 ```
-./build/srf_simulator --server 9000                             # in srf-simulator
-./build/web/srf_viz_web --robot 127.0.0.1:9000 --port 8080      # here
+./build/srf_simulator --port 9000                             # in srf-simulator
+./build/web/srf_viz_web --server 127.0.0.1:9000 --port 8080      # here
 ```
 
-터미널 뷰어도 같은 방식으로 붙고(`./build/tui/srf_viz_tui --robot 127.0.0.1:9000`, `q` 로 종료), Qt 뷰어도 빌드했다면 마찬가지다(`./build/qt/srf_viz_app --server 127.0.0.1:9000`).
+터미널 뷰어도 같은 방식으로 붙고(`./build/tui/srf_viz_tui --server 127.0.0.1:9000`, `q` 로 종료), Qt 뷰어도 빌드했다면 마찬가지다(`./build/qt/srf_viz_app --server 127.0.0.1:9000`).
 
 ### 7. 내 프로젝트에서 쓰기
 
@@ -169,7 +169,7 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 - **`srf-viz: Qt6 not found — skipping the Qt viewer`** — Qt 를 설치하고(`brew install qt` / `sudo apt install qt6-base-dev`) 다시 configure 한다. Homebrew 가 아닌 CMake 를 쓰면 Qt 위치를 알려 준다: `-DCMAKE_PREFIX_PATH="$(brew --prefix qt)"`.
 - **첫 configure 가 `srf_engine` 이나 `ftxui` 에서 멈추거나 실패한다** — GitHub 에서 clone 하는 중이다. 네트워크/proxy 를 확인하거나, srf-engine checkout 을 이 repo 옆에 둔다(`git clone https://github.com/dooboostore-robotics/srf-engine.git ../srf-engine`).
 - **`web: bind 실패` 로 종료된다** — 8080 포트를 이미 누가 쓰고 있다. `--port 8081` 을 쓴다.
-- **`--robot` 을 줬는데 페이지가 뜨고 계속 비어 있다** — 로봇이 그 주소에서 listen 하고 있지 않거나(서버 포트가 필요하다, 예: 시뮬레이터의 `--server 9000`), 목록에 있는 App 만 받는다(`--key-file`, `--server-key`. 어느 키를 거절했는지는 로봇의 로그에 있다).
+- **`--server` 를 줬는데 페이지가 뜨고 계속 비어 있다** — App 이 그 주소에서 listen 하고 있지 않거나(서버 포트가 필요하다, 예: 시뮬레이터의 `--port 9000`), 목록에 있는 App 만 받는다(`--key-file`, `--server-key`. 어느 키를 거절했는지는 로봇의 로그에 있다).
 - **`CMake 3.25 or higher is required`** — [Kitware 의 APT 저장소](https://apt.kitware.com/)나 `pip install cmake` 로 더 새 CMake 를 설치한다.
 - **빌드 중에 머신이 극도로 느려지거나 컴파일러가 kill 된다** — 기본 Makefile generator 에서 숫자 없는 `-j` 는 모든 컴파일 작업을 한꺼번에 시작한다. 그래서 여기 빌드 명령은 `-j 4` 로 적었다. 코어와 RAM 이 더 있으면 숫자를 올리거나(작업당 약 1 GB), 알아서 적당한 수를 고르는 `-G Ninja` 로 configure 한다.
 
@@ -178,7 +178,7 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 데스크톱 뷰어(Qt6 Widgets): TF, URDF mesh, map/costmap, scan, 경로, 로그, plugin 패널(`diagnostics`, `apps` — 기본 목록; [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) 의 `teleop`, [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent) 의 `resources`, [srf-nav](https://github.com/dooboostore-robotics/srf-nav/blob/main/README_KO.md#뷰어-플러그인) 의 `slam` 과 `navigation`, [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation/blob/main/README_KO.md#뷰어-플러그인) 의 `moveit` 과 `manipulator`), remote 모드.
 
 ```bash
-./build/qt/srf_viz_app --server 127.0.0.1:9000     # attach to a robot; --plugins a,b,… · --tab 3d|map|moveit
+./build/qt/srf_viz_app --server 127.0.0.1:9000     # attach to an App; --plugins a,b,… · --tab 3d|map|moveit
 ```
 
 그 밖에: `--fixed-frame F`(`odom`), `--no-plugins`, `--distance M`(3D 카메라), `--screenshot FILE` 과 `--duration SECONDS`(그 시간 뒤에 창을 저장하고 끝낸다), `--peer-port PORT`. 모르는 옵션은 무시한다.
@@ -201,8 +201,8 @@ costmap 표시를 켜면 `<global|local>_costmap/costmap_voxels`(`PointCloud2`)�
 ## 웹 뷰어
 
 ```bash
-./build/srf_simulator --server 9000 &   # srf-simulator (or any robot) accepting peer connections on 9000
-./build/web/srf_viz_web --robot 127.0.0.1:9000 --port 8080
+./build/srf_simulator --port 9000 &   # srf-simulator (or any robot) accepting peer connections on 9000
+./build/web/srf_viz_web --server 127.0.0.1:9000 --port 8080
 # browser: http://localhost:8080/
 ```
 
@@ -225,7 +225,7 @@ costmap 표시를 켜면 `<global|local>_costmap/costmap_voxels`(`PointCloud2`)�
 ## 터미널 뷰어 (SSH 로도 동작)
 
 ```bash
-./build/tui/srf_viz_tui --robot 127.0.0.1:9000      # ? keys · q to quit
+./build/tui/srf_viz_tui --server 127.0.0.1:9000      # ? keys · q to quit
 ```
 
 모든 기능은 plugin 이다: `map`, `topics`, `log`, `diagnostics`, `apps`. 라이브러리 기능 (텔레옵 · 주행 · SLAM · TF · odom · 마커 · 자원 · 장치) 은 각 라이브러리의 `viz/tui` 에서 온다. `?` 로 지금 화면의 키를 본다. [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 로 그린다. FTXUI 6.1.9 가 설치돼 있지 않으면 configure 할 때 받아 온다. plugin 을 만들려면 [docs/tui.md](docs/tui_KO.md) 를 본다.

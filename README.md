@@ -25,11 +25,11 @@ for p in srf-viz srf-simulator; do
 done
 
 # terminal 1: a robot drives for 10 minutes, and the desktop window
-./srf-simulator/build/srf_simulator --headless --server 9000 --duration 600 &
+./srf-simulator/build/srf_simulator --headless --port 9000 --duration 600 &
 ./srf-viz/build/qt/srf_viz_app --server 127.0.0.1:9000
 
 # terminal 2: the same robot in text
-./srf-viz/build/tui/srf_viz_tui --robot 127.0.0.1:9000
+./srf-viz/build/tui/srf_viz_tui --server 127.0.0.1:9000
 ```
 
 The window and the terminal show the same robot, map and lidar. In the terminal `?` lists the keys and `q` quits.
@@ -122,14 +122,14 @@ You should see `100% tests passed`: `srf_viz_core_tests`, `srf_viz_qt_tests`, `s
 ./build/web/srf_viz_web --port 8080
 ```
 
-It prints `[viz-web] http://localhost:8080/  (robot 127.0.0.1:9000)`. Open <http://localhost:8080/> in a browser: the viewer page loads with its panels and an empty grid — it waits for a robot at `127.0.0.1:9000` (the default; nothing is running there yet). Stop it with Ctrl-C. To watch a robot, start one that listens for peers and point the viewer at it with `--robot HOST:PORT` — for example the [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator#getting-started) demo:
+It prints `[viz-web] http://localhost:8080/  (server 127.0.0.1:9000)`. Open <http://localhost:8080/> in a browser: the viewer page loads with its panels and an empty grid — it waits for an App at `127.0.0.1:9000` (the default; nothing is running there yet). Stop it with Ctrl-C. To watch a robot, start one that listens for peers and point the viewer at it with `--server HOST:PORT` — for example the [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator#getting-started) demo:
 
 ```
-./build/srf_simulator --server 9000                             # in srf-simulator
-./build/web/srf_viz_web --robot 127.0.0.1:9000 --port 8080      # here
+./build/srf_simulator --port 9000                             # in srf-simulator
+./build/web/srf_viz_web --server 127.0.0.1:9000 --port 8080      # here
 ```
 
-The terminal viewer attaches the same way (`./build/tui/srf_viz_tui --robot 127.0.0.1:9000`, `q` quits), and so does the Qt viewer if it was built (`./build/qt/srf_viz_app --server 127.0.0.1:9000`).
+The terminal viewer attaches the same way (`./build/tui/srf_viz_tui --server 127.0.0.1:9000`, `q` quits), and so does the Qt viewer if it was built (`./build/qt/srf_viz_app --server 127.0.0.1:9000`).
 
 ### 7. Use it in your project
 
@@ -169,7 +169,7 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 - **`srf-viz: Qt6 not found — skipping the Qt viewer`** — install Qt (`brew install qt` / `sudo apt install qt6-base-dev`) and configure again. With a CMake that is not from Homebrew, point it at Qt: `-DCMAKE_PREFIX_PATH="$(brew --prefix qt)"`.
 - **The first configure hangs or fails at `srf_engine` or `ftxui`** — it is cloning them from GitHub. Check the network/proxy, or put a srf-engine checkout next to this repo (`git clone https://github.com/dooboostore-robotics/srf-engine.git ../srf-engine`).
 - **It exits with `web: bind 실패` (bind failed)** — port 8080 is taken; use `--port 8081`.
-- **The page loads but stays empty with `--robot`** — the robot is not listening at that address (it needs a server port, e.g. the simulator's `--server 9000`), or it accepts only listed Apps (`--key-file`, `--server-key`; the robot's log says which key was refused).
+- **The page loads but stays empty with `--server`** — the App is not listening at that address (it needs a server port, e.g. the simulator's `--port 9000`), or it accepts only listed Apps (`--key-file`, `--server-key`; the robot's log says which key was refused).
 - **`CMake 3.25 or higher is required`** — install a newer CMake from [Kitware's APT repository](https://apt.kitware.com/) or with `pip install cmake`.
 - **The machine slows to a crawl or the compiler gets killed during the build** — with the default Makefile generator, `-j` without a number starts every compile job at once, which is why the build commands here say `-j 4`. Raise the number if you have more cores and RAM (about 1 GB per job), or configure with `-G Ninja`, which picks a sensible number by itself.
 
@@ -178,7 +178,7 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 Desktop viewer (Qt6 Widgets): TF, URDF meshes, map/costmap, scans, paths, logs, plugin panels (`diagnostics`, `apps` — the default list; `teleop` from [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop), `resources` from [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent), `slam` and `navigation` from [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins), `moveit` and `manipulator` from [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation#viewer-plugins)), remote mode.
 
 ```bash
-./build/qt/srf_viz_app --server 127.0.0.1:9000     # attach to a robot; --plugins a,b,… · --tab 3d|map|moveit
+./build/qt/srf_viz_app --server 127.0.0.1:9000     # attach to an App; --plugins a,b,… · --tab 3d|map|moveit
 ```
 
 Also: `--fixed-frame F` (`odom`), `--no-plugins`, `--distance M` (3D camera), `--screenshot FILE` with `--duration SECONDS` (saves the window after that time and quits), `--peer-port PORT`. An unknown option is ignored.
@@ -201,8 +201,8 @@ Panels: [docs/qt-plugins.md](docs/qt-plugins.md).
 ## Web viewer
 
 ```bash
-./build/srf_simulator --server 9000 &   # srf-simulator (or any robot) accepting peer connections on 9000
-./build/web/srf_viz_web --robot 127.0.0.1:9000 --port 8080
+./build/srf_simulator --port 9000 &   # srf-simulator (or any robot) accepting peer connections on 9000
+./build/web/srf_viz_web --server 127.0.0.1:9000 --port 8080
 # browser: http://localhost:8080/
 ```
 
@@ -225,7 +225,7 @@ The core page draws only the grid; the map layers are display plugins of the lib
 ## Terminal viewer (works over SSH)
 
 ```bash
-./build/tui/srf_viz_tui --robot 127.0.0.1:9000      # ? keys · q to quit
+./build/tui/srf_viz_tui --server 127.0.0.1:9000      # ? keys · q to quit
 ```
 
 Every feature is a plugin: `map`, `topics`, `log`, `diagnostics`, `apps`; library features (driving, navigation, SLAM, TF, odometry, markers, resources, devices) come from each library's `viz/tui`. `?` shows the keys of the current screen. It is drawn with [FTXUI](https://github.com/ArthurSonzogni/FTXUI); if FTXUI 6.1.9 is not installed, it is fetched when you configure. To write a plugin, see [docs/tui.md](docs/tui.md).

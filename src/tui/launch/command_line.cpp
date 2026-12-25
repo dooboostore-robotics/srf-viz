@@ -47,15 +47,15 @@ CommandLine::Result CommandLine::parse(int argc, const char* const* argv) {
         r.error = error.what();
         return r;
       }
-    } else if (arg == "--robot") {
+    } else if (arg == "--server") {
       const auto colon = value.rfind(':');
       const std::string host = colon == std::string::npos ? value : value.substr(0, colon);
       const auto port = colon == std::string::npos ? std::optional<std::uint16_t>(9000) : port_of(std::string_view(value).substr(colon + 1));
       if (host.empty() || !port) {
-        r.error = "--robot 값이 잘못됐습니다 (HOST[:PORT]): " + value;
+        r.error = "--server 값이 잘못됐습니다 (HOST[:PORT]): " + value;
         return r;
       }
-      r.options.robots.push_back(host + ":" + std::to_string(*port));
+      r.options.servers.push_back(host + ":" + std::to_string(*port));
     } else if (arg == "--key-file" || arg == "--token" || arg == "--token-file" || arg == "--peer-token-file") {
       try {
         r.options.secret_key = srf_engine::net::key_argument(srf_engine::Args({arg, value}));  // 없앤 토큰 옵션이면 까닭을 말한다
@@ -85,14 +85,14 @@ CommandLine::Result CommandLine::parse(int argc, const char* const* argv) {
       return r;
     }
   }
-  if (!r.options.server_key.empty() && r.options.robots.size() > 1) r.error = "--server-key 는 로봇 하나의 공개키다 — 로봇이 여럿이면 --config 의 network.servers 에 로봇마다 적는다";
+  if (!r.options.server_key.empty() && r.options.servers.size() > 1) r.error = "--server-key 는 App 하나의 공개키다 — App 이 여럿이면 --config 의 network.servers 에 App 마다 적는다";
   return r;
 }
 
 std::string CommandLine::usage(const std::string& program) {
   return "usage: " + program +
-         " [--robot HOST[:PORT]]... [--key-file FILE] [--server-key KEY] [--security on|off] [--config APP_YAML] [--peer-port PORT] [--plugins a,b] [--title T] [--fixed-frame F]\n"
-         "  --robot 을 여러 번 주면 로봇 여러 대에 같이 붙는다 (기본 127.0.0.1:9000)\n";
+         " [--server HOST[:PORT]]... [--key-file FILE] [--server-key KEY] [--security on|off] [--config APP_YAML] [--peer-port PORT] [--plugins a,b] [--title T] [--fixed-frame F]\n"
+         "  --server 를 여러 번 주면 여러 App 에 같이 붙는다 (기본 127.0.0.1:9000)\n";
 }
 
 }  // namespace srf_viz::tui

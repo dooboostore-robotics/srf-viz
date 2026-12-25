@@ -413,7 +413,7 @@ int VizWeb::run() {
   g_stop.store(false);
   std::signal(SIGINT, stop_handler);
   std::signal(SIGTERM, stop_handler);
-  std::printf("[viz-web] http://%s:%u/  (robot %s:%u)\n",
+  std::printf("[viz-web] http://%s:%u/  (server %s:%u)\n",
               options_.bind_address == "0.0.0.0" || options_.bind_address == "127.0.0.1" ? "localhost" : options_.bind_address.c_str(),
               static_cast<unsigned>(server_->port()), options_.robot_host.c_str(),
               static_cast<unsigned>(options_.robot_port));
