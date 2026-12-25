@@ -253,9 +253,11 @@ if(SRF_BUILD_VIZ_WEB)
     add_executable(srf_viz_web_tests tests/test_web.cpp)
     target_link_libraries(srf_viz_web_tests PRIVATE srf_viz::web)
     add_test(NAME srf_viz_web_tests COMMAND srf_viz_web_tests)
+    add_test(NAME srf_viz_web_built COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_built.py)
     if(NODE_EXECUTABLE)  # 진짜 Chrome 으로: 없으면 건너뛴다
       add_test(NAME srf_viz_web_host COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_host.mjs $<TARGET_FILE:srf_viz_web>)
-      set_tests_properties(srf_viz_web_host PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+      add_test(NAME srf_viz_web_parts COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_parts.mjs $<TARGET_FILE:srf_viz_web>)
+      set_tests_properties(srf_viz_web_host srf_viz_web_parts PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     endif()
   endif()
 

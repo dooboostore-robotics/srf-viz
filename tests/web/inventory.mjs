@@ -2,7 +2,7 @@
 //   SRF=<srf> node inventory.mjs <a viz-web program> <recording.mcap> > before.txt      about 3 minutes: English and Korean, wide and phone, twice each
 //   node inventory.mjs --compare before.txt after.txt                                   exit 1 when a line is gone
 // The recording is played paused, so every run sees the same. Numbers and App ids are masked. A line that only one of the two runs saw starts with ~ and is
-// never missed. shortcut: a line that is there twice in one view counts once, count them when a view repeats its buttons. What is drawn in a canvas (the map, charts) is not in here: look at pictures for that.
+// never missed. shortcut: a line that is there twice in one view counts once, count them when a view repeats its buttons. What is drawn in a canvas (the map, charts) is not in here: look at pictures for that. A rate that is '-' in one run and a number in the other is no loss.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { open, sleep } from './browser.mjs';
@@ -10,7 +10,7 @@ import { gateway, PLAYING, replay } from './gateway.mjs';
 
 // runs in the page: the visible elements that say or offer something, also inside shadow roots
 const COLLECT = `((scope, root = 'body') => {
-  const lines = [], mask = (text) => text.replace(/#[0-9a-f]{4,}…?/g, '#id').replace(/[-+]?\\d+(\\.\\d+)?(?!\\.?\\d|D\\b)/g, '0').replace(/\\b0[KMG]?B?\\/s/g, '0/s').replace(/(dropped|버림) 0 · 0ms · (received|받음) 0 · | · (age|나이) 0 ms/g, '').replace(/just now|0 s ago|방금|0초 전/g, 'some time ago').replace(/\\s+/g, ' ').trim();
+  const lines = [], mask = (text) => text.replace(/#[0-9a-f]{4,}…?/g, '#id').replace(/[-+]?\\d+(\\.\\d+)?(?!\\.?\\d|D\\b)/g, '0').replace(/\\b0[KMG]?B?\\/s/g, '0/s').replace(/(dropped|버림) 0 · 0ms · (received|받음) 0 · | · (age|나이) 0 ms/g, '').replace(/ \\(app [^)]*\\)/g, '').replace(/just now|0 s ago|방금|0초 전/g, 'some time ago').replace(/\\s+/g, ' ').trim();
   const visit = (node) => {
     if (node.nodeType !== 1 || !node.checkVisibility()) return;
     const own = [...node.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(' ');
@@ -60,7 +60,7 @@ export async function inventory(url, { language = 'en', width = 1280 } = {}) {
       await collect(`menu ${name}`);
       await click(`document.querySelector('${opener}')`);
     }
-    if (await click("document.querySelector('.robot-topic .topic-main')")) { await sleep(700); await collect('topic window', '#topic-modal'); }
+    if (await click("document.querySelector('.robot-topic .topic-main')")) { await sleep(700); await collect('topic window', '.modal'); }
     const troubles = page.troubles.filter((text) => !text.includes('/package/'));  // a mesh that this viewer does not have belongs to the recording, not to the page
     if (troubles.length) throw new Error(`the page has errors:\n${troubles.join('\n')}`);
   } finally { await page.close(); }

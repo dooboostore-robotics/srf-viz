@@ -408,6 +408,7 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 - Pages are sent with `Content-Security-Policy: script-src 'self'`: only `.js` files that this gateway serves run. A `<script>` or `onclick="…"` inside HTML text, `eval` and `new Function` do not run, so text from outside (an App name, a topic name) cannot become a program. Use `addEventListener` and `textContent`. A Worker may also come from a `blob:`.
 - `tests/web/host_names.json` holds the names of the host object. A test in a real Chrome (`srf_viz_web_host` in `ctest`, skipped without Chrome) fails when one goes away. After adding one: `node tests/web/test_host.mjs <srf_viz_web> --write`.
 - Before and after changing the page itself, with a recording: `tests/web/inventory.mjs` lists every text, tooltip and button in all views and tabs (English, Korean, wide, phone) and names those that are gone; `tests/web/speed.mjs` measures the first picture and the 3D frames.
+- Parts of the page are SWC elements in TypeScript: `web/src/*.ts` → `web/build.sh` → `www/parts.js`, which is committed. Building and running a viewer needs no Node; changing `web/src` does, and `ctest` (`srf_viz_web_built`) fails when the build was forgotten. After merging two branches, build again instead of merging `parts.js`. Plugins stay plain `.js` files.
 
 ## Caveats and limits
 
@@ -430,5 +431,5 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 - [`src/web/main.cpp`](../src/web/main.cpp) — `srf_viz_web`
 - [`include/srf_viz/web/`](../include/srf_viz/web/) — `viz_web.hpp` (VizWeb, VizWebOptions), `viz_web_cli.hpp`, `viz_web_plugins.hpp`, `context_link.hpp`, `web_rpc.hpp`, `http_server.hpp`, `web_auth.hpp` (PIN, sessions, Host / Origin checks), `websocket.hpp`
 - [`src/web/`](../src/web/) — implementation (`viz_web.cpp` default topic list, `web_rpc.cpp` default RPCs, `http_server.cpp` caching and thinning)
-- [`www/`](../www/) — `index.html`, `app.js` (host API), `style.css`, `pin.html` (the only file served before login), `plugins/*.js`
+- [`www/`](../www/) — `index.html`, `app.js` (host API), `parts.js` (built from [`web/`](../web/)), `style.css`, `pin.html` (the only file served before login), `plugins/*.js`
 - [`net_protocol.hpp`](https://github.com/dooboostore-robotics/srf-engine/blob/main/include/srf_engine/net/net_protocol.hpp) (srf-engine) — frame types and kind numbers

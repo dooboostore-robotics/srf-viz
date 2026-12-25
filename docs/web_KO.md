@@ -408,6 +408,7 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 - 페이지는 `Content-Security-Policy: script-src 'self'` 와 함께 나간다: 이 게이트웨이가 내주는 `.js` 파일만 돈다. HTML 글 안의 `<script>` · `onclick="…"`, `eval`, `new Function` 은 돌지 않으니, 바깥에서 온 글(앱 이름, 토픽 이름)이 프로그램이 될 수 없다. `addEventListener` 와 `textContent` 를 쓴다. Worker 는 `blob:` 로도 만들 수 있다.
 - `tests/web/host_names.json` 에 host 객체의 이름이 있다. 하나라도 없어지면 진짜 Chrome 으로 도는 시험(`ctest` 의 `srf_viz_web_host`, Chrome 이 없으면 건너뜀)이 떨어진다. 이름을 더한 뒤에는 `node tests/web/test_host.mjs <srf_viz_web> --write`.
 - 화면 자체를 고치기 전과 뒤에, 녹화 하나로: `tests/web/inventory.mjs` 는 모든 뷰와 탭의 글 · 도움말 · 단추를(영어, 한국어, 넓은 화면, 휴대폰) 적고 없어진 것을 알려 준다. `tests/web/speed.mjs` 는 첫 그림까지의 시간과 3D 의 초당 그림 수를 잰다.
+- 화면의 일부는 TypeScript 로 쓴 SWC 요소다: `web/src/*.ts` → `web/build.sh` → `www/parts.js` (저장소에 넣어 둔다). 뷰어를 빌드하고 쓰는 데는 Node 가 필요 없고, `web/src` 를 고칠 때만 필요하다. 빌드를 잊으면 `ctest` 의 `srf_viz_web_built` 가 떨어진다. 두 가지를 합친 뒤에는 `parts.js` 를 손으로 합치지 말고 다시 빌드한다. 플러그인은 지금처럼 보통 `.js` 파일이다.
 
 ## 주의할 점과 한계
 
@@ -430,5 +431,5 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 - [`src/web/main.cpp`](../src/web/main.cpp) — `srf_viz_web`
 - [`include/srf_viz/web/`](../include/srf_viz/web/) — `viz_web.hpp` (VizWeb, VizWebOptions), `viz_web_cli.hpp`, `viz_web_plugins.hpp`, `context_link.hpp`, `web_rpc.hpp`, `http_server.hpp`, `web_auth.hpp` (PIN, 세션, Host / Origin 검사), `websocket.hpp`
 - [`src/web/`](../src/web/) — 구현 (`viz_web.cpp` 기본 토픽 목록, `web_rpc.cpp` 기본 RPC, `http_server.cpp` 갖고 있기와 솎기)
-- [`www/`](../www/) — `index.html`, `app.js` (host API), `style.css`, `pin.html` (들어오기 전에 내주는 단 하나의 파일), `plugins/*.js`
+- [`www/`](../www/) — `index.html`, `app.js` (host API), `parts.js` ([`web/`](../web/) 로 만든 것), `style.css`, `pin.html` (들어오기 전에 내주는 단 하나의 파일), `plugins/*.js`
 - [`net_protocol.hpp`](https://github.com/dooboostore-robotics/srf-engine/blob/main/include/srf_engine/net/net_protocol.hpp) (srf-engine) — 프레임 종류와 kind 번호

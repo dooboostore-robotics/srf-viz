@@ -2,6 +2,7 @@ import { decodeMesh, drawParts } from './mesh3d.js';
 import { drawPoints } from './points3d.js';
 import { urlState } from './url_state.js';
 import { language, languageProblem, languageSelect, tr, translatePage } from './i18n.js';
+import './parts.js';
 import { parseStl, shapeTriangles, visualColor } from './urdf_mesh.js';
 
 const $ = (id) => document.getElementById(id);
@@ -42,9 +43,6 @@ const state = {
 // 서버가 아는 토픽 카탈로그와 현재 구독 상태. 플러그인이 추가한 토픽도 여기에 합친다.
 const topicCatalog = new Map();
 const topicEntries = new Map();
-let openTopicName = '';
-let topicEchoPaused = false;  // 토픽 창의 "마지막 메시지" 멈춤 (읽는 동안 안 바뀌게)
-let modalLastUpdate = 0;
 const taggedTopics = new Set();
 const registeredTopics = new Map();  // 플러그인이 등록한 topic (재연결 때 게이트웨이가 비어 있어도 다시 등록한다)
 let topicsSignature = '';
@@ -1860,7 +1858,7 @@ function renderRobotPanels() {
       meta.title = info.stats || '';  // 이 viz 가 받은 수 · 버린 수 · 나이 · deadline (모든 App 의 같은 이름을 더한 것)
       meta.textContent = (info.kind !== undefined ? topicMetaText(info) : '') + (onlySubscribed ? ' · ' + tr('nobody publishes it') : '');
       main.append(checkbox, nameNode, hz, meta);
-      main.addEventListener('click', () => openTopicModal(info));
+      main.addEventListener('click', () => topicWindow.open(topicName));
       row.append(main);
       return row;
     });
@@ -2082,202 +2080,17 @@ function topicMetaText(info) {
   return `${info.stats_short ? `${info.stats_short} · ` : ''}${KIND_NAMES[info.kind] ?? info.kind} · ${info.source || 'core'}`;
 }
 
-function openTopicModal(info) {
-  openTopicName = info.name;
-  openTopicDetail = null;
-  topicEchoPaused = false;
-  askTopicDetail();
-  const modal = $('topic-modal');
-  if (!modal) return;
-  modal.hidden = false;
-  renderTopicModal(info);
-}
-
-// 발행자 · 구독자 (App · 노드 · 클래스 · 진짜 QoS · 그 App 이 센 받음 · 버림): 창을 연 때와 열려 있는 동안 5 초마다 묻는다
-let openTopicDetail = null;
-let askingTopicDetail = false;
-async function askTopicDetail() {
-  const name = openTopicName;
-  if (!name || askingTopicDetail) return;
-  askingTopicDetail = true;
-  try {
-    const detail = await rpc('topic/detail', { name }, 30000);  // 답하지 않는 App 이 있으면 그 시간 제한만큼 걸린다
-    if (openTopicName === name) openTopicDetail = detail;
-  } catch { /* 다음 차례에 다시 묻는다 */ } finally {
-    askingTopicDetail = false;
-  }
-  if (openTopicName && openTopicName !== name) askTopicDetail();  // 묻는 사이 다른 토픽을 열었다
-  else showTopicDetail();
-}
-setInterval(askTopicDetail, 5000);
-
-function showTopicDetail() {
-  const holder = $('topic-modal-endpoints');
-  if (!holder) return;
-  const line = (className, text) => {
-    const node = document.createElement('div');
-    node.className = className;
-    node.textContent = text;
-    return node;
-  };
-  if (!openTopicDetail) {
-    holder.replaceChildren(line('endpoint-note', tr('Asking for publishers and subscribers…')));
-    return;
-  }
-  const rows = [line('endpoint-note', `type ${openTopicDetail.type || '?'}`)];
-  for (const [title, list] of [[tr('Publishers'), openTopicDetail.publishers], [tr('Subscribers'), openTopicDetail.subscriptions]]) {
-    rows.push(line('endpoint-title', `${title} (${list.length}) ${tr('app · node · class')}`));
-    for (const endpoint of list) {
-      const who = line('endpoint-who', '');
-      who.append(line('', endpoint.app), line('', endpoint.node), line('', endpoint.node_class));
-      rows.push(who, line('endpoint-note', endpoint.qos));
-      if (endpoint.stats) rows.push(line(endpoint.attention ? 'endpoint-note attention' : 'endpoint-note', endpoint.stats));
-    }
-  }
-  for (const app of openTopicDetail.unknown) rows.push(line('endpoint-note attention', tr('? no answer from %s: its publishers and subscribers are unknown', app)));
-  holder.replaceChildren(...rows);
-}
-
-function closeTopicModal() {
-  openTopicName = '';
-  const modal = $('topic-modal');
-  if (modal) modal.hidden = true;
-}
-
-function renderTopicModal(info) {
-  const modal = $('topic-modal');
-  if (!modal || modal.hidden) return;
-  const title = $('topic-modal-title');
-  const body = $('topic-modal-body');
-  if (!title || !body) return;
-  title.textContent = info.name;
-  body.replaceChildren();
-  const full = document.createElement('div');
-  full.className = 'topic-modal-name';
-  full.textContent = info.name;
-  body.append(full);
-  const stats = state.stats.get(info.name);
-  const known = topicCatalog.has(info.name);  // viz 에 등록되지 않은 토픽은 받을 수 없다: 발행자 · 구독자만 보인다
-  const values = !known ? [['viz', tr('not registered, not received')]] : [
-    [tr('kind'), `${KIND_NAMES[info.kind] ?? info.kind} (${info.kind})`],
-    [tr('source'), info.source || 'core'],
-    ['viz qos', info.qos || 'default'],
-    [tr('subscribed'), info.subscribed ? tr('on') : tr('off')],
-    [tr('rate'), stats && stats.hz ? `${stats.hz.toFixed(1)} Hz` : '-'],
-    [tr('received'), stats ? String(stats.count) : '0'],
-    [tr('queue'), info.stats || '-'],
-  ];
-  for (const [key, value] of values) {
-    const row = document.createElement('div');
-    row.className = 'topic-modal-row';
-    const left = document.createElement('span');
-    left.textContent = key;
-    const right = document.createElement('span');
-    right.textContent = value;
-    row.append(left, right);
-    body.append(row);
-  }
-  const toggle = document.createElement('label');
-  toggle.className = 'topic-modal-toggle';
-  const checkbox = document.createElement('input');
-  checkbox.type = 'checkbox';
-  checkbox.checked = Boolean(info.subscribed);
-  checkbox.addEventListener('change', async () => {
-    checkbox.disabled = true;
-    try {
-      await setTopicSubscribed(info.name, checkbox.checked);
-    } catch (error) {
-      checkbox.checked = !checkbox.checked;
-      toast(`topic ${info.name}: ${error.message}`);
-    } finally {
-      checkbox.disabled = false;
-      const latest = topicCatalog.get(info.name);
-      if (latest) renderTopicModal(latest);
-    }
-  });
-  toggle.append(checkbox, document.createTextNode(` ${tr('subscribed')}`));
-  if (known) body.append(toggle);
-
-  const endpoints = document.createElement('div');
-  endpoints.id = 'topic-modal-endpoints';
-  endpoints.className = 'topic-modal-endpoints';
-  body.append(endpoints);
-  showTopicDetail();
-  if (!known) return;
-
-  // 마지막 메시지 (ros2 topic echo 처럼): 0.5초마다 고친다. 큰 바이트 배열은 크기만, 긴 배열은 앞부분만
-  const echoHead = document.createElement('label');
-  echoHead.className = 'topic-modal-toggle';
-  const pause = document.createElement('input');
-  pause.type = 'checkbox';
-  pause.checked = topicEchoPaused;
-  pause.addEventListener('change', () => { topicEchoPaused = pause.checked; });
-  const copy = document.createElement('button');
-  copy.type = 'button';
-  copy.className = 'topic-modal-copy';
-  copy.textContent = tr('Copy');
-  copy.title = tr('Copy the whole last message, also the part cut off here');
-  copy.addEventListener('click', async (event) => {
-    event.preventDefault();  // label 안이라 멈춤 체크박스가 같이 눌리지 않게
-    const ok = await copyText(topicEchoText(state.latest.get(info.name), Infinity));
-    toast(ok ? tr('Message copied: %s', info.name) : tr('Copying failed'), 4000, ok);
-  });
-  echoHead.append(document.createTextNode(tr('Last message') + ' · '), pause, document.createTextNode(' ' + tr('Pause')), copy);
-  const echo = document.createElement('pre');
-  echo.id = 'topic-modal-echo';
-  echo.className = 'topic-modal-echo';
-  body.append(echoHead, echo);
-  updateTopicEcho(true);
-}
-
-// http://<로봇 IP> 처럼 보안 컨텍스트가 아니면 navigator.clipboard 가 없다 → 숨긴 textarea 로 복사
-async function copyText(text) {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch { /* 아래 방법으로 */ }
-  const area = document.createElement('textarea');
-  area.value = text;
-  area.style.position = 'fixed';
-  area.style.opacity = '0';
-  document.body.append(area);
-  area.select();
-  const ok = document.execCommand('copy');
-  area.remove();
-  return ok;
-}
-
-// limit = Infinity (복사): 배열 · 소수를 줄이지 않고 전부. 바이트 배열 (영상 · 클라우드) 만 크기로
-function topicEchoText(value, limit = 40000) {
-  if (value === undefined) return tr('(no message yet: they arrive while subscribed is on)');
-  if (value === null) return tr('(the browser cannot decode this type)');
-  // String 토픽의 JSON 은 풀어서 보여 준다 (diagnostics 상태 · 노드 상태 JSON 등)
-  if (typeof value.data === 'string' && Object.keys(value).length === 1) {
-    try { value = { data: JSON.parse(value.data) }; } catch { /* 글자 그대로 */ }
-  }
-  const text = JSON.stringify(value, (key, v) => {
-    if (ArrayBuffer.isView(v)) return `<${v.length} bytes>`;  // to_json (json_bytes) 과 같은 꼴
-    if (limit !== Infinity && Array.isArray(v) && v.length > 32) return [...v.slice(0, 32), tr('… %s in total', v.length.toLocaleString())];
-    if (limit !== Infinity && typeof v === 'number' && !Number.isInteger(v)) return Number(v.toPrecision(6));
-    return v;
-  }, 2);
-  return text.length > limit ? `${text.slice(0, limit)}\n… ${tr('(only the start of %s characters)', text.length.toLocaleString())}` : text;
-}
-
-function updateTopicEcho(force = false) {
-  if (!openTopicName || (topicEchoPaused && !force)) return;
-  const echo = $('topic-modal-echo');
-  if (echo) echo.textContent = topicEchoText(state.latest.get(openTopicName));
-}
-setInterval(updateTopicEcho, 500);
-
-function refreshOpenTopicModal() {
-  if (!openTopicName) return;
-  const info = topicCatalog.get(openTopicName);
-  renderTopicModal(info || { name: openTopicName });
-}
+// 토픽 창 (web/src/topic-window.ts)
+const topicWindow = $('topic-window');
+topicWindow.page = {
+  topic: (name) => topicCatalog.get(name),
+  kindName: (kind) => KIND_NAMES[kind] ?? kind,
+  stats: (name) => state.stats.get(name),
+  message: (name) => state.latest.get(name),
+  detail: (name) => rpc('topic/detail', { name }, 30000),  // 답하지 않는 App 이 있으면 그 시간 제한만큼 걸린다
+  subscribe: setTopicSubscribed,
+  toast: (text, ok) => toast(text, 4000, ok),
+};
 
 function updateTopicEntry(entry) {
   const info = entry.info;
@@ -2336,7 +2149,7 @@ function createTopicEntry(info) {
 
   main.addEventListener('click', (event) => {
     if (event.target === checkbox) return;
-    openTopicModal(topicCatalog.get(info.name) || info);
+    topicWindow.open(info.name);
   });
 
   updateTopicEntry(entry);
@@ -2381,7 +2194,7 @@ function renderTopics(topics) {
         updateTopicEntry(entry);
       }
     }
-    refreshOpenTopicModal();
+    topicWindow.refresh();
     return;
   }
   topicsSignature = signature;
@@ -2392,7 +2205,7 @@ function renderTopics(topics) {
     const entry = createTopicEntry(info);
     container.append(entry.row);
   }
-  refreshOpenTopicModal();
+  topicWindow.refresh();
 }
 
 async function refreshTopics() {
@@ -2802,11 +2615,7 @@ function updateTopicRow(topicName, kind) {
   }
   const stats = state.stats.get(topicName);
   entry.hz.textContent = receivingText(topicName) || (stats && stats.hz ? stats.hz.toFixed(1) : '-');
-  if (openTopicName === topicName && performance.now() - modalLastUpdate > 500) {
-    modalLastUpdate = performance.now();
-    const info = topicCatalog.get(topicName);
-    if (info) renderTopicModal(info);
-  }
+  topicWindow.arrived(topicName);
 }
 
 function handleFrame(buffer) {
@@ -4120,21 +3929,6 @@ function installSplitters() {
 
 installSplitters();
 
-{
-  const modal = $('topic-modal');
-  const close = $('topic-modal-close');
-  if (modal) {
-    modal.addEventListener('click', (event) => {
-      if (event.target === modal) closeTopicModal();
-    });
-  }
-  if (close) {
-    close.addEventListener('click', closeTopicModal);
-  }
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && openTopicName) closeTopicModal();
-  });
-}
 translatePage();
 languageSelect($('language'));
 if (languageProblem) toast(languageProblem, 15000);
