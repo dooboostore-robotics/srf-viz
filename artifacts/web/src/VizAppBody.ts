@@ -1,6 +1,5 @@
 import { elementDefine, SwcAppMixin, type SwcAppInterface } from '@dooboostore/simple-web-component';
-import { language } from './utils/i18n.ts';
-import { LANG_CHANGED, type Lang, persistLang } from './utils/lang.ts';
+import { LANG_CHANGED, type Lang, persistLang, resolveInitialLang } from './utils/lang.ts';
 
 export const vizAppBodyTagName = 'swc-app-viz-body';
 
@@ -16,7 +15,7 @@ export const defineVizAppBody = async (w: Window) => {
     override onDisconnected(): void {}
 
     // connect() is done: tell the language once, elements that come later get it too
-    override onSwcAppConnected(): void { this.applyLang(language); }
+    override onSwcAppConnected(): void { this.applyLang(resolveInitialLang(w)); }
 
     changeLang(lang: Lang): void {
       persistLang(w, lang);

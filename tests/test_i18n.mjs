@@ -8,7 +8,7 @@ globalThis.location = { search: '?view=3d', pathname: '/' };
 globalThis.history = { replaceState: (_, __, address) => { location.search = address.slice(1); } };
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US' } });
 globalThis.fetch = async (path) => ({ json: async () => JSON.parse(readFileSync(new URL('..' + path, import.meta.url))) });
-const { fill, tr } = await import('../artifacts/web/src/utils/i18n.ts');
+const { tr } = await import('../artifacts/web/src/utils/i18n.ts');
 const { persistLang, pickLang, resolveInitialLang } = await import('../artifacts/web/src/utils/lang.ts');
 const { urlState } = await import('../artifacts/web/src/utils/url_state.ts');
 
@@ -16,7 +16,7 @@ assert.deepEqual(['ko', 'en', '', 'fr', 'toString'].map((chosen) => pickLang(cho
 assert.equal(pickLang('', 'fr-FR'), 'en');
 assert.equal(tr('Files: %d of %s', 3, 'a'), 'Files: 3 of a');
 assert.equal(tr('100 %'), '100 %');
-assert.equal(fill('%2$s: %1$s 100%%', ['a', '$&']), '$&: a 100%');
+assert.equal(tr('%2$s: %1$s 100%%', 'a', '$&'), '$&: a 100%');
 
 // 고른 언어는 주소에 남고, 브라우저의 언어면 뺀다
 urlState.get('view');

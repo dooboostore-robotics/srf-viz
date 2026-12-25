@@ -11,9 +11,10 @@ if (language === 'ko') {
 export const languageProblem = language === 'ko' && Object.keys(table).length === 0
   ? '한국어 번역표가 없다: 뷰어를 다시 빌드하고 다시 켜라 · No Korean texts: rebuild and restart the viewer' : '';
 
-// 번역의 %s 에 값을 차례로 넣는다. %2$s = 둘째 값
-export function fill(text: string, values: readonly unknown[]): string {
+// 옮긴 글. %s 에 값을 차례로 넣는다. %2$s = 둘째 값
+export function tr(text: string, ...values: unknown[]): string {
+  const own = table[text] ?? text;
+  if (!values.length) return own;
   let next = 0;
-  return text.replace(/%(?:(\d+)\$)?([sd%])/g, (_all, index: string | undefined, kind: string) => (kind === '%' ? '%' : String(values[index ? Number(index) - 1 : next++])));
+  return own.replace(/%(?:(\d+)\$)?([sd%])/g, (_all, index: string | undefined, kind: string) => (kind === '%' ? '%' : String(values[index ? Number(index) - 1 : next++])));
 }
-export const tr = (text: string, ...values: unknown[]): string => (values.length ? fill(table[text] ?? text, values) : table[text] ?? text);
