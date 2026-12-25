@@ -10,8 +10,6 @@ type Settings = Record<string, boolean>;
 export const baseSettings: Settings = { grid: true };
 
 export const state = {
-  ws: null as WebSocket | null,
-  wsOpen: false,
   robotConnected: false,
   latest: new Map<string, unknown>(),
   latestByOrigin: new Map<string, Map<string, unknown>>(),  // 토픽 → (낸 App "이름#id" → 최신 값): 앱 둘이 같은 토픽을 낼 때 가른다. 이 App 안에서 낸 것은 ''

@@ -277,7 +277,8 @@ if(SRF_BUILD_VIZ_WEB)
     if(NODE_EXECUTABLE)  # 진짜 Chrome 으로: 없으면 건너뛴다
       add_test(NAME srf_viz_web_host COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_host.mjs $<TARGET_FILE:srf_viz_web>)
       add_test(NAME srf_viz_web_parts COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_parts.mjs $<TARGET_FILE:srf_viz_web>)
-      set_tests_properties(srf_viz_web_host srf_viz_web_parts PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+      add_test(NAME srf_viz_web_connection COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_connection.mjs $<TARGET_FILE:srf_viz_web>)
+      set_tests_properties(srf_viz_web_host srf_viz_web_parts srf_viz_web_connection PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     endif()
   endif()
 

@@ -1,0 +1,103 @@
+// What the page sends and how it takes what comes, with a WebSocket made up here: node test_connection.mjs <srf_viz_web> [www]
+import assert from 'node:assert/strict';
+import { hasChrome, open, sleep } from './browser.mjs';
+import { gateway } from './gateway.mjs';
+
+if (!hasChrome()) { console.log('skipped: no Chrome'); process.exit(77); }
+const server = await gateway(process.argv[2], { www: process.argv[3] ?? new URL('../../artifacts/web/dist', import.meta.url).pathname });
+const page = await open(server.url + '?lang=en&debug', { before: `
+  globalThis.sockets = [];
+  globalThis.WebSocket = class {
+    static CONNECTING = 0; static OPEN = 1; static CLOSED = 3;
+    readyState = 0; sent = [];
+    constructor(url) { this.url = url; sockets.push(this); }
+    send(data) { if (this.readyState !== 1) throw new Error('not open'); this.sent.push(data); }
+    close() { if (this.readyState === 3) return; this.readyState = 3; this.onclose?.({}); }
+    open() { this.readyState = 1; this.onopen?.({}); }
+    say(message) { this.onmessage({ data: typeof message === 'string' || message instanceof ArrayBuffer ? message : JSON.stringify(message) }); }
+  };` });
+const { evaluate } = page;
+try {
+  for (let i = 0; i < 80 && !await evaluate('Boolean(globalThis.srfViz)'); ++i) await sleep(100);
+  await evaluate(`(() => {
+    globalThis.host = srfViz.host; globalThis.heard = [];
+    globalThis.last = () => sockets.at(-1);
+    globalThis.texts = () => last().sent.filter((item) => typeof item === 'string').map((item) => JSON.parse(item));
+    globalThis.bytes = () => last().sent.filter((item) => typeof item !== 'string').map((item) => new TextDecoder().decode(item));
+    globalThis.answer = (method, reply) => { const asked = texts().findLast((item) => item.method === method); last().say({ id: asked.id, ...reply }); };
+    // a frame of text (kind 2) as the gateway writes it
+    globalThis.frame = (topic, text, { type = 1, id } = {}) => { const w = new host.Writer(); w.u8(type); w.str(topic); w.u8(2); if (id !== undefined) w.u32(id); w.str(text); return w.result().buffer; };
+    globalThis.part = (number, offset, total, piece) => { const all = new Uint8Array(13 + piece.length), view = new DataView(all.buffer); view.setUint8(0, 100); view.setUint32(1, number, true); view.setUint32(5, offset, true); view.setUint32(9, total, true); all.set(piece, 13); return all.buffer; };
+    host.onTopic('words', (message, origin) => heard.push([message.data, origin]), { allOrigins: true });
+    return 0; })()`);
+
+  // sent while connecting: kept, and goes out in order when it opens
+  assert.match(await evaluate('last().url'), /^ws:.*\/ws\?parts=1$/);
+  assert.equal(await evaluate("host.sendString('early', 'one')"), true);
+  await evaluate("globalThis.early = host.rpc('early/rpc', { a: 1 }).then((value) => value.b); last().open(); 0");
+  assert.deepEqual(await evaluate("[bytes().length, bytes()[0].includes('early'), texts()[0].type, texts().find((item) => item.method === 'early/rpc').params, texts().find((item) => item.method === 'early/rpc').lang]"), [1, true, 'listen', { a: 1 }, 'en']);
+
+  // rpc: a result, an error, a message as the answer
+  await evaluate("answer('early/rpc', { ok: true, result: { b: 2 } }); 0");
+  assert.equal(await evaluate('early'), 2);
+  await evaluate("globalThis.bad = host.rpc('bad').catch((error) => error.message); answer('bad', { ok: false, error: 'no such thing' }); 0");
+  assert.equal(await evaluate('bad'), 'no such thing');
+  assert.equal(await evaluate("host.rpc('slow', {}, 30).catch((error) => error.message)"), 'slow timeout');
+  await evaluate("globalThis.whole = host.rpc('whole').then((value) => value.data); last().say(frame('big', 'as a message', { type: 6, id: texts().findLast((item) => item.method === 'whole').id })); 0");
+  assert.equal(await evaluate('whole'), 'as a message');
+
+  // events of the server
+  await evaluate("globalThis.stop = host.onEvent('hello', (params) => heard.push(['event', params.n])); last().say({ event: 'hello', params: { n: 1 } }); stop(); last().say({ event: 'hello', params: { n: 2 } }); 0");
+  // messages: whose they are, what this viewer sent itself, broken ones
+  await evaluate("last().say(frame('words\\0pak#12ab34', 'hi')); answer('viz/self', { ok: true, result: { name: 'viz', id: 'ff00' } }); 0");
+  await sleep(20);
+  await evaluate("last().say(frame('words', 'mine')); 0");
+  assert.deepEqual(await evaluate('heard.splice(0)'), [['event', 1], ['hi', 'pak#12ab34'], ['mine', 'viz#ff00']]);
+
+  // a large one in parts, another between them. A part that is not the next one ends it
+  const big = "globalThis.whole = new Uint8Array(frame('words\\0pak#12ab34', 'x'.repeat(1000))); globalThis.cut = (from, to, number) => part(number, from, whole.length, whole.subarray(from, to));";
+  await evaluate(big + "last().say(cut(0, 400, 1)); 0");
+  assert.equal(await evaluate("host.receivingText('words')"), 'to the screen: 39 %');
+  assert.equal(await evaluate("host.receivingText('words', 'other#1') + host.receivingText('else')"), '');
+  await evaluate("last().say(frame('other', 'small')); last().say(cut(400, 1000, 1)); last().say(cut(1000, whole.length, 1)); 0");
+  assert.deepEqual(await evaluate("[heard.splice(0).map(([text]) => text.length), host.receivingText('words')]"), [[1000], '']);
+  await evaluate("last().say(cut(0, 400, 2)); last().say(cut(600, whole.length, 2)); last().say(frame('words\\0pak#12ab34', 'anew')); last().say(cut(400, whole.length, 2)); 0");
+  assert.deepEqual(await evaluate("[heard.splice(0), host.receivingText('words')]"), [[['anew', 'pak#12ab34']], '']);
+  await evaluate("last().say({ type: 'incoming', items: [{ topic: 'words', origin: 'pak#12ab34', part: 0.5 }] }); 0");
+  assert.equal(await evaluate("host.receivingText('words', 'pak#12ab34')"), 'from the robot: 50 %');
+  await evaluate("last().say({ type: 'incoming', items: [] }); 0");
+
+  // topics listened to only while somebody wants them
+  const lists = "texts().filter((item) => item.type === 'listen').map((item) => [item.fresh, item.topics])";
+  await evaluate("last().sent.length = 0; globalThis.offs = [1, 2].map(() => host.onTopic('heavy', () => {}, { onDemand: true })); offs.forEach((off) => off()); offs[0](); 0");
+  assert.deepEqual(await evaluate(lists), [[false, ['heavy']], [false, []]]);
+  // what was held is old: a late listener does not get it
+  await evaluate("last().say({ type: 'changed', topic: 'words', origin: 'pak#12ab34' }); host.onTopic('words', (message) => heard.push(['late', message.data]), { allOrigins: true })(); 0");
+  assert.deepEqual(await evaluate('heard.splice(0)'), [['late', 'mine']]);
+
+  // the robot goes and comes back: nothing old stays, everything is asked for again
+  await evaluate("last().say({ type: 'robot', connected: true }); 0");
+  const status = "[document.querySelector('#robot-dot').className, document.querySelector('#ws-dot').className, document.querySelector('#offline-overlay').hidden, srfViz.robots.size]";
+  assert.deepEqual((await evaluate(status)).slice(0, 3), ['dot on', 'dot on', true]);
+  await evaluate("last().sent.length = 0; last().say({ type: 'robot', connected: false }); 0");
+  assert.deepEqual((await evaluate(status)).slice(0, 3), ['dot off', 'dot on', false]);
+  assert.equal(await evaluate("srfViz.state.latest.size"), 0);
+  await evaluate("last().say({ type: 'robot', connected: true }); 0");
+  assert.deepEqual(await evaluate(lists), [[true, []]]);
+
+  // the server goes: waiting calls end, sending says no, and it connects again and registers the topics of the plugins again
+  await evaluate("globalThis.lost = host.rpc('lost').catch((error) => error.message); last().close(); 0");
+  assert.equal(await evaluate('lost'), 'websocket closed');
+  assert.deepEqual(await evaluate("[host.sendString('late', 'x'), document.querySelector('#toast').textContent.includes('Not connected yet')]"), [false, true]);
+  assert.equal(await evaluate("host.rpc('late').catch((error) => error.message)"), 'websocket not connected');
+  assert.deepEqual((await evaluate(status)).slice(0, 3), ['dot off', 'dot off', false]);
+  await sleep(1300);
+  assert.equal(await evaluate('sockets.length'), 2);
+  await evaluate('last().open(); 0');
+  assert.equal(await evaluate("texts().filter((item) => item.method === 'viz/self').length"), 1);
+  assert.deepEqual(page.troubles, []);
+  console.log('connection: early messages, rpc, events, parts, on demand, robot away, reconnect');
+} finally {
+  await page.close();
+  await server.stop();
+}

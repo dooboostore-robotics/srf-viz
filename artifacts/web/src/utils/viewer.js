@@ -2,13 +2,14 @@ import { mat4Apply } from '../draw/mat4.ts';
 import { drawParts } from '../draw/mesh3d.ts';
 import { drawPoints } from '../draw/points3d.ts';
 import { throttleTime } from '@dooboostore/core';
-import { KIND_NAMES, Reader, RPC_MESSAGE, Writer, decodeFrame, yawOf } from './messages.ts';
+import * as gateway from './gateway.ts';
+import { KIND_NAMES, Writer, yawOf } from './messages.ts';
 import { baseSettings, state } from './state.ts';
 import { applyTransforms, frameTransform, frameTransform3d, lookup, robotHeight, robotPose, transformPoint } from './transforms.ts';
 import { armPoints, isArmLink, urdfArmOrigin, urdfBoxes, urdfJointAxes, urdfLinkFrames, urdfMeshItems, urdfPosedLinks, urdfPrimitives, urdfTransforms, urdfVisuals, urdfWorkspace } from './urdf.ts';
 
 // 위의 import 는 앱을 켜기 전에 불린다. i18n 은 주소의 언어를 읽으니 라우터가 생긴 지금 부른다
-const { language, languageProblem, tr } = await import('./i18n.ts');
+const { languageProblem, tr } = await import('./i18n.ts');
 
 const $ = (id) => document.getElementById(id);
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -47,84 +48,15 @@ function topic(topicName) {
   return state.latest.get(topicName);
 }
 
-function body(topicName, kind, payload) {
-  const writer = new Writer();
-  writer.u8(2);
-  writer.str(topicName);
-  writer.u8(kind);
-  writer.bytes(payload);
-  return writer.result();
-}
-
-const sendOutbox = [];
-const textOutbox = [];
-let rpcSequence = 0;
-const rpcPending = new Map();
-const eventHandlers = new Map();
-
+// 기준 ★ 이 있으면 그 App 에게만. 대상이 이미 붙은 것 (Teleop 탭) 은 그대로
 function sendBinary(topicName, kind, payload) {
-  // 보는 로봇이 있으면 그 로봇에게만 ("토픽\0이름" — 게이트웨이가 publish to). 대상이 이미 붙은 것 (Teleop 탭) 은 그대로
   if (state.focus && !topicName.includes('\0')) topicName = `${topicName}\0${state.focus}`;
-  const bytes = body(topicName, kind, payload);
-  if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
-    // 새로고침 직후처럼 아직 연결 중이면 잠깐 모아뒀다가 열리면 보낸다 (첫 클릭 유실 방지)
-    if (state.ws && state.ws.readyState === WebSocket.CONNECTING) {
-      sendOutbox.push(bytes);
-      if (sendOutbox.length > 100) sendOutbox.shift();
-      return true;
-    }
-    toast(tr('Not connected yet. Try again in a moment.'));
-    return false;
-  }
-  state.ws.send(bytes);
-  return true;
+  const sent = gateway.sendMessage(topicName, kind, payload);
+  if (!sent) toast(tr('Not connected yet. Try again in a moment.'));
+  return sent;
 }
-
-function sendText(text) {
-  if (state.ws && state.ws.readyState === WebSocket.OPEN) {
-    state.ws.send(text);
-    return true;
-  }
-  if (state.ws && state.ws.readyState === WebSocket.CONNECTING) {
-    textOutbox.push(text);
-    if (textOutbox.length > 100) textOutbox.shift();
-    return true;
-  }
-  return false;
-}
-
-function settleRpc(id, value, error) {
-  const pending = rpcPending.get(id);
-  if (!pending) return;
-  rpcPending.delete(id);
-  clearTimeout(pending.timer);
-  if (value) pending.resolve(value);
-  else pending.reject(new Error(error || 'rpc failed'));
-}
-function rpc(method, params = {}, timeoutMs = 10000, app = undefined) {
-  const id = ++rpcSequence;
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      rpcPending.delete(id);
-      reject(new Error(`${method} timeout`));
-    }, timeoutMs);
-    rpcPending.set(id, { resolve, reject, timer });
-    // app: 보는 로봇 — 게이트웨이가 처리기의 서비스 · 액션 · 발행을 그 로봇에게만 보낸다
-    // app 을 주면 그 로봇에게 (예: 다른 로봇의 저장된 지도 읽기)
-    const target = app ?? state.focus;
-    if (!sendText(JSON.stringify({ id, method, params, lang: language, app: target || undefined }))) {
-      clearTimeout(timer);
-      rpcPending.delete(id);
-      reject(new Error('websocket not connected'));
-    }
-  });
-}
-
-function onEvent(name, callback) {
-  if (!eventHandlers.has(name)) eventHandlers.set(name, new Set());
-  eventHandlers.get(name).add(callback);
-  return () => eventHandlers.get(name)?.delete(callback);
-}
+// app 을 주면 그 App 에게 (예: 다른 App 의 저장된 지도 읽기), 아니면 기준 ★ 에게
+const rpc = (method, params = {}, timeoutMs = 10000, app = undefined) => gateway.rpc(method, params, timeoutMs, app ?? state.focus);
 
 function sendJointState(topicName, names, positions) {
   const writer = new Writer();
@@ -136,7 +68,7 @@ function sendJointState(topicName, names, positions) {
   for (const position of positions) writer.f64(position);
   writer.u32(0);
   writer.u32(0);
-  return sendBinary(topicName, 7, writer.data);
+  return sendBinary(topicName, 7, writer.result());
 }
 // lateral (linear.y) · vertical (linear.z) 은 드론 같은 로봇만 쓴다
 // 주행 명령은 헤더에서 고른 대상 모두에게 (로봇이 없으면 — 로봇 한 대 직결 — 모두). to: 꼬리표 목록을 주면 그들에게 (전체 정지 · 빠진 대상 세우기)
@@ -146,54 +78,20 @@ function sendTwist(topicName, linear, angular, lateral = 0, vertical = 0, to = n
   const writer = new Writer();
   writer.f64(linear); writer.f64(lateral); writer.f64(vertical);
   writer.f64(0); writer.f64(0); writer.f64(angular);
-  return sendBinary(list.length ? [topicName, ...list].join('\0') : topicName, 1, writer.data);
+  return sendBinary(list.length ? [topicName, ...list].join('\0') : topicName, 1, writer.result());
 }
 function sendString(topicName, text) {
   const writer = new Writer();
   writer.str(text);  // u16 길이: 65535 바이트까지 — 긴 것은 부르는 쪽이 나눠 보낸다
-  return sendBinary(topicName, 2, writer.data);
-}
-// 게이트웨이 → 화면의 큰 메시지 (불러온 지도의 면 · 스플랫, 큰 점 구름): 조각으로 와서 여기서 합친다 — 작은 토픽이 그 사이에 온다 (형식: srf_viz/web/websocket.hpp)
-const PART = 100;
-let joining = null;  // 모으는 중인 것 { number, topic, origin, body, got }
-let incoming = [];   // 로봇 → 게이트웨이에서 오는 중인 것 [{ topic, origin, part }]
-const splitWire = (wire) => { const nul = wire.indexOf('\0'); return nul < 0 ? [wire, ''] : [wire.slice(0, nul), wire.slice(nul + 1)]; };
-function joinPart(buffer) {  // 다 모이면 메시지를, 아니면 null
-  const head = new DataView(buffer), number = head.getUint32(1, true), offset = head.getUint32(5, true), total = head.getUint32(9, true), bytes = new Uint8Array(buffer, 13);
-  if (offset === 0) {
-    const reader = new Reader(buffer.slice(13));
-    reader.u8();
-    const [topicName, origin] = splitWire(reader.str());
-    joining = { number, topic: topicName, origin, body: new Uint8Array(total), got: 0 };
-  }
-  if (joining?.number !== number || joining.got !== offset) return null;  // 그만 듣기로 한 것의 남은 조각
-  joining.body.set(bytes, offset);
-  joining.got += bytes.length;
-  updateTopicRow(joining.topic, 0);
-  if (joining.got < total) return null;
-  const whole = joining.body.buffer;
-  joining = null;
-  return whole;
+  return sendBinary(topicName, 2, writer.result());
 }
 // 그 토픽의 큰 메시지가 얼마나 왔나: '로봇에서 40 %' · '화면으로 40 %' ('' = 오는 중이 아니다)
 function receivingText(topicName, origin = '') {
-  const same = (item) => item.topic === topicName && (!origin || !item.origin || item.origin === origin), percent = (part) => `${Math.min(99, Math.floor(100 * part))} %`;
-  if (joining && same(joining)) return tr('to the screen: %s', percent(joining.got / joining.body.length));
-  const item = incoming.find(same);
-  return item ? tr('from the robot: %s', percent(item.part)) : '';
+  const now = gateway.receiving(topicName, origin);
+  if (!now) return '';
+  return now.from === 'robot' ? tr('from the robot: %s', `${now.percent} %`) : tr('to the screen: %s', `${now.percent} %`);
 }
-// 고른 동안만 듣는 토픽 (onTopic 의 onDemand — 수십 MB 인 latched): 듣는 것의 목록을 알리면 게이트웨이가 마지막 것부터 준다
-const onDemand = new Map();  // 토픽 → 듣는 부품 수
-function tellListening(fresh = false) {  // fresh: 받아 둔 것을 비웠다 (로봇이 끊겼다 붙었다) — 처음부터 다시 받는다
-  if (state.ws?.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify({ type: 'listen', fresh, topics: [...onDemand.keys()] }));
-}
-function listenOnDemand(topicName, change) {
-  const count = (onDemand.get(topicName) ?? 0) + change;
-  if (count > 0) onDemand.set(topicName, count); else onDemand.delete(topicName);
-  if (count === (change > 0 ? 1 : 0)) tellListening();
-}
-function forgetLatest(topicName, origin) {  // 듣지 않는 사이 바뀌었거나 보내다 그만두었다: 들고 있던 값 · 모으던 조각은 옛 것이다
-  if (joining?.topic === topicName) joining = null;
+function forgetLatest(topicName, origin) {
   state.latestByOrigin.get(topicName)?.delete(origin);
   if (sharedLatest.get(topicName)) sharedLatest.delete(topicName);
   if (origin) robots.get(origin)?.latest.delete(topicName);
@@ -231,8 +129,8 @@ function onTopic(topicName, callback, options = {}) {
       try { callback(latest, origin); } catch (error) { console.error(error); }
     }
   }
-  if (options.onDemand) listenOnDemand(topicName, 1);
-  return () => { if (state.subscribers.get(topicName)?.delete(callback) && options.onDemand) listenOnDemand(topicName, -1); };
+  if (options.onDemand) gateway.listenOnDemand(topicName, 1);
+  return () => { if (state.subscribers.get(topicName)?.delete(callback) && options.onDemand) gateway.listenOnDemand(topicName, -1); };
 }
 
 function emit(topicName, value, origin = '', focused = true, onlyFocusedSubscribers = false) {
@@ -252,7 +150,6 @@ const sharedLatest = state.latest;  // 로봇 구분 없이 토픽마다 마지�
 const originName = (origin) => origin.replace(/#[0-9a-f]+$/, '');  // "pak#00f7d6c3…" → "pak"
 const originId = (origin) => (origin.match(/#([0-9a-f]+)$/) || [])[1] || '';
 const isFocused = (origin) => !state.focus || !origin || origin === state.focus;
-let selfOrigin = '';  // 이 viz 자신의 App 꼬리표 "이름#id" (viz/self) — viz 가 낸 것 (출처 없는 메시지) 도 이 App 의 것으로 본다
 // 로봇 (= 낸 App, 꼬리표 "이름#id"): 이름이 같아도 id 가 다르면 다른 로봇이다. 마지막 값 · tf · 표시 켜고 끄기 · 토픽 통계를 따로 든다
 const robots = new Map();
 // 로봇마다 끈 표시 (off.<이름>, '*' = 그 로봇을 안 그린다)
@@ -565,7 +462,7 @@ function chooseTargets() {
   //   고를 것이 아닌 것 = 받는 것 (구독 · 서비스) 이 없는 App (중계만 하는 router), 이 viz 자신 (사람이 골라 주소에 적힌 것이면 둔다):
   //   viz 의 소식이 로봇보다 먼저 온 날은 viz 가 ★ 로 남아 화면이 비었다
   const picked = kept('targets');
-  const passOver = (robot) => !robot || robot.silent || (robot.origin === selfOrigin && !picked.includes(robot.name));
+  const passOver = (robot) => !robot || robot.silent || (robot.origin === gateway.selfOrigin() && !picked.includes(robot.name));
   if (targetOrigins().every((origin) => passOver(robots.get(origin)))) {
     const next = list.find((robot) => !passOver(robot));
     if (next) targetNames.clear();
@@ -855,7 +752,7 @@ function renderRobotPanels() {
     if (!details.open) continue;
     // 이 App 에서 받은 토픽: 구독 체크 (게이트웨이가 토픽 이름 단위로 켜고 끈다 — 모든 App 의 같은 이름이 같이) · 이 App 에서의 Hz · 종류. 누르면 자세히
     // 이 App 이 내는 토픽 (srf/apps 의 publishes — 아직 메시지가 안 온 것도) + 실제로 받은 토픽. viz 가 받을 줄 모르는 (등록 안 된) 토픽은 흐리게 · 토글 없이
-    const mine = robot.origin === selfOrigin ? waiting : [];  // viz 자신: 구독만 하고 아무도 안 내는 토픽도 그 주인으로
+    const mine = robot.origin === gateway.selfOrigin() ? waiting : [];  // viz 자신: 구독만 하고 아무도 안 내는 토픽도 그 주인으로
     const names = [...new Set([...(robot.publishes || []), ...robot.stats.keys(), ...mine])].sort((a, b) => a.localeCompare(b));
     const rows = names.map((topicName) => {
       const onlySubscribed = mine.includes(topicName) && !robot.stats.has(topicName) && !(robot.publishes || new Set()).has(topicName);
@@ -918,7 +815,7 @@ function renderRobotPanels() {
     for (const name of robot.stats.keys()) seen.add(name);
     for (const name of robot.publishes || []) seen.add(name);  // App 정보 (srf/apps/<id>) 가 알려 준 내는 토픽
   }
-  if (selfOrigin && robots.has(selfOrigin)) for (const name of waiting) seen.add(name);  // 내는 App 없는 토픽은 viz App 아래 (받기만)
+  if (gateway.selfOrigin() && robots.has(gateway.selfOrigin())) for (const name of waiting) seen.add(name);  // 내는 App 없는 토픽은 viz App 아래 (받기만)
   const left = topicList.hide(seen);
   const topicsSection = document.getElementById('topics-section');
   if (topicsSection) {
@@ -1167,7 +1064,7 @@ const host = {
   refreshTopics,
   latest: topic,
   rpc,
-  onEvent,
+  onEvent: gateway.onEvent,
   async setParameters(node, parameters) {
     return rpc('params/set', { node, parameters });
   },
@@ -1436,19 +1333,7 @@ function updateTopicRow(topicName, kind) {
   topicWindow.arrived(topicName);
 }
 
-function handleFrame(buffer) {
-  if (new Uint8Array(buffer, 0, 1)[0] === PART && !(buffer = joinPart(buffer))) return;
-  let frame;
-  try {
-    frame = decodeFrame(buffer);
-  } catch (error) {
-    console.error('frame decode', error);
-    return;
-  }
-  if (frame.type === RPC_MESSAGE) return settleRpc(frame.id, frame.value);
-  if (frame.type !== 1) return;
-  if (!frame.origin && selfOrigin) frame.origin = selfOrigin;  // viz 자신이 낸 것: App 목록 · 대상 고르기에 viz 도 App 하나로
-  if (joining?.topic === frame.topic && (!joining.origin || joining.origin === frame.origin)) joining = null;  // 보내던 것을 버리고 새 것을 통째로 보냈다
+function handleFrame(frame) {
   const focused = isFocused(frame.origin);
   if (focused) {
     state.robotConnected = true;
@@ -1507,8 +1392,6 @@ setInterval(() => {
 let robotStatsTick = performance.now();
 
 function clearRobotData() {
-  joining = null;
-  incoming = [];
   sharedLatest.clear();
   state.latestByOrigin.clear();
   state.stats.clear();
@@ -1529,89 +1412,36 @@ function updateRobotStatus() {
   if (overlay) overlay.hidden = connected;
 }
 function updateWsStatus() {
-  $('ws-dot').className = `dot ${state.wsOpen ? 'on' : 'off'}`;
-  $('ws-text').textContent = state.wsOpen ? tr('viz connected') : tr('viz not connected');
+  $('ws-dot').className = `dot ${gateway.isOpen() ? 'on' : 'off'}`;
+  $('ws-text').textContent = gateway.isOpen() ? tr('viz connected') : tr('viz not connected');
 }
 
-let connectedBefore = false, robotWasAway = false;
-function connect() {
-  const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
-  const socket = new WebSocket(`${scheme}://${location.host}/ws?parts=1`);
-  socket.binaryType = 'arraybuffer';
-  state.ws = socket;
-  socket.onopen = () => {
-    state.wsOpen = true;
-    updateWsStatus();
-    tellListening();
-    if (connectedBefore) {  // 재연결 (시뮬레이터·게이트웨이가 껐다 켜졌다): 게이트웨이의 topic 등록이 비었을 수 있다 → 플러그인이 등록했던 것을 다시 등록
-      for (const params of registeredTopics.values()) {
-        rpc('topic/register', params).catch(() => {});
-      }
-    }
-    connectedBefore = true;
-    rpc('viz/self').then((self) => { if (self?.name && self?.id) selfOrigin = `${self.name}#${self.id}`; }).catch(() => {});
-    while (sendOutbox.length > 0) {
-      socket.send(sendOutbox.shift());
-    }
-    while (textOutbox.length > 0) {
-      socket.send(textOutbox.shift());
-    }
-    setTimeout(refreshTopics, 0);
-  };
-  socket.onclose = () => {
-    state.wsOpen = false;
-    state.robotConnected = false;
-    clearRobotData();
-    for (const pending of rpcPending.values()) {
-      clearTimeout(pending.timer);
-      pending.reject(new Error('websocket closed'));
-    }
-    rpcPending.clear();
-    updateWsStatus();
-    updateRobotStatus();
-    // viz 를 다시 켜면 세션이 끝난다 → PIN 화면으로
-    fetch('/builtin_views.json', { cache: 'no-store' }).then((response) => { if (response.status === 401) location.reload(); }).catch(() => {});
-    setTimeout(connect, 1000);
-  };
-  socket.onerror = () => socket.close();
-  socket.onmessage = (event) => {
-    if (typeof event.data === 'string') {
-      try {
-        const message = JSON.parse(event.data);
-        if (message.id !== undefined && rpcPending.has(message.id)) {
-          settleRpc(message.id, message.ok ? message.result ?? {} : null, message.error);
-          return;
-        }
-        if (typeof message.event === 'string') {
-          for (const callback of eventHandlers.get(message.event) || []) {
-            try { callback(message.params ?? {}); } catch (error) { console.error(error); }
-          }
-          return;
-        }
-        if (message.type === 'incoming') {
-          for (const { topic: name } of incoming) updateTopicRow(name, 0);
-          incoming = message.items;
-          for (const { topic: name } of incoming) updateTopicRow(name, 0);
-          return;
-        }
-        if (message.type === 'changed') return forgetLatest(message.topic, message.origin);
-        if (message.type === 'robot') {
-          const connected = Boolean(message.connected);
-          if (!connected) clearRobotData();
-          else if (robotWasAway) tellListening(true);
-          robotWasAway = !connected;
-          state.robotConnected = connected;
-          updateRobotStatus();
-        }
-      } catch (error) { console.error(error); }
-      return;
-    }
-    handleFrame(event.data);
-  };
-}
 updateWsStatus();
 updateRobotStatus();
-connect();
+let connectedBefore = false;
+gateway.connect({
+  open() {
+    updateWsStatus();
+    // 재연결 (시뮬레이터 · 게이트웨이가 껐다 켜졌다): 게이트웨이의 topic 등록이 비었을 수 있다 → 플러그인이 등록했던 것을 다시 등록
+    if (connectedBefore) for (const params of registeredTopics.values()) rpc('topic/register', params).catch(() => {});
+    connectedBefore = true;
+    setTimeout(refreshTopics, 0);
+  },
+  close() {
+    state.robotConnected = false;
+    clearRobotData();
+    updateWsStatus();
+    updateRobotStatus();
+  },
+  robot(connected) {
+    if (!connected) clearRobotData();
+    state.robotConnected = connected;
+    updateRobotStatus();
+  },
+  frame: handleFrame,
+  changed: forgetLatest,
+  progress: (topicName) => updateTopicRow(topicName, 0),
+});
 
 // canvas/view composition: 플러그인(내장 뷰 포함)이 addView로 탭을 만든다.
 // 코어가 만들 뷰: 게이트웨이가 알려 준다 (기본 2D · 3D). 없는 뷰는 탭도 그리기도 없다 — 플러그인이 자기 뷰를 만든다 (멀티 로봇 등)
