@@ -1,6 +1,5 @@
 // <srf-display-list>: a box for every display (the grid, what plugins draw): shown or not, the color it is drawn in, its name
-import { elementDefine, eventChangeDelegateLight, insertBeforeEnd, onConnectedAfter, onConnectedBody, replaceChildren } from '@dooboostore/simple-web-component';
-import { el } from '../utils/el.ts';
+import { createElement, elementDefine, eventChangeDelegateLight, insertBeforeEnd, onConnectedAfter, onConnectedBody, replaceChildren } from '@dooboostore/simple-web-component';
 
 export interface Display { key: string; label: string; /** a CSS background */ color?: string }
 
@@ -35,10 +34,12 @@ export default (w: Window) => {
 
     @insertBeforeEnd('.displays')
     add({ key, label, color }: Display, on: boolean) {
-      const box = el('input', { type: 'checkbox', checked: on }), swatch = el('span', { className: 'swatch' });
+      const line = createElement(w, 'label', { innerHtml: '<input type="checkbox"><span class="swatch"></span>' });
+      const [box, swatch] = line.children as unknown as [HTMLInputElement, HTMLElement];
+      box.checked = on;
       box.dataset.key = key;
       if (color) swatch.style.background = color;
-      const line = el('label', {}, box, swatch, label);
+      line.append(label);
       this.lines.set(key, { line, box });
       return line;
     }

@@ -1,9 +1,8 @@
 // <srf-topic-window>: one topic up close: its rate, who publishes and subscribes, and its last message
+import { ClipBoardUtils } from '@dooboostore/core-web';
 import { attribute, elementDefine, eventChangeDelegateLight, eventClick, eventClickDelegateLight, eventDocument, innerHtml, innerText, onConnectedBody, property, replaceChildren, setInterval, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, updateClass, type SwcAppMessage } from '@dooboostore/simple-web-component';
-import { el } from '../utils/el.ts';
 import { LANG_CHANGED, type Lang } from '../utils/lang.ts';
-import { copyText, messageText } from '../utils/message-text.ts';
-import { t, tText } from './shared.ts';
+import { line, t, tText } from './shared.ts';
 
 export interface Topic { name: string; kind: number; source?: string; qos?: string; subscribed?: boolean; stats?: string; attention?: boolean }
 interface Endpoint { app: string; node: string; node_class: string; qos: string; stats?: string; attention?: boolean }
@@ -30,6 +29,24 @@ export interface TopicWindow extends HTMLElement {
   refresh(): void;
   /** a message of this topic came */
   arrived(name: string): void;
+}
+
+/** A message to read. limit = Infinity (to copy): nothing left out but the bytes of images and clouds */
+function messageText(value: unknown, lang: Lang, limit = 40000): string {
+  const say = (en: string, ko: string) => (lang === 'ko' ? ko : en);  // one plain text, also for the clipboard: no pair of elements
+  if (value === undefined) return say('(no message yet: they arrive while subscribed is on)', '(아직 받은 메시지가 없다. subscribed를 켜야 온다)');
+  if (value === null) return say('(the browser cannot decode this type)', '(브라우저가 이 타입을 풀지 못한다)');
+  const { data } = value as { data?: unknown };
+  if (typeof data === 'string' && Object.keys(value).length === 1) {  // JSON inside a String topic: opened (diagnostics, states of nodes …)
+    try { value = { data: JSON.parse(data) }; } catch { /* as it is */ }
+  }
+  const text = JSON.stringify(value, (_, v) => {
+    if (ArrayBuffer.isView(v)) return `<${(v as Uint8Array).length} bytes>`;  // like to_json (json_bytes)
+    if (limit !== Infinity && Array.isArray(v) && v.length > 32) return [...v.slice(0, 32), say(`… ${v.length.toLocaleString()} in total`, `… 모두 ${v.length.toLocaleString()}개`)];
+    if (limit !== Infinity && typeof v === 'number' && !Number.isInteger(v)) return Number(v.toPrecision(6));
+    return v;
+  }, 2);
+  return text.length > limit ? `${text.slice(0, limit)}\n… ${say(`(only the start of ${text.length.toLocaleString()} characters)`, `(모두 ${text.length.toLocaleString()}자, 여기는 앞부분만)`)}` : text;
 }
 
 export default (w: Window) => {
@@ -179,7 +196,7 @@ export default (w: Window) => {
     @eventClickDelegateLight('.topic-modal-copy')
     async onCopy(event: Event) {
       event.preventDefault();  // inside the label of the pause box
-      const { name, now } = this, ok = await copyText(messageText(this.page.message(name), now, Infinity));
+      const { name, now } = this, ok = await ClipBoardUtils.writeText(messageText(this.page.message(name), now, Infinity), w).then(() => true, () => false);
       const said = now === 'ko' ? { ok: `메시지를 복사했다: ${name}`, failed: '복사하지 못했다' } : { ok: `Message copied: ${name}`, failed: 'Copying failed' };
       this.page.toast(ok ? said.ok : said.failed, ok);
     }
@@ -202,7 +219,6 @@ export default (w: Window) => {
 
     @replaceChildren('.topic-modal-endpoints')
     private showDetail() {
-      const line = (className: string, ...text: (Node | string)[]) => el('div', { className }, ...text);
       if (!this.detail) return line('endpoint-note', ...tText('Asking for publishers and subscribers…', '발행자와 구독자를 묻는 중…'));
       const { type, publishers, subscriptions, unknown } = this.detail;
       const part = (en: string, ko: string, list: Endpoint[]) => [

@@ -1,7 +1,6 @@
 // <srf-diagnostics>: the state of every App, and its items to unfold (plugins/diagnostics collects them)
-import { elementDefine, onConnectedAfter, onConnectedBody, replaceChildren, updateStyle } from '@dooboostore/simple-web-component';
-import { el } from '../utils/el.ts';
-import { tText } from './shared.ts';
+import { createElement, elementDefine, onConnectedAfter, onConnectedBody, replaceChildren, updateStyle } from '@dooboostore/simple-web-component';
+import { line, tText } from './shared.ts';
 
 export interface DiagnosticStatus { name: string; level: number; message?: string; hardware_id?: string; values?: { key: string; value: string }[] }
 export interface AppDiagnostics {
@@ -53,24 +52,24 @@ export default (w: Window) => {
         `${label || overall}: ${level === undefined ? unknown : nameOf(level)} (${aggregated ? 'agg' : here})`).join(' · ');
       const worst = Math.max(-1, ...apps.map((app) => app.level ?? -1));
       const lines = apps.flatMap(({ origin, label, items }) => [
-        ...(origin ? [el('div', { className: 'muted' }, label)] : []),
+        ...(origin ? [line('muted', label)] : []),
         ...items.map((item) => this.item(item, `${origin} ${item.status.name || item.label}`)),
       ]);
       return {
         summary: apps.length ? tText(summary('Overall', 'no state', 'collected here'), summary('전체', '상태 없음', '여기서 모음')) : nothing(),
         style: { color: worst < 0 ? 'var(--muted)' : colorOf(worst) },
-        lines: lines.length ? lines : [el('div', { className: 'muted' }, ...nothing())],
+        lines: lines.length ? lines : [line('muted', ...nothing())],
       };
     }
 
     private item({ status, label, depth }: AppDiagnostics['items'][number], key: string) {
-      const title = el('summary', { className: 'name' }, `${label} [${nameOf(status.level)}]`);
+      const title = createElement(w, 'summary', { attrs: { class: 'name' }, property: { textContent: `${label} [${nameOf(status.level)}]` } });
       title.style.color = colorOf(status.level);
-      const details = el('details', { className: 'diag', open: this.unfolded.has(key), ontoggle: () => { this.unfolded[details.open ? 'add' : 'delete'](key); } },
-        title,
-        el('div', { className: 'msg' }, status.message || '-'),
-        ...(status.hardware_id ? [el('div', { className: 'kv' }, `hardware_id: ${status.hardware_id}`)] : []),
-        ...(status.values ?? []).map(({ key: name, value }) => el('div', { className: 'kv' }, `${name} = ${value}`)));
+      const details = createElement<HTMLDetailsElement>(w, 'details', { attrs: { class: 'diag' }, property: { open: this.unfolded.has(key), ontoggle: () => { this.unfolded[details.open ? 'add' : 'delete'](key); } } });
+      details.append(title,
+        line('msg', status.message || '-'),
+        ...(status.hardware_id ? [line('kv', `hardware_id: ${status.hardware_id}`)] : []),
+        ...(status.values ?? []).map(({ key: name, value }) => line('kv', `${name} = ${value}`)));
       details.style.marginLeft = depth ? '14px' : '0';
       return details;
     }

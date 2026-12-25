@@ -1,7 +1,6 @@
 // <srf-view-tools>: the line under the tabs. A group of buttons for every kind of view ('scene': 2D and 3D), only the one of the shown view is seen.
 // Fit and follow are always in the group 'scene', the buttons added here switch a setting on or off
-import { attribute, elementDefine, onConnectedAfter, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
-import { el } from '../utils/el.ts';
+import { attribute, createElement, elementDefine, onConnectedAfter, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED, type Lang } from '../utils/lang.ts';
 import { t } from './shared.ts';
 
@@ -58,12 +57,9 @@ export default (w: Window) => {
     fill() {
       if (!this.groups().length) return;  // no body yet
       for (const { name, key, label } of this.tools) {
-        const group = this.groups().find((one) => one.dataset.group === name) ?? el('div', { className: 'view-tool-group', hidden: true });
+        const group = this.groups().find((one) => one.dataset.group === name) ?? createElement(w, 'div', { attrs: { class: 'view-tool-group', 'data-group': name }, property: { hidden: true } });
         if ([...group.children].some((one) => (one as HTMLElement).dataset.setting === key)) continue;
-        const button = el('button', { type: 'button', className: 'view-tool', onclick: () => this.page.toggle(key) }, label);
-        button.dataset.setting = key;
-        group.dataset.group = name;
-        group.append(button);
+        group.append(createElement(w, 'button', { attrs: { type: 'button', class: 'view-tool', 'data-setting': key }, property: { textContent: label, onclick: () => this.page.toggle(key) } }));
         if (!group.parentNode) this.append(group);
       }
       this.sync();

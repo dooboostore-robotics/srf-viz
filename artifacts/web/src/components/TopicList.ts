@@ -1,6 +1,5 @@
 // <srf-topic-list>: a line for every topic of this viewer: receive it or not, its name, its rate, its kind
-import { attribute, elementDefine, eventChangeDelegateLight, eventClickDelegateLight, onConnectedAfter, onConnectedBody, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
-import { el } from '../utils/el.ts';
+import { attribute, createElement, elementDefine, eventChangeDelegateLight, eventClickDelegateLight, onConnectedAfter, onConnectedBody, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED, type Lang } from '../utils/lang.ts';
 import type { Topic } from './TopicWindow.ts';
 
@@ -72,10 +71,10 @@ export default (w: Window) => {
     }
 
     private row(name: string): Row {
-      const box = el('input', { type: 'checkbox', title: this.tip });
-      const [label, rate, meta] = [el('span', { className: 'name', title: name }, name), el('span', { className: 'hz' }), el('span', { className: 'meta' })];
-      const line = el('div', { className: 'topic' }, el('div', { className: 'topic-main' }, box, label, rate, meta));
-      line.dataset.topic = name;
+      const line = createElement(w, 'div', { attrs: { class: 'topic', 'data-topic': name }, innerHtml: '<div class="topic-main"><input type="checkbox"><span class="name"></span><span class="hz"></span><span class="meta"></span></div>' });
+      const [box, label, rate, meta] = line.firstElementChild!.children as unknown as [HTMLInputElement, HTMLElement, HTMLElement, HTMLElement];
+      box.title = this.tip;
+      label.title = label.textContent = name;
       return { line, box, rate, meta };
     }
 

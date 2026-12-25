@@ -1,8 +1,7 @@
 // <srf-view-tabs>: the tabs of the views in the middle, and "+ ▾" to open again what was closed
-import { attribute, elementDefine, eventClickDelegateLight, eventDocument, insertBeforeEnd, onConnectedAfter, onConnectedBody, query, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
-import { el } from '../utils/el.ts';
+import { attribute, createElement, elementDefine, eventClickDelegateLight, eventDocument, insertBeforeEnd, onConnectedAfter, onConnectedBody, query, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED, type Lang } from '../utils/lang.ts';
-import { tText } from './shared.ts';
+import { t } from './shared.ts';
 
 export interface View { id: string; title: string; closable: boolean; closed: boolean }
 
@@ -72,9 +71,8 @@ export default (w: Window) => {
     // onclick and not a delegate: a plugin's own listener on its tab has to run after ours
     @insertBeforeEnd('#view-tab-list')
     private newTab({ id, title, closable }: View) {
-      const tab = el('button', { type: 'button', className: 'view-tab', onclick: () => this.page.activate(id) }, title);
-      tab.dataset.view = id;
-      if (closable) tab.append(el('span', { className: 'view-tab-close', title: this.closeTip, onclick: (event) => { event.stopPropagation(); this.page.close(id); } }, '×'));
+      const tab = createElement<HTMLButtonElement>(w, 'button', { attrs: { type: 'button', class: 'view-tab', 'data-view': id }, property: { textContent: title, onclick: () => this.page.activate(id) } });
+      if (closable) tab.append(createElement(w, 'span', { attrs: { class: 'view-tab-close', title: this.closeTip }, property: { textContent: '×', onclick: (event: Event) => { event.stopPropagation(); this.page.close(id); } } }));
       return tab;
     }
 
@@ -92,8 +90,9 @@ export default (w: Window) => {
 
     private openMenu() {
       const closed = this.views.filter((view) => view.closed).map(({ id, title }) =>
-        el('button', { type: 'button', role: 'menuitem', onclick: () => { this.closeMenu(); this.page.open(id); } }, title));
-      this.menu = el('div', { className: 'view-add-menu', role: 'menu' }, ...(closed.length ? closed : [el('div', { className: 'muted' }, ...tText('All views are open', '모든 보기가 열려 있다'))]));
+        createElement(w, 'button', { attrs: { type: 'button', role: 'menuitem' }, property: { textContent: title, onclick: () => { this.closeMenu(); this.page.open(id); } } }));
+      this.menu = createElement(w, 'div', { attrs: { class: 'view-add-menu', role: 'menu' }, innerHtml: closed.length ? '' : `<div class="muted">${t('All views are open', '모든 보기가 열려 있다')}</div>` });
+      this.menu.append(...closed);
       const { left, bottom } = this.button.getBoundingClientRect();
       this.menu.style.left = `${Math.max(4, Math.min(left, w.innerWidth - 220))}px`;
       this.menu.style.top = `${bottom + 2}px`;
