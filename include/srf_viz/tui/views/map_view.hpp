@@ -1,5 +1,5 @@
 #pragma once
-// 지도 부품 (가운데 기본 보기): core::MapScene 을 TuiMapPainter 로 그리고 키를 넘긴다.
+// 지도 부품 (가운데 기본 보기): core::MapScene 을 DotMapPainter 로 그리고 키를 넘긴다.
 // 맨 위 줄 = 십자선 좌표 · 축척 · 도구, 둘째 줄 = 보기 도구 (겹침 빠른 켜고 끄기 "1●점유 지도 2○…" — 숫자 키).
 #include "srf_viz/core/map/map_scene.hpp"
 #include "srf_viz/tui/views/view.hpp"

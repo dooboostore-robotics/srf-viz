@@ -1,6 +1,7 @@
 #pragma once
 // 글 줄에 붙는 작은 그림의 값 (그리기는 화면이 자기 폭으로 — TUI 는 tui/views/figure_view). 뜻에 맞는 것 하나를 고른다:
 //   Progress  끝을 아는 일 (배터리 · CPU · 메모리)     Flow    끝을 모르는 일 (응답을 기다린다) — 저절로 움직이는 것은 이것뿐
+//   Graph     Wave 를 여러 줄로 크게 — 숫자가 있는 Wave 줄 아래에 덧붙인다 (graph_lines, line.hpp). 낮은 창에서는 빠진다
 //   Wave      흐름이 중요한 값 (Hz · 지연 · 속도)      Lights  여럿의 켜짐 (●○)     Journey  목표로 가는 로봇
 #include <chrono>
 #include <optional>
@@ -32,7 +33,12 @@ struct Journey {
   double ratio = 0.0;  // 온 만큼 0..1 (NaN = 모름)
   friend bool operator==(const Journey&, const Journey&) = default;
 };
-using Figure = std::variant<std::monostate, Progress, Flow, Wave, Lights, Journey>;
+struct Graph {
+  std::vector<double> values;  // 오래된 것부터 (음수 · NaN = 모름, 모름 · 0 은 바닥의 납작한 선)
+  int row = 0, rows = 3;       // 그래프의 몇째 줄인가
+  friend bool operator==(const Graph&, const Graph&) = default;
+};
+using Figure = std::variant<std::monostate, Progress, Flow, Wave, Lights, Journey, Graph>;
 
 // 최근 값의 물결 "▂▄▄█▁" — 값 하나에 한 칸, 최근 width 개 (0 = 모두), 모르는 값은 "·"
 [[nodiscard]] std::string spark(const std::vector<double>& values, std::size_t width = 0, double top = 0.0);

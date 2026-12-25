@@ -58,6 +58,7 @@ int InteractiveTerminal::run(App& app) {
   auto screen = ftxui::ScreenInteractive::Fullscreen();
   screen.TrackMouse(false);  // 마우스를 안 쓴다 (켜 두면 움직일 때마다 다시 그린다)
   const TerminalLook look = TerminalLook::of_environment();
+  if (!look.color) ftxui::Terminal::SetColorSupport(ftxui::Terminal::Color::Palette1);  // 색으로 그리는 부품 (지도) 이 글자로 바꿔 그린다
   std::optional<ftxui::Screen> shown;  // 지금 터미널에 있는 화면
   CoutGuard* output = nullptr;
 

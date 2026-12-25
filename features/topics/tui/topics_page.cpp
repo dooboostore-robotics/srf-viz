@@ -162,6 +162,7 @@ tui::Lines TopicsPage::detail(const core::TopicProbe& probe) const {
                      .figure = core::Wave{trail},
                      .value = hz_text(trail.empty() ? sample->hz : trail.back()),
                      .note = human_bytes(sample->bytes) + " · " + i18n::text("%llu messages", static_cast<unsigned long long>(sample->count))});
+    if (shown == robot) core::graph_lines(lines, trail, fresh ? core::Tone::Good : core::Tone::Dim);
   }
   lines.push_back({""});
   if (!probe.has_json()) {

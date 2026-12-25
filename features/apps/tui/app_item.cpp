@@ -67,6 +67,7 @@ tui::Lines AppItem::card_lines() const {
                      .figure = core::Wave{l.rtt_history},
                      .value = AppsFormat::rtt(l.rtt_ms),
                      .note = tr("round trip")});
+    core::graph_lines(lines, l.rtt_history, tone(l.rtt_ms >= kSlowRttMs));
     lines.push_back({.tone = tone(l.dropping),
                      .figure = core::Wave{l.rate_history},
                      .value = AppsFormat::bytes(l.tx_rate + l.rx_rate) + "/s",

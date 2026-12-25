@@ -23,7 +23,9 @@ bool TextView::on_key(const core::Key& key) {
 }
 
 Element TextView::render(const RenderContext& context) {
-  const Lines lines = source_ ? source_() : Lines{};
+  constexpr int kRoomForGraphs = 24;  // 이보다 낮으면 그래프 줄을 뺀다: 글 · 숫자의 자리를 뺏지 않는다 (값은 Wave 줄에 있다)
+  Lines lines = source_ ? source_() : Lines{};
+  if (context.height < kRoomForGraphs) std::erase_if(lines, [](const Line& line) { return std::holds_alternative<core::Graph>(line.figure); });
   const LineColumns columns(lines);
   const int height = std::max(1, context.height);
   page_ = std::max(1, height - 1);

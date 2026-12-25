@@ -17,7 +17,7 @@ void AppsTuiPlugin::install(tui::App& app) {
   });
   app.window().main_menu().add<tui::GoMenu>(menu_key_, tr("Apps (all apps, targets, delay)"), app.window(),
                                             [&app] { return app.navigator().make("apps"); });
-  app.window().left().add<AppsSection>(0, *model_, app.robots(), app.window(), app.ui());
+  app.window().left().add<AppsSection>(2, *model_, app.robots(), app.window(), app.ui());
 }
 
 }  // namespace srf_viz::features

@@ -12,9 +12,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The three viewers speak English and Korean. Qt and terminal: `--lang en|ko`, else the system language. Web: `?lang=`, else the browser's language, with an `EN`/`KO` select box at the top right. Plugins: `tr` from `/i18n.js`, `QObject::tr` in Qt, `srf_viz::i18n::tr` elsewhere, Korean in the repository's `lang/ko.json` ([how](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/translations.md)).
 
 - Web viewer: a script policy (only the gateway's own `.js` files run), and a test in a real Chrome of what plugins rely on ([docs](docs/web.md)).
+- Terminal viewer: a graph of the last minute under the numbers of a topic and of an App link, when the window is tall enough. Drawing parts for the next screens (big numbers, charts, radar, filter list, route map, ...) in `tui/painter` and `tui/views` ([list](docs/tui-expressions.md)).
 
 ### Fixed
 
+- Terminal viewer: the 2D map is no longer stretched to twice its height, keeps every wall cell at any zoom, never shows unknown as free, and is readable without color.
+- Terminal viewer: ● and ○ no longer cover the name of the map layer beside them.
 - Terminal viewer: a two-cell letter (Korean) cut by the right edge no longer spills into the next line.
 
 ### Changed
@@ -22,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Web viewer: the page is made in `artifacts/web` (`src` in TypeScript, starting at `index.html` and `index.ts`; `assets`) and the viewer serves `artifacts/web/dist`; `www/` and `web/` are gone. Its components write both languages side by side, `t('Fit', '맞춤')`, and CSS shows one; plugins keep `tr`. The addresses that plugins import (`/i18n.js`, `/mesh3d.js`, `/plugins/util.js`, …) are the same.
 - Saved maps have a panel of their own, **Map** (id `maps`, from srf-map); the Qt default panels are `slam,maps,navigation,resources`.
 - Web plugins: `host.toast(text, ms, true)` is green (done, notice); without it a toast stays red (failure).
+- Terminal viewer: the left column is in the order of the web viewer: Displays, Topics, Apps.
 - Web viewer: zooms in further, 2D to 4000 px/m (was 400) and 3D to 0.15 m from the point looked at (was 0.6 m).
 - The App to attach to is `--server HOST[:PORT]` in all three viewers (was `--robot`).
 - A choice of several in the address repeats its name (`targets=pak&targets=pa23`) instead of a comma list; older links with several fall back to the defaults. The browser gives the Apps a message is for as `topic\0app\0app`. A command to several targets is published once, with one list of Apps.

@@ -98,6 +98,8 @@ add_library(srf_viz_core STATIC
   src/core/presentation/dialogs/pager_dialog_model.cpp
   src/core/presentation/dialogs/form_dialog_model.cpp
   src/core/presentation/figure.cpp
+  src/core/presentation/filter_list.cpp
+  src/core/presentation/route_map.cpp
   src/core/presentation/menus/menu_cursor.cpp
   src/core/presentation/pages/main_menu_model.cpp
   src/core/presentation/window/key_help.cpp
@@ -314,7 +316,15 @@ if(SRF_BUILD_VIZ_TUI)
     src/tui/views/text_view.cpp
     src/tui/views/tail_view.cpp
     src/tui/views/map_view.cpp
-    src/tui/painter/tui_map_painter.cpp
+    src/tui/views/big_number.cpp
+    src/tui/views/charts.cpp
+    src/tui/views/list_views.cpp
+    src/tui/views/panel.cpp
+    src/tui/views/spinner.cpp
+    src/tui/painter/cell_grid.cpp
+    src/tui/painter/dot_canvas.cpp
+    src/tui/painter/color_cell.cpp
+    src/tui/painter/dot_map_painter.cpp
     src/tui/dialog/dialog.cpp
     src/tui/dialog/confirm_dialog.cpp
     src/tui/dialog/input_dialog.cpp
@@ -342,8 +352,10 @@ if(SRF_BUILD_VIZ_TUI)
   target_link_libraries(srf_viz_features_tui PUBLIC srf_viz::tui)
   target_compile_options(srf_viz_features_tui PRIVATE -Wall -Wextra -Wpedantic)
   if(SRF_BUILD_TESTS)
-    add_executable(srf_viz_tui_tests tests/tui/test_framework.cpp tests/tui/test_figures.cpp tests/tui/test_launch.cpp ${SRF_VIZ_TUI_FEATURE_TESTS} tests/core/main.cpp)
-    target_include_directories(srf_viz_tui_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+    # map_score · tui_map_painter (옛 지도 그림) 는 지도가 정보를 잃는지 견주는 데만 쓴다
+    add_executable(srf_viz_tui_tests tests/tui/test_framework.cpp tests/tui/test_figures.cpp tests/tui/test_launch.cpp tests/tui/test_expressions.cpp tests/tui/test_screen_facts.cpp
+      tools/tui-gallery/map_score.cpp src/tui/painter/tui_map_painter.cpp ${SRF_VIZ_TUI_FEATURE_TESTS} tests/core/main.cpp)
+    target_include_directories(srf_viz_tui_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/tools/tui-gallery)
     target_link_libraries(srf_viz_tui_tests PRIVATE srf_viz::tui srf_viz::features_tui)
     add_test(NAME srf_viz_tui_tests COMMAND srf_viz_tui_tests)
   endif()

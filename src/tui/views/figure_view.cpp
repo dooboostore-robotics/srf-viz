@@ -6,6 +6,8 @@
 
 #include <ftxui/screen/string.hpp>
 
+#include "srf_viz/tui/views/charts.hpp"
+
 namespace srf_viz::tui {
 
 using namespace ftxui;
@@ -72,6 +74,8 @@ struct Painter {
     return {{repeat("·", width - string_width(line)), Tone::Dim}, {line, tone}};
   }
 
+  Lines operator()(const core::Graph&) const { return {}; }  // 글 조각이 아니다: render_figure 가 그린다
+
   Lines operator()(const core::Lights& l) const {
     const int count = static_cast<int>(l.lamps.size());
     const bool spaced = count * 2 - 1 <= width;
@@ -101,6 +105,7 @@ Lines figure_spans(const core::Figure& figure, int width, Tone tone, FigureClock
 }
 
 Element render_figure(const core::Figure& figure, int width, Tone tone) {
+  if (const auto* graph = std::get_if<core::Graph>(&figure)) return trace(graph->values, width, graph->rows, tone, 0.0, graph->row);
   Elements spans;
   for (const auto& span : figure_spans(figure, width, tone)) spans.push_back(render_line(span));
   return hbox(std::move(spans));

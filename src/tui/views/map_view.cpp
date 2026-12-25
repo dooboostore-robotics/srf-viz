@@ -2,7 +2,7 @@
 
 #include <cstdio>
 
-#include "srf_viz/tui/painter/tui_map_painter.hpp"
+#include "srf_viz/tui/painter/dot_map_painter.hpp"
 #include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
@@ -22,9 +22,9 @@ bool MapView::on_key(const core::Key& key) {
 Element MapView::render(const RenderContext& context) {
   const int cols = std::max(4, context.width);
   const int rows = std::max(2, context.height - 2);  // 위 두 줄 = 상태 · 보기 도구
-  scene_.viewport().resize(cols * 2.0, rows * 2.0);
+  scene_.viewport().resize(cols * 2.0, rows * 4.0);  // 단위 = 점자 점 (정사각형)
   scene_.update();
-  TuiMapPainter painter(scene_.viewport(), cols, rows);
+  DotMapPainter painter(scene_.viewport(), cols, rows);
   scene_.draw(painter);
 
   const core::Point2 c = scene_.cursor();
@@ -35,7 +35,7 @@ Element MapView::render(const RenderContext& context) {
   std::string tools;  // 한 줄 글 (칸마다 나누면 좁을 때 FTXUI 가 칸마다 잘라 읽을 수 없다 — 넘치면 끝만 잘린다)
   for (std::size_t i = 0; i < scene_.layers().size(); ++i) {
     const core::Layer& layer = *scene_.layers()[i];
-    tools += " " + (i < 9 ? std::to_string(i + 1) : std::string(" ")) + (layer.visible() ? "●" : "○") + layer.title();
+    tools += " " + (i < 9 ? std::to_string(i + 1) : std::string(" ")) + (layer.visible() ? " ● " : " ○ ") + layer.title();
   }
   return vbox({head, text(tools) | dim, painter.element()});
 }
