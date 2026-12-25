@@ -24,15 +24,12 @@
     button { margin-top: 10px; min-height: 44px; font-size: 15px; background: #1f6b43; border-color: #2f8a59; cursor: pointer; }
     button:disabled { opacity: .5; cursor: default; }
     input:focus-visible, button:focus-visible { outline: 2px solid #54d18c; outline-offset: 1px; }
-    .language { display: flex; margin-left: auto; }
-    .language button { width: auto; min-height: 0; margin: 0; padding: 3px 9px; border: 1px solid #2a3850; border-radius: 5px 0 0 5px; background: #1a2230; color: #7f8ea3; font-size: 13px; }
-    .language button:last-child { border-radius: 0 5px 5px 0; margin-left: -1px; }
-    .language button[aria-pressed="true"] { background: #1f6b43; border-color: #2f8a59; color: inherit; }
+    .language { margin-left: auto; padding: 3px 4px; border: 1px solid #2a3850; border-radius: 5px; background: #1a2230; color: inherit; font-size: 13px; }
     #message { min-height: 1.4em; margin: 10px 0 0; color: #ff6b6b; }
   </style>
 </head>
 <body>
-  <header>srf <span>web</span><div class="language" role="group" aria-label="Language"><button type="button" lang="en" title="English">EN</button><button type="button" lang="ko" title="한국어">KO</button></div></header>
+  <header>srf <span>web</span><select id="language" class="language" aria-label="Language"><option value="en">EN</option><option value="ko">KO</option></select></header>
   <main>
     <form id="form">
       <label for="pin">PIN</label>
@@ -55,10 +52,9 @@
       document.getElementById('what').textContent = 'viz를 켠 터미널에 나온 숫자 6자리를 넣으세요';
       enter.textContent = '들어가기';
     }
-    for (const button of document.querySelectorAll('.language button')) {
-      button.setAttribute('aria-pressed', String((button.lang === 'ko') === korean));
-      button.addEventListener('click', () => { query.set('lang', button.lang); location.search = query; });
-    }
+    const language = document.getElementById('language');
+    language.value = korean ? 'ko' : 'en';
+    language.addEventListener('change', () => { query.set('lang', language.value); location.search = query; });
     let busy = false;
     function wait(seconds, why) {
       busy = seconds > 0;

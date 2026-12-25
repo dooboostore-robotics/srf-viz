@@ -11,6 +11,9 @@ let table = {};
 if (language === 'ko') {
   try { table = await (await fetch('/lang/ko.json')).json(); } catch (error) { console.warn('no Korean table, showing English', error); }
 }
+// 화면 파일은 폴더에서 바로 읽고 번역표는 프로그램 안에 있다: 옛 프로그램이면 표가 없다. 표가 없으니 두 언어로 적는다
+export const languageProblem = language === 'ko' && Object.keys(table).length === 0
+  ? '한국어 번역표가 없다: 뷰어를 다시 빌드하고 다시 켜라 · No Korean texts: rebuild and restart the viewer' : '';
 
 // 번역의 %s 에 값을 차례로 넣는다. %2$s = 둘째 값
 export function fill(text, values) {
@@ -29,21 +32,13 @@ export function translatePage() {
   }
 }
 
-// 머리줄의 EN | KO: 누르면 주소의 lang 에 남고 (브라우저의 언어면 뺀다) 다시 연다
-export function languageButtons(parent) {
-  for (const code of Object.keys(NAMES)) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = code.toUpperCase();
-    button.title = NAMES[code];
-    button.lang = code;
-    button.setAttribute('aria-pressed', String(code === language));
-    button.addEventListener('click', () => {
-      if (code === language) return;
-      urlState.set('lang', code === browser ? null : code);
-      urlState.flush();
-      location.reload();
-    });
-    parent.append(button);
-  }
+// 머리줄의 언어 고르기: 고르면 주소의 lang 에 남고 (브라우저의 언어면 뺀다) 다시 연다
+export function languageSelect(select) {
+  for (const code of Object.keys(NAMES)) select.append(new Option(code.toUpperCase(), code, false, code === language));
+  select.title = NAMES[language];
+  select.addEventListener('change', () => {
+    urlState.set('lang', select.value === browser ? null : select.value);
+    urlState.flush();
+    location.reload();
+  });
 }

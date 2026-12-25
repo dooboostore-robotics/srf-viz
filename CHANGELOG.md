@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- The three viewers speak English and Korean. Qt and terminal: `--lang en|ko`, else the system language. Web: `?lang=`, else the browser's language, with `EN | KO` buttons at the top right. Plugins: `tr` from `www/i18n.js`, `QObject::tr` in Qt, `srf_viz::i18n::tr` elsewhere, Korean in the repository's `lang/ko.json` ([how](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/translations.md)).
+- The three viewers speak English and Korean. Qt and terminal: `--lang en|ko`, else the system language. Web: `?lang=`, else the browser's language, with an `EN`/`KO` select box at the top right. Plugins: `tr` from `www/i18n.js`, `QObject::tr` in Qt, `srf_viz::i18n::tr` elsewhere, Korean in the repository's `lang/ko.json` ([how](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/translations.md)).
 
 ### Fixed
 

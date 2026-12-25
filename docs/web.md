@@ -66,7 +66,7 @@ Unknown arguments are an error. Unlike the `srf` command, it does not read the `
 
 ### Language
 
-The page is in English or Korean: `?lang=en` or `?lang=ko` in the address, else the language of the browser. The `EN | KO` buttons at the top right (also on the PIN page) change it and keep the choice in the address. `--lang` is only for the terminal of the gateway; two browsers may show different languages at the same time.
+The page is in English or Korean: `?lang=en` or `?lang=ko` in the address, else the language of the browser. The `EN`/`KO` select box at the top right (also on the PIN page) changes it and keeps the choice in the address. The Korean texts are inside the program: after an update, rebuild and restart the viewer. `--lang` is only for the terminal of the gateway; two browsers may show different languages at the same time.
 
 ### Opening it from another device
 

@@ -609,11 +609,7 @@ body.hide-left #left, body.hide-left #left-resizer, body.hide-right #right, body
 #right { grid-column: 3; }
 .pane-toggle { padding: 2px 8px; font-size: 16px; line-height: 1; }
 .pane-toggle.off { opacity: 0.45; }
-.language { display: flex; flex: none; }
-.language button { padding: 3px 9px; border-radius: 0; color: var(--muted); }
-.language button:first-child { border-radius: 5px 0 0 5px; }
-.language button:last-child { border-radius: 0 5px 5px 0; margin-left: -1px; }
-.language button[aria-pressed="true"] { background: #1f6b43; border-color: #2f8a59; color: var(--text); }
+.language { flex: none; width: auto; padding: 3px 4px; }
 .diag-summary { font-weight: 600; padding: 0 0 6px; }
 
 @media (max-width: 1250px) {

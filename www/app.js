@@ -1,7 +1,7 @@
 import { decodeMesh, drawParts } from './mesh3d.js';
 import { drawPoints } from './points3d.js';
 import { urlState } from './url_state.js';
-import { language, languageButtons, tr, translatePage } from './i18n.js';
+import { language, languageProblem, languageSelect, tr, translatePage } from './i18n.js';
 import { parseStl, shapeTriangles, visualColor } from './urdf_mesh.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1907,12 +1907,12 @@ setInterval(() => {
   }
 }, 5000);
 
-function toast(message) {
+function toast(message, ms = 4000) {
   const element = $('toast');
   element.textContent = message;
   element.classList.add('show');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => element.classList.remove('show'), 4000);
+  toast.timer = setTimeout(() => element.classList.remove('show'), ms);
 }
 
 let currentPluginView = null;
@@ -4135,7 +4135,8 @@ installSplitters();
   });
 }
 translatePage();
-languageButtons($('language'));
+languageSelect($('language'));
+if (languageProblem) toast(languageProblem, 15000);
 for (const section of document.querySelectorAll('#left > .panel')) {
   enhancePanel(section);
 }
