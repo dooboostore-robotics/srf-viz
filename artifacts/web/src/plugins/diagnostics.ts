@@ -1,5 +1,4 @@
-import type { Diagnostics, DiagnosticStatus, RobotDiagnostics } from '../components/Diagnostics.ts';
-import type { Host, TopicOptions } from '../types/Host.ts';
+import type { DiagnosticStatus, RobotDiagnostics } from '../components/Diagnostics.ts';
 import { tr } from '../utils/i18n.ts';
 
 // 진단 패널: 전체 상태(diagnostics_toplevel_state) + 항목 목록.
@@ -10,13 +9,13 @@ const RAW_STALE_MS = 15000;
 const DIAGNOSTIC_OFF = '진단을 꺼 두었다';  // the text of srf_engine::DIAGNOSTIC_OFF: switched off, or the node has ended — forget the entry
 
 type DiagnosticsHost = {
-  onTopic(name: 'diagnostics_toplevel_state', callback: (status: DiagnosticStatus, origin?: string) => void, options: TopicOptions): () => void;
-  onTopic(name: 'diagnostics' | 'diagnostics_agg', callback: (message: { status?: DiagnosticStatus[] }, origin?: string) => void, options: TopicOptions): () => void;
-} & Host;
+  onTopic(name: 'diagnostics_toplevel_state', callback: (status: DiagnosticStatus, origin?: string) => void, options: SrfViz.TopicOptions): () => void;
+  onTopic(name: 'diagnostics' | 'diagnostics_agg', callback: (message: { status?: DiagnosticStatus[] }, origin?: string) => void, options: SrfViz.TopicOptions): () => void;
+} & SrfViz.Host;
 
 export function init(host: DiagnosticsHost) {
   const body = host.addPanel(tr('Diagnostics'));  // 로봇 여럿: 다른 패널처럼 맨 위 "로봇" 에서 고른 로봇 것 (안 고르면 모두, 로봇별로 묶어)
-  const view = document.createElement('srf-diagnostics') as Diagnostics;  // components/Diagnostics.ts
+  const view = document.createElement('srf-diagnostics');  // components/Diagnostics.ts
   body.append(view);
 
   // diagnostics 는 노드 · 드라이버마다 따로 오므로 status.name 별 최신 값을 합친다.

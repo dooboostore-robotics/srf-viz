@@ -1,4 +1,3 @@
-import type { Host, TopicOptions, View } from '../types/Host.ts';
 import { language, tr } from '../utils/i18n.ts';
 import { element, button } from '../plugin-parts/util.ts';
 
@@ -67,16 +66,16 @@ interface AppDetail extends AppInfo { publishes?: string[]; subscribes?: string[
 interface Discovered { port?: number; self?: string; self_id?: string; apps?: { name: string; host: string; port: number; auth?: boolean }[] }
 
 type AppsHost = {
-  onTopic(name: 'srf/apps', callback: (message: { data: string }) => void, options: TopicOptions): () => void;
+  onTopic(name: 'srf/apps', callback: (message: { data: string }) => void, options: SrfViz.TopicOptions): () => void;
   rpc(method: 'apps/discover', params: { seconds: number }, timeoutMs?: number): Promise<Discovered | undefined>;
   rpc(method: 'apps/detail', params: { id: string }): Promise<AppDetail>;
-  addSceneView(options: { mode: SceneMode }): View;
+  addSceneView(options: { mode: SceneMode }): SrfViz.View;
   setRobotVisible(origin: string, on: boolean): void;
   setRobotLinks(links: Map<string, { rtt_ms: number | undefined }>): void;
   targetsText(): string;
   isTarget(origin: string): boolean;
   setTarget(origin: string, on: boolean): void;
-} & Host;
+} & SrfViz.Host;
 type SceneMode = 'map' | '3d';
 const SCENES: SceneMode[] = ['map', '3d'];
 

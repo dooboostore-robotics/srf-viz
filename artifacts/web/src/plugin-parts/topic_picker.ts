@@ -1,4 +1,3 @@
-import type { Host } from '../types/Host.ts';
 import { tr } from '../utils/i18n.ts';
 import { urlState } from '../utils/url_state.ts';
 import { element, select } from './util.ts';
@@ -19,7 +18,7 @@ interface AppInfo { endpoints?: { publisher?: boolean; type: string; topic: stri
 export const topicsOfType = (info: AppInfo | null | undefined, type: string): string[] => [...new Set((info?.endpoints || []).filter((endpoint) => endpoint.publisher && endpoint.type === type).map((endpoint) => endpoint.topic))].sort();
 
 type OnMessage = (message: any, origin: string) => void;  // 메시지의 모양은 토픽마다 다르다
-type PickerHost = { rpc(method: 'app/info', params: { app: string }): Promise<AppInfo | null> } & Host;
+type PickerHost = { rpc(method: 'app/info', params: { app: string }): Promise<AppInfo | null> } & SrfViz.Host;
 interface PickerOptions {
   label: string;
   type: string;

@@ -18,5 +18,5 @@
       "@dooboostore/*": ["../../../dooboostore-develop/packages/@dooboostore/*/src"]
     }
   },
-  "include": ["src", "../../../dooboostore-develop/packages/@dooboostore/simple-web-component/src/types/window.d.ts"]
+  "include": ["src"]
 }
