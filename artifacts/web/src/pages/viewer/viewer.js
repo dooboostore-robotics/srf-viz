@@ -1,39 +1,17 @@
-import { mat4Apply, mat4Identity, mat4Multiply, mat4RotAxis, mat4Rpy, mat4Translate } from '../../draw/mat4.ts';
+import { mat4Apply } from '../../draw/mat4.ts';
 import { drawParts } from '../../draw/mesh3d.ts';
 import { drawPoints } from '../../draw/points3d.ts';
 import { throttleTime } from '@dooboostore/core';
 import { KIND_NAMES, Reader, RPC_MESSAGE, Writer, decodeFrame, yawOf } from './messages.ts';
-import { parseStl, shapeTriangles, visualColor } from '../../draw/urdf_mesh.ts';
+import { baseSettings, state } from './state.ts';
+import { applyTransforms, frameTransform, frameTransform3d, lookup, robotHeight, robotPose, transformPoint } from './transforms.ts';
+import { armPoints, isArmLink, urdfArmOrigin, urdfBoxes, urdfJointAxes, urdfLinkFrames, urdfMeshItems, urdfPosedLinks, urdfPrimitives, urdfTransforms, urdfVisuals, urdfWorkspace } from './urdf.ts';
 
 // 위의 import 는 앱을 켜기 전에 불린다. i18n 은 주소의 언어를 읽으니 라우터가 생긴 지금 부른다
 const { language, languageProblem, tr } = await import('../../utils/i18n.ts');
 
 const $ = (id) => document.getElementById(id);
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-
-// 로봇 여럿을 그릴 때 지금 그리는 로봇 (withRobot). 그동안 state.settings[key] 는 그 로봇의 켜고 끄기도 따른다
-let drawingRobot = null;
-const baseSettings = { grid: true };
-
-const state = {
-  ws: null,
-  wsOpen: false,
-  robotConnected: false,
-  latest: new Map(),
-  latestByOrigin: new Map(),
-  focus: '',                  // 보는 로봇 (App 이름). 비면 모두 (로봇 한 대 ws). 정하면 코어 화면 · 플러그인 · 보내는 명령이 그 로봇 것만  // 토픽 → (낸 App "이름#id" → 최신 값): 로봇 둘이 같은 토픽을 낼 때 가른다. 이 App 안에서 낸 것은 ''
-  stats: new Map(),
-  subscribers: new Map(),
-  tf: new Map(),
-  // 표시 켜고 끄기. 코어는 격자만 — 나머지 (지도 · costmap · TF · 로봇 모델 · odom · scan …) 는 플러그인이 host.addOverlay 로 더한다
-  //   로봇을 그리는 동안에는 "모든 로봇" 값 && 그 로봇의 값 (왼쪽 Robots 에서 로봇마다 끈 것)
-  settings: new Proxy(baseSettings, {
-    get(target, key) {
-      const value = target[key];
-      return value === true && drawingRobot && drawingRobot.settings[key] === false ? false : value;
-    },
-  }),
-};
 
 // 서버가 아는 토픽 카탈로그와 현재 구독 상태. 플러그인이 추가한 토픽도 여기에 합친다.
 const topicCatalog = new Map();
@@ -63,542 +41,6 @@ function scheduleUrlState() {
     tab: !activeControlTab || activeControlTab === firstControlTab ? [] : [activeControlTab],
     displays: [...displayDefaults].reduce((list, [key, standard]) => withFlag(list, key, state.settings[key], standard), kept('displays')),
   });
-}
-
-function applyTransforms(transforms, into = state.tf) {
-  for (const transform of transforms) {
-    into.set(transform.child, {
-      parent: transform.header.frame,
-      x: transform.translation.x,
-      y: transform.translation.y,
-      z: transform.translation.z,  // 높이 (나는 로봇: base_footprint → base_link). 기울기 (roll · pitch) 는 보지 않는다
-      yaw: yawOf(transform.rotation),
-      q: transform.rotation,  // 회전 전체 — 기울어진 프레임 (카메라) 의 점을 3D 로 옮길 때 (frameTransform3d)
-    });
-  }
-}
-
-function compose(first, second) {
-  const cos = Math.cos(first.yaw);
-  const sin = Math.sin(first.yaw);
-  return {
-    x: first.x + cos * second.x - sin * second.y,
-    y: first.y + sin * second.x + cos * second.y,
-    z: (first.z || 0) + (second.z || 0),
-    yaw: first.yaw + second.yaw,
-  };
-}
-
-function lookup(target, source, depth = 0) {
-  if (target === source) return { x: 0, y: 0, z: 0, yaw: 0 };
-  if (depth > 64) return null;
-  const link = state.tf.get(source);
-  if (!link) return null;
-  const parent = lookup(target, link.parent, depth + 1);
-  if (!parent) return null;
-  return compose(parent, link);
-}
-
-function transformPoint(transform, x, y) {
-  if (!transform) return { x, y };
-  const cos = Math.cos(transform.yaw);
-  const sin = Math.sin(transform.yaw);
-  return { x: transform.x + cos * x - sin * y, y: transform.y + sin * x + cos * y };
-}
-
-// frame → 고정 frame (map, 없으면 frameTransform 처럼 odom) 의 3D 변환 {r: 3×3 행 우선, t: [x, y, z]} — 기울기 (roll · pitch) 도 담는다
-function frameTransform3d(frame) {
-  const chain = (target) => {
-    let r = [1, 0, 0, 0, 1, 0, 0, 0, 1], t = [0, 0, 0], at = frame;
-    for (let depth = 0; at !== target; ++depth) {
-      const link = state.tf.get(at);
-      if (!link || depth > 64) return null;
-      const { x: qx, y: qy, z: qz, w: qw } = link.q || { x: 0, y: 0, z: Math.sin(link.yaw / 2), w: Math.cos(link.yaw / 2) };
-      const m = [1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy - qz * qw), 2 * (qx * qz + qy * qw),
-        2 * (qx * qy + qz * qw), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz - qx * qw),
-        2 * (qx * qz - qy * qw), 2 * (qy * qz + qx * qw), 1 - 2 * (qx * qx + qy * qy)];
-      const nr = [], nt = [];
-      for (let i = 0; i < 3; ++i) {  // 부모 ← 자식: m · (r, t) + 그 링크의 자리
-        for (let j = 0; j < 3; ++j) nr[i * 3 + j] = m[i * 3] * r[j] + m[i * 3 + 1] * r[3 + j] + m[i * 3 + 2] * r[6 + j];
-        nt[i] = m[i * 3] * t[0] + m[i * 3 + 1] * t[1] + m[i * 3 + 2] * t[2] + [link.x, link.y, link.z || 0][i];
-      }
-      r = nr, t = nt, at = link.parent;
-    }
-    return { r, t };
-  };
-  if (!frame) return null;
-  const inMap = chain('map');
-  if (inMap) return inMap;
-  const slam = state.latest.get('slam_status');
-  if (slam && slam.data === 'localization') return null;
-  return chain('odom');
-}
-
-function frameTransform(frame) {
-  if (!frame || frame === 'map') return { x: 0, y: 0, z: 0, yaw: 0 };
-  const inMap = lookup('map', frame);
-  if (inMap) return inMap;
-  const slam = state.latest.get('slam_status');
-  const mode = slam && typeof slam.data === 'string' ? slam.data : '';
-  if (mode === 'localization') {
-    // 아직 map→odom이 없다 = 위치를 잡는 중. odom 기준으로 그리면 엉뚱한 곳에 보이므로 숨긴다.
-    return null;
-  }
-  // idle/mapping: map→odom이 없을 때는 odom 기준으로 그린다.
-  return lookup('odom', frame);
-}
-
-function robotPose() {
-  const direct = lookup('map', 'base_footprint');
-  if (direct) return direct;
-  const odom = state.latest.get('odom');
-  if (!odom) return null;
-  const pose = {
-    x: odom.pose.position.x,
-    y: odom.pose.position.y,
-    yaw: yawOf(odom.pose.orientation),
-  };
-  const odomMap = lookup('map', odom.header.frame);
-  return odomMap ? compose(odomMap, pose) : pose;
-}
-
-// 떠 있는 높이 (드론 · 손에 든 카메라): base_footprint 는 바닥에 남으므로 base_link 로 본다
-const robotHeight = () => (lookup('map', 'base_link') || lookup('odom', 'base_link'))?.z || 0;
-
-// URDF(turtlebot3_real)의 4축 체인을 joint_states로 순방향 계산한다.
-// link1 mount -> joint1(z) -> joint2(y) -> joint3(y) -> joint4(y) -> end.
-function armPoints() {
-  // 예전 하드코딩 체인(x=0.048...)은 실제 URDF(base_link→link1=-0.092)와 달라
-  // Joint Axes가 링크에서 떠 보였다. URDF의 실제 관절 자식 링크 위치를 쓴다.
-  const model = urdfModel();
-  const transforms = urdfTransforms();
-  if (!model || !transforms) return [];
-  const points = [];
-  for (const name of ['joint1', 'joint2', 'joint3', 'joint4']) {
-    const joint = model.joints.find((item) => item.name === name);
-    const transform = joint && transforms.get(joint.child);
-    if (transform) {
-      points.push({ x: transform[0][3], y: transform[1][3], z: transform[2][3] });
-    }
-  }
-  const tip = transforms.get('end_effector_link');
-  if (tip) {
-    points.push({ x: tip[0][3], y: tip[1][3], z: tip[2][3] });
-  }
-  return points;
-}
-
-// 각 관절의 회전축을 base_link 좌표로 돌려준다.
-// (Joint Axes가 전역 XYZ를 그리면 TF와 어긋나 보인다.)
-function urdfJointAxes() {
-  const model = urdfModel();
-  const transforms = urdfTransforms();
-  if (!model || !transforms) return [];
-  const result = [];
-  for (const name of ['joint1', 'joint2', 'joint3', 'joint4']) {
-    const joint = model.joints.find((item) => item.name === name);
-    const transform = joint && transforms.get(joint.child);
-    if (!joint || !transform) continue;
-    const axis = joint.axis || [0, 0, 1];
-    result.push({
-      name,
-      point: { x: transform[0][3], y: transform[1][3], z: transform[2][3] },
-      axis: {
-        x: transform[0][0] * axis[0] + transform[0][1] * axis[1] + transform[0][2] * axis[2],
-        y: transform[1][0] * axis[0] + transform[1][1] * axis[1] + transform[1][2] * axis[2],
-        z: transform[2][0] * axis[0] + transform[2][1] * axis[1] + transform[2][2] * axis[2],
-      },
-    });
-  }
-  return result;
-}
-
-let urdfCache = null;
-const urdfCaches = new Map();  // URDF 글 → 해석한 것
-let urdfSource = '';
-
-function parseUrdfVector(text, fallback) {
-  if (!text) return fallback;
-  const values = text.trim().split(/\s+/).map(Number);
-  return values.length >= fallback.length && values.every(Number.isFinite) ? values : fallback;
-}
-function parseUrdfOrigin(element) {
-  const origin = element.getElementsByTagName('origin')[0];
-  return {
-    xyz: parseUrdfVector(origin?.getAttribute('xyz'), [0, 0, 0]),
-    rpy: parseUrdfVector(origin?.getAttribute('rpy'), [0, 0, 0]),
-  };
-}
-function parseUrdfGeometry(element) {
-  const geometry = element.getElementsByTagName('geometry')[0];
-  if (!geometry) return { type: 'none' };
-  const box = geometry.getElementsByTagName('box')[0];
-  if (box) {
-    return { type: 'box', size: parseUrdfVector(box.getAttribute('size'), [0.01, 0.01, 0.01]) };
-  }
-  const cylinder = geometry.getElementsByTagName('cylinder')[0];
-  if (cylinder) {
-    return {
-      type: 'cylinder',
-      radius: Number(cylinder.getAttribute('radius') || 0.01),
-      length: Number(cylinder.getAttribute('length') || 0.01),
-    };
-  }
-  const sphere = geometry.getElementsByTagName('sphere')[0];
-  if (sphere) {
-    return { type: 'sphere', radius: Number(sphere.getAttribute('radius') || 0.01) };
-  }
-  const mesh = geometry.getElementsByTagName('mesh')[0];
-  if (mesh) {
-    return {
-      type: 'mesh',
-      filename: mesh.getAttribute('filename') || '',
-      scale: parseUrdfVector(mesh.getAttribute('scale'), [1, 1, 1]),
-    };
-  }
-  return { type: 'none' };
-}
-
-function urdfModel() {
-  const description = state.latest.get('robot_description');
-  const text = description?.data;
-  if (!text) return null;
-  if (urdfCache && urdfSource === text) return urdfCache;
-  if (urdfCaches.has(text)) return ((urdfSource = text), (urdfCache = urdfCaches.get(text)));  // 로봇마다 다른 URDF 를 번갈아 그린다
-  const document = new DOMParser().parseFromString(text, 'text/xml');
-  const clean = (value) => String(value || '').replace(/\$\{namespace\}/g, '');
-  const materials = new Map();
-  for (const material of document.getElementsByTagName('material')) {  // 이름만 적힌 것은 다른 곳의 같은 이름을 가리킨다
-    const rgba = material.getElementsByTagName('color')[0]?.getAttribute('rgba');
-    if (rgba) materials.set(clean(material.getAttribute('name')), parseUrdfVector(rgba, [0.7, 0.7, 0.7]).slice(0, 3));
-  }
-  const links = new Map();
-  for (const link of document.getElementsByTagName('link')) {
-    const name = clean(link.getAttribute('name'));
-    const collect = (tag) => {
-      const result = [];
-      for (const item of link.getElementsByTagName(tag)) {
-        const material = item.getElementsByTagName('material')[0];
-        result.push({ origin: parseUrdfOrigin(item), color: visualColor(name, materials.get(clean(material?.getAttribute('name')))), ...parseUrdfGeometry(item) });
-      }
-      return result;
-    };
-    links.set(name, { collisions: collect('collision'), visuals: collect('visual') });
-  }
-  const joints = [];
-  for (const joint of document.getElementsByTagName('joint')) {
-    const parent = clean(joint.getElementsByTagName('parent')[0]?.getAttribute('link'));
-    const child = clean(joint.getElementsByTagName('child')[0]?.getAttribute('link'));
-    // ros2_control/<joint> 설정 블록에도 <joint name="joint1"> 가 있다.
-    // parent/child 가 없는 것은 URDF 관절이 아니므로 버린다. (관절 한계 오염 방지)
-    if (!parent || !child) continue;
-    const mimicElement = joint.getElementsByTagName('mimic')[0];
-    joints.push({
-      name: clean(joint.getAttribute('name')),
-      type: joint.getAttribute('type') || 'fixed',
-      parent,
-      child,
-      origin: parseUrdfOrigin(joint),
-      axis: parseUrdfVector(joint.getElementsByTagName('axis')[0]?.getAttribute('xyz'), [0, 0, 1]),
-      lower: Number(joint.getElementsByTagName('limit')[0]?.getAttribute('lower') ?? -Math.PI),
-      upper: Number(joint.getElementsByTagName('limit')[0]?.getAttribute('upper') ?? Math.PI),
-      mimic: mimicElement ? clean(mimicElement.getAttribute('joint')) : null,
-      multiplier: Number(mimicElement?.getAttribute('multiplier') || 1),
-    });
-  }
-  urdfSource = text;
-  urdfCache = { links, joints };
-  if (urdfCaches.size > 8) urdfCaches.clear();
-  urdfCaches.set(text, urdfCache);
-  return urdfCache;
-}
-
-function urdfTransforms(overrides = null) {
-  const model = urdfModel();
-  if (!model) return null;
-  const positions = new Map();
-  if (overrides) {
-    for (const [name, value] of overrides) positions.set(name, value);
-  } else {
-    const message = state.latest.get('joint_states');
-    if (message && Array.isArray(message.names) && Array.isArray(message.positions)) {
-      for (let i = 0; i < message.names.length && i < message.positions.length; ++i) {
-        positions.set(message.names[i], message.positions[i]);
-      }
-    }
-  }
-  const byParent = new Map();
-  for (const joint of model.joints) {
-    if (!joint.parent || !joint.child) continue;
-    if (!byParent.has(joint.parent)) byParent.set(joint.parent, []);
-    byParent.get(joint.parent).push(joint);
-  }
-  const transforms = new Map();
-  const visit = (link, transform, depth) => {
-    if (depth > 64 || transforms.has(link)) return;
-    transforms.set(link, transform);
-    for (const joint of byParent.get(link) || []) {
-      let position = positions.get(joint.name);
-      if (!Number.isFinite(position)) {
-        position = joint.mimic ? (positions.get(joint.mimic) || 0) * joint.multiplier : 0;
-      }
-      let local = mat4Multiply(
-          mat4Translate(joint.origin.xyz[0], joint.origin.xyz[1], joint.origin.xyz[2]),
-          mat4Rpy(joint.origin.rpy[0], joint.origin.rpy[1], joint.origin.rpy[2]));
-      if (joint.type === 'revolute' || joint.type === 'continuous') {
-        local = mat4Multiply(local, mat4RotAxis(joint.axis, position));
-      } else if (joint.type === 'prismatic') {
-        local = mat4Multiply(local, mat4Translate(
-            joint.axis[0] * position, joint.axis[1] * position, joint.axis[2] * position));
-      }
-      visit(joint.child, mat4Multiply(transform, local), depth + 1);
-    }
-  };
-  visit('base_link', mat4Identity(), 0);
-  return transforms;
-}
-
-function urdfLinkFrames() {
-  const transforms = urdfTransforms();
-  if (!transforms) return [];
-  const frames = [];
-  for (const [name, transform] of transforms) {
-    frames.push({ name, point: mat4Apply(transform, [0, 0, 0]) });
-  }
-  return frames;
-}
-
-// URDF 메시 (STL): 파일마다 한 번만 받고 모든 화면이 같이 쓴다. 못 읽은 것은 error 에 까닭을 남기고 화면에 적는다 (noteMeshErrors)
-const stlCache = new Map();
-
-// package://<패키지>/<경로> → /package/<패키지>/<경로> — 서버가 viz App 의 packages 표 (app.yaml) 로 푼다
-function packageMeshUrl(filename) {
-  const match = /^package:\/\/([^/]+)\/(.+)$/.exec(filename || '');
-  return match ? `/package/${match[1]}/${match[2]}` : '';
-}
-
-function loadStlMesh(item) {
-  const url = packageMeshUrl(item.filename);
-  const key = `${item.filename}|${item.scale.join(',')}`;
-  let entry = stlCache.get(key);
-  if (!entry) {
-    entry = { filename: item.filename, triangles: [], error: '' };
-    stlCache.set(key, entry);
-    (async () => {
-      if (!url) throw new Error('not package://<package>/<path>');
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(tr('%s: check that the package is in packages of the app.yaml of viz and that the file exists', response.status));
-      entry.triangles = parseStl(await response.arrayBuffer(), item.scale);
-    })().catch((error) => { entry.error = error.message; }).then(noteMeshErrors);
-  }
-  return entry;
-}
-
-// 못 읽은 메시를 화면 아래에 한 줄로 (누르면 다시 받는다)
-function noteMeshErrors() {
-  const failed = [...stlCache].filter(([, entry]) => entry.error);
-  const note = $('mesh-note');
-  note.hidden = failed.length === 0;
-  if (failed.length === 0) return;
-  const lines = failed.map(([, entry]) => `${entry.filename}: ${entry.error}`);
-  note.textContent = tr('Robot meshes not loaded, drawn as boxes: %s. %s · click to retry', failed.length, lines[0]);
-  note.title = lines.join('\n');
-  note.onclick = () => { for (const [key] of failed) stlCache.delete(key); note.hidden = true; };
-}
-
-function urdfItemTransform(linkTransform, item) {
-  return mat4Multiply(linkTransform, mat4Multiply(mat4Translate(...item.origin.xyz), mat4Rpy(...item.origin.rpy)));
-}
-
-// 로봇의 겉모습: visual 마다 메시면 그 메시, 아니면 그 도형 — 모두 삼각형 { name, transform (base_link 기준), triangles }. 2D · 3D · MoveIt 이 이것을 그린다.
-//   메시를 아직 못 받았거나 못 읽었으면 그 링크의 충돌 도형, 그것도 없으면 3 cm 상자.
-//   transforms: 링크 → 변환 (기본: 지금 관절값). 거기 있는 링크만 그린다
-function urdfVisuals(transforms = urdfTransforms()) {
-  const model = urdfModel();
-  if (!model || !transforms) return [];
-  const items = [];
-  for (const [name, linkTransform] of transforms) {
-    const link = model.links.get(name);
-    if (!link) continue;
-    const add = (item, triangles, color = item.color) => items.push({ name, transform: urdfItemTransform(linkTransform, item), triangles, color });
-    const addShape = (item, color) => add(item, item.triangles ??= shapeTriangles(item), color);
-    let missing = null;
-    for (const item of link.visuals) {
-      if (item.type === 'none') continue;
-      if (item.type !== 'mesh') { addShape(item); continue; }
-      const { triangles } = loadStlMesh(item);
-      if (triangles.length > 0) add(item, triangles); else missing = item;
-    }
-    if (!missing) continue;
-    const shapes = link.collisions.filter((item) => item.type !== 'none' && item.type !== 'mesh');
-    if (shapes.length > 0) shapes.forEach((item) => addShape(item, missing.color));
-    else add(missing, shapeTriangles({ type: 'box', size: [0.03, 0.03, 0.03] }));
-  }
-  return items;
-}
-
-// 팔의 다른 자세 (moveit_arm: base → 팔 끝 사슬의 링크 자세들) 로 옮긴 링크 변환 — 지금 자세와 다른 링크만. 사슬에 매달린 링크 (그리퍼 · 손목 카메라) 도 따라간다
-function urdfPosedLinks(path, tip = 'end_effector_link') {
-  const model = urdfModel();
-  const now = urdfTransforms();
-  if (!model || !now) return new Map();
-  const chain = [];
-  for (let joint = model.joints.find((item) => item.child === tip); joint; joint = model.joints.find((item) => item.child === joint.parent)) {
-    chain.unshift(joint.child);
-    if (joint.parent === path.header.frame) break;
-  }
-  const posed = new Map();
-  if (chain.length !== path.poses.length) return posed;  // 다른 로봇 · 다른 사슬의 메시지
-  path.poses.forEach(({ pose: { position: p, orientation: q } }, i) => posed.set(chain[i], [
-    [1 - 2 * (q.y * q.y + q.z * q.z), 2 * (q.x * q.y - q.z * q.w), 2 * (q.x * q.z + q.y * q.w), p.x],
-    [2 * (q.x * q.y + q.z * q.w), 1 - 2 * (q.x * q.x + q.z * q.z), 2 * (q.y * q.z - q.x * q.w), p.y],
-    [2 * (q.x * q.z - q.y * q.w), 2 * (q.y * q.z + q.x * q.w), 1 - 2 * (q.x * q.x + q.y * q.y), p.z],
-    [0, 0, 0, 1],
-  ]));
-  for (const [name, transform] of now) {  // 부모가 먼저 나온다
-    if (posed.has(name)) continue;
-    const joint = model.joints.find((item) => item.child === name);
-    if (!joint || !posed.has(joint.parent)) continue;
-    const m = now.get(joint.parent);  // 부모 → 이 링크 (지금 관절값) 를 옮긴 부모에 붙인다
-    const inverse = [0, 1, 2].map((r) => [m[0][r], m[1][r], m[2][r], -(m[0][r] * m[0][3] + m[1][r] * m[1][3] + m[2][r] * m[2][3])]);
-    posed.set(name, mat4Multiply(posed.get(joint.parent), mat4Multiply([...inverse, [0, 0, 0, 1]], transform)));
-  }
-  for (const [name, transform] of posed) {
-    if ([0, 1, 2].every((r) => [0, 1, 2, 3].every((c) => Math.abs(transform[r][c] - now.get(name)[r][c]) < 0.003))) posed.delete(name);
-  }
-  return posed;
-}
-
-// 링크의 mesh visual/collision 을 base_link 기준 변환과 함께 모은다. 로딩 전/실패면 빈 배열.
-// joint1 회전축의 base_link 좌표 (URDF 고정 링크 오프셋 포함).
-// MoveIt 목표 yaw와 접근 가능 공간 평면을 IK와 같은 기준으로 맞춘다.
-function urdfArmOrigin() {
-  const fallback = { x: -0.08, y: 0.0, z: 0.108 };
-  const model = urdfModel();
-  if (!model) return fallback;
-  const joint1 = model.joints.find((joint) => joint.name === 'joint1');
-  if (!joint1 || !joint1.child) return fallback;
-  const transforms = urdfTransforms(new Map());
-  const transform = transforms && transforms.get(joint1.child);
-  if (!transform) return fallback;
-  return { x: transform[0][3], y: transform[1][3], z: transform[2][3] };
-}
-
-function urdfWorkspace(pitch, q1 = 0, steps = 14) {
-  const model = urdfModel();
-  if (!model) return [];
-  const limits = new Map();
-  for (const joint of model.joints) {
-    if (!/^joint[1-4]$/.test(joint.name)) continue;
-    const lower = Number.isFinite(joint.lower) ? joint.lower : -Math.PI;
-    const upper = Number.isFinite(joint.upper) ? joint.upper : Math.PI;
-    limits.set(joint.name, [Math.min(lower, upper), Math.max(lower, upper)]);
-  }
-  if (limits.size < 4) return [];
-  const desired = Math.max(-1.5, Math.min(1.5, Number(pitch) || 0));
-  const q1Limits = limits.get('joint1');
-  const q1Value = Math.max(q1Limits[0], Math.min(q1Limits[1], Number(q1) || 0));
-  const [q2a, q2b] = limits.get('joint2');
-  const [q3a, q3b] = limits.get('joint3');
-  const [q4a, q4b] = limits.get('joint4');
-  const n = Math.max(8, Math.min(20, steps));
-  const points = [];
-  const position = new Map([['joint1', q1Value]]);
-  for (let i = 0; i <= n; ++i) {
-    const q2 = q2a + (q2b - q2a) * i / n;
-    for (let j = 0; j <= n; ++j) {
-      const q3 = q3a + (q3b - q3a) * j / n;
-      for (let k = 0; k <= n; ++k) {
-        const q4 = q4a + (q4b - q4a) * k / n;
-        position.set('joint2', q2);
-        position.set('joint3', q3);
-        position.set('joint4', q4);
-        const transforms = urdfTransforms(position);
-        const tip = transforms && transforms.get('end_effector_link');
-        if (!tip) continue;
-        const axisZ = Math.max(-1, Math.min(1, tip[2][0]));
-        const toolPitch = -Math.asin(axisZ);
-        if (Math.abs(toolPitch - desired) > 0.05) continue;
-        // pitch_down은 asin이라 뒤집힌 자세(도구가 뒤를 봄)도 같은 값이 된다.
-        // 실제 목표는 도구 +x가 q1 반경 방향을 보는 해만 인정한다.
-        const forward = tip[0][0] * Math.cos(q1Value) + tip[1][0] * Math.sin(q1Value);
-        if (forward <= 0.05) continue;
-        if (tip[2][3] < 0.02) continue;  // 바닥 아래/베이스에 박히는 점은 공간이 아니다
-        points.push([tip[0][3], tip[1][3], tip[2][3]]);
-      }
-    }
-  }
-  return points;
-}
-
-function urdfMeshItems(filter, useVisual = true) {
-  const model = urdfModel();
-  const transforms = urdfTransforms();
-  if (!model || !transforms) return [];
-  const items = [];
-  for (const [name, link] of model.links) {
-    if (filter && !filter(name)) continue;
-    const linkTransform = transforms.get(name);
-    if (!linkTransform) continue;
-    const source = useVisual ? link.visuals : link.collisions;
-    for (const item of source) {
-      if (item.type !== 'mesh' || !item.filename) continue;
-      const entry = loadStlMesh(item);
-      if (!entry || entry.triangles.length === 0) continue;
-      const transform = urdfItemTransform(linkTransform, item);
-      items.push({ name, transform, triangles: entry.triangles });
-    }
-  }
-  return items;
-}
-
-function urdfPrimitives(filter, useVisual = false) {
-  const model = urdfModel();
-  const transforms = urdfTransforms();
-  if (!model || !transforms) return [];
-  const primitives = [];
-  for (const [name, link] of model.links) {
-    if (filter && !filter(name)) continue;
-    const linkTransform = transforms.get(name);
-    if (!linkTransform) continue;
-    const visual = link.visuals.some((item) => item.type !== 'mesh' && item.type !== 'none');
-    const source = useVisual && visual ? link.visuals : link.collisions;
-    for (const item of source) {
-      if (item.type === 'none' || item.type === 'mesh') continue;
-      const transform = urdfItemTransform(linkTransform, item);
-      if (item.type === 'box') {
-        const half = item.size.map((value) => Math.max(0.001, value * 0.5));
-        const corners = [];
-        for (const sx of [-1, 1]) {
-          for (const sy of [-1, 1]) {
-            for (const sz of [-1, 1]) {
-              corners.push(mat4Apply(transform, [sx * half[0], sy * half[1], sz * half[2]]));
-            }
-          }
-        }
-        primitives.push({ name, type: 'box', corners });
-      } else if (item.type === 'cylinder') {
-        primitives.push({
-          name, type: 'cylinder', transform,
-          radius: Math.max(0.002, item.radius), length: Math.max(0.002, item.length),
-        });
-      } else if (item.type === 'sphere') {
-        primitives.push({
-          name, type: 'sphere', center: mat4Apply(transform, [0, 0, 0]),
-          radius: Math.max(0.002, item.radius),
-        });
-      }
-    }
-  }
-  return primitives;
-}
-
-function urdfBoxes(filter) {
-  return urdfPrimitives(filter, false).filter((item) => item.type === 'box');
-}
-
-function isArmLink(name) {
-  return name === 'end_effector_link' || /^link[1-5]$/.test(name) || name.startsWith('gripper');
 }
 
 function topic(topicName) {
@@ -845,11 +287,11 @@ function robotLabel(origin) {
 // 그 로봇의 값 · tf 로 fn 을 부른다 (플러그인 표시는 host.latest · lookup 으로 읽으므로 그대로 그 로봇 것을 그린다)
 function withRobot(robot, fn) {
   if (!robot) return fn();
-  const saved = [state.latest, state.tf, drawingRobot];
+  const saved = [state.latest, state.tf, state.drawing];
   state.latest = robot.latest;
   state.tf = robot.tf;
-  drawingRobot = robot;
-  try { return fn(); } finally { [state.latest, state.tf, drawingRobot] = saved; }
+  state.drawing = robot;
+  try { return fn(); } finally { [state.latest, state.tf, state.drawing] = saved; }
 }
 // 2D · 3D 뷰마다 그릴 로봇 (화면 안 체크박스): 뷰 id → 꼬리표 Set. 없으면 (null) 모두. 로봇 뷰는 처음에 그 로봇만
 const viewRobotSelection = new Map();
@@ -1899,7 +1341,7 @@ const host = {
     renderRobotPanels();
   },
   // 표시의 draw2d · draw3d 안: 지금 그리는 로봇 { origin, name, id } (로봇 구분 없는 데이터면 null) — 플러그인이 로봇마다 쌓는 값 (지나온 길 …) 의 열쇠
-  drawingApp: () => drawingRobot && { origin: drawingRobot.origin, name: drawingRobot.name, id: drawingRobot.id },
+  drawingApp: () => state.drawing && { origin: state.drawing.origin, name: state.drawing.name, id: state.drawing.id },
   // ---- 다른 플러그인 · 화면 찾기 ----
   //   plugin(name): plugins.json 의 name 으로 { name, title, module (그 플러그인이 export 한 것), api (init 이 돌려준 값),
   //   panel (오른쪽 패널 칸 — 더 붙일 수 있다), tab, activate() }. 아직 안 불렀거나 없으면 null
@@ -2547,16 +1989,16 @@ function followedRobot() {
 let placedTags = [];  // 이번 그림에 놓은 이름표 (겹치면 위로 올린다)
 function drawRobotTag(ctx, project) {
   const pose = robotPose();
-  if (!pose || !drawingRobot) return;
+  if (!pose || !state.drawing) return;
   const projected = project(pose.x, pose.y, robotHeight() + 0.45);
   if (!projected) return;
   const at = { x: projected.x, y: projected.y };
   while (placedTags.some((tag) => Math.abs(tag.x - at.x) < 90 && Math.abs(tag.y - at.y) < 14)) at.y -= 15;
   placedTags.push(at);
   // 기준 ★ = 초록 "★ 이름", 다른 대상 = 굵게 + 테두리 상자, 대상 아님 = 흐리게
-  const reference = drawingRobot.origin === state.focus;
-  const targeted = reference || targetOrigins().includes(drawingRobot.origin);
-  const text = (reference ? '★ ' : '') + robotLabel(drawingRobot.origin);
+  const reference = state.drawing.origin === state.focus;
+  const targeted = reference || targetOrigins().includes(state.drawing.origin);
+  const text = (reference ? '★ ' : '') + robotLabel(state.drawing.origin);
   ctx.font = targeted ? '700 12px system-ui' : '500 12px system-ui';
   if (targeted) {
     const width = ctx.measureText(text).width;
@@ -2904,7 +2346,7 @@ function draw3dScene(width, height) {
   draw3dGrid();
   // 표시 (플러그인): order3d (없으면 order) 순서로
   const info = { project3d, camera: camera3d, width, height };
-  info.drawPoints = (points) => drawPoints(context3d, points, { ...info, app: drawingRobot?.origin, pointScale });
+  info.drawPoints = (points) => drawPoints(context3d, points, { ...info, app: state.drawing?.origin, pointScale });
   placedTags = [];
   // 표시마다 모든 로봇 (그 로봇의 값 · tf 로): 지도를 모두 깐 뒤 로봇 모양을 올린다 — 로봇마다 다 그리면 뒤 로봇의 지도가 앞 로봇을 가린다
   const drawn3d = drawnRobots();
