@@ -233,6 +233,37 @@ try {
   await evaluate("srfViz.host.toast('from a plugin')");
   assert.deepEqual(await evaluate("[document.querySelector('#toast').textContent, document.querySelector('#toast .toast').className]"), ['from a plugin', 'toast show']);
 
+  // <srf-time-chart>, <srf-attitude>
+  await evaluate(`(() => {
+    globalThis.holder = document.createElement('div');
+    holder.style.cssText = 'position:fixed;top:0;left:0;width:500px;height:300px;display:flex;z-index:9';
+    document.body.append(holder);
+    globalThis.chart = document.createElement('srf-time-chart');
+    holder.append(chart);
+    globalThis.phone = document.createElement('srf-attitude');
+    phone.style.cssText = 'flex:none;width:150px';
+    holder.append(phone);
+    document.body.append(chart.controls);
+    globalThis.cell = chart.cell({ title: ${JSON.stringify(NAME)}, unit: 'm', lines: [{ name: 'x', color: '#ff0000' }] });
+    globalThis.rare = chart.cell({ title: 'rare', optional: true, lines: [{ name: '', color: '#00ff00' }] });
+    globalThis.red = () => { const canvas = chart.querySelector('canvas'), { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height); let count = 0; for (let i = 0; i < data.length; i += 4) if (data[i] > 200 && data[i + 1] < 60) ++count; return count; };
+    for (let i = 0; i < 100; ++i) cell.push(1000 + i / 100, [Math.sin(i / 10)]);
+    chart.notice(${JSON.stringify(NAME)});
+    phone.set({ x: 0, y: 0, z: 0, w: 1 });
+  })()`);
+  await sleep(300);
+  assert.deepEqual(await evaluate("[red() > 20, chart.querySelector('b').textContent, [...chart.querySelectorAll('.tc-cell')].map((node) => node.hidden), chart.querySelector('.title').textContent, chart.querySelector('.tc-notice').textContent]"), [true, Math.sin(9.9).toFixed(2), [false, true], NAME, NAME]);
+  assert.deepEqual(await evaluate("[[...chart.controls.children].map(seen), [...chart.querySelectorAll('.tc-marks > div')].map(seen).slice(-2)]"), [['10 s', '30 s', '60 s', 'Pause'], ['-6 s', 'now']]);
+  await evaluate("chart.controls.children[0].click(); chart.controls.children[3].click()");
+  assert.deepEqual(await evaluate("[[...chart.controls.children].map((node) => node.getAttribute('aria-pressed')), seen(chart.controls.children[3]), [...chart.querySelectorAll('.tc-marks > div')].map(seen).slice(-2)]"), [['true', 'false', 'false', 'true'], 'Resume', ['-2 s', 'paused']]);
+  await evaluate("chart.notice(''); chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })); chart.controls.children[3].click(); rare.push(1001, [1])");
+  await sleep(200);
+  assert.deepEqual(await evaluate("[seen(chart.querySelector('.here')), chart.querySelector('.here').hidden, chart.querySelector('.tc-notice').checkVisibility(), chart.querySelectorAll('.tc-cell')[1].hidden]"), ['-0.1 s', false, false, false]);
+  await evaluate('chart.clear()');
+  await sleep(200);
+  assert.deepEqual(await evaluate("[red(), phone.querySelector('canvas').getAttribute('aria-label'), new Set(phone.querySelector('canvas').getContext('2d').getImageData(0, 0, phone.clientWidth, phone.clientHeight).data).size > 20]"), [0, 'Attitude of the device', true]);
+  await evaluate('chart.controls.remove(); holder.remove()');
+
   // <srf-diagnostics>
   await evaluate(`(() => {
     globalThis.view = document.createElement('srf-diagnostics');
@@ -263,5 +294,5 @@ try {
   await evaluate("(() => { try { new Function('1')(); } catch { /* swallowed, like in SWC */ } })()");  // the list above would have told
   await sleep(200);
   assert.ok(page.troubles.some((text) => text.includes('the script policy stopped eval')), 'nobody watches for eval');
-  console.log('parts: topic window, topic list, display list, view tabs, view tools, toast, diagnostics');
+  console.log('parts: topic window, topic list, display list, view tabs, view tools, toast, time chart, attitude, diagnostics');
 } finally { await page.close(); await server.stop(); }

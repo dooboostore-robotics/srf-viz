@@ -1,5 +1,5 @@
 #pragma once
-// 시간 축 하나를 같이 쓰는 선 그래프 여러 칸 (계산은 core/time_chart.hpp, 웹은 artifacts/web/src/plugin-parts/time_chart.ts — 같은 모습).
+// 시간 축 하나를 같이 쓰는 선 그래프 여러 칸 (계산은 core/time_chart.hpp, 웹은 artifacts/web/src/components/TimeChart.ts — 같은 모습).
 //   auto chart = std::make_shared<core::TimeChart>();            // 구독 콜백이 붙잡고 push 한다 (어느 스레드에서나)
 //   const auto cell = chart->add_cell({.title = "가속도", .unit = "m/s²", .lines = core::axis_lines()});
 //   auto* view = new TimeChartView(chart, tab);  toolbar->addWidget(view->controls());

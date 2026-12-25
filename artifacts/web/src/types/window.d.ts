@@ -15,8 +15,10 @@ declare global {
   }
 
   interface HTMLElementTagNameMap {
+    'srf-attitude': import('../components/Attitude.ts').Attitude;
     'srf-diagnostics': import('../components/Diagnostics.ts').Diagnostics;
     'srf-display-list': import('../components/DisplayList.ts').DisplayList;
+    'srf-time-chart': import('../components/TimeChart.ts').TimeChart;
     'srf-toast': import('../components/Toast.ts').Toast;
     'srf-topic-list': import('../components/TopicList.ts').TopicList;
     'srf-topic-picker': import('../components/TopicPicker.ts').TopicPicker;
