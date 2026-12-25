@@ -10,7 +10,7 @@
 flowchart LR
     R["srf-engine<br/>로봇의<br/>토픽과 서비스"]
     subgraph W["웹"]
-        G["게이트웨이<br/>srf_viz::web"] <-->|"HTTP, /ws"| B["브라우저의 페이지<br/>www/app.js"]
+        G["게이트웨이<br/>srf_viz::web"] <-->|"HTTP, /ws"| B["브라우저의 페이지<br/>artifacts/web/src/app.js"]
     end
     R <--> G
     R <--> Q["Qt 뷰어<br/>srf_viz::qt"]
@@ -25,7 +25,7 @@ flowchart LR
 |---|---|---|
 | core | `include/srf_viz/core`, `src/core` | 화면과 상관없는 것: 저장소, 명령, 지도 계산, 메뉴와 창의 규칙, 모델, 3D와 그래프 계산 |
 | 웹 게이트웨이 | `src/web`: `VizWeb`, `ContextLink`, `HttpServer`, `WebRpc` | 페이지를 내주고, 토픽을 WebSocket 프레임으로(거꾸로도), JSON RPC를 서비스 호출로 바꾼다. 그리지는 않는다 |
-| 웹 페이지 | `www/app.js`, `www/*.js` | 로봇마다 값을 갖고, 2D · 3D를 그리고, 플러그인에 `host` API를 준다 |
+| 웹 페이지 | `artifacts/web/src` | 로봇마다 값을 갖고, 2D · 3D를 그리고, 플러그인에 `host` API를 준다 |
 | Qt 뷰어 | `src/qt`: `Viz`, `VizWindow`, `VizModel`, `MapView2D`, `SceneView` | `VizModel`이 구독해서 마지막 값을 갖고, 화면들이 그것을 그린다 |
 | 터미널 뷰어 | `src/tui`: `App`, `Window`, `Page` | core의 저장소와 모델이 가진 것을 FTXUI로 그린다 |
 | 패널 | `plugins/diagnostics`, `plugins/apps` (웹 · Qt), `features/*` (터미널) | srf-viz에 딸려 오는 패널 |

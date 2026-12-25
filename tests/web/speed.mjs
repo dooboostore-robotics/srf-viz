@@ -13,7 +13,7 @@ const WATCH = `globalThis.seen = { long: [], first: 0 };
 new PerformanceObserver((list) => { for (const entry of list.getEntries()) seen.long.push(Math.round(entry.duration)); }).observe({ type: 'longtask', buffered: true });
 const look = setInterval(() => { if (document.querySelector('.view-tab.active')) { clearInterval(look); requestAnimationFrame(() => { seen.first = Math.round(performance.now()); }); } }, 10);`;
 let server;
-const launch = () => gateway(program, { server: play.server, www: new URL('../../www', import.meta.url).pathname, options: ['--security', 'off'] });
+const launch = () => gateway(program, { server: play.server, www: new URL('../../artifacts/web/dist', import.meta.url).pathname, options: ['--security', 'off'] });
 try {
   const first = [], long = [], bytes = [];
   for (let i = 0; i < 5; ++i) {

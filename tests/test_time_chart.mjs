@@ -1,9 +1,7 @@
-// 웹의 시간 축 그래프 계산 (www/plugins/time_chart.js) 이 C++ (core/time_chart.hpp, tests/core/test_time_chart.cpp) 와 같은 답인지. node 로 돌린다
+// 웹의 시간 축 그래프 계산 (artifacts/web/src/plugins/time_chart.ts) 이 C++ (core/time_chart.hpp, tests/core/test_time_chart.cpp) 와 같은 답인지. node 로 돌린다
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { TimeChartModel } from '../artifacts/web/src/plugins/time_chart.ts';
 
-const source = readFileSync(new URL('../www/plugins/time_chart.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '');  // util.js 는 화면만 쓴다
-const { TimeChartModel } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
 const chart = (cell, span = 10) => { const c = new TimeChartModel(); c.addCell({ title: 'a', unit: '', lines: [{ name: 'v' }], ...cell }); c.span = span; return c; };
 
 {  // 화면 폭으로 줄여도 봉우리가 남는다

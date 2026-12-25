@@ -118,8 +118,11 @@ if(SRF_BUILD_TESTS)
   target_link_libraries(srf_viz_core_tests PRIVATE srf_viz::core)
   add_test(NAME srf_viz_core_tests COMMAND srf_viz_core_tests)
   add_test(NAME srf_viz_translations COMMAND python3 ${srf_engine_SOURCE_DIR}/tools/check_translations.py ${CMAKE_CURRENT_SOURCE_DIR})
-  find_program(NODE_EXECUTABLE node)  # 웹의 상자 셈 (www/point_boxes.js) 도 같은 답인지. node 가 없으면 건너뛴다
+  find_program(NODE_EXECUTABLE node)  # 웹의 상자 셈 (artifacts/web/src/point_boxes.ts) 도 같은 답인지. TypeScript 를 바로 읽는 node (22.18 부터) 가 없으면 건너뛴다
   if(NODE_EXECUTABLE)
+    execute_process(COMMAND ${NODE_EXECUTABLE} -p process.features.typescript OUTPUT_VARIABLE node_reads_ts OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  endif()
+  if(node_reads_ts STREQUAL "strip" OR node_reads_ts STREQUAL "transform")
     add_test(NAME srf_viz_point_boxes_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_point_boxes.mjs)
     add_test(NAME srf_viz_fill_choice_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_fill_choice.mjs)
     add_test(NAME srf_viz_i18n_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_i18n.mjs)
@@ -225,7 +228,7 @@ if(SRF_BUILD_VIZ)
 endif()
 
 # ---------------------------------------------------------------------------
-# Web viewer gateway (srf_viz::web + srf_viz_web) — serves www/ and relays topics over WebSocket.
+# Web viewer gateway (srf_viz::web + srf_viz_web) — serves artifacts/web/dist and relays topics over WebSocket.
 if(SRF_BUILD_VIZ_WEB)
   find_package(Threads REQUIRED)
   add_library(srf_viz_web_core STATIC
@@ -240,7 +243,7 @@ if(SRF_BUILD_VIZ_WEB)
   add_library(srf_viz::web ALIAS srf_viz_web_core)
   target_include_directories(srf_viz_web_core PUBLIC ${SRF_VIZ_INCLUDE})
   target_link_libraries(srf_viz_web_core PUBLIC Threads::Threads srf_engine::srf_engine srf_viz::core)
-  target_compile_definitions(srf_viz_web_core PUBLIC SRF_VIZ_WEB_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/www")
+  target_compile_definitions(srf_viz_web_core PUBLIC SRF_VIZ_WEB_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/artifacts/web/dist")
   target_compile_options(srf_viz_web_core PRIVATE -Wall -Wextra -Wpedantic)
 
   # Core web viewer: the gateway with the built-in panels only.
@@ -267,7 +270,7 @@ if(SRF_BUILD_VIZ_WEB)
     add_subdirectory(${SRF_VIZ_WEB_PROJECT_DIR} ${CMAKE_CURRENT_BINARY_DIR}/web/project)
   endif()
   install(TARGETS srf_viz_web_core ARCHIVE DESTINATION lib)
-  install(DIRECTORY www/ DESTINATION share/srf/viz-web)
+  install(DIRECTORY artifacts/web/dist/ DESTINATION share/srf/viz-web)
 endif()
 
 # ---------------------------------------------------------------------------

@@ -1,10 +1,10 @@
-// The SWC elements of www/parts.js in a real Chrome, with a page made up here: node test_parts.mjs <srf_viz_web>
+// The SWC elements of artifacts/web/src in a real Chrome, with a page made up here: node test_parts.mjs <srf_viz_web>
 import assert from 'node:assert/strict';
 import { hasChrome, open, sleep } from './browser.mjs';
 import { gateway } from './gateway.mjs';
 
 if (!hasChrome()) { console.log('skipped: no Chrome'); process.exit(77); }
-const server = await gateway(process.argv[2], { www: new URL('../../www', import.meta.url).pathname });
+const server = await gateway(process.argv[2], { www: new URL('../../artifacts/web/dist', import.meta.url).pathname });
 const page = await open(server.url + '?lang=en&debug');
 const { evaluate } = page;
 const NAME = '<img src=x onerror=globalThis.ran=1>{{= globalThis.ran = 1 }}';  // names come from other programs

@@ -5,7 +5,7 @@
 지금 뷰어 셋이 어떻게 나뉘는지는 [architecture.md](architecture_KO.md), 쓰는 법은 [tui.md](tui_KO.md).
 
 srf-viz 의 **TUI (터미널)** 를 옛 CLI (Lv2_bee_Assignment tools/cli) 구조로 다시 세운 설계다. core (화면과 무관한 모델 · 표현 모델) 는 C++ 화면 누구나 쓸 수 있지만,
-**Qt · Web 은 기존 화면 (옛 Qt 창 · www/index.html) 을 그대로 쓰고** 기능은 웹을 기준으로 Qt 에 더한다 (2026-12-21 결정). 아래에서 Qt · Web 이 나오는 곳은 "같은 core 를 쓸 수 있다" 는 뜻일 뿐, 같은 화면 구조로 만든다는 뜻이 아니다.
+**Qt · Web 은 기존 화면 (옛 Qt 창 · artifacts/web) 을 그대로 쓰고** 기능은 웹을 기준으로 Qt 에 더한다 (2026-12-21 결정). 아래에서 Qt · Web 이 나오는 곳은 "같은 core 를 쓸 수 있다" 는 뜻일 뿐, 같은 화면 구조로 만든다는 뜻이 아니다.
 세 화면은 같은 클래스 이름과 같은 책임을 갖고, 같은 키 규약과 같은 흐름 규약을 따른다. 그리는 방법만 다르다.
 
 모델로 삼은 것: 운영자 CLI (visualkhh/Lv2_bee_Assignment `lv2_module6/tools/cli`) 의 Component · Window · Bar · State · Dialog · View · Page · Menu · StateStore · Bus 구조.
@@ -30,7 +30,7 @@ srf-viz 의 **TUI (터미널)** 를 옛 CLI (Lv2_bee_Assignment tools/cli) 구�
 ├──────────────────────────────────────────────────────────────────────────┤
 │ 플러그인 (각 라이브러리 viz/)  Plugin::install(App&) — Page · State · Layer · Tool │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ 프레임워크 (화면마다)  srf_viz::tui · srf_viz::qt · www/js                 │
+│ 프레임워크 (화면마다)  srf_viz::tui · srf_viz::qt · web page               │
 │   App · Ui · Window · Component · Bar/MenuBar/StateBar/State · HintBar     │
 │   Dialog/InputDialog/ConfirmDialog/PagerDialog/BusyDialog/FormDialog/...   │
 │   Page/Menu · MenuItem/ActionItem/GoMenu/ToggleItem/InfoItem              │
@@ -46,7 +46,7 @@ srf-viz 의 **TUI (터미널)** 를 옛 CLI (Lv2_bee_Assignment tools/cli) 구�
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-Web 은 기존 www/app.js · 게이트웨이 (C++ `srf_viz::web`) 를 그대로 쓴다.
+Web 은 기존 웹 화면 (`artifacts/web`) · 게이트웨이 (C++ `srf_viz::web`) 를 그대로 쓴다.
 
 ## 3. 공용 클래스 (core)
 
@@ -155,7 +155,7 @@ class NavigationPlugin final : public tui::Plugin {
 그 클래스만 쓰는 작은 값 구조체 (Spec · Options · Item · Event) 는 그 클래스 파일에 같이 둔다.
 `layers.hpp` · `tools.hpp` 처럼 여러 헤더를 한 번에 include 하는 **모음 헤더**만 예외다 (클래스를 정의하지 않는다).
 
-> 범위: 이 객체 모델 (Component · Window · Dialog · Page …) 로 다시 짠 것은 **TUI** 다. Qt · Web 은 옛 화면 (옛 Qt 창 · www/index.html) 모양을 그대로 쓴다.
+> 범위: 이 객체 모델 (Component · Window · Dialog · Page …) 로 다시 짠 것은 **TUI** 다. Qt · Web 은 옛 화면 (옛 Qt 창 · artifacts/web) 모양을 그대로 쓴다.
 > 화면 모양과 무관한 규칙 (창 키 처리 · 메뉴 이동 · 화면 틀 키 나누기 · 플러그인 등록부) 은 `core/presentation` 에 있어, 다른 화면이 같은 규칙을 쓸 때 그대로 가져다 쓴다.
 
 ```text

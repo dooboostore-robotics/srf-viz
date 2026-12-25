@@ -1,6 +1,6 @@
-// www/hole_fill.js 시험 (node): tests/core/test_hole_fill.cpp 와 같은 물음 · 같은 답.
+// artifacts/web/src/hole_fill.ts 시험 (node): tests/core/test_hole_fill.cpp 와 같은 물음 · 같은 답.
 import assert from 'node:assert/strict';
-import { fillHoles } from '../www/hole_fill.js';
+import { fillHoles } from '../artifacts/web/src/hole_fill.ts';
 
 // 1 cm 격자에 4 cm 구멍 · 20 cm 구멍 · 떨어진 조각 (둘레는 작지만 구멍이 아니다). split: 블록처럼 넷으로 나눠 꼭짓점을 따로 두고 0.012 mm 까지 흔든다
 // fins: 작은 구멍의 네 귀에 세운 삼각형 — 한 모서리를 셋이 쓴다. 그리고 있는 삼각형 하나를 뒤집어 한 번 더: 그 둘레를 또 덮으면 안 된다. rough: 높이를 2 cm 까지 흔든다

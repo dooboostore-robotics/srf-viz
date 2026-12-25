@@ -1,6 +1,6 @@
-// www/point_boxes.js 시험 (node): tests/core/test_point_boxes.cpp 와 같은 물음 · 같은 답.
+// artifacts/web/src/point_boxes.ts 시험 (node): tests/core/test_point_boxes.cpp 와 같은 물음 · 같은 답.
 import assert from 'node:assert/strict';
-import { pointBoxes } from '../www/point_boxes.js';
+import { pointBoxes } from '../artifacts/web/src/point_boxes.ts';
 
 const cloud = (points) => ({ xyz: new Float32Array(points.flatMap((p) => p.slice(0, 3))), color: new Uint8Array(points.flatMap((p) => p[3] || [128, 128, 128])), count: points.length });
 const floor = (step) => Array.from({ length: 1600 }, (_, i) => {

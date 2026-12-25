@@ -5,7 +5,7 @@ English · [한국어](tui-design_KO.md)
 How the three viewers are split today: [architecture.md](architecture.md). How to use this one: [tui.md](tui.md).
 
 This is the design that rebuilt the **TUI (terminal)** of srf-viz on the structure of an older CLI (Lv2_bee_Assignment tools/cli). Any C++ screen can use core (models and presentation models that know no screen), but
-**Qt and Web keep their existing screens (the old Qt window · www/index.html)**, and Qt gains features with the web viewer as the reference (decided 2026-12-21). Where Qt or Web appears below, it only means "it can use the same core", not that it is built with the same screen structure.
+**Qt and Web keep their existing screens (the old Qt window · artifacts/web)**, and Qt gains features with the web viewer as the reference (decided 2026-12-21). Where Qt or Web appears below, it only means "it can use the same core", not that it is built with the same screen structure.
 The three screens have the same class names with the same responsibilities, and follow the same key and flow conventions. Only the drawing differs.
 
 Modelled on: the Component · Window · Bar · State · Dialog · View · Page · Menu · StateStore · Bus structure of an operator CLI (visualkhh/Lv2_bee_Assignment `lv2_module6/tools/cli`).
@@ -31,7 +31,7 @@ Modelled on: the Component · Window · Bar · State · Dialog · View · Page �
 │ Plugins (viz/ of each library)  Plugin::install(App&)                    │
 │   Page · State · Layer · Tool                                            │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ Framework (per screen)  srf_viz::tui · srf_viz::qt · www/js              │
+│ Framework (per screen)  srf_viz::tui · srf_viz::qt · web page            │
 │   App · Ui · Window · Component · Bar/MenuBar/StateBar/State · HintBar   │
 │   Dialog/InputDialog/ConfirmDialog/PagerDialog/BusyDialog/FormDialog/... │
 │   Page/Menu · MenuItem/ActionItem/GoMenu/ToggleItem/InfoItem             │
@@ -47,7 +47,7 @@ Modelled on: the Component · Window · Bar · State · Dialog · View · Page �
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-Web uses the existing www/app.js and gateway (C++ `srf_viz::web`) as they are.
+Web uses the existing web page (`artifacts/web`) and gateway (C++ `srf_viz::web`) as they are.
 
 ## 3. Shared classes (core)
 
@@ -156,7 +156,7 @@ The model holds the subscriptions, commands and math; the screen side holds only
 Small value structs used only by that class (Spec · Options · Item · Event) stay in its file.
 The only exception is an **umbrella header** that includes several headers at once, such as `layers.hpp` · `tools.hpp` (it defines no class).
 
-> Scope: what was rewritten with this object model (Component · Window · Dialog · Page …) is the **TUI**. Qt and Web keep the look of the old screens (the old Qt window · www/index.html).
+> Scope: what was rewritten with this object model (Component · Window · Dialog · Page …) is the **TUI**. Qt and Web keep the look of the old screens (the old Qt window · artifacts/web).
 > Rules that do not depend on the look (dialog keys · menu movement · key dispatch of the frame · plugin registry) are in `core/presentation`, ready for another screen that needs the same rules.
 
 ```text

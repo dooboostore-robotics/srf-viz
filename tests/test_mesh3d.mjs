@@ -1,6 +1,6 @@
-// www/mesh3d.js 시험 (node): nvblox_msgs/Mesh 의 바이트 풀기 (배치는 srf-engine src/net/topic_codec.cpp) · 블록 바꾸기. C++ 쪽은 tests/core/test_block_mesh.cpp
+// artifacts/web/src/mesh3d.ts 시험 (node): nvblox_msgs/Mesh 의 바이트 풀기 (배치는 srf-engine src/net/topic_codec.cpp) · 블록 바꾸기. C++ 쪽은 tests/core/test_block_mesh.cpp
 import assert from 'node:assert/strict';
-import { BlockMesh, decodeMesh } from '../www/mesh3d.js';
+import { BlockMesh, decodeMesh } from '../artifacts/web/src/mesh3d.ts';
 
 const reader = (bytes) => {  // app.js 의 Reader 와 같은 모양
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

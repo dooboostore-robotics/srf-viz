@@ -1,6 +1,6 @@
-// www/splats3d.js 시험 (node, WebGL 없이): 메시지를 배열로 · 빈 것 · 묶기 · 차례 · 3D 화면의 카메라와 같은 자리
+// artifacts/web/src/splats3d.ts 시험 (node, WebGL 없이): 메시지를 배열로 · 빈 것 · 묶기 · 차례 · 3D 화면의 카메라와 같은 자리
 import assert from 'node:assert/strict';
-import { SplatCloud, decodeSplats, orbitPose, packSplats, sortSplats, strideOf } from '../www/splats3d.js';
+import { SplatCloud, decodeSplats, orbitPose, packSplats, sortSplats, strideOf } from '../artifacts/web/src/splats3d.ts';
 
 const names = ['x', 'y', 'z', 'nx', 'f_dc_0', 'f_dc_1', 'f_dc_2', ...Array.from({ length: 9 }, (_, k) => 'f_rest_' + k), 'opacity', 'scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3'];
 const part = (rows) => ({ header: { stamp: 1, frame: 'map' }, width: rows.length, height: 1, fields: names.map((name, k) => ({ name, offset: k * 4, datatype: 7 })), point_step: names.length * 4, is_bigendian: false, data: new Uint8Array(new Float32Array(rows.flat()).buffer) });

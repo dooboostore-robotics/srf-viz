@@ -49,7 +49,7 @@ export async function open(url, { width = 1280, height = 800, before = '', files
   for (const domain of ['Runtime', 'Log', 'Page', 'Network']) await send(`${domain}.enable`);
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 800 });
   if (Object.keys(files).length) await send('Fetch.enable', { patterns: Object.keys(files).map((path) => ({ urlPattern: '*' + path })) });
-  // what the script policy stops is a trouble also when the caller swallows the error: www/parts.js holds SWC functions with new Function that our elements must not reach
+  // what the script policy stops is a trouble also when the caller swallows the error: app.js holds SWC functions with new Function that our elements must not reach
   const watch = "addEventListener('securitypolicyviolation', (event) => console.error('the script policy stopped ' + event.blockedURI + ' at ' + event.sourceFile + ':' + event.lineNumber));";
   await send('Page.addScriptToEvaluateOnNewDocument', { source: watch + before });
   await send('Page.navigate', { url });

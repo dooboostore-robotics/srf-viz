@@ -1,9 +1,6 @@
-// URDF 메시 단순화 (www/urdf_mesh.js): 작은 부품이 사라지지 않고, 큰 메시는 줄고, 깨진 파일은 까닭을 낸다. node 로 돌린다
+// URDF 메시 단순화 (artifacts/web/src/urdf_mesh.ts): 작은 부품이 사라지지 않고, 큰 메시는 줄고, 깨진 파일은 까닭을 낸다. node 로 돌린다
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-
-const source = readFileSync(new URL('../www/urdf_mesh.js', import.meta.url), 'utf8');
-const { parseStl, shapeTriangles, visualColor } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+import { parseStl, shapeTriangles, visualColor } from '../artifacts/web/src/urdf_mesh.ts';
 
 function stl(triangles) {
   const view = new DataView(new ArrayBuffer(84 + triangles.length * 50));

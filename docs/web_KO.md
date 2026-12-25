@@ -57,7 +57,7 @@ cmake --build build --target srf_viz_web -j 4
 | `--config APP_YAML` | — | `network` 칸이 있는 app.yaml: `key_file`, `servers`, `apps`, 그리고 `clients`에 `--peer-port`로 붙을 수 있는 App들 |
 | `--port PORT` | `8080` | 웹 서버 포트 (1–65535) |
 | `--bind ADDRESS` | `127.0.0.1` | 들을 IPv4 주소. 기본은 이 PC뿐이다. `0.0.0.0`이면 다른 기기에도 열리고, 그 기기는 PIN을 넣어야 한다 |
-| `--www DIR` | 소스 트리의 `www/` | 정적 파일 폴더 (설치했으면 `share/srf/viz-web`) |
+| `--www DIR` | 소스 트리의 `artifacts/web/dist/` | 정적 파일 폴더 (설치했으면 `share/srf/viz-web`) |
 | `--peer-port PORT` | `0` (끔) | 다른 srf 앱(예: object-detector)이 이 게이트웨이를 거쳐 붙는 peer 포트. 로봇 연결을 하나 더 만들지 않고 로봇의 토픽, 서비스, 액션에 닿는다 |
 | `--lang en\|ko` | 시스템 언어 | 터미널에 찍는 글의 언어 (`LC_ALL`, `LC_MESSAGES`, `LANG`. 한국어가 아니면 영어) |
 | `-h`, `--help` | | 사용법 |
@@ -106,7 +106,7 @@ cmake --build build --target srf_viz_web -j 4
 
 ### 주소에 보이는 것이 담긴다
 
-화면에서 고른 것은 모두 query에 있다(`www/url_state.js`, 플러그인은 `host.urlState`). 그래서 새로 고치거나 같은 링크를 다른 브라우저에서 열어도 같은 화면이 나온다. 기본값과 다른 것만 적는다. 여러 개를 고른 것은 이름을 되풀이한다: `targets=pak&targets=pa23`. query가 하나라도 있는 링크는 그대로 받아들인다: 적혀 있지 않은 것은 기본값이다. query 없는 주소는 이 브라우저가 마지막에 보던 것을 연다(`localStorage` 항목 하나, `srf.view`). `replaceState`를 쓰므로 뒤로 가기는 여전히 페이지를 떠난다.
+화면에서 고른 것은 모두 query에 있다(`artifacts/web/src/url_state.ts`, 플러그인은 `host.urlState`). 그래서 새로 고치거나 같은 링크를 다른 브라우저에서 열어도 같은 화면이 나온다. 기본값과 다른 것만 적는다. 여러 개를 고른 것은 이름을 되풀이한다: `targets=pak&targets=pa23`. query가 하나라도 있는 링크는 그대로 받아들인다: 적혀 있지 않은 것은 기본값이다. query 없는 주소는 이 브라우저가 마지막에 보던 것을 연다(`localStorage` 항목 하나, `srf.view`). `replaceState`를 쓰므로 뒤로 가기는 여전히 페이지를 떠난다.
 
 | 이름 | 담는 것 |
 |---|---|
@@ -335,11 +335,11 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 
 `draw3d` 안에서 `info.robot`은 지금 그리는 로봇의 표시이고, `info.drawPoints(points)`는 많은 점을 GPU(WebGL)로 그린다. `points = {key, xyz: Float32Array, color: Uint8Array, channels: 3|4, count, frame: {x, y, z, yaw}, size: [k, min, max], solid}`다. `key`는 플러그인의 버퍼마다 하나뿐인 이름이고, 점 크기는 `clamp(k / depth, min, max)` px이며, 앞의 `solid`개 뒤의 점은 흐릿하고 비치는 안개처럼 그린다. WebGL을 쓸 수 없으면 `false`를 돌려주므로 그때는 플러그인이 Canvas 2D로 그려야 한다.
 
-`points`의 다른 필드: `style: 'Boxes'`(기본 `'Points'`, RViz PointCloud2 표시의 말)는 칸마다 음영을 넣은 정육면체를 채우고 `boxSize`가 그 한 변(m)이다(0 = 저절로: 틈이 생기지 않는 가장 작은 칸. `PointCloud2`에는 칸 크기가 들어 있지 않기 때문이다). `style: 'Voxels'`는 같은 칸을, 화면에서 3 px보다 넓은 것마다 가는 테두리를 둘러 그린다. `minPoints`(두 스타일 모두, 기본 1)는 점이 그만큼 이상인 칸만 남긴다. 점은 어느 칸이 찼는지만 말한다: 그리지 않은 칸은 비었을 수도, 한 번도 보지 못했을 수도 있다. 상자나 복셀이면 `{size}`, 곧 쓴 한 변의 길이를 돌려준다. 칸은 배열이 바뀔 때 Web Worker(`www/point_boxes.js`)에서 만들고, 처음 것이 준비될 때까지는 점을 보여 준다. 이웃이 없는 면만 남기고, 면이 300만 개를 넘으면 칸을 두 배로 키운다. 새 메시지일 때만 새 배열을 넘긴다.
+`points`의 다른 필드: `style: 'Boxes'`(기본 `'Points'`, RViz PointCloud2 표시의 말)는 칸마다 음영을 넣은 정육면체를 채우고 `boxSize`가 그 한 변(m)이다(0 = 저절로: 틈이 생기지 않는 가장 작은 칸. `PointCloud2`에는 칸 크기가 들어 있지 않기 때문이다). `style: 'Voxels'`는 같은 칸을, 화면에서 3 px보다 넓은 것마다 가는 테두리를 둘러 그린다. `minPoints`(두 스타일 모두, 기본 1)는 점이 그만큼 이상인 칸만 남긴다. 점은 어느 칸이 찼는지만 말한다: 그리지 않은 칸은 비었을 수도, 한 번도 보지 못했을 수도 있다. 상자나 복셀이면 `{size}`, 곧 쓴 한 변의 길이를 돌려준다. 칸은 배열이 바뀔 때 Web Worker(`artifacts/web/src/point_boxes.ts`)에서 만들고, 처음 것이 준비될 때까지는 점을 보여 준다. 이웃이 없는 면만 남기고, 면이 300만 개를 넘으면 칸을 두 배로 키운다. 새 메시지일 때만 새 배열을 넘긴다.
 
 자기 canvas와 카메라가 있는 플러그인 탭도 같은 그리기를 부른다: `import { drawPoints, decodeCloud } from '../points3d.js'`, 그다음 `drawPoints(context2d, points, {camera: {yaw, pitch, distance, tx, ty, tz}, width, height})`. `decodeCloud(message)`는 `PointCloud2`를 `[점, 불러온 것으로 표시된 점]`으로 바꾼다.
 
-메시(`nvblox_msgs/Mesh`, kind 24: 바뀐 블록만)도 같은 식이다: `import { BlockMesh, drawMesh } from '../mesh3d.js'`, `onTopic` 콜백에서 `mesh.apply(message)`, 그다음 `drawMesh(context2d, mesh, info, { frame, live, loaded })`. `false` = WebGL 없음, 대신 점을 그리고 그렇다고 알린다. 구독한 뒤 `mesh.waitWhole()`을 부르고, 내는 쪽에 메시 전체를 달라고 해서(`host.rpc('map/get_mesh', { topic })`, 답은 푼 메시지이고 이 브라우저에만 온다) `mesh.applyWhole(answer)`에 준다: 그 사이 온 메시지는 갖고 있다가 답보다 새것이면 적용한다. `apply`와 `applyWhole`은 메시지를 하나 잃었으면(`seq`가 건너뜀) `false`를 준다: 다시 달라고 한다. `qos: 'keep_all'`로, 메시를 보여 주는 동안만 구독한다 — 구독자가 없으면 내는 쪽이 만들지 않는다. `mesh.fill(diameter)`는 이 지름(m, `0` = 받은 그대로)까지의 남은 구멍을 Web Worker(`www/hole_fill.js`)에서 메워 메시와 함께 그린다. 몇 번이고 불러도 되고, `mesh.holes`가 메운 수다(일하는 동안 `null`). 규칙은 reconstruction 노드의 것이다: 구멍을 둘러싼 공이 지름보다 작고, 넓이가 가장 작게, 변은 많아야 1000개. 더한 삼각형의 약 7 %는 이미 있는 면의 뒷면에 놓인다(지도 둘에서 쟀다).
+메시(`nvblox_msgs/Mesh`, kind 24: 바뀐 블록만)도 같은 식이다: `import { BlockMesh, drawMesh } from '../mesh3d.js'`, `onTopic` 콜백에서 `mesh.apply(message)`, 그다음 `drawMesh(context2d, mesh, info, { frame, live, loaded })`. `false` = WebGL 없음, 대신 점을 그리고 그렇다고 알린다. 구독한 뒤 `mesh.waitWhole()`을 부르고, 내는 쪽에 메시 전체를 달라고 해서(`host.rpc('map/get_mesh', { topic })`, 답은 푼 메시지이고 이 브라우저에만 온다) `mesh.applyWhole(answer)`에 준다: 그 사이 온 메시지는 갖고 있다가 답보다 새것이면 적용한다. `apply`와 `applyWhole`은 메시지를 하나 잃었으면(`seq`가 건너뜀) `false`를 준다: 다시 달라고 한다. `qos: 'keep_all'`로, 메시를 보여 주는 동안만 구독한다 — 구독자가 없으면 내는 쪽이 만들지 않는다. `mesh.fill(diameter)`는 이 지름(m, `0` = 받은 그대로)까지의 남은 구멍을 Web Worker(`artifacts/web/src/hole_fill.ts`)에서 메워 메시와 함께 그린다. 몇 번이고 불러도 되고, `mesh.holes`가 메운 수다(일하는 동안 `null`). 규칙은 reconstruction 노드의 것이다: 구멍을 둘러싼 공이 지름보다 작고, 넓이가 가장 작게, 변은 많아야 1000개. 더한 삼각형의 약 7 %는 이미 있는 면의 뒷면에 놓인다(지도 둘에서 쟀다).
 
 `import { topicPicker } from './topic_picker.js'`는 토픽을 고르는 패널 한 줄이다(RViz의 Topic 칸): `topicPicker(body, host, { label, type: 'sensor_msgs/Imu', kind: 5, topic: 'imu/data', key: 'iphone.imu', qos, onMessage, onChange, allOrigins, watch })` → `{ topic, available, choose(name), ready() }`. 목록에는 기준 로봇이 내는 그 타입의 토픽이 있고, 아무 이름이나 칠 수도 있다. 고른 것은 주소(`topic.<key>`)에 남고 기본 `topic`을 이긴다. 지금 아무도 내지 않는 토픽이면 그렇다고 나온다. `onMessage`는 늘 고른 토픽을 받는다. `listening: false`와 `picker.listen(true / false)`를 쓰면 필요한 동안만 받는다(큰 토픽). `qos: 'latched'`면 그 토픽은 `on_demand`가 된다.
 
@@ -408,7 +408,7 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 - 페이지는 `Content-Security-Policy: script-src 'self'` 와 함께 나간다: 이 게이트웨이가 내주는 `.js` 파일만 돈다. HTML 글 안의 `<script>` · `onclick="…"`, `eval`, `new Function` 은 돌지 않으니, 바깥에서 온 글(앱 이름, 토픽 이름)이 프로그램이 될 수 없다. `addEventListener` 와 `textContent` 를 쓴다. Worker 는 `blob:` 로도 만들 수 있다.
 - `tests/web/host_names.json` 에 host 객체의 이름이 있다. 하나라도 없어지면 진짜 Chrome 으로 도는 시험(`ctest` 의 `srf_viz_web_host`, Chrome 이 없으면 건너뜀)이 떨어진다. 이름을 더한 뒤에는 `node tests/web/test_host.mjs <srf_viz_web> --write`.
 - 화면 자체를 고치기 전과 뒤에, 녹화 하나로: `tests/web/inventory.mjs` 는 모든 뷰와 탭의 글 · 도움말 · 단추를(영어, 한국어, 넓은 화면, 휴대폰) 적고 없어진 것을 알려 준다. `tests/web/speed.mjs` 는 첫 그림까지의 시간과 3D 의 초당 그림 수를 잰다.
-- 화면의 일부는 TypeScript 로 쓴 SWC 요소다: `web/src/*.ts` → `web/build.sh` → `www/parts.js` (저장소에 넣어 둔다). 뷰어를 빌드하고 쓰는 데는 Node 가 필요 없고, `web/src` 를 고칠 때만 필요하다. 빌드를 잊으면 `ctest` 의 `srf_viz_web_built` 가 떨어진다. 두 가지를 합친 뒤에는 `parts.js` 를 손으로 합치지 말고 다시 빌드한다. 플러그인은 지금처럼 보통 `.js` 파일이다.
+- 화면은 `artifacts/web` 에서 만든다: `src/` (TypeScript, SWC 요소와 `index.html`) 와 `assets/` (`style.css`, `pin.html`, `vendor/`) → `build.sh` → `dist/`. `dist/` 는 저장소에 넣어 두며 뷰어가 내주는 폴더는 이것뿐이다. 뷰어를 빌드하고 쓰는 데는 Node 가 필요 없고, `src` 나 `assets` 를 고칠 때만 필요하다. 빌드를 잊으면 `ctest` 의 `srf_viz_web_built` 가 떨어진다. 두 가지를 합친 뒤에는 `dist` 를 손으로 합치지 말고 다시 빌드한다. 플러그인이 import 하는 모듈의 주소는 그대로다 (`/i18n.js`, `/mesh3d.js`, `/plugins/util.js` …). 프로젝트의 플러그인은 지금처럼 보통 `.js` 파일이다.
 
 ## 주의할 점과 한계
 
@@ -431,5 +431,5 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 - [`src/web/main.cpp`](../src/web/main.cpp) — `srf_viz_web`
 - [`include/srf_viz/web/`](../include/srf_viz/web/) — `viz_web.hpp` (VizWeb, VizWebOptions), `viz_web_cli.hpp`, `viz_web_plugins.hpp`, `context_link.hpp`, `web_rpc.hpp`, `http_server.hpp`, `web_auth.hpp` (PIN, 세션, Host / Origin 검사), `websocket.hpp`
 - [`src/web/`](../src/web/) — 구현 (`viz_web.cpp` 기본 토픽 목록, `web_rpc.cpp` 기본 RPC, `http_server.cpp` 갖고 있기와 솎기)
-- [`www/`](../www/) — `index.html`, `app.js` (host API), `parts.js` ([`web/`](../web/) 로 만든 것), `style.css`, `pin.html` (들어오기 전에 내주는 단 하나의 파일), `plugins/*.js`
+- [`artifacts/web/`](../artifacts/web/) — `src/app.js` (host API), `src/plugins/*.ts` (플러그인이 같이 쓰는 부품), `src/index.html`, `assets/pin.html` (들어오기 전에 내주는 단 하나의 파일), `dist/` (만든 것)
 - [`net_protocol.hpp`](https://github.com/dooboostore-robotics/srf-engine/blob/main/include/srf_engine/net/net_protocol.hpp) (srf-engine) — 프레임 종류와 kind 번호

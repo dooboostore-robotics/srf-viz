@@ -1,6 +1,6 @@
 #pragma once
 // 색 점 묶음을 보는 독립 3D 위젯 (자기 궤도 카메라): RViz PointCloud2 의 Style — Points (점) · Boxes (칸을 꽉 채운 상자) — 와 Size (m), 그리고 Voxels (고른 크기의 칸 + 테두리, 점이 Min points 개 이상인 칸만).
-// 왼쪽 끌기 = 돌리기, 오른쪽 · Shift 끌기 = 옮기기, 휠 = 확대. CPU 로 그린다 (core/point_boxes.hpp). 웹은 www/points3d.js.
+// 왼쪽 끌기 = 돌리기, 오른쪽 · Shift 끌기 = 옮기기, 휠 = 확대. CPU 로 그린다 (core/point_boxes.hpp). 웹은 artifacts/web/src/points3d.ts.
 #include <QImage>
 #include <QMap>
 #include <QMatrix4x4>

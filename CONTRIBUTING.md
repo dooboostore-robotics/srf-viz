@@ -42,7 +42,7 @@ Each viewer can be switched off: `-DSRF_BUILD_VIZ=OFF` (Qt), `-DSRF_BUILD_VIZ_WE
 `-DSRF_BUILD_VIZ_TUI=OFF` (terminal). The tests are `srf_viz_core_tests`, `srf_viz_qt_tests`,
 `srf_viz_web_tests` and `srf_viz_tui_tests` (each viewer's are built with it), and `tests/test_*.mjs` for the web viewer's
 JavaScript, run with `node` when CMake finds it.
-For changes to the web viewer (`www/`), describe in the PR which browsers you checked.
+For changes to the web viewer (`artifacts/web/`), describe in the PR which browsers you checked.
 
 The core, Qt and terminal tests use the small framework in `tests/support/check.hpp`: write a test with
 `TEST(name) { ... }` and check with `CHECK(...)`. `tests/test_web.cpp` uses plain `assert`. Tests are

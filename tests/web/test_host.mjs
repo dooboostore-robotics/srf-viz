@@ -7,7 +7,7 @@ import { hasChrome, open, sleep } from './browser.mjs';
 import { gateway } from './gateway.mjs';
 
 if (!hasChrome()) { console.log('skipped: no Chrome'); process.exit(77); }
-const NAMES = new URL('./host_names.json', import.meta.url), WWW = new URL('../../www', import.meta.url).pathname;
+const NAMES = new URL('./host_names.json', import.meta.url), WWW = new URL('../../artifacts/web/dist', import.meta.url).pathname;
 
 // The probe is an ordinary plugin
 const PROBE = `

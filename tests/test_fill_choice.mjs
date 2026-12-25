@@ -1,6 +1,6 @@
-// www/plugins/fill_choice.js 시험 (node): C++ core/fill_choice.hpp 와 같은 답 (tests/core/test_fill_choice.cpp)
+// artifacts/web/src/plugins/fill_choice.ts 시험 (node): C++ core/fill_choice.hpp 와 같은 답 (tests/core/test_fill_choice.cpp)
 import assert from 'node:assert/strict';
-import { FillChoice, diameterOf } from '../www/plugins/fill_choice.js';
+import { FillChoice, diameterOf } from '../artifacts/web/src/plugins/fill_choice.ts';
 
 const labels = (fill) => fill.choices().map(([, label]) => label);
 const fill = new FillChoice();

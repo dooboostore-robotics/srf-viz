@@ -74,7 +74,7 @@ async function fresh(program, recording, options) {
   const play = await replay(recording, '--start-paused');
   let server;
   try {
-    server = await gateway(program, { server: play.server, www: new URL('../../www', import.meta.url).pathname, options: ['--security', 'off'] });
+    server = await gateway(program, { server: play.server, www: new URL('../../artifacts/web/dist', import.meta.url).pathname, options: ['--security', 'off'] });
     return await inventory(server.url, options);
   } finally { await server?.stop(); play.stop(); }
 }

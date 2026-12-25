@@ -267,7 +267,7 @@ Examples: [docs/web.md › Building a project gateway](docs/web.md#building-a-pr
 
 The Qt and web viewers draw URDF meshes given as `package://<package>/<path>`, found as `packages[<package>]/<path>` in the viz App's own table (`Context::Options::packages`, which the App fills from its app.yaml with `srf_engine::AppConfig::load(path).packages()`). The web viewer fetches them from `GET /package/<package>/<path>`; paths that leave the package folder are refused. Nothing is read from the environment.
 
-The 2D map, the 3D view and the MoveIt view draw the same thing: for every `<visual>` its mesh (binary STL), or its box / cylinder / sphere (`qt/robot_model.hpp`; web: `host.urdfVisuals()`, `www/urdf_mesh.js`). Its colour is the `<material>` colour of the URDF, else one by link name (wheel, lidar, camera, body), a little brighter. A mesh that can't be read is replaced by the collision shapes of its link (a 3 cm box if it has none), and one line says which file and why: at the bottom of the view in Qt, at the top on the web, where a click tries again. The 3D and MoveIt views draw the mesh as it is (on a 2 mm grid above 20,000 triangles; web: WebGL, Qt: the CPU painter of the 3D map). The 2D map, and a browser without WebGL, use a coarse copy: a 12 mm grid, finer for small parts (down to 3 mm) as long as the part stays under 900 triangles. Collision shapes appear only with the Collision button.
+The 2D map, the 3D view and the MoveIt view draw the same thing: for every `<visual>` its mesh (binary STL), or its box / cylinder / sphere (`qt/robot_model.hpp`; web: `host.urdfVisuals()`, `artifacts/web/src/urdf_mesh.ts`). Its colour is the `<material>` colour of the URDF, else one by link name (wheel, lidar, camera, body), a little brighter. A mesh that can't be read is replaced by the collision shapes of its link (a 3 cm box if it has none), and one line says which file and why: at the bottom of the view in Qt, at the top on the web, where a click tries again. The 3D and MoveIt views draw the mesh as it is (on a 2 mm grid above 20,000 triangles; web: WebGL, Qt: the CPU painter of the 3D map). The 2D map, and a browser without WebGL, use a coarse copy: a 12 mm grid, finer for small parts (down to 3 mm) as long as the part stays under 900 triangles. Collision shapes appear only with the Collision button.
 
 ## Layout
 
@@ -277,7 +277,7 @@ include/srf_viz/web/    web viewer gateway headers (srf_viz::web)
 include/srf_viz/tui/    terminal viewer headers (srf_viz::tui; default features in features/ → srf_viz::features_tui)
 src/qt/  src/web/  src/tui/      implementation and the stand-alone viewer executables (main.cpp); built-in Qt panels in src/qt/plugins/; terminal features in features/<name>/tui
 plugins/<name>/                 Qt · web panels: qt/, web/ (+ shared model); now plugins/diagnostics/, plugins/apps/
-www/                    web viewer page: index.html, app.js (host API), style.css, plugins/*.js, vendor/
+artifacts/web/          web viewer page: src/ (TypeScript, index.html) + assets/ (style.css, pin.html, vendor/) → build.sh → dist/, what the viewer serves
 tests/                  unit tests
 docs/                   architecture.md · tui-design.md · qt-plugins.md · web.md · tui.md · images/
 ```

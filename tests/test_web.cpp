@@ -219,7 +219,7 @@ void only_the_pin_page_is_served_before_login() {
   const std::string phone = "Host: " + address + "\r\n";
   const std::string upgrade = "Upgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n";
   const auto starts = [](const std::string& text, const std::string& head) { return text.rfind("HTTP/1.1 " + head, 0) == 0; };
-  const std::vector<std::string> closed{"/app.js", "/parts.js", "/style.css", "/plugins.json", "/lang/ko.json", "/builtin_views.json", "/package/demo/app.js", "/ws", "/none", "/pin.html"};
+  const std::vector<std::string> closed{"/app.js", "/build.json", "/style.css", "/plugins.json", "/lang/ko.json", "/builtin_views.json", "/package/demo/app.js", "/ws", "/none", "/pin.html"};
 
   for (const auto& path : closed) assert(starts(http(port, "GET " + path, phone), "401"));
   assert(starts(http(port, "GET /ws", phone + upgrade), "401"));
