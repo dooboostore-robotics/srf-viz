@@ -187,7 +187,7 @@ class Reformatter {
     if (!object && shorten_ && count > 32) {
       out += ',';
       newline(out, depth + 1);
-      out += "\"" + i18n::text("… %s in total", with_commas(count).c_str()) + "\"";
+      out += "\"" + i18n::text("srf-viz.common.in_total", with_commas(count).c_str()) + "\"";
     }
     newline(out, depth);
     out += close;
@@ -202,8 +202,8 @@ class Reformatter {
 }  // namespace
 
 std::string echo_text(const std::optional<std::string>& json, bool decodable, std::size_t limit) {
-  if (!decodable) return tr("(viz cannot decode this type: it has no codec)");
-  if (!json) return tr("(no message yet: they arrive while subscribed is on)");
+  if (!decodable) return tr("srf-viz.topic_echo.viz_cannot_decode_this_type");
+  if (!json) return tr("srf-viz.common.no_message_yet_they_arrive");
   const bool shorten = limit != kEchoNoLimit;
   std::string text;
   if (const auto data = Reformatter::lone_data_string(*json)) {  // String 토픽의 JSON 은 풀어서
@@ -223,7 +223,7 @@ std::string echo_text(const std::optional<std::string>& json, bool decodable, st
     text = *json;  // JSON 이 아니면 그대로
   }
   if (text.size() > limit) {
-    return text.substr(0, limit) + "\n… " + i18n::text("(only the start of %s characters)", with_commas(text.size()).c_str());
+    return text.substr(0, limit) + "\n… " + i18n::text("srf-viz.common.only_the_start_of_characters", with_commas(text.size()).c_str());
   }
   return text;
 }

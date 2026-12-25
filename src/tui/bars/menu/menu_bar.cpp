@@ -22,7 +22,7 @@ void MenuBar::activate() {
   if (MenuItem* item = focused()) item->activate();
 }
 
-std::string MenuBar::hints() const { return tr("↑↓ move · Enter run · key of the item · Esc back · m main · ? help · q quit"); }
+std::string MenuBar::hints() const { return tr("srf-viz.menu_bar.move_enter_run_key_of"); }
 
 bool MenuBar::on_key(const core::Key& key) {
   std::vector<std::string> keys;

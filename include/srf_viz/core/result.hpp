@@ -15,7 +15,7 @@ template <class T>
 class Result {
  public:
   static Result success(T value) { return Result(std::move(value), {}); }
-  static Result failure(std::string error) { return Result(std::nullopt, error.empty() ? std::string(tr("failed")) : std::move(error)); }
+  static Result failure(std::string error) { return Result(std::nullopt, error.empty() ? std::string(tr("srf-viz.common.failed")) : std::move(error)); }
 
   [[nodiscard]] bool ok() const { return value_.has_value(); }
   explicit operator bool() const { return ok(); }

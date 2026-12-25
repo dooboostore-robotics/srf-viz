@@ -21,7 +21,7 @@ namespace srf_viz::qt {
 
 namespace {
 constexpr int kRefreshMs = 5000;
-constexpr const char* kTypeIn = i18n::tr_later("Type a name…");
+constexpr const char* kTypeIn = i18n::tr_later("srf-viz.topic_picker.type_a_name");
 }  // namespace
 
 TopicPicker::TopicPicker(VizModel& model, TopicPickerSpec spec, QWidget* parent)
@@ -29,8 +29,8 @@ TopicPicker::TopicPicker(VizModel& model, TopicPickerSpec spec, QWidget* parent)
   auto* row = new QHBoxLayout(this);
   row->setContentsMargins(0, 0, 0, 0);
   box_ = new QComboBox(this);
-  box_->setAccessibleName(QObject::tr("Topic: %1").arg(spec_.label));
-  box_->setToolTip(QObject::tr("Topics with the type %1, from the reference robot ★").arg(QString::fromStdString(spec_.type)));
+  box_->setAccessibleName(QObject::tr("srf-viz.topic_picker.topic").arg(spec_.label));
+  box_->setToolTip(QObject::tr("srf-viz.topic_picker.topics_with_the_type_from").arg(QString::fromStdString(spec_.type)));
   box_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);  // 긴 이름이 패널을 넓히지 않게
   box_->setMinimumContentsLength(14);
   note_ = new QLabel(this);
@@ -64,16 +64,16 @@ void TopicPicker::show_list() {
   for (const auto& name : {spec_.topic, topic_})  // 기본 이름 · 고른 이름은 지금 없어도 있다
     if (!names.contains(name)) names << name;
   names.sort();
-  for (const auto& name : names) box_->addItem(name == spec_.topic ? QObject::tr("%1 (default)").arg(name) : name, name);
+  for (const auto& name : names) box_->addItem(name == spec_.topic ? QObject::tr("srf-viz.topic_picker.default").arg(name) : name, name);
   box_->addItem(QObject::tr(kTypeIn));
   box_->setCurrentIndex(box_->findData(topic_));
-  note_->setText(available_ == false ? QObject::tr("not there now") : QString());
+  note_->setText(available_ == false ? QObject::tr("srf-viz.topic_picker.not_there_now") : QString());
 }
 
 void TopicPicker::pick(int index) {
   if (box_->itemData(index).isValid()) return choose(box_->itemData(index).toString());
   bool ok = false;
-  const QString typed = QInputDialog::getText(this, spec_.label, QObject::tr("Topic name (%1)").arg(QString::fromStdString(spec_.type)), QLineEdit::Normal, topic_, &ok).trimmed();
+  const QString typed = QInputDialog::getText(this, spec_.label, QObject::tr("srf-viz.topic_picker.topic_name").arg(QString::fromStdString(spec_.type)), QLineEdit::Normal, topic_, &ok).trimmed();
   if (ok && !typed.isEmpty()) choose(typed);
   else show_list();
 }

@@ -66,7 +66,7 @@ cmake --build build --target srf_viz_web -j 4
 
 ### 언어
 
-화면은 영어나 한국어로 나온다. 주소의 `?lang=en` · `?lang=ko`가 먼저이고, 없으면 브라우저의 언어를 따른다. 오른쪽 위의 `EN`/`KO` 고르는 칸으로 바꿀 수 있고 (PIN 화면에도 있다), 고른 것은 주소에 남는다. 한국어 글은 프로그램 안에 들어 있으니, 새로 받으면 뷰어를 다시 빌드하고 다시 켠다. `--lang`은 게이트웨이의 터미널에만 쓴다. 브라우저 두 개가 서로 다른 언어로 볼 수 있다.
+화면은 영어나 한국어로 나온다. 주소의 `?lang=en` · `?lang=ko`가 먼저이고, 없으면 브라우저의 언어를 따른다. 오른쪽 위의 `EN`/`KO` 고르는 칸으로 바꿀 수 있고 (PIN 화면에도 있다), 고른 것은 주소에 남는다. 모든 언어의 글은 프로그램 안에 들어 있으니(`artifacts/lang/*.yaml`, `/lang.json`으로 내준다. 화면은 언어 목록도 거기서 안다), 새로 받으면 뷰어를 다시 빌드하고 다시 켠다. `--lang`은 게이트웨이의 터미널에만 쓴다. 브라우저 두 개가 서로 다른 언어로 볼 수 있다.
 
 ### 다른 기기에서 열기
 
@@ -345,7 +345,7 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 
 가우시안 스플랫(3DGS `.ply`의 칸을 가진 `PointCloud2`): `import { SplatCloud, drawSplats } from '../splats3d.js'`, `cloud.apply(message)`, 그다음 그릴 때 `if (cloud.ready()) drawSplats(context2d, cloud, info, { frame })`. WebGL 2가 필요하다(`cloud.failed`).
 
-`<srf-time-chart>`는 탭에 살아 움직이는 선을 그린다. 칸 여러 개가 시간축 하나를 쓴다: `const chart = document.createElement('srf-time-chart'); parent.append(chart)`; `chart.controls`(10 · 30 · 60초, 잠깐 멈춤)를 탭의 도구 줄에 넣고; `const cell = chart.cell({ title, unit, lines: axisLines(), gap, minRange, floor, wrap, digits, optional })`(`axisLines`는 `./time_chart.js`에 있다); `cell.push(message.header.stamp, [x, y, z])`; `chart.notice(text)`는 아무것도 없는 까닭을 가운데에 적고; `chart.clear()`는 다른 로봇을 골랐을 때 부른다. 마지막 60초를 갖고 있고, 선은 화소 세로줄마다 가장 작은 값과 가장 큰 값으로 줄이며, 탭이 숨어 있는 동안은 그리지 않는다. `<srf-attitude>`는 x · y · z 축이 달린 상자를 그린다: `box = [0.5, 1, 0.07]`을 넣고 붙인 뒤 `set({ x, y, z, w })`.
+`<srf-time-chart>`는 탭에 살아 움직이는 선을 그린다. 칸 여러 개가 시간축 하나를 쓴다: `const chart = document.createElement('srf-time-chart'); parent.append(chart)`; `chart.controls`(10 · 30 · 60초, 잠깐 멈춤)를 탭의 도구 줄에 넣고; `const cell = chart.cell({ title, unit, lines: [{ name: 'x' }, { name: 'y' }, { name: 'z' }], gap, minRange, floor, wrap, digits, optional })`(`color`를 안 적은 선은 차례대로 축의 색이다: 빨강 · 초록 · 파랑); `cell.push(message.header.stamp, [x, y, z])`; `chart.notice(text)`는 아무것도 없는 까닭을 가운데에 적고; `chart.clear()`는 다른 로봇을 골랐을 때 부른다. 마지막 60초를 갖고 있고, 선은 화소 세로줄마다 가장 작은 값과 가장 큰 값으로 줄이며, 탭이 숨어 있는 동안은 그리지 않는다. `<srf-attitude>`는 x · y · z 축이 달린 상자를 그린다: `box = [0.5, 1, 0.07]`을 넣고 붙인 뒤 `set({ x, y, z, w })`.
 
 `util.js`에는 패널을 빨리 만드는 `element`, `row`, `button`, `buttonRow`, `input`, `select`, `setLevel`, `number`, `numberDialog`, `parseFields`와, `drawPoints`용 `Style` · `Size (m)` 조절 칸인 `pointStyle(parent, name, styles)`(`Voxels`: `Size` 2 · 5 · 10 · 20 cm와 `Min points`)가 있다. 고른 것은 주소에 `name`으로 남는다(`disable(style, reason)`은 하나를 흐리게 막는다).
 
@@ -408,7 +408,7 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 - 페이지는 `Content-Security-Policy: script-src 'self'` 와 함께 나간다: 이 게이트웨이가 내주는 `.js` 파일만 돈다. HTML 글 안의 `<script>` · `onclick="…"`, `eval`, `new Function` 은 돌지 않으니, 바깥에서 온 글(앱 이름, 토픽 이름)이 프로그램이 될 수 없다. `addEventListener` 와 `textContent` 를 쓴다. Worker 는 `blob:` 로도 만들 수 있다.
 - `tests/web/host_names.json` 에 host 객체의 이름이 있다. 하나라도 없어지면 진짜 Chrome 으로 도는 시험(`ctest` 의 `srf_viz_web_host`, Chrome 이 없으면 건너뜀)이 떨어진다. 이름을 더한 뒤에는 `node tests/web/test_host.mjs <srf_viz_web> --write`.
 - 화면 자체를 고치기 전과 뒤에, 녹화 하나로: `tests/web/inventory.mjs` 는 모든 뷰와 탭의 글 · 도움말 · 단추를(영어, 한국어, 넓은 화면, 휴대폰) 적고 없어진 것을 알려 준다. `tests/web/speed.mjs` 는 첫 그림까지의 시간과 3D 의 초당 그림 수를 잰다.
-- 화면은 `artifacts/web` 에서 만든다: `src/` (TypeScript, SWC 요소와 `index.html`) 와 `assets/` (`style.css`, `pin.html`, `vendor/`) → `build.sh` → `dist/`. `dist/` 는 저장소에 넣어 두며 뷰어가 내주는 폴더는 이것뿐이다. 뷰어를 빌드하고 쓰는 데는 Node 가 필요 없고, `src` 나 `assets` 를 고칠 때만 필요하다. 빌드를 잊으면 `ctest` 의 `srf_viz_web_built` 가 떨어진다. 두 가지를 합친 뒤에는 `dist` 를 손으로 합치지 말고 다시 빌드한다. 플러그인이 import 하는 모듈의 주소는 그대로다 (`/i18n.js`, `/mesh3d.js`, `/plugins/util.js` …). 프로젝트의 플러그인은 지금처럼 보통 `.js` 파일이다.
+- 화면은 `artifacts/web` 에서 만든다: `src/` (TypeScript, SWC 요소와 `index.html`) 와 `assets/` (`style.css`, `pin.html`, `vendor/`) → `build.sh` → `dist/`. `dist/` 는 저장소에 넣어 두며 뷰어가 내주는 폴더는 이것뿐이다. CMake 로 웹 뷰어를 빌드하면 원본이 바뀌었을 때 `build.sh` 가 저절로 돈다 (Node, `pnpm`, packages 저장소가 있을 때). `artifacts/web/build.sh --watch` 는 저장할 때마다 다시 빌드한다 (화면은 새로고침. 타입 검사는 `build.sh` 와 CMake 에서만 한다). 없으면 (로봇) 저장소에 든 `dist/` 를 그대로 내준다. `dist/` 가 지금 원본으로 만든 것이 아니면 `ctest` 의 `srf_viz_web_built` 가 떨어진다. 두 가지를 합친 뒤에는 `dist` 를 손으로 합치지 말고 다시 빌드한다. 플러그인이 import 하는 모듈의 주소는 그대로다 (`/i18n.js`, `/mesh3d.js`, `/plugins/util.js` …). 프로젝트의 플러그인은 지금처럼 보통 `.js` 파일이다.
 
 ## 주의할 점과 한계
 

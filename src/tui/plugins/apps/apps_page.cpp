@@ -35,11 +35,11 @@ void AppsPage::rebuild() {
   clear_items();
   // 맨 끝 줄 (App 번호 차례를 흔들지 않게): 로봇 찾기
   const auto add_find = [this] {
-    add<tui::ActionItem>("f", [this] { return std::string(finding_ ? tr("Searching…") : tr("Find apps (on the network, not connected here)")); }, [this] { find(); },
+    add<tui::ActionItem>("f", [this] { return std::string(finding_ ? tr("srf-viz.apps.searching") : tr("srf-viz.apps.find_apps_on_the_network")); }, [this] { find(); },
                          [this] { return !finding_; });
   };
   if (cards.empty()) {
-    add<tui::InfoItem>(tr("Nothing on srf/apps yet"));
+    add<tui::InfoItem>(tr("srf-viz.common.nothing_on_srf_apps_yet"));
     add_find();
     return;
   }
@@ -58,7 +58,7 @@ void AppsPage::find() {
     finding_ = false;
     found_.clear();
     if (!result) {
-      found_.push_back(std::string(tr("Find apps")) + ": " + result.error());
+      found_.push_back(std::string(tr("srf-viz.apps.find_apps")) + ": " + result.error());
       return;
     }
     std::set<std::string> heard;
@@ -67,10 +67,10 @@ void AppsPage::find() {
     }
     for (const auto& peer : result.value()) {
       if (heard.count(peer.name) != 0) continue;
-      found_.push_back("○ " + peer.name + ": " + i18n::text("found at %s:%d, not connected to this viz", peer.host.c_str(), static_cast<int>(peer.port)) +
-                       (peer.auth ? std::string(" · ") + tr("only listed apps") : std::string()));
+      found_.push_back("○ " + peer.name + ": " + i18n::text("srf-viz.apps.found_at_not_connected_to", peer.host.c_str(), static_cast<int>(peer.port)) +
+                       (peer.auth ? std::string(" · ") + tr("srf-viz.apps.only_listed_apps") : std::string()));
     }
-    if (found_.empty()) found_.push_back(i18n::text("Found on the network: %zu, all connected", result.value().size()));
+    if (found_.empty()) found_.push_back(i18n::text("srf-viz.apps.found_on_the_network_all", result.value().size()));
     dirty_ = true;
   });
 }
@@ -78,14 +78,14 @@ void AppsPage::find() {
 tui::Lines AppsPage::center_lines() {
   tui::Lines lines;
   if (count_ == 0) {
-    lines.push_back({.text = tr("Nothing on srf/apps yet (it comes every 2 s)"), .figure = core::Flow{}});
+    lines.push_back({.text = tr("srf-viz.apps.nothing_on_srf_apps_yet"), .figure = core::Flow{}});
     return lines;
   }
   const std::string targets = robots_.targets_text();
-  lines.push_back({i18n::text("Apps: %s · targets: %s", std::to_string(count_).c_str(), targets.empty() ? tr("all") : targets.c_str()) + " · " + i18n::text("silent: %s", std::to_string(stale_).c_str()) + " · " +
-                       i18n::text("silent after %s s, gone after %s s", "5", "60"),
+  lines.push_back({i18n::text("srf-viz.apps.apps_targets", std::to_string(count_).c_str(), targets.empty() ? tr("srf-viz.common.all") : targets.c_str()) + " · " + i18n::text("srf-viz.apps.silent", std::to_string(stale_).c_str()) + " · " +
+                       i18n::text("srf-viz.apps.silent_after_s_gone_after", "5", "60"),
                    stale_ > 0 ? core::Tone::Warn : core::Tone::Normal});
-  if (finding_) lines.push_back({.text = tr("Searching the network for apps"), .figure = core::Flow{}});
+  if (finding_) lines.push_back({.text = tr("srf-viz.apps.searching_the_network_for_apps"), .figure = core::Flow{}});
   for (const auto& line : found_) lines.push_back({line, core::Tone::Warn});
   lines.push_back({""});
   if (const auto* item = dynamic_cast<const AppItem*>(menu().focused())) {

@@ -442,15 +442,14 @@ TEST(topic_picker_lists_remembers_and_says_what_is_missing) {
 }
 
 TEST(qt_tr_uses_the_table) {
-  using srf_viz::i18n::Language;
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   int argc = 1;
   char name[] = "srf_viz_qt_tests";
   char* argv[] = {name};
   QApplication app(argc, argv);
   srf_viz::qt::Translator::install();
-  CHECK(QObject::tr("Topic: %1").arg("imu") == "Topic: imu");
-  srf_viz::i18n::set_language(Language::Korean);
-  CHECK(QObject::tr("Topic: %1").arg("imu") == QString::fromUtf8("토픽: imu") && QObject::tr("no such text") == "no such text");
-  srf_viz::i18n::set_language(Language::English);
+  CHECK(QObject::tr("srf-viz.topic_picker.topic").arg("imu") == "Topic: imu");
+  srf_viz::i18n::set_language("ko");
+  CHECK(QObject::tr("srf-viz.topic_picker.topic").arg("imu") == QString::fromUtf8("토픽: imu") && QObject::tr("no such text") == "no such text");
+  srf_viz::i18n::set_language("en");
 }

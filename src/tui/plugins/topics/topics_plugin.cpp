@@ -15,7 +15,7 @@ void TopicsTuiPlugin::install(tui::App& app) {
   app.navigator().route("topics", [&app, model](const core::Params& p) {
     return std::make_unique<TopicsPage>(app.store(), app.bus(), app.robots(), model, p.get<std::string>("name"));
   });
-  app.window().main_menu().add<tui::GoMenu>(menu_key_, tr("Topics (list, content)"), app.window(), [&app] { return app.navigator().make("topics"); });
+  app.window().main_menu().add<tui::GoMenu>(menu_key_, tr("srf-viz.topics.topics_list_content"), app.window(), [&app] { return app.navigator().make("topics"); });
   app.window().left().add<TopicsSection>(1, model, app.window());
 }
 

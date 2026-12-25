@@ -18,7 +18,7 @@ class RawDiagnostics final : public DiagnosticsSource {
   void add(const srf_engine::msgs::DiagnosticArray& array, Clock::time_point now);
   [[nodiscard]] bool fresh(Clock::time_point) const override { return !statuses_.empty(); }
   [[nodiscard]] std::vector<DiagnosticsRow> rows(const std::string& robot, Clock::time_point now) const override;
-  [[nodiscard]] std::string label() const override { return tr("collected here"); }
+  [[nodiscard]] std::string label() const override { return tr("srf-viz.common.collected_here"); }
 
  private:
   struct Heard {

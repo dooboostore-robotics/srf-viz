@@ -10,7 +10,7 @@ namespace srf_viz::core {
 PagerDialogModel::PagerDialogModel(std::string title, const std::string& text) : DialogModel(std::move(title)) {
   std::istringstream in(text);
   for (std::string line; std::getline(in, line);) lines_.push_back(line);
-  if (lines_.empty()) lines_.push_back(tr("(no output)"));
+  if (lines_.empty()) lines_.push_back(tr("srf-viz.pager_dialog_model.no_output"));
 }
 
 int PagerDialogModel::last() const { return std::min(total(), scroll_ + kVisible); }

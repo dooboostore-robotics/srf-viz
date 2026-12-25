@@ -13,9 +13,9 @@ constexpr double kMax = 10.0;  // m
 
 std::optional<std::string> fill_diameter(const std::string& text, std::string& error) {
   const auto number = srf_engine::strings::to_double(text);
-  if (!number) error = tr("Enter the diameter as a number (m, for example 0.15)");
-  else if (*number <= 0.0) error = tr("The diameter must be above 0. To fill nothing, choose \"None\"");
-  else if (*number > kMax) error = i18n::text("The diameter may be at most %s m", "10");
+  if (!number) error = tr("srf-viz.fill_choice.enter_the_diameter_as_a");
+  else if (*number <= 0.0) error = tr("srf-viz.fill_choice.the_diameter_must_be_above");
+  else if (*number > kMax) error = i18n::text("srf-viz.fill_choice.the_diameter_may_be_at", "10");
   else {
     char out[32];
     std::snprintf(out, sizeof(out), "%g", *number);
@@ -42,10 +42,10 @@ std::string FillChoice::diameter() const {
 }
 
 std::vector<std::pair<std::string, std::string>> FillChoice::choices() const {
-  std::vector<std::pair<std::string, std::string>> out{{"none", tr("None")}, {"small", full ? tr("Small holes only") : tr("Diameter")}};
-  if (full) out.emplace_back("full", tr("All of it"));
+  std::vector<std::pair<std::string, std::string>> out{{"none", tr("srf-viz.common.none")}, {"small", full ? tr("srf-viz.fill_choice.small_holes_only") : tr("srf-viz.fill_choice.diameter")}};
+  if (full) out.emplace_back("full", tr("srf-viz.common.all_of_it"));
   for (auto& [name, text] : out)
-    if (!initial.empty() && name == key(initial)) text = i18n::text("%s (from the settings file)", (name == "small" ? text + " " + initial + " m" : text).c_str());
+    if (!initial.empty() && name == key(initial)) text = i18n::text("srf-viz.fill_choice.from_the_settings_file", (name == "small" ? text + " " + initial + " m" : text).c_str());
   return out;
 }
 

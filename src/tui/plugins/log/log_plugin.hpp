@@ -18,7 +18,7 @@ class LogTuiPlugin final : public tui::Plugin {
  public:
   explicit LogTuiPlugin(std::string menu_key = "l");
   ~LogTuiPlugin() override;
-  [[nodiscard]] tui::PluginInfo info() const override { return {"log", tr("Log")}; }
+  [[nodiscard]] tui::PluginInfo info() const override { return {"log", tr("srf-viz.log.log")}; }
   void install(tui::App& app) override;
 
  private:

@@ -1,10 +1,9 @@
 import { StorageUtils } from '@dooboostore/core-web';
 import { elementDefine, SwcAppMixin, type SwcAppInterface } from '@dooboostore/simple-web-component';
+import { languages, setLanguage, type Lang } from './utils/i18n.ts';
 
 /** published by the app, elements hear it with @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED) */
 export const LANG_CHANGED = 'viz:lang-changed';
-export const LANGS = { en: 'English', ko: '한국어' };
-export type Lang = keyof typeof LANGS;
 
 const LAST_ADDRESS = 'srf.view';
 const SECRET = /token|pin$|pass|secret|password/i;
@@ -26,7 +25,7 @@ export const defineVizAppBody = async (w: Window) => {
     override onSwcAppConnected(): void {
       this.openAddress();
       const chosen = this.router!.getSearchParams().get('lang') ?? '';
-      this.applyLang(Object.hasOwn(LANGS, chosen) ? chosen as Lang : this.browserLang());
+      this.applyLang(languages.includes(chosen) ? chosen : this.browserLang());
     }
 
     /** What is chosen in the page is in the query. The bare address opens what this browser showed last. Secrets do not stay in it */
@@ -45,7 +44,7 @@ export const defineVizAppBody = async (w: Window) => {
       });
     }
 
-    private browserLang(): Lang { return (w.navigator.language ?? '').toLowerCase().startsWith('ko') ? 'ko' : 'en'; }
+    private browserLang(): Lang { return languages.find((lang) => lang === (w.navigator.language ?? '').split('-')[0].toLowerCase()) ?? 'en'; }
 
     changeLang(lang: Lang): void {
       this.router!.replaceUpsertSearchParam({ lang: lang === this.browserLang() ? [] : [lang] });
@@ -54,11 +53,11 @@ export const defineVizAppBody = async (w: Window) => {
       w.location.reload();
     }
 
-    /** the pairs t(en, ko) follow the two variables (GlobalStyle), what CSS cannot switch follows the message */
+    /** the texts of t(key) follow the variables (GlobalStyle), what CSS cannot switch follows the message */
     private applyLang(lang: Lang): void {
+      setLanguage(lang);
       this.dataset.lang = w.document.documentElement.lang = lang;
-      this.style.setProperty('--show-en', lang === 'en' ? 'block' : 'none');
-      this.style.setProperty('--show-ko', lang === 'ko' ? 'block' : 'none');
+      for (const one of languages) this.style.setProperty(`--show-${one}`, one === lang ? 'block' : 'none');
       this.publishMessage({ type: LANG_CHANGED, data: lang });
     }
   }

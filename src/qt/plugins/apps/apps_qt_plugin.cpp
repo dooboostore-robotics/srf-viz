@@ -71,12 +71,12 @@ void AppsPlugin::initialize(VizHost& host) {
   summary_->setStyleSheet("color: #8e9bb0;");
   // 로봇 찾기: 같은 네트워크의 비콘 중 이 viz 에 안 들리는 App (웹 Apps 탭의 로봇 찾기와 같다)
   auto* bar = new QHBoxLayout();
-  find_ = new QPushButton(QObject::tr("Find apps"), page);
-  find_->setToolTip(QObject::tr("Looks for SRF apps that announce themselves on this network (UDP beacon), also those not connected to this viz"));
+  find_ = new QPushButton(QObject::tr("srf-viz.apps.find_apps"), page);
+  find_->setToolTip(QObject::tr("srf-viz.apps.looks_for_srf_apps_that"));
   connect(find_, &QPushButton::clicked, this, [this] {
     if (finding_.valid()) return;
     find_->setEnabled(false);
-    find_->setText(QObject::tr("Searching…"));
+    find_->setText(QObject::tr("srf-viz.apps.searching"));
     finding_ = std::async(std::launch::async, [view = view_.get(), self = host_->model().node().context().name()] { return view->discover_missing(self); });
   });
   found_ = new QLabel(page);
@@ -88,11 +88,11 @@ void AppsPlugin::initialize(VizHost& host) {
   auto* splitter = new QSplitter(Qt::Horizontal, page);
   tree_ = new QTreeWidget(splitter);
   tree_->setColumnCount(kColumns);
-  tree_->setHeaderLabels({QObject::tr("App · connection"), QObject::tr("Target"), QObject::tr("Body"), "S", "P", "T", QObject::tr("Last heard · clock · rtt"), QObject::tr("↑ sent ↓ received"), QObject::tr("1 min (rtt · rate)"), QObject::tr("Queue"), QObject::tr("Dropped")});
+  tree_->setHeaderLabels({QObject::tr("srf-viz.apps.app_connection"), QObject::tr("srf-viz.apps.target"), QObject::tr("srf-viz.apps.body"), "S", "P", "T", QObject::tr("srf-viz.apps.last_heard_clock_rtt"), QObject::tr("srf-viz.apps.sent_received"), QObject::tr("srf-viz.apps.1_min_rtt_rate"), QObject::tr("srf-viz.apps.queue"), QObject::tr("srf-viz.apps.dropped")});
   tree_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
   for (int column = kTargetColumn; column < kInfo; ++column) {
-    tree_->headerItem()->setToolTip(column, QStringList{QObject::tr("Target: receives the commands (same as in the header; right click for the ★ reference)"),
-                                                        QObject::tr("Body (shape and name)"), "Scan", QObject::tr("Plan (path, goal)"), QObject::tr("Trail (where it has been)")}[column - kTargetColumn]);
+    tree_->headerItem()->setToolTip(column, QStringList{QObject::tr("srf-viz.apps.target_receives_the_commands_same"),
+                                                        QObject::tr("srf-viz.apps.body_shape_and_name"), "Scan", QObject::tr("srf-viz.apps.plan_path_goal"), QObject::tr("srf-viz.apps.trail_where_it_has_been")}[column - kTargetColumn]);
   }
   tree_->setContextMenuPolicy(Qt::CustomContextMenu);
   tree_->setUniformRowHeights(true);
@@ -124,9 +124,9 @@ void AppsPlugin::initialize(VizHost& host) {
     const std::string robot = item == nullptr ? std::string() : item->data(0, Qt::UserRole + 1).toString().toStdString();
     if (robot.empty()) return;
     QMenu menu(tree_);
-    auto* target = menu.addAction(QObject::tr("★ Make reference"));
-    auto* map = menu.addAction(QObject::tr("2D map (★ make reference)"));
-    auto* scene = menu.addAction(QObject::tr("3D map (★ make reference)"));
+    auto* target = menu.addAction(QObject::tr("srf-viz.apps.make_reference"));
+    auto* map = menu.addAction(QObject::tr("srf-viz.apps.2d_map_make_reference"));
+    auto* scene = menu.addAction(QObject::tr("srf-viz.apps.3d_map_make_reference"));
     auto* chosen = menu.exec(tree_->viewport()->mapToGlobal(at));
     if (chosen == nullptr) return;
     host_->model().set_focus_robot(robot);
@@ -141,12 +141,12 @@ void AppsPlugin::initialize(VizHost& host) {
     selected_ = selected_ == id ? std::string() : id;  // 같은 App 을 다시 누르면 닫는다
     detail_->setVisible(!selected_.empty());
     if (!selected_.empty()) {
-      detail_->setHtml("<span style='color:#8e9bb0'>" + QObject::tr("Loading…") + "</span>");
+      detail_->setHtml("<span style='color:#8e9bb0'>" + QObject::tr("srf-viz.common.loading") + "</span>");
       fetch_detail();
     }
     refresh();
   });
-  host.add_tab(page, i18n::tr_later("Apps"));
+  host.add_tab(page, i18n::english("srf-viz.common.apps"));
 
   timer_ = new QTimer(this);
   connect(timer_, &QTimer::timeout, this, &AppsPlugin::refresh);
@@ -181,13 +181,13 @@ void AppsPlugin::refresh() {
   if (finding_.valid() && finding_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
     QStringList lines;
     for (const auto& peer : finding_.get()) {
-      lines << "○ " + q(peer.name).toHtmlEscaped() + ": " + q(i18n::text("found at %s:%d, not connected to this viz", peer.host.c_str(), static_cast<int>(peer.port))).toHtmlEscaped() +
-                   (peer.auth ? " · " + QObject::tr("only listed apps") : QString());
+      lines << "○ " + q(peer.name).toHtmlEscaped() + ": " + q(i18n::text("srf-viz.apps.found_at_not_connected_to", peer.host.c_str(), static_cast<int>(peer.port))).toHtmlEscaped() +
+                   (peer.auth ? " · " + QObject::tr("srf-viz.apps.only_listed_apps") : QString());
     }
-    found_->setText(lines.isEmpty() ? QObject::tr("All apps found on the network are connected") : lines.join("<br>"));
+    found_->setText(lines.isEmpty() ? QObject::tr("srf-viz.apps.all_apps_found_on_the") : lines.join("<br>"));
     found_->show();
     find_->setEnabled(true);
-    find_->setText(QObject::tr("Find apps"));
+    find_->setText(QObject::tr("srf-viz.apps.find_apps"));
   }
 
   const auto cards = view_->snapshot();
@@ -200,10 +200,10 @@ void AppsPlugin::refresh() {
   for (const auto& card : cards) {
     stale += card.stale ? 1 : 0;
   }
-  summary_->setText(cards.empty() ? QObject::tr("Nothing on srf/apps yet (it comes every 2 s)")
-                                  : q(i18n::text("Apps: %s · targets: %s", std::to_string(cards.size()).c_str(), focus.empty() ? srf_viz::tr("all") : host_->model().targets_text().c_str())) +
-                                        (stale ? " · " + q(i18n::text("silent: %s", std::to_string(stale).c_str())) : QString()) + " · " +
-                                        QObject::tr("click: topics and services · right click: ★, 2D, 3D"));
+  summary_->setText(cards.empty() ? QObject::tr("srf-viz.apps.nothing_on_srf_apps_yet")
+                                  : q(i18n::text("srf-viz.apps.apps_targets", std::to_string(cards.size()).c_str(), focus.empty() ? srf_viz::tr("srf-viz.common.all") : host_->model().targets_text().c_str())) +
+                                        (stale ? " · " + q(i18n::text("srf-viz.apps.silent", std::to_string(stale).c_str())) : QString()) + " · " +
+                                        QObject::tr("srf-viz.apps.click_topics_and_services_right"));
   const QSignalBlocker blocker(tree_);  // 다시 채우는 동안 itemChanged 를 내지 않는다
   const int scroll = tree_->verticalScrollBar()->value();  // 1 초마다 다시 그려도 보던 자리 그대로
   tree_->setUpdatesEnabled(false);
@@ -215,7 +215,7 @@ void AppsPlugin::refresh() {
     const bool robot = robots.count(card.app) != 0;
     const bool target = robot && targeted(card.app);
     item->setText(0, QString("%1 %2%3%4").arg(card.stale ? "○" : "●", q(app_label(card.app, card.id)), QString(),
-                                              robot && card.app == focus ? "  " + QObject::tr("★ reference · target") : target ? "  " + QObject::tr("target") : QString()));
+                                              robot && card.app == focus ? "  " + QObject::tr("srf-viz.apps.reference_target") : target ? "  " + QObject::tr("srf-viz.common.target") : QString()));
     if (robot) {  // 헤더 대상 고르기의 rtt 칸 (가장 짧은 링크)
       double rtt = -1.0;
       for (const auto& link : card.links) if (link.rtt_ms >= 0.0 && (rtt < 0.0 || link.rtt_ms < rtt)) rtt = link.rtt_ms;
@@ -230,12 +230,12 @@ void AppsPlugin::refresh() {
         item->setCheckState(column, (layers & (1U << (column - kLayerColumn))) != 0 ? Qt::Checked : Qt::Unchecked);
       }
     }
-    const QString heard = card.age_sec < 1.0 ? QObject::tr("just now") : QObject::tr("%1 s ago").arg(card.age_sec, 0, 'f', card.age_sec < 10 ? 1 : 0);
+    const QString heard = card.age_sec < 1.0 ? QObject::tr("srf-viz.common.just_now") : QObject::tr("srf-viz.common.s_ago").arg(card.age_sec, 0, 'f', card.age_sec < 10 ? 1 : 0);
     item->setText(kInfo, heard + " · " + q(card.clock.text));
     QStringList meta;
-    meta << (card.listen ? q(i18n::text("listens on :%d", card.listen)) : QObject::tr("does not listen"));
-    if (!card.servers.empty()) meta << QObject::tr("connects to %s").replace("%s", join(card.servers));
-    meta << (card.authenticated ? QObject::tr("checks keys") : QObject::tr("open to anyone")) << QString("v%1").arg(card.protocol) << q(card.relay);
+    meta << (card.listen ? q(i18n::text("srf-viz.common.listens_on", card.listen)) : QObject::tr("srf-viz.common.does_not_listen"));
+    if (!card.servers.empty()) meta << QObject::tr("srf-viz.common.connects_to").replace("%s", join(card.servers));
+    meta << (card.authenticated ? QObject::tr("srf-viz.common.checks_keys") : QObject::tr("srf-viz.common.open_to_anyone")) << QString("v%1").arg(card.protocol) << q(card.relay);
     item->setText(kInfo + 1, meta.join(" · "));
     item->setFirstColumnSpanned(false);
     QFont bold = item->font(0);
@@ -266,7 +266,7 @@ void AppsPlugin::refresh() {
     }
     if (card.links.empty()) {
       auto* none = new QTreeWidgetItem(item);
-      none->setText(0, "   " + QObject::tr("no connections"));
+      none->setText(0, "   " + QObject::tr("srf-viz.common.no_connections"));
       none->setForeground(0, QBrush(faded(muted, card.fade)));
     }
     item->setExpanded(true);
@@ -289,7 +289,7 @@ void AppsPlugin::show_detail(const AppDetail& detail) {
       if (found == shared.end()) {
         html += q(name).toHtmlEscaped() + "<br>";
       } else {
-        html += "<span style='color:#ffb36b'>" + QObject::tr("! %1 (also %2)").arg(q(name).toHtmlEscaped(), join(found->second).toHtmlEscaped()) + "</span><br>";
+        html += "<span style='color:#ffb36b'>" + QObject::tr("srf-viz.apps.also").arg(q(name).toHtmlEscaped(), join(found->second).toHtmlEscaped()) + "</span><br>";
       }
     }
     html += "</div>";
@@ -299,19 +299,19 @@ void AppsPlugin::show_detail(const AppDetail& detail) {
     if (card.id != selected_) continue;
     html += QString("<div style='color:#8e9bb0'>%1 · %2 · %3%4</div>")
                 .arg(q(app_label(card.app, card.id)).toHtmlEscaped())
-                .arg(q(i18n::text("protocol %s", std::to_string(card.protocol).c_str())))
-                .arg(card.authenticated ? QObject::tr("only listed apps") : QObject::tr("open to anyone"), card.servers.empty() ? QString() : " · " + QObject::tr("connects to %s").replace("%s", join(card.servers).toHtmlEscaped()));
-    html += QString("<h4 style='color:#8e9bb0'>%1</h4><div style='font-family:monospace'>").arg(q(i18n::text("Connections (%zu)", card.links.size())));
+                .arg(q(i18n::text("srf-viz.apps.protocol", std::to_string(card.protocol).c_str())))
+                .arg(card.authenticated ? QObject::tr("srf-viz.apps.only_listed_apps") : QObject::tr("srf-viz.common.open_to_anyone"), card.servers.empty() ? QString() : " · " + QObject::tr("srf-viz.common.connects_to").replace("%s", join(card.servers).toHtmlEscaped()));
+    html += QString("<h4 style='color:#8e9bb0'>%1</h4><div style='font-family:monospace'>").arg(q(i18n::text("srf-viz.common.connections", card.links.size())));
     for (const auto& link : card.links) {
       html += QString("%1 %2  %3  %4  ↑%5/s ↓%6/s  %7  %8<br>")
                   .arg(link.dir == "out" ? "→" : "←", q(app_label(link.app, link.id)).toHtmlEscaped(), q(link.endpoint).toHtmlEscaped(), q(rtt_text(link.rtt_ms)), q(human_bytes(link.tx_rate)),
-                       q(human_bytes(link.rx_rate)), q(i18n::text("total ↑%s ↓%s", human_bytes(link.tx_bytes).c_str(), human_bytes(link.rx_bytes).c_str())), q(i18n::text("dropped %s", std::to_string(link.dropped).c_str())));
+                       q(human_bytes(link.rx_rate)), q(i18n::text("srf-viz.apps.total", human_bytes(link.tx_bytes).c_str(), human_bytes(link.rx_bytes).c_str())), q(i18n::text("srf-viz.apps.dropped_2", std::to_string(link.dropped).c_str())));
     }
     html += "</div>";
   }
-  section(QObject::tr("Publishes"), detail.publishes, detail.shared_topics);
-  section(QObject::tr("Subscribes"), detail.subscribes, {});
-  section(QObject::tr("Services"), detail.services, detail.shared_services);
+  section(QObject::tr("srf-viz.common.publishes"), detail.publishes, detail.shared_topics);
+  section(QObject::tr("srf-viz.common.subscribes"), detail.subscribes, {});
+  section(QObject::tr("srf-viz.common.services"), detail.services, detail.shared_services);
   const int scroll = detail_->verticalScrollBar()->value();
   detail_->setHtml(html);
   detail_->verticalScrollBar()->setValue(scroll);  // 5 초마다 다시 그려도 읽던 자리 그대로

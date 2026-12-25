@@ -26,7 +26,7 @@ class SidePanel final : public Component {
   void add(int order, std::unique_ptr<Section> section);
 
   [[nodiscard]] bool focusable() const override { return !sections_.empty(); }
-  [[nodiscard]] std::string hints() const override { return tr("↑↓ move · Enter open · Space on/off · on a heading Enter/Space fold · Esc to the right"); }
+  [[nodiscard]] std::string hints() const override { return tr("srf-viz.side.move_enter_open_space_on"); }
   bool on_key(const core::Key& key) override;
   [[nodiscard]] ftxui::Element render(const RenderContext& context) override;
   void tick();

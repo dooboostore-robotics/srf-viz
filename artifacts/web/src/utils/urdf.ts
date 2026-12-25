@@ -1,8 +1,8 @@
 // 로봇의 모양 (robot_description = URDF) 을 관절값 (joint_states) 대로: 링크의 자리, 겉모습, 충돌 도형. 지금 그리는 App 의 것 (state.ts)
-import { tText } from '../components/shared.ts';
+import { inEach } from '../components/shared.ts';
 import { mat4Apply, mat4Identity, mat4Multiply, mat4RotAxis, mat4Rpy, mat4Translate, type Matrix4 } from '../draw/mat4.ts';
 import { parseStl, shapeTriangles, type Triangles, visualColor } from '../draw/urdf_mesh.ts';
-import type { Lang } from '../VizAppBody.ts';
+import { language, textIn, type Lang } from './i18n.ts';
 import type { Messages } from './messages.ts';
 import { latest } from './state.ts';
 
@@ -15,7 +15,7 @@ type Item = { origin: Origin; color: number[]; triangles?: Triangles } & Geometr
 type MeshItem = Item & Mesh;
 interface Joint { name: string; type: string; parent: string; child: string; origin: Origin; axis: number[]; lower: number; upper: number; mimic: string | null; multiplier: number }
 interface Model { links: Map<string, { collisions: Item[]; visuals: Item[] }>; joints: Joint[] }
-interface StlFile { filename: string; triangles: Triangles; error: Record<Lang, string> | null }
+interface StlFile { filename: string; triangles: Triangles; error: ((lang: Lang) => string) | null }
 type Filter = (link: string) => boolean;
 export interface Visual { name: string; transform: Matrix4; triangles: Triangles; color?: number[] }
 export type Primitive = { name: string } & ({ type: 'box'; corners: number[][] } | { type: 'cylinder'; transform: Matrix4; radius: number; length: number } | { type: 'sphere'; center: number[]; radius: number });
@@ -238,13 +238,13 @@ function loadStlMesh(item: MeshItem) {
   if (!entry) {
     const file: StlFile = entry = { filename: item.filename, triangles: [], error: null };
     stlCache.set(key, file);
-    const failed = (en: string, ko: string) => { file.error = { en, ko }; };
+    const failed = (error: StlFile['error']) => { file.error = error; };
     (async () => {
-      if (!url) return failed('not package://<package>/<path>', 'package://<패키지>/<경로> 꼴이 아니다');
+      if (!url) return failed((lang) => textIn(lang, 'srf-viz.urdf.not_package_package_path'));
       const response = await fetch(url);
-      if (!response.ok) return failed(`${response.status}: check that the package is in packages of the app.yaml of viz and that the file exists`, `${response.status}: viz의 app.yaml packages에 그 패키지가 있는지, 파일이 있는지 확인하세요`);
+      if (!response.ok) return failed((lang) => textIn(lang, 'srf-viz.urdf.check_that_the_package_is', response.status));
       file.triangles = parseStl(await response.arrayBuffer(), item.scale);
-    })().catch((error: Error) => failed(error.message, error.message)).then(noteMeshErrors);
+    })().catch((error: Error) => failed(() => error.message)).then(noteMeshErrors);
   }
   return entry;
 }
@@ -255,9 +255,9 @@ function noteMeshErrors() {
   const note = document.getElementById('mesh-note')!;
   note.hidden = failed.length === 0;
   if (failed.length === 0) return;
-  const lines = (lang: Lang) => failed.map(([, { filename, error }]) => `${filename}: ${error![lang]}`);
-  note.replaceChildren(...tText(`Robot meshes not loaded, drawn as boxes: ${failed.length}. ${lines('en')[0]} · click to retry`, `읽지 못해 상자로 그린 로봇 메시: ${failed.length}개. ${lines('ko')[0]} · 눌러서 다시 읽기`));
-  note.title = lines(document.documentElement.lang === 'ko' ? 'ko' : 'en').join('\n');
+  const lines = (lang: Lang) => failed.map(([, { filename, error }]) => `${filename}: ${error!(lang)}`);
+  note.replaceChildren(...inEach((lang) => textIn(lang, 'srf-viz.urdf.robot_meshes_not_loaded_drawn', failed.length, lines(lang)[0])));
+  note.title = lines(language).join('\n');
   note.onclick = () => { for (const [key] of failed) stlCache.delete(key); note.hidden = true; };
 }
 

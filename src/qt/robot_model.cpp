@@ -114,11 +114,11 @@ msgs::Transform placed(const msgs::Transform& link, const srf_engine::UrdfVisual
 
 std::pair<RobotModel::Triangles, RobotModel::Triangles> load_stl(const std::string& path, const std::array<double, 3>& scale) {
   std::ifstream file(path, std::ios::binary);
-  if (!file) throw i18n::Error("cannot open the file");
+  if (!file) throw i18n::Error("srf-viz.robot_model.cannot_open_the_file");
   const std::vector<char> data((std::istreambuf_iterator<char>(file)), {});
   std::uint32_t count = 0;
   if (data.size() >= 84) std::memcpy(&count, data.data() + 80, 4);
-  if (count == 0 || count > 500000 || 84 + static_cast<std::size_t>(count) * 50 > data.size()) throw i18n::Error("not a binary STL");
+  if (count == 0 || count > 500000 || 84 + static_cast<std::size_t>(count) * 50 > data.size()) throw i18n::Error("srf-viz.robot_model.not_a_binary_stl");
   RobotModel::Triangles raw(count);
   for (std::size_t i = 0; i < count; ++i) {
     std::array<float, 9> v{};
@@ -164,8 +164,8 @@ const RobotModel::Shape& RobotModel::load(const srf_engine::UrdfGeometry& g) {
   try {
     if (g.type == Type::Mesh) {
       const auto path = srf_engine::resolve_package_uri(model_.packages(), g.filename);
-      if (!path) throw i18n::Error("the package is not in packages of the app.yaml of viz");
-      if (!std::filesystem::is_regular_file(*path)) throw i18n::Error("no such file: %s", path->c_str());
+      if (!path) throw i18n::Error("srf-viz.robot_model.the_package_is_not_in");
+      if (!std::filesystem::is_regular_file(*path)) throw i18n::Error("srf-viz.robot_model.no_such_file", path->c_str());
       made = load_stl(*path, g.scale);
     } else {
       made.first = made.second = shape_triangles(g);
@@ -331,7 +331,7 @@ void RobotModel::draw_from_above(QPainter& painter, std::vector<Part> parts, con
 void RobotModel::draw_note(QPainter& painter, const QRect& area) const {
   if (errors_.empty()) return;
   const auto& [name, why] = *errors_.begin();
-  QString text = QObject::tr("Robot meshes not loaded, drawn as boxes: %1. %2: %3").arg(errors_.size()).arg(QString::fromStdString(name), QString::fromStdString(why));
+  QString text = QObject::tr("srf-viz.robot_model.robot_meshes_not_loaded_drawn").arg(errors_.size()).arg(QString::fromStdString(name), QString::fromStdString(why));
   painter.save();
   const QRect line(area.left() + 8, area.bottom() - 30, area.width() - 16, 22);
   text = painter.fontMetrics().elidedText(text, Qt::ElideMiddle, line.width() - 16);

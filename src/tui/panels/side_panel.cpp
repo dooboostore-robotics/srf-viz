@@ -75,7 +75,7 @@ Element SidePanel::render(const RenderContext& context) {
     else if (selected) row = row | bold;
     out.push_back(row);
   }
-  if (out.empty()) out.push_back(text(std::string(" ") + tr("(empty)")) | dim);
+  if (out.empty()) out.push_back(text(std::string(" ") + tr("srf-viz.side.empty")) | dim);
   return vbox(std::move(out));
 }
 

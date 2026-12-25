@@ -222,7 +222,7 @@ struct WebRpc::Impl {
           handler = found->second;
         }
       }
-      const i18n::InLanguage language(task.lang == "ko" ? i18n::Language::Korean : i18n::Language::English);
+      const i18n::InLanguage language(task.lang);
       srf_engine::Json response = srf_engine::Json::object();
       response["id"] = task.id;
       if (!handler && !message_handler) {

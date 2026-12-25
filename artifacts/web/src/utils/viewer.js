@@ -3,13 +3,11 @@ import { drawParts } from '../draw/mesh3d.ts';
 import { drawPoints } from '../draw/points3d.ts';
 import { throttleTime } from '@dooboostore/core';
 import * as gateway from './gateway.ts';
+import { languageProblem, tr } from './i18n.ts';
 import { KIND_NAMES, Writer, yawOf } from './messages.ts';
 import { baseSettings, state } from './state.ts';
 import { applyTransforms, frameTransform, frameTransform3d, lookup, robotHeight, robotPose, transformPoint } from './transforms.ts';
 import { armPoints, isArmLink, urdfArmOrigin, urdfBoxes, urdfJointAxes, urdfLinkFrames, urdfMeshItems, urdfPosedLinks, urdfPrimitives, urdfTransforms, urdfVisuals, urdfWorkspace } from './urdf.ts';
-
-// 위의 import 는 앱을 켜기 전에 불린다. i18n 은 주소의 언어를 읽으니 라우터가 생긴 지금 부른다
-const { languageProblem, tr } = await import('./i18n.ts');
 
 const $ = (id) => document.getElementById(id);
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -52,7 +50,7 @@ function topic(topicName) {
 function sendBinary(topicName, kind, payload) {
   if (state.focus && !topicName.includes('\0')) topicName = `${topicName}\0${state.focus}`;
   const sent = gateway.sendMessage(topicName, kind, payload);
-  if (!sent) toast(tr('Not connected yet. Try again in a moment.'));
+  if (!sent) toast(tr('srf-viz.viewer.not_connected_yet_try_again'));
   return sent;
 }
 // app 을 주면 그 App 에게 (예: 다른 App 의 저장된 지도 읽기), 아니면 기준 ★ 에게
@@ -89,7 +87,7 @@ function sendString(topicName, text) {
 function receivingText(topicName, origin = '') {
   const now = gateway.receiving(topicName, origin);
   if (!now) return '';
-  return now.from === 'robot' ? tr('from the robot: %s', `${now.percent} %`) : tr('to the screen: %s', `${now.percent} %`);
+  return now.from === 'robot' ? tr('srf-viz.viewer.from_the_robot', `${now.percent} %`) : tr('srf-viz.viewer.to_the_screen', `${now.percent} %`);
 }
 function forgetLatest(topicName, origin) {
   state.latestByOrigin.get(topicName)?.delete(origin);
@@ -251,13 +249,13 @@ function renderViewRobots() {
   box.replaceChildren();
   const title = document.createElement('div');
   title.className = 'view-robots-title';
-  title.textContent = tr('Apps: what to draw · ★ reference');
+  title.textContent = tr('srf-viz.viewer.apps_what_to_draw_reference');
   box.append(title);
   const nameButton = (robot) => {
     const name = document.createElement('span');
     name.className = 'view-robot-name';
     name.textContent = (robot.origin === state.focus ? '★ ' : '') + robotLabel(robot.origin);
-    name.title = robot.origin === state.focus ? tr('Reference ★: follow, info line, goals and initialpose (change it in the header)') : robot.origin;
+    name.title = robot.origin === state.focus ? tr('srf-viz.viewer.reference_follow_info_line_goals') : robot.origin;
     return name;
   };
   const dotOf = (robot) => {
@@ -270,7 +268,7 @@ function renderViewRobots() {
   const table = document.createElement('table');
   table.className = 'view-robot-table';
   const head = table.createTHead().insertRow();
-  for (const text of [tr('All'), tr('Robot'), ...columns.map((column) => column.label)]) {
+  for (const text of [tr('srf-viz.viewer.all'), tr('srf-viz.common.robot'), ...columns.map((column) => column.label)]) {
     const th = document.createElement('th');
     th.textContent = text;
     head.append(th);
@@ -289,15 +287,15 @@ function renderViewRobots() {
     th.append(box);
     allRow.append(th);
   };
-  allCheck(list.every((robot) => !selection || selection.has(robot.origin)), tr('Show or hide all apps'), (on) => {
+  allCheck(list.every((robot) => !selection || selection.has(robot.origin)), tr('srf-viz.viewer.show_or_hide_all_apps'), (on) => {
     saveViewRobotsOff(activeView, on ? new Set() : new Set(list.map((robot) => robot.name)));
     viewRobotSelection.delete(activeView);
     renderViewRobots();
   });
-  { const th = document.createElement('th'); th.textContent = tr('All'); th.className = 'view-robot-all-label'; allRow.append(th); }
+  { const th = document.createElement('th'); th.textContent = tr('srf-viz.viewer.all'); th.className = 'view-robot-all-label'; allRow.append(th); }
   for (const column of columns) {
     const globallyOff = column.keys.every((key) => !baseSettings[key]);
-    allCheck(!globallyOff && list.every((robot) => column.keys.some((key) => robot.settings[key] !== false)), tr('Show or hide for all apps: %s', column.label), (on) => {
+    allCheck(!globallyOff && list.every((robot) => column.keys.some((key) => robot.settings[key] !== false)), tr('srf-viz.viewer.show_or_hide_for_all', column.label), (on) => {
       if (on && globallyOff) for (const key of column.keys) applyViewSetting(key, true);
       for (const robot of list) {
         for (const key of column.keys) robot.settings[key] = on;
@@ -316,7 +314,7 @@ function renderViewRobots() {
     const check = document.createElement('input');
     check.type = 'checkbox';
     check.checked = !selection || selection.has(robot.origin);
-    check.title = tr('Show or hide this robot (hidden: nothing of it is drawn here)');
+    check.title = tr('srf-viz.viewer.show_or_hide_this_robot');
     check.addEventListener('change', () => {
         const off = viewRobotsOff(activeView);
       if (check.checked) off.delete(robot.name); else off.add(robot.name);
@@ -342,7 +340,7 @@ function renderViewRobots() {
       const globallyOff = column.keys.every((key) => !baseSettings[key]);
       box.checked = column.keys.some((key) => robot.settings[key] !== false) && !globallyOff;
       box.classList.toggle('globally-off', globallyOff);  // 위 도구 줄에서 꺼져 있다 — 체크하면 그것도 켠다
-      box.title = globallyOff ? tr('Off in the tool bar above (%s). Checking it turns it on.', column.keys.join(', ')) : `${robotLabel(robot.origin)}: ${column.label} (${column.keys.join(', ')})`;
+      box.title = globallyOff ? tr('srf-viz.viewer.off_in_the_tool_bar', column.keys.join(', ')) : `${robotLabel(robot.origin)}: ${column.label} (${column.keys.join(', ')})`;
       box.addEventListener('change', () => {
         if (box.checked && globallyOff) for (const key of column.keys) applyViewSetting(key, true);
         for (const key of column.keys) robot.settings[key] = box.checked;
@@ -361,13 +359,13 @@ function viewRobotColumns() {
   const have = new Set(displayList.map((item) => item.key));
   const columns = [
     { label: 'TF', keys: ['tf', 'axes'] },
-    { label: tr('Scan'), keys: ['scan'] },
-    { label: tr('Points'), keys: [...have].filter((key) => /points/.test(key) && !key.startsWith('map')) },
-    { label: tr('Model'), keys: ['robot', 'urdf_visual'] },
-    { label: tr('Plan'), keys: ['path'] },
-    { label: tr('Local plan'), keys: ['local_plan'] },
-    { label: tr('Trail'), keys: ['trail'] },
-    { label: tr('Markers'), keys: ['map_markers', 'map_zones'] },  // srf-map markers 플러그인이 있을 때만
+    { label: tr('srf-viz.common.scan'), keys: ['scan'] },
+    { label: tr('srf-viz.viewer.points'), keys: [...have].filter((key) => /points/.test(key) && !key.startsWith('map')) },
+    { label: tr('srf-viz.viewer.model'), keys: ['robot', 'urdf_visual'] },
+    { label: tr('srf-viz.common.plan'), keys: ['path'] },
+    { label: tr('srf-viz.common.local_plan'), keys: ['local_plan'] },
+    { label: tr('srf-viz.common.trail'), keys: ['trail'] },
+    { label: tr('srf-viz.viewer.markers'), keys: ['map_markers', 'map_zones'] },  // srf-map markers 플러그인이 있을 때만
   ];
   return columns.map((column) => ({ ...column, keys: column.keys.filter((key) => have.has(key)) })).filter((column) => column.keys.length);
 }
@@ -482,7 +480,7 @@ function setTargeted(origin, on) {
   if (on) targetNames.add(name);
   else {
     if (!targetNames.has(name)) return;
-    if (targetOrigins().length <= 1) { toast(tr('At least one target is needed. Choose another robot first.')); return; }
+    if (targetOrigins().length <= 1) { toast(tr('srf-viz.viewer.at_least_one_target_is')); return; }
     targetNames.delete(name);
     sendTwist('cmd_vel_teleop', 0, 0, 0, 0, [origin]);  // 빠지는 로봇은 세운다
     if (originName(state.focus) === name) setFocusRobot(targetOrigins()[0]);
@@ -509,13 +507,13 @@ function selectNoTargets() {
 // 대상 모두에게 같은 rpc (차례 없이 동시에). [{ origin, value } | { origin, error }] — 로봇이 없으면 꼬리표 '' 하나 (모두)
 function rpcTargets(method, params = {}, timeoutMs = 10000) {
   const list = targetOrigins();
-  if (!list.length && allApps().length) return Promise.resolve([{ origin: '', error: new Error(tr('No target yet. Try again in a moment.')) }]);
+  if (!list.length && allApps().length) return Promise.resolve([{ origin: '', error: new Error(tr('srf-viz.viewer.no_target_yet_try_again')) }]);
   const one = (origin) => rpc(method, params, timeoutMs, origin || undefined).then((value) => ({ origin, value }), (error) => ({ origin, error }));
   return Promise.all(list.length ? list.map(one) : [one('')]);
 }
 // 기준에게만 가는 명령을 보낼 때: 대상이 여럿이면 알린다
 function noteReferenceOnly(what) {
-  if (targetOrigins().length > 1) toast(tr('%s → only %s (reference ★)', what, robotLabel(state.focus)), 4000, true);
+  if (targetOrigins().length > 1) toast(tr('srf-viz.viewer.only_reference', what, robotLabel(state.focus)), 4000, true);
 }
 
 // 헤더 오른쪽 대상 고르기: 단추 "대상 ★ robot1#9b9993 +1 ▾" → 떠 있는 층 (붙은 App 모두 — 구분 없이 이름순: ☑ 대상 · ★ 기준 · ● 연결 · 이름#id · rtt · 마지막 수신)
@@ -540,27 +538,27 @@ function openTargetMenu() {
   menu.className = 'target-menu';
   menu.setAttribute('role', 'listbox');
   menu.setAttribute('aria-multiselectable', 'true');
-  menu.setAttribute('aria-label', tr('Target robots'));
+  menu.setAttribute('aria-label', tr('srf-viz.viewer.target_robots'));
   menu.tabIndex = -1;
   const head = document.createElement('div');
   head.className = 'target-menu-head';
-  head.textContent = tr('☑ target: receives the commands · ★ reference: view, goals, initialpose');
+  head.textContent = tr('srf-viz.viewer.target_receives_the_commands_reference');
   const list = document.createElement('div');
   list.className = 'target-menu-list';
   const foot = document.createElement('div');
   foot.className = 'target-menu-foot';
   const all = document.createElement('button');
   all.type = 'button';
-  all.textContent = tr('Select all');
+  all.textContent = tr('srf-viz.common.select_all');
   all.addEventListener('click', selectAllTargets);
   const none = document.createElement('button');
   none.type = 'button';
-  none.textContent = tr('Select none');
-  none.title = tr('Keeps only the reference ★');
+  none.textContent = tr('srf-viz.common.select_none');
+  none.title = tr('srf-viz.viewer.keeps_only_the_reference');
   none.addEventListener('click', selectNoTargets);
   const keys = document.createElement('span');
   keys.className = 'muted';
-  keys.textContent = tr('↑↓ · Space target · * / Enter reference · Esc');
+  keys.textContent = tr('srf-viz.common.space_target_enter_reference_esc');
   foot.append(all, none, keys);
   menu.append(head, list, foot);
   const rect = button.getBoundingClientRect();
@@ -624,13 +622,13 @@ function renderTargetMenu() {
       const check = document.createElement('input');
       check.type = 'checkbox';
       check.tabIndex = -1;
-      check.title = tr('Target: receives the commands (Space)');
+      check.title = tr('srf-viz.viewer.target_receives_the_commands_space');
       check.addEventListener('change', () => setTargeted(robot.origin, check.checked));
       const star = document.createElement('button');
       star.type = 'button';
       star.className = 'target-star';
       star.tabIndex = -1;
-      star.title = tr('Reference ★: view, follow, goals, initialpose (* or Enter)');
+      star.title = tr('srf-viz.viewer.reference_view_follow_goals_initialpose');
       star.addEventListener('click', () => setFocusRobot(robot.origin));
       const dot = document.createElement('span');
       const name = document.createElement('span');
@@ -658,13 +656,13 @@ function renderTargetMenu() {
     star.setAttribute('aria-pressed', String(reference));
     const live = liveRobot(robot);
     dot.className = `target-dot ${live ? 'on' : 'off'}`;
-    dot.title = live ? tr('Connected') : tr('Lost (nothing heard for over 5 s)');
+    dot.title = live ? tr('srf-viz.viewer.connected') : tr('srf-viz.viewer.lost_nothing_heard_for_over');
     dot.textContent = live ? '●' : '○';
     name.textContent = robotLabel(robot.origin);
     const link = robotLinks.get(robot.origin);
     rtt.textContent = live && Number.isFinite(link?.rtt_ms) ? `${link.rtt_ms.toFixed(0)} ms` : '';
     const seconds = robot.at ? (now - robot.at) / 1000 : Infinity;
-    age.textContent = !Number.isFinite(seconds) ? tr('not heard') : seconds < 1 ? tr('just now') : tr('%s s ago', seconds.toFixed(seconds < 10 ? 1 : 0));
+    age.textContent = !Number.isFinite(seconds) ? tr('srf-viz.common.not_heard') : seconds < 1 ? tr('srf-viz.common.just_now') : tr('srf-viz.common.s_ago_2', seconds.toFixed(seconds < 10 ? 1 : 0));
   }
 }
 $('target-button')?.addEventListener('click', openTargetMenu);
@@ -678,8 +676,8 @@ function addRouteLine(parent, all, note = '') {
     line.hidden = !state.focus;
     if (line.hidden) return;
     line.textContent = all
-      ? `→ ${targetsText()}${count > 1 ? ' ' + tr('(all targets)') : ''}${note ? ` · ${note}` : ''}`
-      : `→ ★ ${robotLabel(state.focus)}${count > 1 ? ' ' + tr('(reference only)') : ''}`;
+      ? `→ ${targetsText()}${count > 1 ? ' ' + tr('srf-viz.common.all_targets') : ''}${note ? ` · ${note}` : ''}`
+      : `→ ★ ${robotLabel(state.focus)}${count > 1 ? ' ' + tr('srf-viz.viewer.reference_only') : ''}`;
     line.title = targetOrigins().map(robotLabel).join(', ');
   };
   window.addEventListener('app-targets', refresh);
@@ -709,7 +707,7 @@ function renderRobotPanels() {
       const visible = document.createElement('input');
       visible.type = 'checkbox';
       visible.checked = robot.visible;
-      visible.title = tr('Draw this robot in 2D and 3D (views that show all robots)');
+      visible.title = tr('srf-viz.viewer.draw_this_robot_in_2d');
       visible.addEventListener('click', (event) => event.stopPropagation());
       visible.addEventListener('change', () => { robot.visible = visible.checked; saveRobotDisplays(robot); });
       const dot = document.createElement('span');
@@ -762,15 +760,15 @@ function renderRobotPanels() {
       const subscribed = known && info.subscribed !== false && !(info.muted || []).includes(robot.name);  // App 단위 구독
       const row = document.createElement('div');
       row.className = `topic robot-topic${subscribed ? '' : ' off'}`;
-      if (!known) row.title = tr('%s: not registered in viz, so it cannot be received. It can be switched on once a plugin registers it.', topicName);
-      if (onlySubscribed) row.title = tr('%s: subscribed to by %s, but no connected app publishes it (a robot without that node)', topicName, robotLabel(robot.origin));
+      if (!known) row.title = tr('srf-viz.viewer.not_registered_in_viz_so', topicName);
+      if (onlySubscribed) row.title = tr('srf-viz.viewer.subscribed_to_by_but_no', topicName, robotLabel(robot.origin));
       const main = document.createElement('div');
       main.className = 'topic-main';
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
       checkbox.checked = subscribed;
       checkbox.disabled = !known;
-      checkbox.title = tr('Subscribe: receive this topic from %s (only from this app)', robotLabel(robot.origin));
+      checkbox.title = tr('srf-viz.viewer.subscribe_receive_this_topic_from', robotLabel(robot.origin));
       checkbox.addEventListener('click', (event) => event.stopPropagation());
       checkbox.addEventListener('change', () => {
         const on = checkbox.checked;
@@ -792,7 +790,7 @@ function renderRobotPanels() {
       meta.className = 'meta';
       meta.classList.toggle('attention', Boolean(info.attention));
       meta.title = info.stats || '';  // 이 viz 가 받은 수 · 버린 수 · 나이 · deadline (모든 App 의 같은 이름을 더한 것)
-      meta.textContent = (info.kind !== undefined ? topicMetaText(info) : '') + (onlySubscribed ? ' · ' + tr('nobody publishes it') : '');
+      meta.textContent = (info.kind !== undefined ? topicMetaText(info) : '') + (onlySubscribed ? ' · ' + tr('srf-viz.viewer.nobody_publishes_it') : '');
       main.append(checkbox, nameNode, hz, meta);
       main.addEventListener('click', () => topicWindow.open(topicName));
       row.append(main);
@@ -800,7 +798,7 @@ function renderRobotPanels() {
     });
     const legend = document.createElement('div');  // 머리줄: 토픽 줄과 같은 칸
     legend.className = 'robot-topic-legend';
-    for (const [text, title] of [[tr('Sub'), tr('Receive this topic from this app (not received: not drawn)')], [tr('Topic'), tr('Topics this app publishes')], ['Hz', tr('Rate received from this app')]]) {
+    for (const [text, title] of [[tr('srf-viz.viewer.sub'), tr('srf-viz.viewer.receive_this_topic_from_this')], [tr('srf-viz.common.topic'), tr('srf-viz.viewer.topics_this_app_publishes')], ['Hz', tr('srf-viz.viewer.rate_received_from_this_app')]]) {
       const cell = document.createElement('span');
       cell.textContent = text;
       cell.title = title;
@@ -820,8 +818,8 @@ function renderRobotPanels() {
   const topicsSection = document.getElementById('topics-section');
   if (topicsSection) {
     topicsSection.style.display = robots.size > 0 && left === 0 ? 'none' : '';  // (섹션 CSS 가 display 를 정해 hidden 속성이 안 먹는다)
-    topicsSection.querySelector('h2').textContent = robots.size > 0 ? tr('Topics (nobody publishes them)') : tr('Topics');
-    topicsSection.title = robots.size > 0 ? tr('Topics the viz plugins wait for, but no connected app publishes them (a robot without that node)') : '';
+    topicsSection.querySelector('h2').textContent = robots.size > 0 ? tr('srf-viz.viewer.topics_nobody_publishes_them') : tr('srf-viz.common.topics');
+    topicsSection.title = robots.size > 0 ? tr('srf-viz.viewer.topics_the_viz_plugins_wait') : '';
   }
 }
 setInterval(renderRobotPanels, 1000);
@@ -875,9 +873,9 @@ const pluginHints = [];  // host.addHint — 2D · 3D 화면의 안내 줄 끝�
 function renderHint() {
   const mode = viewMode();
   $('hint').textContent = mode === '3d'
-    ? [tr('left drag orbit · right/shift drag pan · wheel zoom'), ...pluginHints].join(' · ')
+    ? [tr('srf-viz.viewer.left_drag_orbit_right_shift'), ...pluginHints].join(' · ')
     : mode === 'map'
-      ? [tr('drag pan · wheel zoom · click 2D goal'), ...pluginHints].join(' · ')
+      ? [tr('srf-viz.common.drag_pan_wheel_zoom_click'), ...pluginHints].join(' · ')
       : '';  // 플러그인의 탭은 자기 자리에 설명을 둔다 (화면 위에 떠서 겹치지 않게)
 }
 
@@ -907,7 +905,7 @@ function activateView(id) {
 //   addView({ tools: true }) 인 뷰 (2D · 3D · 로봇 뷰 · MoveIt), addView({ tools: [{ label, key }] }) 는 그 뷰만의 묶음 (열쇠 = 뷰 id)
 const viewTools = $('view-tools');
 viewTools.page = { isOn: (key) => Boolean(state.settings[key]), toggle: (key) => applyViewSetting(key, !state.settings[key]) };
-viewTools.add('scene', 'grid', tr('Grid'));  // 나머지 (Visual · Collision · Axes · Scan …) 는 플러그인이 addOverlay 의 tool 로 더한다
+viewTools.add('scene', 'grid', tr('srf-viz.common.grid'));  // 나머지 (Visual · Collision · Axes · Scan …) 는 플러그인이 addOverlay 의 tool 로 더한다
 
 function applyViewSetting(key, value) {
   state.settings[key] = value;
@@ -1193,7 +1191,7 @@ const host = {
       open(activate = true) { setViewClosed(view, false); if (activate) activateView(viewId); },
       close() {
         if (!closable) return;
-        if (![...viewRegistry.values()].some((other) => other !== view && !other.closed)) { toast(tr('The last view stays open. Open another one with + ▾ first.')); return; }
+        if (![...viewRegistry.values()].some((other) => other !== view && !other.closed)) { toast(tr('srf-viz.common.the_last_view_stays_open')); return; }
         setViewClosed(view, true);
       },
       setTitle(text) { view.title = text; showViewTabs(); },
@@ -1210,7 +1208,7 @@ const host = {
     const id = `${mode}@*`;
     if (viewRegistry.has(id)) return viewRegistry.get(id);
     sceneViews.set(id, mode);
-    return host.addView({ id, title: title || (mode === '3d' ? tr('3D map') : tr('2D map')), closable, open, tools: true });
+    return host.addView({ id, title: title || (mode === '3d' ? tr('srf-viz.viewer.3d_map') : tr('srf-viz.common.2d_map')), closable, open, tools: true });
   },
   removeView(id) {
     const view = viewRegistry.get(id);
@@ -1249,7 +1247,7 @@ const host = {
   async requirePlugin(name, why = '') {
     await pluginsReady;
     const found = pluginRegistry.get(name);
-    if (!found) toast(tr('This needs a plugin: %s. Add it to the viz.', why ? `${name} (${why})` : name));
+    if (!found) toast(tr('srf-viz.viewer.this_needs_a_plugin_add', why ? `${name} (${why})` : name));
     return found || null;
   },
   //   view(id): 가운데 화면 탭 { id, tab, panel, activate() } — 코어 2D 는 'map', 3D 는 '3d', 로봇 뷰는 'map@이름#id' · '3d@…'
@@ -1306,7 +1304,7 @@ if (kept('follow')[0] === '0' && $('follow')) $('follow').checked = false;
 
 // [key, 이름, 범례 색 (CSS background)] — 코어는 격자만. 나머지는 플러그인 (host.addOverlay)
 const displays = [
-  ['grid', tr('Grid'), '#3a4352'],
+  ['grid', tr('srf-viz.common.grid'), '#3a4352'],
 ];
 
 // 3D 점 크기 배수 (3D 화면의 슬라이더, 주소의 dots). shortcut: WebGL 이 없을 때의 CPU 그리기는 안 따른다
@@ -1407,13 +1405,13 @@ function clearRobotData() {
 function updateRobotStatus() {
   const connected = state.robotConnected;
   $('robot-dot').className = `dot ${connected ? 'on' : 'off'}`;
-  $('robot-text').textContent = connected ? tr('robot connected') : tr('robot not connected');
+  $('robot-text').textContent = connected ? tr('srf-viz.viewer.robot_connected') : tr('srf-viz.viewer.robot_not_connected');
   const overlay = $('offline-overlay');
   if (overlay) overlay.hidden = connected;
 }
 function updateWsStatus() {
   $('ws-dot').className = `dot ${gateway.isOpen() ? 'on' : 'off'}`;
-  $('ws-text').textContent = gateway.isOpen() ? tr('viz connected') : tr('viz not connected');
+  $('ws-text').textContent = gateway.isOpen() ? tr('srf-viz.viewer.viz_connected') : tr('srf-viz.viewer.viz_not_connected');
 }
 
 updateWsStatus();
@@ -1483,7 +1481,7 @@ new ResizeObserver(() => renderViewRobots()).observe(controls3d);  // 줄이 커
     value.textContent = pointScale + '×';
   });
   slider.addEventListener('change', () => keep({ dots: pointScale === 1 ? [] : [String(pointScale)] }));
-  wrapper.append(document.createTextNode(tr('Point size')), slider, value);
+  wrapper.append(document.createTextNode(tr('srf-viz.viewer.point_size')), slider, value);
   controls3d.append(wrapper);
 }
 
@@ -1848,8 +1846,8 @@ function drawRobotReadout(ctx, cursor = null) {
   const inMap = lookup('map', 'base_link');  // map → odom 이 없으면 (SLAM idle) odom 자리로, 그렇다고 적는다
   const pose = inMap || lookup('odom', 'base_link') || robotPose();
   const parts = [];
-  if (pose) parts.push(`${state.focus ? `★ ${robotLabel(state.focus)}` : tr('robot')}${inMap ? '' : ' (odom)'}  x ${pose.x.toFixed(2)}  y ${pose.y.toFixed(2)}  z ${(pose.z || 0).toFixed(2)} m  yaw ${(pose.yaw * 180 / Math.PI).toFixed(0)}°`);
-  if (cursor) parts.push(tr('cursor %s, %s', cursor.x.toFixed(2), cursor.y.toFixed(2)));
+  if (pose) parts.push(`${state.focus ? `★ ${robotLabel(state.focus)}` : tr('srf-viz.common.robot_2')}${inMap ? '' : ' (odom)'}  x ${pose.x.toFixed(2)}  y ${pose.y.toFixed(2)}  z ${(pose.z || 0).toFixed(2)} m  yaw ${(pose.yaw * 180 / Math.PI).toFixed(0)}°`);
+  if (cursor) parts.push(tr('srf-viz.viewer.cursor', cursor.x.toFixed(2), cursor.y.toFixed(2)));
   if (!parts.length) return;
   const text = parts.join('   ·   ');
   ctx.font = '12px ui-monospace, monospace';

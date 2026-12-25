@@ -39,7 +39,7 @@ Element TextView::render(const RenderContext& context) {
   }
   if (overflow_) {
     const int below = static_cast<int>(lines.size()) - scroll_ - shown;
-    rows.push_back(text(below > 0 ? "  ↓ " + i18n::text("%d lines below (Tab here, then ↓)", below) : std::string("  ― ") + tr("end") + " ―") | dim);
+    rows.push_back(text(below > 0 ? "  ↓ " + i18n::text("srf-viz.text.lines_below_tab_here_then", below) : std::string("  ― ") + tr("srf-viz.text.end") + " ―") | dim);
   }
   return vbox(std::move(rows));
 }

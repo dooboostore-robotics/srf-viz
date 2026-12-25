@@ -9,7 +9,7 @@ ConfirmDialogModel::ConfirmDialogModel(ConfirmSpec spec, std::function<void(bool
     : DialogModel(spec.title, spec.body), spec_(std::move(spec)), done_(std::move(done)) {}
 
 std::string ConfirmDialogModel::footer() const {
-  return std::string(spec_.default_yes ? "[Y/n]" : "[y/N]") + "  " + tr("y yes · n/Esc no · Enter default");
+  return std::string(spec_.default_yes ? "[Y/n]" : "[y/N]") + "  " + tr("srf-viz.confirm_dialog_model.y_yes_n_esc_no");
 }
 
 DialogModel::Outcome ConfirmDialogModel::finish(bool yes) {

@@ -7,10 +7,10 @@ namespace srf_viz::core {
 
 namespace {
 constexpr std::array<LogFilter::Choice, 4> kChoices = {{
-    {"d", LogFilter::Level::All, i18n::tr_later("All levels")},
-    {"i", LogFilter::Level::Info, i18n::tr_later("INFO and above")},
-    {"w", LogFilter::Level::Warn, i18n::tr_later("WARN and above")},
-    {"e", LogFilter::Level::Error, i18n::tr_later("ERROR and above")},
+    {"d", LogFilter::Level::All, i18n::tr_later("srf-viz.log_filter.all_levels")},
+    {"i", LogFilter::Level::Info, i18n::tr_later("srf-viz.log_filter.info_and_above")},
+    {"w", LogFilter::Level::Warn, i18n::tr_later("srf-viz.log_filter.warn_and_above")},
+    {"e", LogFilter::Level::Error, i18n::tr_later("srf-viz.log_filter.error_and_above")},
 }};
 }  // namespace
 

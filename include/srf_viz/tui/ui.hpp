@@ -43,7 +43,7 @@ class Ui final : public core::UiPort {
     task.then(guard, [this, handle, label, on_ok = std::move(on_ok)](const core::Result<T>& result) {
       handle->close();
       if (!result) {
-        toast(i18n::text("%s: failed: %s", label.c_str(), result.error().c_str()), core::Tone::Error);
+        toast(i18n::text("srf-viz.ui.failed", label.c_str(), result.error().c_str()), core::Tone::Error);
         return;
       }
       if (on_ok) on_ok(result.value());

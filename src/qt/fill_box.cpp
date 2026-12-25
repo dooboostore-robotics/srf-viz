@@ -19,7 +19,7 @@ FillBox::FillBox(const QString& label, const QString& help, std::function<void(s
   auto* metres_row = new QHBoxLayout(metres_);
   metres_row->setContentsMargins(0, 0, 0, 0);
   size_->setFixedWidth(52);
-  size_->setAccessibleName(QObject::tr("Diameter of the holes (m)"));
+  size_->setAccessibleName(QObject::tr("srf-viz.common.diameter_of_the_holes_m"));
   metres_row->addWidget(size_);
   metres_row->addWidget(new QLabel("m", metres_));
   note_->setStyleSheet("color:#8b96a8;");

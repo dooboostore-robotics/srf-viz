@@ -15,7 +15,7 @@ class PolygonTool final : public MapTool {
   PolygonTool(std::string title, Color color, Callback on_polygon);
 
   [[nodiscard]] std::string title() const override { return title_; }
-  [[nodiscard]] std::string hints() const override { return tr("Enter corner · Backspace remove · c close"); }
+  [[nodiscard]] std::string hints() const override { return tr("srf-viz.polygon_tool.enter_corner_backspace_remove_c"); }
   bool on_key(const Key& key, MapScene& scene) override;
   bool on_pointer(const PointerEvent& event, MapScene& scene) override;
   void draw(MapPainter& painter, const MapScene& scene) const override;

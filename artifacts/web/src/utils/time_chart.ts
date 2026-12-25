@@ -6,8 +6,8 @@
 const KEEP = 60, STALE = 3;  // s
 
 // 세 축은 어디서나 같은 색: x 빨강 · y 초록 · z 파랑 (ROS). 초록을 밝게 해서 적록 색각에도 갈린다
-export interface Line { name: string; color: string }
-export const axisLines = (x = 'x', y = 'y', z = 'z'): Line[] => [{ name: x, color: '#ff5c5c' }, { name: y, color: '#8be8b4' }, { name: z, color: '#4d94ff' }];
+export const AXIS_COLORS = ['#ff5c5c', '#8be8b4', '#4d94ff'];
+export interface Line { name: string; /** 없으면 차례대로 축의 색 */ color?: string }
 
 function niceStep(raw: number) {
   const power = 10 ** Math.floor(Math.log10(raw));
@@ -24,8 +24,8 @@ function lowerBound(list: readonly number[], value: number) {
   return low;
 }
 
-interface CellRules { lines: Line[]; gap: number; minRange: number; digits: number; wrap: number; optional: boolean; floor?: number }
-export type CellOptions = Partial<CellRules> & { lines: Line[] };
+interface CellRules { lines: Required<Line>[]; gap: number; minRange: number; digits: number; wrap: number; optional: boolean; floor?: number }
+export type CellOptions = Partial<Omit<CellRules, 'lines'>> & { lines: Line[] };
 interface Samples { stamps: number[]; values: number[][]; seen: boolean }
 export interface CellView {
   shown: boolean;
@@ -45,7 +45,7 @@ export class TimeChartModel {
   pushedAt = 0;
   frozen: { samples: Samples[]; end: number } | null = null;
   addCell(cell: CellOptions): number {
-    this.cells.push({ gap: 0.5, minRange: 1, digits: 2, wrap: 0, optional: false, ...cell });
+    this.cells.push({ gap: 0.5, minRange: 1, digits: 2, wrap: 0, optional: false, ...cell, lines: cell.lines.map((line, i) => ({ color: AXIS_COLORS[i] ?? '#cdd6e4', ...line })) });
     this.samples.push({ stamps: [], values: cell.lines.map(() => []), seen: false });
     return this.cells.length - 1;
   }

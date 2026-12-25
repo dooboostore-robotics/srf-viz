@@ -16,7 +16,7 @@ namespace {
 void print_usage(const std::string& program) {
   std::printf(
       "usage: %s [--server HOST:PORT] [--key-file FILE] [--server-key KEY] [--security on|off] [--port PORT] [--bind ADDRESS] [--peer-port PORT] [--www DIR] [--config APP_YAML] [--lang en|ko]\n  %s\n",
-      program.c_str(), i18n::tr("--server  App to connect to, port 9000 when left out (as in --server pak.local:9000). Without it: 127.0.0.1:9000"));
+      program.c_str(), i18n::tr("srf-viz.common.server_app_to_connect_to"));
 }
 
 void parse_server(const std::string& text, VizWebOptions& options) {
@@ -57,25 +57,25 @@ bool parse_viz_web_options(int argc, char** argv, VizWebOptions& options, bool& 
     if (const auto robot = args.value("--server")) parse_server(*robot, options);
     const int port = args.get("--port", static_cast<int>(options.port));
     if (port <= 0 || port > 65535) {
-      error = i18n::text("--port takes a port (1 to 65535), got %d", port);
+      error = i18n::text("srf-viz.viz_web_cli.port_takes_a_port_1", port);
       return false;
     }
     options.port = static_cast<std::uint16_t>(port);
     options.bind_address = args.get("--bind", options.bind_address);
     const int peer_port = args.get("--peer-port", static_cast<int>(options.peer_port));
     if (peer_port < 0 || peer_port > 65535) {
-      error = i18n::text("--peer-port takes a port (0 to 65535), got %d", peer_port);
+      error = i18n::text("srf-viz.common.peer_port_takes_a_port", peer_port);
       return false;
     }
     options.peer_port = static_cast<std::uint16_t>(peer_port);
     options.www_root = args.get("--www", options.www_root);
     options.config = args.get("--config", options.config);
     if (const auto unknown = args.unknown(); !unknown.empty()) {
-      error = i18n::text("Unknown option: %s", unknown.front().c_str());
+      error = i18n::text("srf-viz.common.unknown_option", unknown.front().c_str());
       return false;
     }
     if (const auto extra = args.positional(); !extra.empty()) {
-      error = i18n::text("Unknown option: %s", extra.front().c_str());
+      error = i18n::text("srf-viz.common.unknown_option", extra.front().c_str());
       return false;
     }
   } catch (const std::exception& exception) {  // 틀린 숫자 · 못 읽는 열쇠 파일 · 없앤 옵션

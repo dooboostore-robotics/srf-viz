@@ -218,7 +218,7 @@ void MapView2D::paintEvent(QPaintEvent* event) {
   const bool map_shown = !slam || slam->data != "idle";  // idle이면 옛 지도 숨김
   if (image_.isNull() || !map_shown) {
     painter.setPen(QColor(150, 160, 175));
-    painter.drawText(rect(), Qt::AlignCenter, QObject::tr("no map"));
+    painter.drawText(rect(), Qt::AlignCenter, QObject::tr("srf-viz.map.no_map"));
     return;
   }
   painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
@@ -526,7 +526,7 @@ void MapView2D::paintEvent(QPaintEvent* event) {
   font.setStyleHint(QFont::Monospace);
   font.setPixelSize(11);
   painter.setFont(font);
-  QString info = QObject::tr("map %1 x %2  res %3 m  zoom %4")
+  QString info = QObject::tr("srf-viz.map.map_x_res_m_zoom")
                      .arg(image_.width())
                      .arg(image_.height())
                      .arg(resolution_, 0, 'f', 2)
@@ -535,14 +535,14 @@ void MapView2D::paintEvent(QPaintEvent* event) {
     const auto robot = model_.tf_buffer().lookup_transform("map", "base_link");
     const auto reference = model_.focus_robot();
     info += QString("   %1 x %2 y %3 z %4 m yaw %5°")
-                .arg(reference.empty() ? QObject::tr("robot") : "★ " + QString::fromStdString(model_.app_label(reference)))
+                .arg(reference.empty() ? QObject::tr("srf-viz.common.robot_2") : "★ " + QString::fromStdString(model_.app_label(reference)))
                 .arg(robot.transform.translation.x, 0, 'f', 2)
                 .arg(robot.transform.translation.y, 0, 'f', 2)
                 .arg(robot.transform.translation.z, 0, 'f', 2)
                 .arg(srf_engine::math::yaw_of(robot.transform.rotation) * 180.0 / 3.14159265358979, 0, 'f', 0);
   } catch (const std::exception&) {
   }
-  if (has_cursor_ && underMouse()) info += ("   " + QObject::tr("cursor %1, %2")).arg(cursor_map_.x(), 0, 'f', 2).arg(cursor_map_.y(), 0, 'f', 2);
+  if (has_cursor_ && underMouse()) info += ("   " + QObject::tr("srf-viz.map.cursor")).arg(cursor_map_.x(), 0, 'f', 2).arg(cursor_map_.y(), 0, 'f', 2);
   painter.fillRect(QRect(8, 8, painter.fontMetrics().horizontalAdvance(info) + 16, 24), QColor(8, 10, 14, 185));
   painter.drawText(16, 25, info);
   model_.robot_model().draw_note(painter, rect());

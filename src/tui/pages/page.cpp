@@ -40,7 +40,7 @@ void Page::warn_if_duplicate(const std::string& key) const {
   if (key.empty()) return;
   for (const auto& item : items_) {
     if (item->key() == key) {
-      std::fprintf(stderr, tr("[viz] Menu key used twice: \"%s\" (%s). The later item has no key\n"), key.c_str(), title_.c_str());
+      std::fputs(i18n::text("srf-viz.page.viz_menu_key_used_twice", key, title_).c_str(), stderr);
       return;
     }
   }

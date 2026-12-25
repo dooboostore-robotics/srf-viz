@@ -24,7 +24,7 @@ class StateBar : public Bar {
   void add(std::size_t row, std::unique_ptr<State> state);
 
   [[nodiscard]] bool focusable() const override;
-  [[nodiscard]] std::string hints() const override { return tr("←→ field · Enter open · Esc to the menu"); }
+  [[nodiscard]] std::string hints() const override { return tr("srf-viz.state_bar.field_enter_open_esc_to"); }
   bool on_key(const core::Key& key) override;
   void activate() override;
   [[nodiscard]] ftxui::Element render(const RenderContext& context) override;

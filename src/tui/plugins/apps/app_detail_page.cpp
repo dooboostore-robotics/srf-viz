@@ -21,15 +21,15 @@ void add_list(tui::Lines& lines, const std::string& title, const std::vector<std
     }
     std::string others;
     for (const auto& other : found->second) others += (others.empty() ? "" : ", ") + other;
-    lines.push_back({"! " + name + " (" + i18n::text("also %s", others.c_str()) + ")", core::Tone::Warn});
+    lines.push_back({"! " + name + " (" + i18n::text("srf-viz.app_detail.also", others.c_str()) + ")", core::Tone::Warn});
   }
   lines.push_back({""});
 }
 }  // namespace
 
 AppDetailPage::AppDetailPage(core::AppsModel& model, std::string id, std::string label)
-    : Menu(std::string(tr("App")) + " · " + label, Place::Main), model_(model), id_(std::move(id)) {
-  add<tui::ActionItem>("1", [this] { return std::string(loading_ ? tr("Loading…") : tr("Ask again now")); }, [this] { request(); },
+    : Menu(std::string(tr("srf-viz.app_detail.app")) + " · " + label, Place::Main), model_(model), id_(std::move(id)) {
+  add<tui::ActionItem>("1", [this] { return std::string(loading_ ? tr("srf-viz.common.loading") : tr("srf-viz.app_detail.ask_again_now")); }, [this] { request(); },
                        [this] { return !loading_; });
 }
 
@@ -57,7 +57,7 @@ void AppDetailPage::request() {
 tui::Lines AppDetailPage::center_lines() {
   tui::Lines lines;
   if (!detail_) {
-    lines.push_back({.text = tr("Loading…"), .figure = core::Flow{}});
+    lines.push_back({.text = tr("srf-viz.common.loading"), .figure = core::Flow{}});
     return lines;
   }
   if (!detail_->error.empty()) {
@@ -65,14 +65,14 @@ tui::Lines AppDetailPage::center_lines() {
     return lines;
   }
   const std::size_t shared = detail_->shared_topics.size() + detail_->shared_services.size();
-  lines.push_back({shared == 0 ? std::string(tr("No topics or services shared with other apps"))
-                                 : i18n::text("Also in other apps: %zu (!: two publishers of one name get mixed)", shared),
+  lines.push_back({shared == 0 ? std::string(tr("srf-viz.app_detail.no_topics_or_services_shared"))
+                                 : i18n::text("srf-viz.app_detail.also_in_other_apps_two", shared),
                    shared == 0 ? core::Tone::Good : core::Tone::Warn, true});
-  lines.push_back({std::string(loading_ ? tr("Loading…") : tr("asked again every 5 s")), core::Tone::Dim});
+  lines.push_back({std::string(loading_ ? tr("srf-viz.common.loading") : tr("srf-viz.app_detail.asked_again_every_5_s")), core::Tone::Dim});
   lines.push_back({""});
-  add_list(lines, tr("Publishes"), detail_->publishes, detail_->shared_topics);
-  add_list(lines, tr("Subscribes"), detail_->subscribes, {});
-  add_list(lines, tr("Services"), detail_->services, detail_->shared_services);
+  add_list(lines, tr("srf-viz.common.publishes"), detail_->publishes, detail_->shared_topics);
+  add_list(lines, tr("srf-viz.common.subscribes"), detail_->subscribes, {});
+  add_list(lines, tr("srf-viz.common.services"), detail_->services, detail_->shared_services);
   return lines;
 }
 

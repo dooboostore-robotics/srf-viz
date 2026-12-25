@@ -1,8 +1,9 @@
 // <srf-viewer-page>: the whole viewer, the only page (the path never changes, what is chosen goes to the query). Left: displays and topics, middle: the views, right: the panels of the plugins
-import { attribute, elementDefine, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
+import { attribute, elementDefine, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { t } from '../components/shared.ts';
 import { GlobalStyle } from '../styles/GlobalStyle.ts';
-import { LANG_CHANGED, type Lang } from '../VizAppBody.ts';
+import { LANG_CHANGED } from '../VizAppBody.ts';
+import { tr } from '../utils/i18n.ts';
 
 const viewerPageFactory = (w: Window) => {
   const tagName = 'srf-viewer-page';
@@ -20,15 +21,15 @@ const viewerPageFactory = (w: Window) => {
           <div id="right-resizer" class="resizer" role="separator"></div>
           <aside id="left">
             <section class="panel">
-              <h2>${t('Displays', '표시')}</h2>
+              <h2>${t('srf-viz.common.displays')}</h2>
               <srf-display-list id="displays"></srf-display-list>
             </section>
             <section class="panel" hidden>
-              <h2>${t('App topics', '앱 토픽')}</h2>
+              <h2>${t('srf-viz.common.app_topics')}</h2>
               <div id="robot-panels"></div>
             </section>
             <section id="topics-section" class="panel grow">
-              <h2>${t('Topics', '토픽')}</h2>
+              <h2>${t('srf-viz.common.topics')}</h2>
               <srf-topic-list id="topics"></srf-topic-list>
             </section>
           </aside>
@@ -45,11 +46,11 @@ const viewerPageFactory = (w: Window) => {
             </div>
             <div id="offline-overlay" class="offline-overlay" hidden>
               <div class="offline-card">
-                <strong>${t('Robot not connected', '로봇 연결 끊김')}</strong>
-                <div>${t('The last data was cleared. Waiting for a connection…', '마지막 데이터를 지웠다. 연결을 기다리는 중…')}</div>
+                <strong>${t('srf-viz.common.robot_not_connected')}</strong>
+                <div>${t('srf-viz.common.the_last_data_was_cleared')}</div>
               </div>
             </div>
-            <div id="hint">${t('drag pan · wheel zoom · click 2D goal', '끌기: 옮기기 · 휠: 확대 · 누르기: 2D 목표')}</div>
+            <div id="hint">${t('srf-viz.common.drag_pan_wheel_zoom_click')}</div>
           </section>
           <aside id="right">
             <div id="control-panel">
@@ -66,8 +67,8 @@ const viewerPageFactory = (w: Window) => {
     @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED)
     @attribute('#left-resizer', 'aria-label', { valueKey: 'left' })
     @attribute('#right-resizer', 'aria-label', { valueKey: 'right' })
-    renderLang(@swcAppMessage { data }: SwcAppMessage<Lang>) {
-      return data === 'ko' ? { left: '왼쪽 너비', right: '오른쪽 너비' } : { left: 'Width of the left side', right: 'Width of the right side' };
+    renderLang() {
+      return { left: tr('srf-viz.index.width_of_the_left_side'), right: tr('srf-viz.index.width_of_the_right_side') };
     }
   }
 

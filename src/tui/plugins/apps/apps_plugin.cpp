@@ -15,7 +15,7 @@ void AppsTuiPlugin::install(tui::App& app) {
   app.navigator().route("apps.detail", [this](const core::Params& p) {
     return std::make_unique<AppDetailPage>(*model_, p.get<std::string>("id"), p.get<std::string>("label"));
   });
-  app.window().main_menu().add<tui::GoMenu>(menu_key_, tr("Apps (all apps, targets, delay)"), app.window(),
+  app.window().main_menu().add<tui::GoMenu>(menu_key_, tr("srf-viz.apps.apps_all_apps_targets_delay"), app.window(),
                                             [&app] { return app.navigator().make("apps"); });
   app.window().left().add<AppsSection>(2, *model_, app.robots(), app.window(), app.ui());
 }

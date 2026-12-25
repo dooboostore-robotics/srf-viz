@@ -137,8 +137,8 @@ void MapScene::fit() {
 }
 
 std::string MapScene::hints() const {
-  std::string text = tr("↑↓←→ move · +/- zoom · f fit · r follow");
-  if (const auto extra = tool_->hints(); !extra.empty()) text += " · " + tool_->title() + ": " + extra + " · " + tr("Esc end the tool");
+  std::string text = tr("srf-viz.map_scene.move_zoom_f_fit_r");
+  if (const auto extra = tool_->hints(); !extra.empty()) text += " · " + tool_->title() + ": " + extra + " · " + tr("srf-viz.map_scene.esc_end_the_tool");
   return text;
 }
 

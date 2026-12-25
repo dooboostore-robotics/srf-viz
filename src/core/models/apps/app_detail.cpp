@@ -37,7 +37,7 @@ AppDetail AppDetail::compose(const std::string& id, const std::map<std::string, 
   detail.id = id;
   const auto mine = replies.find(id);
   if (mine == replies.end()) {
-    detail.error = call_error.empty() ? tr("No answer (disconnected)") : call_error;
+    detail.error = call_error.empty() ? tr("srf-viz.common.no_answer_disconnected") : call_error;
     return detail;
   }
   detail.publishes = mine->second.publishes;

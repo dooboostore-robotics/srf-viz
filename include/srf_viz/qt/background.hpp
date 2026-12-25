@@ -31,7 +31,7 @@ void run_in_background(QObject* owner, Work work, Done done) {
       result = work();
     } catch (const std::exception& e) {
       error = srf_engine::i18n::local_message(e);
-      if (error.empty()) error = i18n::tr("failed");
+      if (error.empty()) error = i18n::tr("srf-viz.common.failed");
     }
     QMetaObject::invokeMethod(
         QCoreApplication::instance(),

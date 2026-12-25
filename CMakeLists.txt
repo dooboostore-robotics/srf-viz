@@ -114,7 +114,7 @@ add_library(srf_viz_core STATIC
   src/core/models/apps/apps_format.cpp
   src/core/models/apps/apps_model.cpp)
 add_library(srf_viz::core ALIAS srf_viz_core)
-srf_engine_translations(srf_viz_core)  # lang/ko.json: Qt · TUI · 웹이 같이 쓴다
+srf_engine_translations(srf_viz_core)  # artifacts/lang: Qt · TUI · 웹이 같이 쓴다
 target_include_directories(srf_viz_core PUBLIC ${SRF_VIZ_INCLUDE})
 find_package(Threads REQUIRED)
 target_link_libraries(srf_viz_core PUBLIC srf_engine::srf_engine srf_tf::srf_tf Threads::Threads)
@@ -262,6 +262,22 @@ if(SRF_BUILD_VIZ_WEB)
   target_link_libraries(srf_viz_web_core PUBLIC Threads::Threads srf_engine::srf_engine srf_viz::core)
   target_compile_definitions(srf_viz_web_core PUBLIC SRF_VIZ_WEB_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/artifacts/web/dist")
   target_compile_options(srf_viz_web_core PRIVATE -Wall -Wextra -Wpedantic)
+
+  # The page: made again when its sources changed. Without Node, pnpm or the packages checkout (a robot) the committed dist is served as it is
+  find_program(NODE_EXECUTABLE node)
+  find_program(PNPM_EXECUTABLE pnpm)
+  set(web "${CMAKE_CURRENT_SOURCE_DIR}/artifacts/web")
+  if(NODE_EXECUTABLE AND PNPM_EXECUTABLE AND EXISTS "${web}/../../../dooboostore-develop/packages/@dooboostore/simple-web-component/src/index.ts")
+    get_filename_component(node_dir "${NODE_EXECUTABLE}" DIRECTORY)
+    get_filename_component(pnpm_dir "${PNPM_EXECUTABLE}" DIRECTORY)
+    add_custom_target(srf_viz_web_page  # looked at in every build: test_built.py compares contents, so a pull or a change in the same second is seen too
+      COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_built.py" -q BuiltTest.test_built_from_these_sources 2> "${CMAKE_CURRENT_BINARY_DIR}/web_page.log"
+              || ${CMAKE_COMMAND} -E env "PATH=${node_dir}:${pnpm_dir}:$ENV{PATH}" "${web}/build.sh" --prefer-offline
+      COMMENT "Web viewer page (artifacts/web/dist)" VERBATIM)
+    add_dependencies(srf_viz_web_core srf_viz_web_page)
+  else()
+    message(STATUS "srf_viz: no Node, pnpm or packages checkout, the web viewer serves the committed artifacts/web/dist")
+  endif()
 
   # Core web viewer: the gateway with the built-in panels only.
   add_executable(srf_viz_web src/web/main.cpp)

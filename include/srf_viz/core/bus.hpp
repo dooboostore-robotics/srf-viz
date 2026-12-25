@@ -106,7 +106,7 @@ class Bus {
       } catch (const std::exception& e) {
         promise->reject(srf_engine::i18n::local_message(e));
       } catch (...) {
-        promise->reject(tr("unknown error"));
+        promise->reject(tr("srf-viz.bus.unknown_error"));
       }
     });
     return task;  // submit 이 거절되면 promise 가 사라지며 "취소됨" 으로 끝난다

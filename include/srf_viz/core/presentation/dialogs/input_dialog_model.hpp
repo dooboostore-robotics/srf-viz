@@ -24,7 +24,7 @@ class InputDialogModel final : public DialogModel {
   [[nodiscard]] const std::string& error() const { return error_; }
 
   Outcome on_key(const Key& key) override;
-  [[nodiscard]] std::string footer() const override { return tr("Enter OK · Esc cancel · Ctrl+U clear"); }
+  [[nodiscard]] std::string footer() const override { return tr("srf-viz.input_dialog_model.enter_ok_esc_cancel_ctrl"); }
 
  private:
   InputSpec spec_;

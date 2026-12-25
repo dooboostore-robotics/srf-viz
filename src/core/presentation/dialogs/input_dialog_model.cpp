@@ -13,7 +13,7 @@ InputDialogModel::InputDialogModel(InputSpec spec, std::function<void(std::optio
 std::string InputDialogModel::shown_value() const { return spec_.secret ? std::string(value_.size(), '*') : value_; }
 
 std::string InputDialogModel::default_hint() const {
-  return value_.empty() && !spec_.initial.empty() ? i18n::text("(empty = %s)", spec_.initial.c_str()) : std::string();
+  return value_.empty() && !spec_.initial.empty() ? i18n::text("srf-viz.input_dialog_model.empty", spec_.initial.c_str()) : std::string();
 }
 
 DialogModel::Outcome InputDialogModel::on_key(const Key& key) {

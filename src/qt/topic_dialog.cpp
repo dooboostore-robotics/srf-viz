@@ -43,7 +43,7 @@ TopicDialog::TopicDialog(VizModel& model, std::string topic, QWidget* parent)
   info_ = new QLabel(this);
   info_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   layout->addWidget(info_);
-  subscribed_ = new QCheckBox(QObject::tr("subscribed"), this);
+  subscribed_ = new QCheckBox(QObject::tr("srf-viz.common.subscribed"), this);
   layout->addWidget(subscribed_);
   connect(subscribed_, &QCheckBox::toggled, this, [this](bool on) {
     model_.set_topic_subscribed(topic_, on);
@@ -56,11 +56,11 @@ TopicDialog::TopicDialog(VizModel& model, std::string topic, QWidget* parent)
   layout->addWidget(endpoints_, 1);
 
   auto* head = new QHBoxLayout();
-  head->addWidget(new QLabel(QObject::tr("Last message") + " · ", this));
-  pause_ = new QCheckBox(QObject::tr("Pause"), this);
+  head->addWidget(new QLabel(QObject::tr("srf-viz.topic.last_message") + " · ", this));
+  pause_ = new QCheckBox(QObject::tr("srf-viz.common.pause"), this);
   head->addWidget(pause_);
-  auto* copy = new QPushButton(QObject::tr("Copy"), this);
-  copy->setToolTip(QObject::tr("Copy the whole last message, also the part cut off here"));
+  auto* copy = new QPushButton(QObject::tr("srf-viz.common.copy"), this);
+  copy->setToolTip(QObject::tr("srf-viz.common.copy_the_whole_last_message"));
   head->addWidget(copy);
   head->addStretch(1);
   layout->addLayout(head);
@@ -71,7 +71,7 @@ TopicDialog::TopicDialog(VizModel& model, std::string topic, QWidget* parent)
       json = latest_->json;
     }
     QApplication::clipboard()->setText(QString::fromStdString(echo_text(json, decodable_, kEchoNoLimit)));
-    emit message(QObject::tr("Message copied: %1").arg(QString::fromStdString(topic_)));
+    emit message(QObject::tr("srf-viz.topic.message_copied").arg(QString::fromStdString(topic_)));
   });
 
   echo_ = new QPlainTextEdit(this);
@@ -147,11 +147,11 @@ void TopicDialog::show_endpoints() {
   }
   QString html;
   if (!detail) {
-    html = "<span style='color:#8e9bb0'>" + QObject::tr("Asking for publishers and subscribers…") + "</span>";
+    html = "<span style='color:#8e9bb0'>" + QObject::tr("srf-viz.common.asking_for_publishers_and_subscribers") + "</span>";
   } else {
     const auto text = [](const std::string& value) { return QString::fromStdString(value).toHtmlEscaped(); };
     const auto add = [&](const QString& title, const std::vector<core::TopicDetail::Endpoint>& endpoints) {
-      html += QString("<div style='color:#8e9bb0; margin-top:6px'><b>%1 (%2)</b> %3</div>").arg(title).arg(endpoints.size()).arg(QObject::tr("app · node · class"));
+      html += QString("<div style='color:#8e9bb0; margin-top:6px'><b>%1 (%2)</b> %3</div>").arg(title).arg(endpoints.size()).arg(QObject::tr("srf-viz.topic.app_node_class"));
       for (const auto& endpoint : endpoints) {
         html += QString("<table width='98%'><tr><td width='25%'>%1</td><td width='25%'>%2</td><td>%3</td></tr></table><div style='color:#8e9bb0; margin-left:12px'>%4</div>")
                     .arg(text(endpoint.app), text(endpoint.node), text(endpoint.node_class), text(endpoint.qos));
@@ -160,9 +160,9 @@ void TopicDialog::show_endpoints() {
         }
       }
     };
-    add(QObject::tr("Publishers"), detail->publishers);
-    add(QObject::tr("Subscribers"), detail->subscriptions);
-    for (const auto& app : detail->unknown) html += "<div style='color:#ffb36b'>" + QObject::tr("? no answer from %1: its publishers and subscribers are unknown").arg(text(app)) + "</div>";
+    add(QObject::tr("srf-viz.common.publishers"), detail->publishers);
+    add(QObject::tr("srf-viz.common.subscribers"), detail->subscriptions);
+    for (const auto& app : detail->unknown) html += "<div style='color:#ffb36b'>" + QObject::tr("srf-viz.topic.no_answer_from_its_publishers").arg(text(app)) + "</div>";
   }
   if (html == endpoints_->property("shown").toString()) return;  // 고른 글자 · 보던 자리 그대로
   endpoints_->setProperty("shown", html);
@@ -182,9 +182,9 @@ void TopicDialog::refresh() {
     const QSignalBlocker blocker(subscribed_);
     subscribed_->setChecked(current->subscribed);
   }
-  info_->setText(QObject::tr("kind\t%1\nsource\t%2\nviz qos\t%3\nsubscribed\t%4\nrate\t%5\nreceived\t%6\nqueue\t%7")
+  info_->setText(QObject::tr("srf-viz.topic.kind_source_viz_qos_subscribed")
                      .arg(QString::fromStdString(current->type), current->core ? "core" : "app",
-                          current->latched ? "latched" : "default", current->subscribed ? QObject::tr("on") : QObject::tr("off"),
+                          current->latched ? "latched" : "default", current->subscribed ? QObject::tr("srf-viz.common.on") : QObject::tr("srf-viz.common.off"),
                           current->count > 1 && current->hz > 0.0 ? QString("%1 Hz").arg(current->hz, 0, 'f', 1) : "-")
                      .arg(current->count)
                      .arg(QString::fromStdString(srf_engine::to_string(current->stats))));

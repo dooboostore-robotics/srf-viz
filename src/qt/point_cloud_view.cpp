@@ -132,29 +132,29 @@ QWidget* PointCloudView::style_controls(const QString& settings_key, const QStri
   style_note_->setStyleSheet("color:#8b96a8;");
   style_note_->setWordWrap(true);  // 긴 까닭이 창을 화면보다 넓히지 않게
   style->addItems(styles);
-  style->setToolTip(QObject::tr("How the same data is drawn. Points: dots. Boxes: boxes that fill the gaps, so surfaces look closed. Voxels: a grid from the origin of the map, one cube for each cell with points in it, in their mean color. Points only tell where something is: a place without them may be free or never seen."));
-  auto* size_label = new QLabel(QObject::tr("Size (m)"), bar);
+  style->setToolTip(QObject::tr("srf-viz.common.how_the_same_data_is"));
+  auto* size_label = new QLabel(QObject::tr("srf-viz.common.size_m"), bar);
   auto* size = new QDoubleSpinBox(bar);
   size->setDecimals(3);
   size->setRange(0.0, 1.0);
   size->setSingleStep(0.005);
-  size->setSpecialValueText(QObject::tr("auto"));  // 0
-  size->setToolTip(QObject::tr("Edge of a box. 0: automatic, the smallest that leaves no gaps between the points"));
+  size->setSpecialValueText(QObject::tr("srf-viz.common.auto"));  // 0
+  size->setToolTip(QObject::tr("srf-viz.point_cloud.edge_of_a_box_0"));
   auto* voxels = new QWidget(bar);
   auto* voxel_row = new QHBoxLayout(voxels);
   voxel_row->setContentsMargins(0, 0, 0, 0);
   auto* voxel_size = new QComboBox(voxels);
   for (const double meters : {0.02, 0.05, 0.1, 0.2}) voxel_size->addItem(QString("%1 cm").arg(std::lround(meters * 100)), meters);  // 웹 util.js 와 같다
-  voxel_size->setToolTip(QObject::tr("Edge of a cell"));
+  voxel_size->setToolTip(QObject::tr("srf-viz.common.edge_of_a_cell"));
   auto* min_points = new QSpinBox(voxels);
   min_points->setRange(1, 1000);
   min_points->setKeyboardTracking(false);
-  min_points->setToolTip(QObject::tr("Draws only cells with at least this many points. Removes lone noise; too high also removes real surfaces with few points"));
-  voxel_row->addWidget(new QLabel(QObject::tr("Size"), voxels));
+  min_points->setToolTip(QObject::tr("srf-viz.common.draws_only_cells_with_at"));
+  voxel_row->addWidget(new QLabel(QObject::tr("srf-viz.common.size"), voxels));
   voxel_row->addWidget(voxel_size);
-  voxel_row->addWidget(new QLabel(QObject::tr("Min points"), voxels));
+  voxel_row->addWidget(new QLabel(QObject::tr("srf-viz.common.min_points"), voxels));
   voxel_row->addWidget(min_points);
-  row->addWidget(new QLabel(QObject::tr("Style"), bar));
+  row->addWidget(new QLabel(QObject::tr("srf-viz.common.style"), bar));
   row->addWidget(style);
   row->addWidget(size_label);
   row->addWidget(size);
@@ -318,9 +318,9 @@ void PointCloudView::paintEvent(QPaintEvent*) {
     for (const Layer& layer : layers_)
       if (layer.visible && layer.boxes && layer.points->count() > 0) sizes << QString::number(layer.boxes->size, 'g', 3);
     sizes.removeDuplicates();
-    caption += sizes.isEmpty() ? "   " + QObject::tr("making boxes…") : "   " + QObject::tr("boxes %1 m").arg(sizes.join(" · "));
+    caption += sizes.isEmpty() ? "   " + QObject::tr("srf-viz.point_cloud.making_boxes") : "   " + QObject::tr("srf-viz.point_cloud.boxes_m").arg(sizes.join(" · "));
   }
-  caption += "   " + QObject::tr("(drag: turn · right button or Shift: move · wheel: zoom)");
+  caption += "   " + QObject::tr("srf-viz.point_cloud.drag_turn_right_button_or");
   painter.fillRect(0, 0, painter.fontMetrics().horizontalAdvance(caption) + 16, 23, QColor(10, 12, 17, 170));  // 밝은 상자 위에서도 읽히게
   painter.setPen(QColor(200, 210, 230));
   painter.drawText(8, 16, caption);

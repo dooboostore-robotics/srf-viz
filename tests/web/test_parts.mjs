@@ -245,7 +245,7 @@ try {
     holder.append(phone);
     document.body.append(chart.controls);
     globalThis.cell = chart.cell({ title: ${JSON.stringify(NAME)}, unit: 'm', lines: [{ name: 'x', color: '#ff0000' }] });
-    globalThis.rare = chart.cell({ title: 'rare', optional: true, lines: [{ name: '', color: '#00ff00' }] });
+    globalThis.rare = chart.cell({ title: 'rare', optional: true, lines: [{ name: '' }] });
     globalThis.red = () => { const canvas = chart.querySelector('canvas'), { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height); let count = 0; for (let i = 0; i < data.length; i += 4) if (data[i] > 200 && data[i + 1] < 60) ++count; return count; };
     for (let i = 0; i < 100; ++i) cell.push(1000 + i / 100, [Math.sin(i / 10)]);
     chart.notice(${JSON.stringify(NAME)});

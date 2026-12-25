@@ -4,11 +4,11 @@
 namespace srf_viz::core {
 
 std::string relay_text(const srf_engine::Json& intro) {
-  if (!intro["relay"].as_bool(true)) return tr("no relay");
+  if (!intro["relay"].as_bool(true)) return tr("srf-viz.common.no_relay");
   std::string out;
   if (intro["relay_filter"].is_array())
     for (const auto& app : intro["relay_filter"].as_array()) out += (out.empty() ? "" : ", ") + app.as_string();
-  return i18n::text("relays %s", out.empty() ? tr("all") : out.c_str());
+  return i18n::text("srf-viz.common.relays", out.empty() ? tr("srf-viz.common.all") : out.c_str());
 }
 
 std::optional<AppCard> AppCard::parse(std::string_view text) {

@@ -28,7 +28,7 @@ tui::Lines TopicsSection::rows() {
     }
     out.push_back(std::move(line));
   }
-  if (out.empty()) out.push_back({tr("No topics"), core::Tone::Dim});
+  if (out.empty()) out.push_back({tr("srf-viz.common.no_topics"), core::Tone::Dim});
   return out;
 }
 

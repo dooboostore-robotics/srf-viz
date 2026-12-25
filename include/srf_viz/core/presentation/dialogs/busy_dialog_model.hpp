@@ -10,9 +10,9 @@ namespace srf_viz::core {
 
 class BusyDialogModel final : public DialogModel {
  public:
-  static constexpr const char* kNote = i18n::tr_later("Request sent. The result will appear here.");
+  static constexpr const char* kNote = i18n::tr_later("srf-viz.busy_dialog_model.request_sent_the_result_will");
 
-  explicit BusyDialogModel(std::string label) : DialogModel(tr("Working")), label_(std::move(label)) {}
+  explicit BusyDialogModel(std::string label) : DialogModel(tr("srf-viz.busy_dialog_model.working")), label_(std::move(label)) {}
 
   [[nodiscard]] const std::string& label() const { return label_; }
   [[nodiscard]] const std::string& progress() const { return progress_; }

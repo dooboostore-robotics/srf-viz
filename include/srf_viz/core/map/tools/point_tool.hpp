@@ -14,7 +14,7 @@ class PointTool final : public MapTool {
   PointTool(std::string title, Color color, Callback on_point, bool one_shot = true);
 
   [[nodiscard]] std::string title() const override { return title_; }
-  [[nodiscard]] std::string hints() const override { return tr("Enter set"); }
+  [[nodiscard]] std::string hints() const override { return tr("srf-viz.point_tool.enter_set"); }
   bool on_key(const Key& key, MapScene& scene) override;
   bool on_pointer(const PointerEvent& event, MapScene& scene) override;
   void draw(MapPainter& painter, const MapScene& scene) const override;

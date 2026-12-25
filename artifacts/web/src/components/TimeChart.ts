@@ -2,13 +2,14 @@
 //   const chart = document.createElement('srf-time-chart');
 //   parent.append(chart);                               // in a parent that is a flex column or row it takes the room that is left
 //   toolbar.append(chart.controls);                     // 10, 30, 60 seconds and pause
-//   const acceleration = chart.cell({ title: 'acceleration', unit: 'm/s²', lines: axisLines() });
+//   const acceleration = chart.cell({ title: 'acceleration', unit: 'm/s²', lines: [{ name: 'x' }, { name: 'y' }, { name: 'z' }] });  // no color: the colors of the axes
 //   acceleration.push(message.header.stamp, [x, y, z]); // the time of the message (s). NaN for a line without a value
 //   chart.notice('why there is nothing'); chart.clear();   // in the middle ('' = nothing), another App was chosen
 // Nothing is drawn while it is not seen. The mouse or ← → read the values at a point, also while it is paused.
-import { createElement, elementDefine, eventKeydown, eventPointerleave, eventPointermove, innerHtml, innerText, onConnectedAfter, onConnectedBody, query, replaceChildren, resizeObserver, setInterval, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
+import { createElement, elementDefine, eventKeydown, eventPointerleave, eventPointermove, innerHtml, innerText, onConnectedAfter, onConnectedBody, query, replaceChildren, resizeObserver, setInterval, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { type CellOptions, TimeChartModel } from '../utils/time_chart.ts';
-import { LANG_CHANGED, type Lang } from '../VizAppBody.ts';
+import { LANG_CHANGED } from '../VizAppBody.ts';
+import { tr } from '../utils/i18n.ts';
 import { t, tText } from './shared.ts';
 
 const SPANS = [10, 30, 60];  // s
@@ -40,8 +41,7 @@ export default (w: Window) => {
     private cursor: number | null = null;  // 0 … 1
     private dirty = true;
     private said = '';
-    private now: Lang = 'en';
-    private spans = SPANS.map((span) => createElement<HTMLButtonElement>(w, 'button', { innerHtml: t(`${span} s`, `${span}초`), property: { type: 'button', onclick: () => { this.model.span = span; this.press(); } } }));
+    private spans = SPANS.map((span) => createElement<HTMLButtonElement>(w, 'button', { innerHtml: t('srf-viz.time_chart.s_3', span), property: { type: 'button', onclick: () => { this.model.span = span; this.press(); } } }));
     private pause = createElement<HTMLButtonElement>(w, 'button', { property: { type: 'button', onclick: () => { this.model.pause(!this.model.frozen, seconds()); this.press(); } } });
     readonly controls = make('div', 'tc-controls', ...this.spans, this.pause);
     @query('.tc-foot') private foot!: HTMLElement | null;
@@ -89,17 +89,16 @@ export default (w: Window) => {
     }
 
     @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED)
-    onLang(@swcAppMessage { data = 'en' }: SwcAppMessage<Lang>) {
-      this.now = data;
-      this.setAttribute('aria-label', data === 'ko' ? '시간 그래프: ← →로 그 자리의 값을 읽는다' : 'Chart over time: ← → read the values at a point');
-      this.pause.title = data === 'ko' ? '그래프를 세워 두고 본다. 그동안 온 값은 계속 쌓인다' : 'Holds the chart still. Values keep coming in meanwhile';
+    onLang() {
+      this.setAttribute('aria-label', tr('srf-viz.time_chart.chart_over_time_read_the'));
+      this.pause.title = tr('srf-viz.time_chart.holds_the_chart_still_values');
       this.dirty = true;
     }
 
     cell(options: Parameters<TimeChart['cell']>[0]) {
       const index = this.model.addCell(options), canvas = make('canvas', '');
       const values = options.lines.map(() => make('b', '', '-'));
-      const lines = options.lines.map(({ name, color }, i) => {
+      const lines = this.model.cells[index].lines.map(({ name, color }, i) => {
         const key = make('i', '');
         key.style.background = color;
         return make('span', 'tc-line', key, name, values[i]);
@@ -131,7 +130,7 @@ export default (w: Window) => {
       const { span, frozen } = this.model;
       this.spans.forEach((button, i) => button.setAttribute('aria-pressed', String(SPANS[i] === span)));
       this.pause.setAttribute('aria-pressed', String(!!frozen));
-      this.pause.replaceChildren(...(frozen ? tText('Resume', '다시 시작') : tText('Pause', '멈춤')));
+      this.pause.replaceChildren(...(frozen ? tText('srf-viz.time_chart.resume') : tText('srf-viz.common.pause')));
       this.showMarks();
       this.dirty = true;
     }
@@ -141,8 +140,8 @@ export default (w: Window) => {
       const { span, frozen } = this.model;
       return [0, 1, 2, 3, 4].map((part) => {
         const at = -span * (5 - part) / 5;
-        return `<div class="mark" style="left:calc(${LEFT}px + (100% - ${LEFT + RIGHT}px) * ${part / 5})">${t(`${at} s`, `${at}초`)}</div>`;
-      }).join('') + `<div class="mark end" style="left:100%">${frozen ? t('paused', '멈춘 때') : t('now', '지금')}</div>`;
+        return `<div class="mark" style="left:calc(${LEFT}px + (100% - ${LEFT + RIGHT}px) * ${part / 5})">${t('srf-viz.time_chart.s_3', at)}</div>`;
+      }).join('') + `<div class="mark end" style="left:100%">${frozen ? t('srf-viz.time_chart.paused') : t('srf-viz.time_chart.now')}</div>`;
     }
 
     private point(x: number | null) {
@@ -232,7 +231,7 @@ export default (w: Window) => {
       });
       here.hidden = cursor === null;
       if (cursor === null) return;
-      here.textContent = `-${((1 - cursor) * model.span).toFixed(1)}${this.now === 'ko' ? '초' : ' s'}`;
+      here.textContent = `-${tr('srf-viz.time_chart.s_3', ((1 - cursor) * model.span).toFixed(1))}`;
       here.style.left = `${Math.max(LEFT, Math.min(width - 36, LEFT + cursor * plot))}px`;
     }
   }

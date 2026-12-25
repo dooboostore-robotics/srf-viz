@@ -38,13 +38,13 @@ ConnectionState::Flowing ConnectionState::flowing() const {
 }
 
 std::string ConnectionState::text() const {
-  if (context_.peer_network() == nullptr) return std::string("● ") + tr("local");
+  if (context_.peer_network() == nullptr) return std::string("● ") + tr("srf-viz.connection_state.local");
   if (!connected()) {
     rates_ = {};  // 다시 붙으면 새로 — 끊긴 앞뒤가 이어져 보이지 않게
-    return std::string("○ ") + tr("not connected");
+    return std::string("○ ") + tr("srf-viz.connection_state.not_connected");
   }
   const Flowing now = flowing();
-  return now.mark + " " + tr("connected") + " " + core::spark(rates_.values(), kWave) + " " + per_second(now.rate);
+  return now.mark + " " + tr("srf-viz.common.connected") + " " + core::spark(rates_.values(), kWave) + " " + per_second(now.rate);
 }
 
 core::Tone ConnectionState::tone() const {
@@ -55,7 +55,7 @@ core::Tone ConnectionState::tone() const {
 Lines ConnectionState::summary() const {
   if (!connected()) return State::summary();
   const Flowing now = flowing();
-  return {{.text = now.mark + " " + tr("connected"), .figure = core::Wave{rates_.values()}, .value = per_second(now.rate)}};
+  return {{.text = now.mark + " " + tr("srf-viz.common.connected"), .figure = core::Wave{rates_.values()}, .value = per_second(now.rate)}};
 }
 
 }  // namespace srf_viz::tui

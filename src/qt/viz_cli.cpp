@@ -38,7 +38,7 @@ void print_usage(const std::string& program, const VizCliDefaults& defaults) {
       "       [--distance M] [--screenshot PATH] [--duration SEC] [--peer-port PORT] [--config APP_YAML] [--lang en|ko]%s\n  %s\n",
       program.c_str(),
       defaults.usage_extra.empty() ? "" : ("\n       " + defaults.usage_extra).c_str(),
-      i18n::tr("--server  App to connect to, port 9000 when left out (as in --server pak.local:9000). Without it: network.servers of --config, else none"));
+      i18n::tr("srf-viz.viz_cli.server_app_to_connect_to"));
 }
 
 }  // namespace
@@ -83,7 +83,7 @@ bool parse_viz_options(int argc, char** argv, const VizCliDefaults& defaults, Vi
     options.distance = args.get("--distance", options.distance);
     const int peer_port = args.get("--peer-port", 0);
     if (peer_port < 0 || peer_port > 65535) {
-      error = i18n::text("--peer-port takes a port (0 to 65535), got %d", peer_port);
+      error = i18n::text("srf-viz.common.peer_port_takes_a_port", peer_port);
       return false;
     }
     options.peer_port = static_cast<std::uint16_t>(peer_port);

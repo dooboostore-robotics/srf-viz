@@ -17,7 +17,7 @@ class WaypointTool final : public MapTool {
   using Snap = std::function<Point2(Point2)>;
   WaypointTool(std::vector<Pose2> initial, Callback on_commit, Snap snap = {});
 
-  [[nodiscard]] std::string title() const override { return tr("Waypoints"); }
+  [[nodiscard]] std::string title() const override { return tr("srf-viz.waypoint_tool.waypoints"); }
   [[nodiscard]] std::string hints() const override;
   bool on_key(const Key& key, MapScene& scene) override;
   bool on_pointer(const PointerEvent& event, MapScene& scene) override;

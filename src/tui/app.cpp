@@ -26,7 +26,7 @@ App::App(srf_engine::Context& context, AppOptions options)
   // 머리 줄 오른쪽 끝 = 대상 "★ robot1(…) +1 (t)" (웹 · Qt 와 같다). 커서 좌표 · 따라가기는 지도 정보 줄에 있다
   window_.set_header([this] {
     const std::string text = robots_.targets_text();
-    return text.empty() ? std::string() : i18n::text("Targets %s (t)", text.c_str());
+    return text.empty() ? std::string() : i18n::text("srf-viz.app.targets_t", text.c_str());
   });
   // r = 어디서나 ★ 기준 따라가기 (웹 viz 의 follow) · t = 대상 고르기
   window_.set_global_key([this](const core::Key& key) {
@@ -50,7 +50,7 @@ void App::install(std::unique_ptr<Plugin> plugin) {
   plugin->install(*this);
   plugins_.push_back(std::move(plugin));
   // 플러그인 탭 글자가 겹치면 뒤 것은 글자로 못 연다 — 바로 보이게 알린다
-  for (const auto& key : window_.main_menu().duplicate_keys()) window_.toast(i18n::text("Menu key used twice: %s", key.c_str()) + " (" + plugins_.back()->info().id + ")", core::Tone::Error);
+  for (const auto& key : window_.main_menu().duplicate_keys()) window_.toast(i18n::text("srf-viz.app.menu_key_used_twice", key.c_str()) + " (" + plugins_.back()->info().id + ")", core::Tone::Error);
 }
 
 std::vector<PluginInfo> App::plugins() const {
@@ -62,7 +62,7 @@ std::vector<PluginInfo> App::plugins() const {
 void App::open_targets() {
   const auto rows = robots_.rows();
   if (rows.empty()) {
-    ui_.toast(tr("No app connected"), core::Tone::Info);
+    ui_.toast(tr("srf-viz.app.no_app_connected"), core::Tone::Info);
     return;
   }
   std::vector<std::string> options;
@@ -71,7 +71,7 @@ void App::open_targets() {
     options.push_back(std::string(row.reference ? "★ " : "  ") + (row.live ? "● " : "○ ") + row.label);
     checked.push_back(row.targeted);
   }
-  ui_.choose_many(tr("Targets: receive the commands (★ reference: in Apps)"), std::move(options), std::move(checked),
+  ui_.choose_many(tr("srf-viz.app.targets_receive_the_commands_reference"), std::move(options), std::move(checked),
                   [this, rows](std::optional<std::vector<std::size_t>> picked) {
                     if (!picked || picked->empty()) return;  // 대상은 1 개 이상
                     for (std::size_t i : *picked) robots_.set_targeted(rows[i].name, true);

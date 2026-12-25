@@ -33,7 +33,7 @@ std::string hz_text(double hz) {
 }  // namespace
 
 TopicsPage::TopicsPage(core::Store& store, core::Bus& bus, core::Robots& robots, std::shared_ptr<core::TopicsModel> model, std::string watch)
-    : Menu(tr("Topics"), Place::Main),
+    : Menu(tr("srf-viz.common.topics"), Place::Main),
       store_(store),
       bus_(bus),
       model_(std::move(model)),
@@ -73,7 +73,7 @@ void TopicsPage::ask() {
 
 void TopicsPage::add_endpoints(tui::Lines& lines) const {
   if (!endpoints_) {
-    lines.push_back({.text = tr("Asking for publishers and subscribers…"), .figure = core::Flow{}});
+    lines.push_back({.text = tr("srf-viz.common.asking_for_publishers_and_subscribers"), .figure = core::Flow{}});
     return;
   }
   const auto add = [&lines](const std::string& title, const std::vector<core::TopicDetail::Endpoint>& endpoints) {
@@ -84,9 +84,9 @@ void TopicsPage::add_endpoints(tui::Lines& lines) const {
       if (!endpoint.stats.empty()) lines.push_back({"    " + endpoint.stats, endpoint.attention ? core::Tone::Warn : core::Tone::Dim});
     }
   };
-  add(tr("Publishers"), endpoints_->publishers);
-  add(tr("Subscribers"), endpoints_->subscriptions);
-  for (const auto& app : endpoints_->unknown) lines.push_back({i18n::text("? no answer from %s: its publishers and subscribers are unknown", app.c_str()), core::Tone::Warn});
+  add(tr("srf-viz.common.publishers"), endpoints_->publishers);
+  add(tr("srf-viz.common.subscribers"), endpoints_->subscriptions);
+  for (const auto& app : endpoints_->unknown) lines.push_back({i18n::text("srf-viz.common.no_answer_from_its_publishers", app.c_str()), core::Tone::Warn});
 }
 
 void TopicsPage::rebuild() {
@@ -94,7 +94,7 @@ void TopicsPage::rebuild() {
   clear_items();
   const auto& entries = model_->catalog().entries();
   if (entries.empty()) {
-    add<tui::InfoItem>(tr("No topics"));
+    add<tui::InfoItem>(tr("srf-viz.common.no_topics"));
     return;
   }
   const std::string watching = model_->watching();
@@ -113,13 +113,13 @@ tui::Lines TopicsPage::center_lines() {
 
 tui::Lines TopicsPage::overview() const {
   const auto& entries = model_->catalog().entries();
-  if (entries.empty()) return {{tr("No topics. Check the connection to the robot."), core::Tone::Dim}};
-  tui::Lines lines = {{i18n::text("Topics: %zu. Choose one by number or Enter to receive only that one", entries.size()), core::Tone::Accent, true},
+  if (entries.empty()) return {{tr("srf-viz.topics.no_topics_check_the_connection"), core::Tone::Dim}};
+  tui::Lines lines = {{i18n::text("srf-viz.topics.topics_choose_one_by_number", entries.size()), core::Tone::Accent, true},
                       {""}};
   for (const auto& entry : entries) {
     const auto* stats = model_->catalog().stats(entry.name);
     const std::string type = entry.type.empty() ? "?" : entry.type;
-    const std::string note = (entry.remote ? std::string(std::string("· ") + tr("remote") + " ") : std::string()) + (stats ? "· " + srf_engine::to_string(*stats) : "");
+    const std::string note = (entry.remote ? std::string(std::string("· ") + tr("srf-viz.topics.remote") + " ") : std::string()) + (stats ? "· " + srf_engine::to_string(*stats) : "");
     tui::Line line{.text = std::string(model_->subscribed(entry.name) ? "● " : "○ ") + entry.name, .tone = core::Tone::Dim, .value = type, .note = note};
     if (const auto& trail = model_->trail(entry.name); !trail.empty()) {  // 받는 토픽만 밝게
       line.tone = core::Tone::Normal;
@@ -134,20 +134,20 @@ tui::Lines TopicsPage::overview() const {
 }
 
 tui::Lines TopicsPage::detail(const core::TopicProbe& probe) const {
-  tui::Lines lines = {{probe.name(), core::Tone::Accent, true}, {probe.type().empty() ? tr("type unknown") : probe.type(), core::Tone::Dim}, {""}};
+  tui::Lines lines = {{probe.name(), core::Tone::Accent, true}, {probe.type().empty() ? tr("srf-viz.topics.type_unknown") : probe.type(), core::Tone::Dim}, {""}};
   if (!probe.error().empty()) {
-    lines.push_back({std::string(tr("Subscribing failed")) + ": " + probe.error(), core::Tone::Error});
+    lines.push_back({std::string(tr("srf-viz.common.subscribing_failed")) + ": " + probe.error(), core::Tone::Error});
     return lines;
   }
   if (!probe.decodable()) {
-    lines.push_back({tr("No codec for this type, so it cannot be received (add it with register_topic_type)"), core::Tone::Warn});
+    lines.push_back({tr("srf-viz.topics.no_codec_for_this_type"), core::Tone::Warn});
     return lines;
   }
   add_endpoints(lines);
   lines.push_back({""});
   const auto robots = probe.robots();
   if (robots.empty()) {
-    lines.push_back({.text = tr("Waiting for a message"), .figure = core::Flow{}});
+    lines.push_back({.text = tr("srf-viz.topics.waiting_for_a_message"), .figure = core::Flow{}});
     return lines;
   }
   const auto shown = probe.shown_robot();
@@ -161,20 +161,20 @@ tui::Lines TopicsPage::detail(const core::TopicProbe& probe) const {
                      .bold = shown == robot,
                      .figure = core::Wave{trail},
                      .value = hz_text(trail.empty() ? sample->hz : trail.back()),
-                     .note = human_bytes(sample->bytes) + " · " + i18n::text("%llu messages", static_cast<unsigned long long>(sample->count))});
+                     .note = human_bytes(sample->bytes) + " · " + i18n::text("srf-viz.topics.messages", static_cast<unsigned long long>(sample->count))});
     if (shown == robot) core::graph_lines(lines, trail, fresh ? core::Tone::Good : core::Tone::Dim);
   }
   lines.push_back({""});
   if (!probe.has_json()) {
-    lines.push_back({tr("(no JSON for this type: rate and size only)"), core::Tone::Dim});
+    lines.push_back({tr("srf-viz.topics.no_json_for_this_type"), core::Tone::Dim});
     return lines;
   }
   if (!shown) {
-    lines.push_back({i18n::text("Nothing on this topic yet from the reference robot %s", robots_.label(robots_.focus()).c_str()), core::Tone::Warn});
+    lines.push_back({i18n::text("srf-viz.topics.nothing_on_this_topic_yet", robots_.label(robots_.focus()).c_str()), core::Tone::Warn});
     return lines;
   }
   const auto sample = probe.sample_from(*shown);
-  lines.push_back({"― " + i18n::text("last message from %s", robots_.label(*shown).c_str()) + " ―", core::Tone::Dim});
+  lines.push_back({"― " + i18n::text("srf-viz.topics.last_message_from", robots_.label(*shown).c_str()) + " ―", core::Tone::Dim});
   for (auto& row : core::PrettyJson::lines(sample ? sample->json : std::string(), kJsonLines)) lines.push_back({std::move(row)});
   return lines;
 }

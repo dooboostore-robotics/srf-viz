@@ -28,7 +28,7 @@ class PagerDialogModel final : public DialogModel {
   [[nodiscard]] std::string position_text() const;
 
   Outcome on_key(const Key& key) override;
-  [[nodiscard]] std::string footer() const override { return tr("↑↓ PgUp PgDn scroll · Enter/Esc close"); }
+  [[nodiscard]] std::string footer() const override { return tr("srf-viz.pager_dialog_model.pgup_pgdn_scroll_enter_esc"); }
   [[nodiscard]] int preferred_width() const override { return 90; }
 
  private:

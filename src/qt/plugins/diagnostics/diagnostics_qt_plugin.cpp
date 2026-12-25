@@ -57,7 +57,7 @@ void DiagnosticsPlugin::initialize(VizHost& host) {
   view_ = std::make_unique<DiagnosticsView>(host.model().node());
   host_ = &host;
 
-  dock_ = new QDockWidget(i18n::tr_later("Diagnostics"), &host.window());
+  dock_ = new QDockWidget(i18n::english("srf-viz.common.diagnostics"), &host.window());
   dock_->setObjectName("diagnosticsDock");
   dock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea | Qt::BottomDockWidgetArea);
   dock_->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable |
@@ -66,10 +66,10 @@ void DiagnosticsPlugin::initialize(VizHost& host) {
   auto* layout = new QVBoxLayout(panel);
   layout->setContentsMargins(8, 8, 8, 8);
   layout->setSpacing(6);
-  summary_ = new QLabel(QObject::tr("No diagnostics"), panel);
+  summary_ = new QLabel(QObject::tr("srf-viz.diagnostics.no_diagnostics"), panel);
   tree_ = new QTreeWidget(panel);
   tree_->setColumnCount(3);
-  tree_->setHeaderLabels({QObject::tr("Name"), QObject::tr("State"), QObject::tr("Message")});
+  tree_->setHeaderLabels({QObject::tr("srf-viz.diagnostics.name"), QObject::tr("srf-viz.diagnostics.state"), QObject::tr("srf-viz.diagnostics.message")});
   tree_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
   tree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
   tree_->setUniformRowHeights(true);
@@ -104,14 +104,14 @@ namespace {
 QString per_robot_summary(const std::vector<DiagnosticsRow>& rows) {
   std::map<std::string, int> worst;
   for (const auto& row : rows) {
-    std::string robot = i18n::tr("this app");
+    std::string robot = i18n::tr("srf-viz.common.this_app");
     if (row.name.rfind('[', 0) == 0) {
       if (const auto end = row.name.find("] "); end != std::string::npos) robot = row.name.substr(1, end - 1);
     }
     auto [it, inserted] = worst.emplace(robot, row.level);
     if (!inserted) it->second = std::max(it->second, static_cast<int>(row.level));
   }
-  if (worst.size() < 2 && (worst.empty() || worst.begin()->first == i18n::tr("this app"))) return {};
+  if (worst.size() < 2 && (worst.empty() || worst.begin()->first == i18n::tr("srf-viz.common.this_app"))) return {};
   QStringList parts;
   for (const auto& [robot, level] : worst) {
     parts << QString("%1: <span style='color:%2'>%3</span>")
@@ -127,13 +127,13 @@ void DiagnosticsPlugin::refresh() {
     return;
   }
   const DiagnosticsSnapshot snapshot = view_->snapshot();
-  const QString source = snapshot.aggregated ? QString("diagnostics_agg") : "diagnostics (" + QObject::tr("collected here") + ")";
+  const QString source = snapshot.aggregated ? QString("diagnostics_agg") : "diagnostics (" + QObject::tr("srf-viz.common.collected_here") + ")";
   if (snapshot.toplevel) {
-    summary_->setText((QObject::tr("Overall") + ": <b>%1</b> · %2")
+    summary_->setText((QObject::tr("srf-viz.diagnostics.overall") + ": <b>%1</b> · %2")
                           .arg(diagnostic_level_name(snapshot.toplevel->level), source));
     summary_->setStyleSheet(QString("color: %1;").arg(level_color(snapshot.toplevel->level).name()));
   } else {
-    summary_->setText((QObject::tr("no overall state (no diagnostic_aggregator)") + " · %1").arg(source));
+    summary_->setText((QObject::tr("srf-viz.diagnostics.no_overall_state_no_diagnostic") + " · %1").arg(source));
     summary_->setStyleSheet("color: #8e9bb0;");
   }
   if (const QString robots = per_robot_summary(snapshot.rows); !robots.isEmpty()) {

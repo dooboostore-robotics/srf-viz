@@ -12,9 +12,9 @@ const keyOf = (value: string) => (numeric(value) ? 'small' : value);
 // 사람이 적은 지름 → { value } | { error }
 export function diameterOf(text: string): { value: string; error?: undefined } | { error: string } {
   const number = text.trim() ? Number(text) : NaN;
-  if (!Number.isFinite(number)) return { error: tr('Enter the diameter as a number (m, for example 0.15)') };
-  if (number <= 0) return { error: tr('The diameter must be above 0. To fill nothing, choose "None"') };
-  if (number > MAX) return { error: tr('The diameter may be at most %s m', MAX) };
+  if (!Number.isFinite(number)) return { error: tr('srf-viz.fill_choice.enter_the_diameter_as_a') };
+  if (number <= 0) return { error: tr('srf-viz.fill_choice.the_diameter_must_be_above') };
+  if (number > MAX) return { error: tr('srf-viz.fill_choice.the_diameter_may_be_at', MAX) };
   return { value: String(number) };
 }
 
@@ -36,8 +36,8 @@ export class FillChoice {
   diameter() { return [this.value, this.initial].find(numeric) ?? '0.15'; }
   // [고를 것 (none · small · full), 글]. 노드가 켜질 때의 값에는 그렇다고 적는다
   choices(): [key: string, text: string][] {
-    const list = [['none', tr('None')], ['small', this.full ? tr('Small holes only') : tr('Diameter')], ...(this.full ? [['full', tr('All of it')]] : [])];
-    return list.map(([key, label]) => [key, this.initial && key === keyOf(this.initial) ? tr('%s (from the settings file)', key === 'small' ? `${label} ${this.initial} m` : label) : label]);
+    const list = [['none', tr('srf-viz.common.none')], ['small', this.full ? tr('srf-viz.fill_choice.small_holes_only') : tr('srf-viz.fill_choice.diameter')], ...(this.full ? [['full', tr('srf-viz.common.all_of_it')]] : [])];
+    return list.map(([key, label]) => [key, this.initial && key === keyOf(this.initial) ? tr('srf-viz.fill_choice.from_the_settings_file', key === 'small' ? `${label} ${this.initial} m` : label) : label]);
   }
 }
 
@@ -48,7 +48,7 @@ export function fillControl(parent: ParentNode, label: string, title: string, pi
   size.type = 'text';
   size.inputMode = 'decimal';
   size.style.cssText = 'width:52px;margin:0 3px 0 6px';
-  size.setAttribute('aria-label', tr('Diameter of the holes (m)'));
+  size.setAttribute('aria-label', tr('srf-viz.common.diameter_of_the_holes_m'));
   metres.append(size, 'm');
   note.style.cssText = 'display:inline-block;max-width:220px;vertical-align:middle;margin-left:6px';
   line.append(metres, note);

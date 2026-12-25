@@ -4,10 +4,11 @@
 //   phone.box = [0.5, 1, 0.07];   // width (x), height (y) and depth (z) to each other. The face at +z is bright: the screen of a phone
 //   parent.append(phone);
 //   phone.set({ x, y, z, w });   phone.set(null);   // null = no orientation
-import { elementDefine, onConnectedBody, query, resizeObserver, setInterval, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
+import { elementDefine, onConnectedBody, query, resizeObserver, setInterval, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import type { Quaternion } from '../utils/messages.ts';
-import { axisLines } from '../utils/time_chart.ts';
-import { LANG_CHANGED, type Lang } from '../VizAppBody.ts';
+import { AXIS_COLORS } from '../utils/time_chart.ts';
+import { LANG_CHANGED } from '../VizAppBody.ts';
+import { tr } from '../utils/i18n.ts';
 
 const A = -0.55, E = 0.4;  // the eye: from the side, from above (rad)
 type Vector = readonly number[];  // x y z
@@ -37,7 +38,6 @@ export default (w: Window) => {
     box: Vector = [1, 1, 1];
     private latest: Quaternion | null = null;
     private dirty = true;
-    private now: Lang = 'en';
     @query('canvas') private canvas!: HTMLCanvasElement | null;
 
     @onConnectedBody
@@ -49,9 +49,8 @@ export default (w: Window) => {
     }
 
     @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED)
-    onLang(@swcAppMessage { data = 'en' }: SwcAppMessage<Lang>) {
-      this.now = data;
-      this.canvas!.setAttribute('aria-label', data === 'ko' ? '장치의 지금 자세' : 'Attitude of the device');
+    onLang() {
+      this.canvas!.setAttribute('aria-label', tr('srf-viz.attitude.attitude_of_the_device'));
       this.dirty = true;
     }
 
@@ -73,7 +72,7 @@ export default (w: Window) => {
     private draw() {
       const canvas = this.canvas!, width = canvas.clientWidth, height = canvas.clientHeight, ratio = w.devicePixelRatio || 1;
       if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) { canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio); }
-      const c = canvas.getContext('2d')!, ko = this.now === 'ko', { latest } = this;
+      const c = canvas.getContext('2d')!, { latest } = this;
       c.setTransform(ratio, 0, 0, ratio, 0, 0);
       c.clearRect(0, 0, width, height);
       const scale = Math.min(width, height) * 0.36;
@@ -88,14 +87,14 @@ export default (w: Window) => {
       c.textBaseline = 'middle';
       if (!latest) {
         c.fillStyle = '#667286';
-        c.fillText(ko ? '방향 값 없음' : 'no orientation', width / 2, height / 2);
+        c.fillText(tr('srf-viz.attitude.no_orientation'), width / 2, height / 2);
         return;
       }
       const axes = axesOf(latest);
       const half = this.box.map((size) => size / 2);
       const point = (x: number, y: number, z: number) => [0, 1, 2].map((i) => axes[0][i] * x * half[0] + axes[1][i] * y * half[1] + axes[2][i] * z * half[2]);
       const drawAxis = (i: number) => {
-        const { color } = axisLines()[i];
+        const color = AXIS_COLORS[i];
         const from = axes[i].map((v) => v * half[i]), to = axes[i].map((v) => v * (half[i] + 0.4)), label = axes[i].map((v) => v * (half[i] + 0.66));
         c.lineWidth = 3;
         c.lineCap = 'round';
@@ -127,7 +126,7 @@ export default (w: Window) => {
         c.save();
         c.transform(dot(right, RIGHT), -dot(right, UP), -dot(up, RIGHT), dot(up, UP), x, y);  // the text lies on the face
         c.fillStyle = '#cdd6e4';
-        c.fillText(side === 1 ? (ko ? '앞' : 'front') : (ko ? '뒤' : 'back'), 0, 0);
+        c.fillText(side === 1 ? tr('srf-viz.attitude.front') : tr('srf-viz.attitude.back'), 0, 0);
         c.restore();
       }
       for (let i = 0; i < 3; ++i) (dot(axes[i], BACK) >= 0 ? drawAxis : drawOther)(i);

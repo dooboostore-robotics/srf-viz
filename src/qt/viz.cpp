@@ -106,7 +106,7 @@ void Viz::update_connection_status() {
     const auto endpoints = peer->peer_endpoints();
     connected = !endpoints.empty();
     if (endpoints.empty()) {
-      endpoint = tr("waiting for a connection");
+      endpoint = tr("srf-viz.viz.waiting_for_a_connection");
     } else {
       endpoint = "";
       for (std::size_t i = 0; i < endpoints.size(); ++i) {

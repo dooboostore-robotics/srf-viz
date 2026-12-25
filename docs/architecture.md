@@ -37,7 +37,7 @@ flowchart LR
 | terminal | nearly all of it: `Store`, `Bus`, `Robots`, `map/`, `presentation/`, `models/` |
 | Qt | single pieces: `block_mesh`, `fill_choice`, `point_boxes`, `time_chart`, `worker`, `models/topics`, `models/apps/{app_card,app_clock}`; the 3D map panel of srf-map also `splats` and `hole_fill`. Its store is its own `VizModel` |
 | web gateway | `models/topics` (topic details and counters) |
-| web page | no C++. The same calculations exist again in JavaScript: `point_boxes.js`, `hole_fill.js`, `mesh3d.js`, `splats3d.js`, `plugins/fill_choice.js`, `plugins/time_chart.js` |
+| web page | no C++. The same calculations exist again in JavaScript: `point_boxes.js`, `hole_fill.js`, `mesh3d.js`, `splats3d.js`, `plugins/fill_choice.js`, the chart (`utils/time_chart.ts`) |
 
 ### Where a plugin fits
 

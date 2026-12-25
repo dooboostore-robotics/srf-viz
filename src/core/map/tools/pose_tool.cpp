@@ -14,7 +14,7 @@ namespace srf_viz::core {
 PoseTool::PoseTool(std::string title, Color color, Callback on_pose, bool one_shot)
     : title_(std::move(title)), color_(color), on_pose_(std::move(on_pose)), one_shot_(one_shot) {}
 
-std::string PoseTool::hints() const { return std::string(tr("Enter set · ")) + kTurnHints; }
+std::string PoseTool::hints() const { return std::string(tr("srf-viz.pose_tool.enter_set")) + kTurnHints; }
 
 void PoseTool::commit(Pose2 pose) {
   if (on_pose_) on_pose_(pose);

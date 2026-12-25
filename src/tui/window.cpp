@@ -58,7 +58,7 @@ Elements Window::tab_rows(int width) const {
     std::string label;
     bool active;
   };
-  std::vector<Tab> tabs = {{std::string("m ") + tr("Overview"), model_.depth() == 0}};
+  std::vector<Tab> tabs = {{std::string("m ") + tr("srf-viz.window.overview"), model_.depth() == 0}};
   for (const MenuItem* item : main_menu_->visible_items()) {
     if (item->key().empty()) continue;
     tabs.push_back({item->key() + " " + short_label(item->label()), model_.depth() > 0 && item->key() == model_.active_tab()});
@@ -108,9 +108,9 @@ Element Window::render_main(int width, int height) {
   Elements tabs;
   const bool focused = model_.focused(Focus::Main);
   const auto views = model_.views();
-  for (Page* view : views) tabs.push_back(chip((view == nullptr ? std::string(tr("2D map")) : view->title()) + (view == model_.view() && views.size() > 1 ? " ×" : ""), view == model_.view(), focused));
+  for (Page* view : views) tabs.push_back(chip((view == nullptr ? std::string(tr("srf-viz.common.2d_map")) : view->title()) + (view == model_.view() && views.size() > 1 ? " ×" : ""), view == model_.view(), focused));
   tabs.push_back(filler());
-  if (views.size() > 1) tabs.push_back(text(tr("< > view · ^W close ")) | dim);
+  if (views.size() > 1) tabs.push_back(text(tr("srf-viz.window.view_w_close")) | dim);
   const std::size_t closed = model_.closed_views().size();  // 탭 줄 오른쪽 끝: 닫은 보기 수 (Ctrl+T 로 다시 연다 — 웹 + ▾)
   tabs.push_back(text(closed > 0 ? " +" + std::to_string(closed) + " ▾ ^T " : " + ▾ ^T ") | (closed > 0 ? bold : dim));
   const int rows = std::max(1, height - 1);

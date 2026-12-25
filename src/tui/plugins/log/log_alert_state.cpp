@@ -10,8 +10,8 @@ std::string LogAlertState::text() const {
   const auto total = model_.unseen_total();
   if (total.errors == 0 && total.warnings == 0) return {};
   std::string out;
-  if (total.errors > 0) out = "✗ " + i18n::text("%d errors", static_cast<int>(total.errors));
-  if (total.warnings > 0) out += std::string(out.empty() ? "" : " · ") + "⚠ " + i18n::text("%d warnings", static_cast<int>(total.warnings));
+  if (total.errors > 0) out = "✗ " + i18n::text("srf-viz.log_alert_state.errors", static_cast<int>(total.errors));
+  if (total.warnings > 0) out += std::string(out.empty() ? "" : " · ") + "⚠ " + i18n::text("srf-viz.common.warnings", static_cast<int>(total.warnings));
   std::string who;
   for (const auto& [robot, tally] : model_.unseen()) {
     if (robot.empty()) continue;  // 이 App 은 이름을 붙이지 않는다

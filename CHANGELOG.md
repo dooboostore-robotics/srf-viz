@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- The three viewers speak English and Korean. Qt and terminal: `--lang en|ko`, else the system language. Web: `?lang=`, else the browser's language, with an `EN`/`KO` select box at the top right. Plugins: `tr` from `/i18n.js`, `QObject::tr` in Qt, `srf_viz::i18n::tr` elsewhere, Korean in the repository's `lang/ko.json` ([how](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/translations.md)).
+- The three viewers speak English and Korean. Qt and terminal: `--lang en|ko`, else the system language. Web: `?lang=`, else the browser's language, with an `EN`/`KO` select box at the top right. Plugins: `tr` from `/i18n.js`, `QObject::tr` in Qt, `srf_viz::i18n::tr` elsewhere, keys in the source and the texts in the repository's `artifacts/lang/`, one file per language ([how](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/translations.md)).
 
 - Web viewer: a script policy (only the gateway's own `.js` files run), and a test in a real Chrome of what plugins rely on ([docs](docs/web.md)).
 - Terminal viewer: a graph of the last minute under the numbers of a topic and of an App link, when the window is tall enough. Drawing parts for the next screens (big numbers, charts, radar, filter list, route map, ...) in `tui/painter` and `tui/views` ([list](docs/tui-expressions.md)).
@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Web viewer: building it with CMake also builds the page when its sources changed (Node, `pnpm` and the packages checkout needed, else the committed `dist` is served), and `artifacts/web/build.sh --watch` builds at every save. A build that fails leaves `dist` as it was.
+- Web viewer, what plugins get: `/plugins/time_chart.js` is gone. A line of `<srf-time-chart>` without a `color` gets the color of its axis.
 - Web viewer, what plugins get: `host.urlState` and `/url_state.js` are gone, `host.router` is the router of SWC (`getSearchParams().getAll(name)`, `replaceUpsertSearchParam({ name: [values] })`). Old links still open the same view.
 - Web viewer, what plugins get: everything attached is an App, so the names say so. `host.robots` → `apps`, `robotLabel` → `appLabel`, `setFocusRobot` → `setReference`, `setRobotVisible` → `setAppVisible`, `setRobotLinks` → `setAppLinks`, `setViewRobotExtra` → `setViewAppExtra`, `drawingRobot` → `drawingApp`; `focusRobot` is gone (`reference`). `addView({robots})` → `apps`, `addPanel(…, {allRobots})` → `allApps`, `info.robot` in `draw3d` → `info.app`. Events: `robot-focus` → `app-reference`, `robot-targets` → `app-targets`, `robot-offline` → `app-offline`. The old names do not work any more.
 - The panels that ship with srf-viz stand in the viewer they belong to: `src/qt/plugins`, `src/web/plugins`, `src/tui/plugins` and `artifacts/web/src/plugins` (were `plugins/` and `features/`). A project's terminal viewer includes `srf_viz/tui/plugins/default_tui_plugins.hpp` (was `features/default_tui_plugins.hpp`). The targets `srf_viz::apps` and `srf_viz::diagnostics` are part of `srf_viz::qt_plugins`.

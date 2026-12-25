@@ -13,7 +13,7 @@ namespace srf_viz::core {
 
 class SelectDialogModel final : public DialogModel {
  public:
-  static constexpr const char* kEmpty = i18n::tr_later("(nothing to choose)");
+  static constexpr const char* kEmpty = i18n::tr_later("srf-viz.common.nothing_to_choose");
 
   SelectDialogModel(std::string title, std::vector<std::string> options, std::size_t initial,
                     std::function<void(std::optional<std::size_t>)> done);
@@ -26,7 +26,7 @@ class SelectDialogModel final : public DialogModel {
   void select(std::size_t i);
 
   Outcome on_key(const Key& key) override;
-  [[nodiscard]] std::string footer() const override { return tr("↑↓ choose · Enter OK · Esc cancel"); }
+  [[nodiscard]] std::string footer() const override { return tr("srf-viz.select_dialog_model.choose_enter_ok_esc_cancel"); }
 
  private:
   std::vector<std::string> options_;

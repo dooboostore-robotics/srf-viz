@@ -138,7 +138,7 @@ AppDetail AppsView::detail(const std::string& id) {
   }
   const auto mine = got.find(id);
   if (mine == got.end()) {
-    if (detail.error.empty()) detail.error = tr("No answer (disconnected)");
+    if (detail.error.empty()) detail.error = tr("srf-viz.common.no_answer_disconnected");
     return detail;
   }
   detail.publishes = mine->second.publishes;

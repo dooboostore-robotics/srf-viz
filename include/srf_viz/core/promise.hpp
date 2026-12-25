@@ -17,7 +17,7 @@ class Promise {
   explicit Promise(Dispatcher& dispatcher) : state_(std::make_shared<typename Task<T>::State>(dispatcher)) {}
   // 끝내지 않고 사라지면 tr("cancelled") 으로 끝낸다 (기다리던 쪽이 영영 처리 중으로 남지 않게)
   ~Promise() {
-    if (state_ && !settled_) settle(Result<T>::failure(tr("cancelled")));
+    if (state_ && !settled_) settle(Result<T>::failure(tr("srf-viz.promise.cancelled")));
   }
   Promise(Promise&&) noexcept = default;
   Promise& operator=(Promise&&) noexcept = default;

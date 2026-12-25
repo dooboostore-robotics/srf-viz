@@ -13,7 +13,7 @@ namespace srf_viz::core {
 
 BrushTool::BrushTool(Callback on_paint, double radius) : on_paint_(std::move(on_paint)), radius_(radius) {}
 
-std::string BrushTool::hints() const { return tr("Space paint · 1 free · 2 wall · 3 unknown · , . brush size"); }
+std::string BrushTool::hints() const { return tr("srf-viz.brush_tool.space_paint_1_free_2"); }
 
 bool BrushTool::on_key(const Key& key, MapScene& scene) {
   if (key == "space") {

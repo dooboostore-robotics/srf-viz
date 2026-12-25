@@ -28,9 +28,8 @@ Element MapView::render(const RenderContext& context) {
   scene_.draw(painter);
 
   const core::Point2 c = scene_.cursor();
-  char status[160];
-  std::snprintf(status, sizeof(status), tr(" + %.2f, %.2f · cell %.2f m · %s · %s"), c.x, c.y, scene_.viewport().scale() * 2.0,
-                scene_.following() ? tr("following") : tr("fixed"), scene_.tool().title().c_str());
+  const std::string status = i18n::text("srf-viz.map.cell_m", c.x, c.y, scene_.viewport().scale() * 2.0,
+                scene_.following() ? tr("srf-viz.map.following") : tr("srf-viz.map.fixed"), scene_.tool().title());
   Element head = text(status) | (context.focused ? color(Color::Cyan) : dim);
   std::string tools;  // 한 줄 글 (칸마다 나누면 좁을 때 FTXUI 가 칸마다 잘라 읽을 수 없다 — 넘치면 끝만 잘린다)
   for (std::size_t i = 0; i < scene_.layers().size(); ++i) {

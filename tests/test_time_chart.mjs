@@ -47,4 +47,6 @@ const chart = (cell, span = 10) => { const c = new TimeChartModel(); c.addCell({
   assert.deepEqual([a.low, a.high, a.tickDigits], [9, 11, 1]);
   assert.deepEqual([hz.shown, hz.low, hz.high, hz.ticks.length], [true, 0, 150, 4]);
 }
-console.log('time_chart.js ok');
+const axes = chart({ lines: [{ name: 'x' }, { name: 'y' }, { name: 'z', color: '#123456' }] });  // 색이 없는 선은 축의 색
+assert.deepEqual(axes.cells[0].lines.map((line) => line.color), ['#ff5c5c', '#8be8b4', '#123456']);
+console.log('time_chart ok');

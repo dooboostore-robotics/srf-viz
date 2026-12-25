@@ -11,10 +11,7 @@ std::string TopicRateState::text() const {
   char buffer[96];
   const auto age = slot_.age();
   if (!age) return label_ + " ✗";
-  if (*age > kStaleSec) {
-    std::snprintf(buffer, sizeof(buffer), tr("%s silent %.0f s"), label_.c_str(), *age);
-    return buffer;
-  }
+  if (*age > kStaleSec) return i18n::text("srf-viz.topic_rate_state.silent_s", label_, *age);
   std::snprintf(buffer, sizeof(buffer), "%s %.0fHz", label_.c_str(), slot_.hz());
   return buffer;
 }

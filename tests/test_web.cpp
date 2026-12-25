@@ -219,7 +219,7 @@ void only_the_pin_page_is_served_before_login() {
   const std::string phone = "Host: " + address + "\r\n";
   const std::string upgrade = "Upgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n";
   const auto starts = [](const std::string& text, const std::string& head) { return text.rfind("HTTP/1.1 " + head, 0) == 0; };
-  const std::vector<std::string> closed{"/app.js", "/build.json", "/style.css", "/plugins.json", "/lang/ko.json", "/builtin_views.json", "/package/demo/app.js", "/ws", "/none", "/pin.html"};
+  const std::vector<std::string> closed{"/app.js", "/build.json", "/style.css", "/plugins.json", "/lang.json", "/builtin_views.json", "/package/demo/app.js", "/ws", "/none", "/pin.html"};
 
   for (const auto& path : closed) assert(starts(http(port, "GET " + path, phone), "401"));
   assert(starts(http(port, "GET /ws", phone + upgrade), "401"));
@@ -627,7 +627,8 @@ int main() {
   assert(script.find("200 OK") != std::string::npos && script.find("// probe") != std::string::npos);
   const std::string manifest = http_get(web.port(), "/plugins.json");
   assert(manifest.find(R"("name":"probe")") != std::string::npos && manifest.find("/plugins/robots.js") != std::string::npos);
-  assert(http_get(web.port(), "/lang/ko.json").find("\"Targets\":\"대상\"") != std::string::npos);  // 화면의 번역표
+  const std::string texts = http_get(web.port(), "/lang.json");  // 화면의 글: 언어마다
+  assert(texts.find("\"en\":{") != std::string::npos && texts.find("\"srf-viz.common.targets\":\"대상\"") != std::string::npos && texts.find("\"srf-viz.common.targets\":\"Targets\"") != std::string::npos);
   assert(http_get(web.port(), "/plugins/none.js").find("404") != std::string::npos);
   assert(http_get(web.port(), "/builtin_views.json").find(R"(["map","3d"])") != std::string::npos);  // 기본: 코어가 2D · 3D 를 만든다
   // www 폴더 밖의 파일은 어떤 꼴의 주소로도 주지 않는다 ("x/tmp/…" 는 첫 글자를 떼면, "//tmp/…" 는 root 에 이으면 절대 경로가 된다)

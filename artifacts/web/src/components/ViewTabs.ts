@@ -1,6 +1,7 @@
 // <srf-view-tabs>: the tabs of the views in the middle, and "+ ▾" to open again what was closed
-import { attribute, createElement, elementDefine, eventClickDelegateLight, eventDocument, insertBeforeEnd, onConnectedAfter, onConnectedBody, query, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
-import { LANG_CHANGED, type Lang } from '../VizAppBody.ts';
+import { attribute, createElement, elementDefine, eventClickDelegateLight, eventDocument, insertBeforeEnd, onConnectedAfter, onConnectedBody, query, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
+import { LANG_CHANGED } from '../VizAppBody.ts';
+import { tr } from '../utils/i18n.ts';
 import { t } from './shared.ts';
 
 export interface View { id: string; title: string; closable: boolean; closed: boolean }
@@ -46,10 +47,8 @@ export default (w: Window) => {
     @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED)
     @attribute('.view-add', 'title', { valueKey: 'add' })
     @attribute((tabs: HTMLElement) => [...tabs.querySelectorAll('.view-tab-close')], 'title', { valueKey: 'close' })
-    renderLang(@swcAppMessage { data }: SwcAppMessage<Lang>) {
-      const tips = data === 'ko'
-        ? { add: '보기 열기 (닫은 것 · 로봇 하나의 것)', close: '이 보기 닫기 (+ ▾에서 다시 연다)' }
-        : { add: 'Open a view (closed ones, one robot)', close: 'Close this view (open it again with + ▾)' };
+    renderLang() {
+      const tips = { add: tr('srf-viz.view_tabs.open_a_view_closed_ones'), close: tr('srf-viz.view_tabs.close_this_view_open_it') };
       this.closeTip = tips.close;
       return tips;
     }
@@ -91,7 +90,7 @@ export default (w: Window) => {
     private openMenu() {
       const closed = this.views.filter((view) => view.closed).map(({ id, title }) =>
         createElement(w, 'button', { attrs: { type: 'button', role: 'menuitem' }, property: { textContent: title, onclick: () => { this.closeMenu(); this.page.open(id); } } }));
-      this.menu = createElement(w, 'div', { attrs: { class: 'view-add-menu', role: 'menu' }, innerHtml: closed.length ? '' : `<div class="muted">${t('All views are open', '모든 보기가 열려 있다')}</div>` });
+      this.menu = createElement(w, 'div', { attrs: { class: 'view-add-menu', role: 'menu' }, innerHtml: closed.length ? '' : `<div class="muted">${t('srf-viz.common.all_views_are_open')}</div>` });
       this.menu.append(...closed);
       const { left, bottom } = this.button.getBoundingClientRect();
       this.menu.style.left = `${Math.max(4, Math.min(left, w.innerWidth - 220))}px`;

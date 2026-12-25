@@ -4,26 +4,26 @@
 namespace srf_viz::core {
 
 std::string key_help(std::string_view extra_line, std::string_view focused_hints) {
-  std::string text = std::string(tr("Keys (the same on every screen)\n")) + "\n";
+  std::string text = std::string(tr("srf-viz.key_help.keys_the_same_on_every")) + "\n";
   for (const char* line : {
-           tr("  Screen     left = topics, apps, map layers │ middle = view tabs (2D map, large plugin views) │ right = plugin tabs and panels\n"),
-           tr("  Anywhere   Tab / Shift+Tab  left → middle → right → status bar · letter of a plugin = its tab · m overview · b back\n"),
-           tr("             [ / ] fold the left / right side · < / > change the view · r follow the robot · ? help · q quit\n"),
-           tr("             Ctrl+L draw everything again if the screen is broken (terminal)\n"),
-           tr("             Ctrl+W close the view tab (not the map) · Ctrl+T open a closed view (Qt, web: × on the tab, + ▾ at the end)\n"),
-           tr("  Left       ↑↓ move · Enter open (topic = content, app = details) · on a heading Enter/Space fold · Esc to the right\n"),
-           tr("  Right      ↑↓ move · Enter run · key of the item · Space fold the panel · Esc/←/b back\n"),
-           tr("  Middle     the part gets the keys first (map: ↑↓←→ move · +/- zoom · f fit · digits layers on/off · Enter set) · Esc to the right\n"),
-           tr("  Status bar ←→ field · Enter open · Esc to the right\n"),
-           tr("  Question   y yes · n/Esc no · Enter default\n"),
-           tr("  Input      Enter OK (empty = default) · Esc/← cancel · Ctrl+U clear\n"),
-           tr("  Form       Tab/↓ next · Shift+Tab/↑ previous · ←→ choose · Space switch · Enter OK · Esc cancel\n"),
-           tr("  Result     ↑↓ PgUp PgDn scroll · Enter/Esc close\n"),
+           tr("srf-viz.key_help.screen_left_topics_apps_map"),
+           tr("srf-viz.key_help.anywhere_tab_shift_tab_left"),
+           tr("srf-viz.key_help.fold_the_left_right_side"),
+           tr("srf-viz.key_help.ctrl_l_draw_everything_again"),
+           tr("srf-viz.key_help.ctrl_w_close_the_view"),
+           tr("srf-viz.key_help.left_move_enter_open_topic"),
+           tr("srf-viz.key_help.right_move_enter_run_key"),
+           tr("srf-viz.key_help.middle_the_part_gets_the"),
+           tr("srf-viz.key_help.status_bar_field_enter_open"),
+           tr("srf-viz.key_help.question_y_yes_n_esc"),
+           tr("srf-viz.key_help.input_enter_ok_empty_default"),
+           tr("srf-viz.key_help.form_tab_next_shift_tab"),
+           tr("srf-viz.key_help.result_pgup_pgdn_scroll_enter"),
        })
     text += line;
   if (!extra_line.empty()) text += "  " + std::string(extra_line) + "\n";
-  text += std::string("\n") + tr("While a dialog is open, the keys for anywhere do not work.");
-  if (!focused_hints.empty()) text += "\n\n" + i18n::text("Here: %s", std::string(focused_hints).c_str());
+  text += std::string("\n") + tr("srf-viz.key_help.while_a_dialog_is_open");
+  if (!focused_hints.empty()) text += "\n\n" + i18n::text("srf-viz.key_help.here", std::string(focused_hints).c_str());
   return text;
 }
 

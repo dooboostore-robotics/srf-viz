@@ -1,6 +1,7 @@
 // <srf-diagnostics>: the state of every App, and its items to unfold (plugins/diagnostics collects them)
 import { createElement, elementDefine, onConnectedAfter, onConnectedBody, replaceChildren, updateStyle } from '@dooboostore/simple-web-component';
-import { line, tText } from './shared.ts';
+import { inEach, line, tText } from './shared.ts';
+import { textIn, type Lang } from '../utils/i18n.ts';
 
 export interface DiagnosticStatus { name: string; level: number; message?: string; hardware_id?: string; values?: { key: string; value: string }[] }
 export interface AppDiagnostics {
@@ -47,16 +48,16 @@ export default (w: Window) => {
     draw() {
       const { apps } = this;
       if (!apps) return undefined;
-      const nothing = () => tText('No diagnostics', '진단 없음');
-      const summary = (overall: string, unknown: string, here: string) => apps.map(({ label, level, aggregated }) =>
-        `${label || overall}: ${level === undefined ? unknown : nameOf(level)} (${aggregated ? 'agg' : here})`).join(' · ');
+      const nothing = () => tText('srf-viz.diagnostics.no_diagnostics');
+      const summary = (lang: Lang) => apps.map(({ label, level, aggregated }) =>
+        `${label || textIn(lang, 'srf-viz.diagnostics.overall')}: ${level === undefined ? textIn(lang, 'srf-viz.diagnostics.no_state') : nameOf(level)} (${aggregated ? 'agg' : textIn(lang, 'srf-viz.common.collected_here')})`).join(' · ');
       const worst = Math.max(-1, ...apps.map((app) => app.level ?? -1));
       const lines = apps.flatMap(({ origin, label, items }) => [
         ...(origin ? [line('muted', label)] : []),
         ...items.map((item) => this.item(item, `${origin} ${item.status.name || item.label}`)),
       ]);
       return {
-        summary: apps.length ? tText(summary('Overall', 'no state', 'collected here'), summary('전체', '상태 없음', '여기서 모음')) : nothing(),
+        summary: apps.length ? inEach(summary) : nothing(),
         style: { color: worst < 0 ? 'var(--muted)' : colorOf(worst) },
         lines: lines.length ? lines : [line('muted', ...nothing())],
       };

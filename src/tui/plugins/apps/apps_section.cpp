@@ -12,7 +12,7 @@ tui::Lines AppsSection::rows() {
   shown_ = model_.cards();
   tui::Lines out;
   for (const auto& c : shown_) out.push_back({app_row(c, robots_.targeted(c.app)), c.stale ? core::Tone::Dim : core::Tone::Normal});
-  if (out.empty()) out.push_back({tr("Nothing on srf/apps yet"), core::Tone::Dim});
+  if (out.empty()) out.push_back({tr("srf-viz.common.nothing_on_srf_apps_yet"), core::Tone::Dim});
   return out;
 }
 

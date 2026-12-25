@@ -9,7 +9,7 @@ namespace srf_viz::core {
 
 class ViewTool final : public MapTool {
  public:
-  [[nodiscard]] std::string title() const override { return tr("View"); }
+  [[nodiscard]] std::string title() const override { return tr("srf-viz.view_tool.view"); }
 };
 
 }  // namespace srf_viz::core

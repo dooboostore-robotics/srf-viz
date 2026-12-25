@@ -77,27 +77,27 @@ export function pointStyle(parent: ParentNode, name: string, styles: readonly st
   const wrapper = element('span');
   wrapper.style.cssText = 'display:inline-flex;align-items:center;gap:6px';
   const style = select(wrapper, styles);
-  style.title = tr('How the same data is drawn. Points: dots. Boxes: boxes that fill the gaps, so surfaces look closed. Voxels: a grid from the origin of the map, one cube for each cell with points in it, in their mean color. Points only tell where something is: a place without them may be free or never seen.');
-  style.setAttribute('aria-label', tr('Style'));
+  style.title = tr('srf-viz.common.how_the_same_data_is');
+  style.setAttribute('aria-label', tr('srf-viz.common.style'));
   style.value = choice.style;
-  const sizeLabel = element('label', '', `${tr('Size (m)')} `);
-  sizeLabel.title = tr('Edge of a box. Empty: automatic, the smallest that leaves no gaps between the points');
+  const sizeLabel = element('label', '', `${tr('srf-viz.common.size_m')} `);
+  sizeLabel.title = tr('srf-viz.util.edge_of_a_box_empty');
   style.style.width = '96px';  // 까닭이 붙은 긴 줄이 칸을 넓히지 않게
   const note = element('span', 'view-map-note');
   note.style.maxWidth = '250px';
-  const size = input(sizeLabel, tr('auto'));
+  const size = input(sizeLabel, tr('srf-viz.common.auto'));
   Object.assign(size, { type: 'number', min: '0.005', max: '1', step: '0.005', value: String(boxEdge || '') });
   size.style.width = '92px';
-  const voxelLabel = element('label', '', `${tr('Size')} `);
-  voxelLabel.title = tr('Edge of a cell');
+  const voxelLabel = element('label', '', `${tr('srf-viz.common.size')} `);
+  voxelLabel.title = tr('srf-viz.common.edge_of_a_cell');
   const voxelSize = select(voxelLabel, VOXEL_SIZES.map((m) => ({ value: m, label: `${Math.round(m * 100)} cm` })));
   voxelSize.value = String(voxel.size);
-  const leastLabel = element('label', '', `${tr('Min points')} `);
-  leastLabel.title = tr('Draws only cells with at least this many points. Removes lone noise; too high also removes real surfaces with few points');
+  const leastLabel = element('label', '', `${tr('srf-viz.common.min_points')} `);
+  leastLabel.title = tr('srf-viz.common.draws_only_cells_with_at');
   const minPoints = input(leastLabel);
   Object.assign(minPoints, { type: 'number', min: '1', max: '1000', step: '1', value: String(voxel.minPoints) });
   minPoints.style.width = '64px';
-  wrapper.prepend(document.createTextNode(tr('Style')));
+  wrapper.prepend(document.createTextNode(tr('srf-viz.common.style')));
   wrapper.append(sizeLabel, voxelLabel, leastLabel, note);
   parent.append(wrapper);
   const apply = () => {
@@ -130,12 +130,12 @@ export function pointStyle(parent: ParentNode, name: string, styles: readonly st
   const actual = (m: number, what: string) => {
     if (choice.style === 'Voxels') {
       grown.set(what, m > choice.boxSize * 1.01 ? m : 0);
-      const most = Math.max(...grown.values()), text = most ? `${tr('Size (drawn at %s cm, too many faces)', Math.round(most * 100))} ` : `${tr('Size')} `;
+      const most = Math.max(...grown.values()), text = most ? `${tr('srf-viz.util.size_drawn_at_cm_too', Math.round(most * 100))} ` : `${tr('srf-viz.common.size')} `;
       const title = voxelLabel.firstChild as Text;
       if (title.data !== text) title.data = text;
       return;
     }
-    const text = tr('auto %s', +m.toFixed(3));
+    const text = tr('srf-viz.util.auto', +m.toFixed(3));
     if (size.placeholder !== text) size.placeholder = text;
   };
   return Object.assign(choice, { tell(text: string) { if (text !== told) { told = text; explain(); } }, disable, actual });
@@ -174,7 +174,7 @@ export function numberDialog(parent: ParentNode) {
   editCurrent.className = 'edit-current';
   const editLabel = document.createElement('label');
   const editCaption = document.createElement('span');
-  editCaption.textContent = tr('New value');
+  editCaption.textContent = tr('srf-viz.util.new_value');
   const editInput = document.createElement('input');
   editInput.type = 'number';
   editInput.step = 'any';
@@ -210,20 +210,20 @@ export function numberDialog(parent: ParentNode) {
   editDialog.addEventListener('close', () => finishEdit(null));
   const cancelEdit = document.createElement('button');
   cancelEdit.type = 'button';
-  cancelEdit.textContent = tr('Cancel');
+  cancelEdit.textContent = tr('srf-viz.util.cancel');
   cancelEdit.addEventListener('click', () => finishEdit(null));
   const applyEdit = document.createElement('button');
   applyEdit.type = 'button';
   applyEdit.className = 'primary';
-  applyEdit.textContent = tr('OK');
+  applyEdit.textContent = tr('srf-viz.common.ok');
   applyEdit.addEventListener('click', () => editForm.requestSubmit());
   editButtons.append(cancelEdit, applyEdit);
 
   return (caption: string, value: number | string) => new Promise<number | null>((resolve) => {
     editResolve = resolve;
     editTitle.textContent = caption;
-    editCurrent.textContent = tr('Current value: %s', value);
-    editCaption.textContent = tr('New value');
+    editCurrent.textContent = tr('srf-viz.util.current_value', value);
+    editCaption.textContent = tr('srf-viz.util.new_value');
     editInput.step = 'any';
     editInput.value = String(value);
     editDialog.showModal();

@@ -17,7 +17,7 @@ FormDialogModel::FormDialogModel(FormSpec spec, std::function<void(std::optional
 }
 
 std::string FormDialogModel::footer() const {
-  return i18n::text("Tab/↓ next · Shift+Tab/↑ previous · ←→ choose · Space switch · Enter %s · Esc cancel", spec_.submit.c_str());
+  return i18n::text("srf-viz.form_dialog_model.tab_next_shift_tab_previous", spec_.submit.c_str());
 }
 
 std::string FormDialogModel::display_value(std::size_t i) const {

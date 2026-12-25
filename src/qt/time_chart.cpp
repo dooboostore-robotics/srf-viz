@@ -31,23 +31,23 @@ TimeChartView::TimeChartView(std::shared_ptr<core::TimeChart> chart, QWidget* pa
   row->setContentsMargins(0, 0, 0, 0);
   row->setSpacing(4);
   for (const double span : core::TimeChart::kSpans) {
-    auto* button = new QPushButton(QObject::tr("%1 s").arg(span), controls_);
+    auto* button = new QPushButton(QObject::tr("srf-viz.time_chart.s").arg(span), controls_);
     button->setCheckable(true);
     button->setAutoExclusive(true);
     button->setChecked(span == chart_->span());
-    button->setToolTip(QObject::tr("Show the last %1 s").arg(span));
+    button->setToolTip(QObject::tr("srf-viz.time_chart.show_the_last_s").arg(span));
     connect(button, &QPushButton::clicked, this, [this, span] {
       chart_->set_span(span);
       update();
     });
     row->addWidget(button);
   }
-  pause_ = new QPushButton(QObject::tr("Pause"), controls_);
+  pause_ = new QPushButton(QObject::tr("srf-viz.common.pause"), controls_);
   pause_->setCheckable(true);
-  pause_->setToolTip(QObject::tr("Holds the chart still. Values keep coming in meanwhile"));
+  pause_->setToolTip(QObject::tr("srf-viz.time_chart.holds_the_chart_still_values"));
   connect(pause_, &QPushButton::toggled, this, [this](bool on) {
     chart_->pause(on, now());
-    pause_->setText(on ? QObject::tr("Resume") : QObject::tr("Pause"));
+    pause_->setText(on ? QObject::tr("srf-viz.time_chart.resume") : QObject::tr("srf-viz.common.pause"));
     update();
   });
   row->addWidget(pause_);
@@ -194,7 +194,7 @@ void TimeChartView::paintEvent(QPaintEvent*) {
   const int foot = top;
   for (int part = 0; part <= 5; ++part) {
     const double ago = span * (5 - part) / 5.0;
-    const QString label = part == 5 ? (chart_->paused() ? QObject::tr("paused") : QObject::tr("now")) : QObject::tr("-%1 s").arg(ago);
+    const QString label = part == 5 ? (chart_->paused() ? QObject::tr("srf-viz.time_chart.paused") : QObject::tr("srf-viz.time_chart.now")) : QObject::tr("srf-viz.time_chart.s_2").arg(ago);
     const int at = kLeft + plot_width * part / 5;
     const QRect box(part == 5 ? width() - 80 - 4 : at - 40, foot, 80, kFoot);
     if (!cursor_ || std::abs(*cursor_ - part / 5.0) > 0.08) painter.drawText(box, part == 5 ? Qt::AlignRight | Qt::AlignVCenter : Qt::AlignCenter, label);
@@ -202,7 +202,7 @@ void TimeChartView::paintEvent(QPaintEvent*) {
   if (cursor_) {
     painter.setPen(text);
     const int at = std::clamp(kLeft + static_cast<int>(*cursor_ * plot_width), kLeft + 20, width() - 44);
-    painter.drawText(QRect(at - 40, foot, 80, kFoot), Qt::AlignCenter, QObject::tr("-%1 s").arg((1.0 - *cursor_) * span, 0, 'f', 1));
+    painter.drawText(QRect(at - 40, foot, 80, kFoot), Qt::AlignCenter, QObject::tr("srf-viz.time_chart.s_2").arg((1.0 - *cursor_) * span, 0, 'f', 1));
   }
 
   if (!notice_.isEmpty()) {

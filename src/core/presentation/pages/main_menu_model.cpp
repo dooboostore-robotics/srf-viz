@@ -19,7 +19,7 @@ std::string MainMenuModel::robot_label(const std::string& name) const {
   for (const auto& row : robots_.rows()) {
     if (row.name != name) continue;
     std::string out = std::string(row.targeted ? "☑ " : "☐ ") + (row.reference ? "★ " : "  ") + (row.live ? "● " : "○ ") + row.label;
-    return out + " · " + (row.age_sec ? AppsFormat::age(*row.age_sec) : std::string(robots_.connected(name) ? tr("connected") : tr("not heard")));
+    return out + " · " + (row.age_sec ? AppsFormat::age(*row.age_sec) : std::string(robots_.connected(name) ? tr("srf-viz.common.connected") : tr("srf-viz.common.not_heard")));
   }
   return robots_.label(name);
 }
@@ -28,7 +28,7 @@ std::vector<MenuEntry> MainMenuModel::entries() {
   const auto names = robots_.names();
   if (names.empty()) {
     const bool local = context_.peer_network() == nullptr;
-    return {{.key = "", .label = [local] { return std::string(local ? tr("No robot: this app only") : tr("No robot: waiting")); }, .action = {}}};
+    return {{.key = "", .label = [local] { return std::string(local ? tr("srf-viz.main_menu_model.no_robot_this_app_only") : tr("srf-viz.main_menu_model.no_robot_waiting")); }, .action = {}}};
   }
   std::vector<MenuEntry> out;
   for (const auto& name : names) {
@@ -38,10 +38,10 @@ std::vector<MenuEntry> MainMenuModel::entries() {
 }
 
 Lines MainMenuModel::center_lines(const Lines& summary) const {
-  Lines lines = {{tr("Summary"), Tone::Accent, true}};
+  Lines lines = {{tr("srf-viz.main_menu_model.summary"), Tone::Accent, true}};
   lines.insert(lines.end(), summary.begin(), summary.end());
   lines.push_back({""});
-  lines.push_back({tr("Enter reference ★ · t targets · letter on a tab = that screen · ? help"), Tone::Dim});
+  lines.push_back({tr("srf-viz.main_menu_model.enter_reference_t_targets_letter"), Tone::Dim});
   return lines;
 }
 

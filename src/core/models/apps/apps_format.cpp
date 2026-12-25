@@ -25,8 +25,8 @@ std::string AppsFormat::rtt(double rtt_ms) {
 }
 
 std::string AppsFormat::age(double seconds) {
-  if (seconds < 1.5) return tr("just now");
-  return i18n::text("%lld s ago", static_cast<long long>(seconds + 0.5));
+  if (seconds < 1.5) return tr("srf-viz.common.just_now");
+  return i18n::text("srf-viz.apps_format.s_ago", static_cast<long long>(seconds + 0.5));
 }
 
 }  // namespace srf_viz::core

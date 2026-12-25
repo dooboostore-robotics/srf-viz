@@ -19,7 +19,7 @@ int Launcher::run() {
   const auto ids = options_.plugins.empty() ? registry_.default_ids() : options_.plugins;
   for (const auto& id : ids) {
     if (!registry_.has(id)) {
-      std::fprintf(stderr, tr("[viz-tui] No such plugin: %s\n"), id.c_str());
+      std::fputs(i18n::text("srf-viz.launcher.viz_tui_no_such_plugin", id).c_str(), stderr);
       return 1;
     }
   }
@@ -54,7 +54,7 @@ int Launcher::run() {
     code = InteractiveTerminal().run(app);
   }
   if (code != 0) std::cerr << std::ifstream(log_path).rdbuf();
-  std::fprintf(stderr, tr("[viz-tui] Log of the engine: %s\n"), log_path.c_str());
+  std::fputs(i18n::text("srf-viz.launcher.viz_tui_log_of_the", log_path).c_str(), stderr);
   return code;
 }
 

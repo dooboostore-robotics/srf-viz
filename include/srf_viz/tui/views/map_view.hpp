@@ -11,7 +11,7 @@ class MapView final : public View {
  public:
   explicit MapView(core::MapScene& scene) : scene_(scene) {}
 
-  [[nodiscard]] std::string hints() const override { return scene_.hints() + " · " + tr("digits layers"); }
+  [[nodiscard]] std::string hints() const override { return scene_.hints() + " · " + tr("srf-viz.map.digits_layers"); }
   // 도구 · 지도가 먼저, 못 받은 숫자 1-9 = 그 번째 겹침 켜고 끄기
   bool on_key(const core::Key& key) override;
   [[nodiscard]] ftxui::Element render(const RenderContext& context) override;

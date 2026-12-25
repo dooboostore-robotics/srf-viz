@@ -16,7 +16,7 @@ class TextView final : public View {
   void set_source(Source source) { source_ = std::move(source); }
 
   [[nodiscard]] bool focusable() const override { return overflow_; }
-  [[nodiscard]] std::string hints() const override { return tr("↑↓ PgUp PgDn scroll"); }
+  [[nodiscard]] std::string hints() const override { return tr("srf-viz.text.pgup_pgdn_scroll"); }
   bool on_key(const core::Key& key) override;
   [[nodiscard]] ftxui::Element render(const RenderContext& context) override;
 

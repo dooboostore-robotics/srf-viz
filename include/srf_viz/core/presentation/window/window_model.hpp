@@ -73,7 +73,7 @@ class WindowModel {
   bool navigate(const std::string& route, const Params& params = {}) {
     auto made = navigator_.make(route, params);
     if (!made) {
-      frontend_.toast(i18n::text("No such screen: %s", route.c_str()), Tone::Error);
+      frontend_.toast(i18n::text("srf-viz.window_model.no_such_screen", route.c_str()), Tone::Error);
       return false;
     }
     push(std::move(made));
@@ -156,12 +156,12 @@ class WindowModel {
   void open_view_menu() {
     auto list = closed_views();
     if (list.empty() || !frontend_.select) {
-      frontend_.toast(tr("No closed views (views closed with Ctrl+W come here)"), Tone::Info);
+      frontend_.toast(tr("srf-viz.window_model.no_closed_views_views_closed"), Tone::Info);
       return;
     }
     std::vector<std::string> names;
-    for (Page* p : list) names.push_back(p == nullptr ? std::string(tr("2D map")) : p->title());
-    open(frontend_.select(tr("Open a closed view"), std::move(names), [this, list](std::optional<std::size_t> i) {
+    for (Page* p : list) names.push_back(p == nullptr ? std::string(tr("srf-viz.common.2d_map")) : p->title());
+    open(frontend_.select(tr("srf-viz.window_model.open_a_closed_view"), std::move(names), [this, list](std::optional<std::size_t> i) {
       if (i && *i < list.size() && (list[*i] == nullptr ? map_closed_ : is_closed(list[*i]))) reopen_view(list[*i]);  // 창이 떠 있는 동안 화면이 닫혔으면 무시
     }));
   }
@@ -222,9 +222,9 @@ class WindowModel {
   }
   // 하단 안내: 포커스된 부품의 안내 + 칸 옮기기
   [[nodiscard]] std::string hints() const {
-    std::string text = focus_ == Focus::Right && right_folded() ? std::string(tr("Enter/Space unfold")) : focused_component()->hints();
-    if (focus_ == Focus::Right && !right_folded()) text += std::string(" · ") + tr("Space fold");
-    return text + (text.empty() ? "" : " · ") + tr("Tab next side · [ ] fold a side");
+    std::string text = focus_ == Focus::Right && right_folded() ? std::string(tr("srf-viz.window_model.enter_space_unfold")) : focused_component()->hints();
+    if (focus_ == Focus::Right && !right_folded()) text += std::string(" · ") + tr("srf-viz.window_model.space_fold");
+    return text + (text.empty() ? "" : " · ") + tr("srf-viz.window_model.tab_next_side_fold_a");
   }
 
   // ---- 키 · 시간 ----
@@ -281,7 +281,7 @@ class WindowModel {
   template <class Item>
   void activate_main(Item& item) {
     if (!item.enabled()) {
-      frontend_.toast(i18n::text("Not available now: %s", item.label().c_str()), Tone::Warn);
+      frontend_.toast(i18n::text("srf-viz.window_model.not_available_now", item.label().c_str()), Tone::Warn);
       return;
     }
     const std::size_t mark = pending_.size();
@@ -315,7 +315,7 @@ class WindowModel {
       if (stack_.empty()) {
         activate_main(*item);
       } else if (!item->enabled()) {
-        frontend_.toast(i18n::text("Not available now: %s", item->label().c_str()), Tone::Warn);
+        frontend_.toast(i18n::text("srf-viz.window_model.not_available_now", item->label().c_str()), Tone::Warn);
       } else {
         item->activate();
       }
@@ -335,7 +335,7 @@ class WindowModel {
       if (item->key().empty() || !(key == item->key())) continue;
       page().menu().on_key(key);
       if (!item->enabled()) {
-        frontend_.toast(i18n::text("Not available now: %s", item->label().c_str()), Tone::Warn);
+        frontend_.toast(i18n::text("srf-viz.window_model.not_available_now", item->label().c_str()), Tone::Warn);
       } else {
         item->activate();
       }
@@ -372,7 +372,7 @@ class WindowModel {
     } else if (key == "<" || key == ">") {
       cycle_view(key == ">" ? 1 : -1);
     } else if (key == "ctrl+w") {
-      if (!close_view(view_)) frontend_.toast(tr("The last view stays open. Open another one with Ctrl+T first."), Tone::Warn);
+      if (!close_view(view_)) frontend_.toast(tr("srf-viz.window_model.the_last_view_stays_open"), Tone::Warn);
     } else if (key == "ctrl+t") {
       open_view_menu();
     } else {
@@ -405,7 +405,7 @@ class WindowModel {
 
   void show_help() {
     const Component* c = focused_component();
-    open(frontend_.pager(tr("Help"), key_help(frontend_.help_extra, c != nullptr ? c->hints() : std::string())));
+    open(frontend_.pager(tr("srf-viz.window_model.help"), key_help(frontend_.help_extra, c != nullptr ? c->hints() : std::string())));
   }
 
   [[nodiscard]] bool alive(const Page* page) const {

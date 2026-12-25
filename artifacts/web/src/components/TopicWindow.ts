@@ -1,7 +1,8 @@
 // <srf-topic-window>: one topic up close: its rate, who publishes and subscribes, and its last message
 import { ClipBoardUtils } from '@dooboostore/core-web';
-import { attribute, elementDefine, eventChangeDelegateLight, eventClick, eventClickDelegateLight, eventDocument, innerHtml, innerText, onConnectedBody, property, replaceChildren, setInterval, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, updateClass, type SwcAppMessage } from '@dooboostore/simple-web-component';
-import { LANG_CHANGED, type Lang } from '../VizAppBody.ts';
+import { attribute, elementDefine, eventChangeDelegateLight, eventClick, eventClickDelegateLight, eventDocument, innerHtml, innerText, onConnectedBody, property, replaceChildren, setInterval, subscribeSwcAppMessageBehaviorConnectedDone, updateClass } from '@dooboostore/simple-web-component';
+import { LANG_CHANGED } from '../VizAppBody.ts';
+import { tr } from '../utils/i18n.ts';
 import { line, t, tText } from './shared.ts';
 
 export interface Topic { name: string; kind: number; source?: string; qos?: string; subscribed?: boolean; stats?: string; attention?: boolean }
@@ -32,21 +33,20 @@ export interface TopicWindow extends HTMLElement {
 }
 
 /** A message to read. limit = Infinity (to copy): nothing left out but the bytes of images and clouds */
-function messageText(value: unknown, lang: Lang, limit = 40000): string {
-  const say = (en: string, ko: string) => (lang === 'ko' ? ko : en);  // one plain text, also for the clipboard: no pair of elements
-  if (value === undefined) return say('(no message yet: they arrive while subscribed is on)', '(아직 받은 메시지가 없다. subscribed를 켜야 온다)');
-  if (value === null) return say('(the browser cannot decode this type)', '(브라우저가 이 타입을 풀지 못한다)');
+function messageText(value: unknown, limit = 40000): string {
+  if (value === undefined) return tr('srf-viz.common.no_message_yet_they_arrive');
+  if (value === null) return tr('srf-viz.topic_window.the_browser_cannot_decode_this');
   const { data } = value as { data?: unknown };
   if (typeof data === 'string' && Object.keys(value).length === 1) {  // JSON inside a String topic: opened (diagnostics, states of nodes …)
     try { value = { data: JSON.parse(data) }; } catch { /* as it is */ }
   }
   const text = JSON.stringify(value, (_, v) => {
     if (ArrayBuffer.isView(v)) return `<${(v as Uint8Array).length} bytes>`;  // like to_json (json_bytes)
-    if (limit !== Infinity && Array.isArray(v) && v.length > 32) return [...v.slice(0, 32), say(`… ${v.length.toLocaleString()} in total`, `… 모두 ${v.length.toLocaleString()}개`)];
+    if (limit !== Infinity && Array.isArray(v) && v.length > 32) return [...v.slice(0, 32), tr('srf-viz.common.in_total', v.length.toLocaleString())];
     if (limit !== Infinity && typeof v === 'number' && !Number.isInteger(v)) return Number(v.toPrecision(6));
     return v;
   }, 2);
-  return text.length > limit ? `${text.slice(0, limit)}\n… ${say(`(only the start of ${text.length.toLocaleString()} characters)`, `(모두 ${text.length.toLocaleString()}자, 여기는 앞부분만)`)}` : text;
+  return text.length > limit ? `${text.slice(0, limit)}\n… ${tr('srf-viz.common.only_the_start_of_characters', text.length.toLocaleString())}` : text;
 }
 
 export default (w: Window) => {
@@ -62,7 +62,6 @@ export default (w: Window) => {
     private paused = false;  // the last message stands still while it is read
     private changing = false;  // between a click on subscribe and its answer
     private drawn = 0;
-    private now: Lang = 'en';
 
     @onConnectedBody
     render() {
@@ -78,17 +77,17 @@ export default (w: Window) => {
           </div>
           <div class="modal-body">
             <div class="topic-modal-name"></div>
-            <div class="topic-modal-row not-registered"><span>viz</span>${t('not registered, not received', '등록되지 않아 받지 않는다')}</div>
-            ${row(t('kind', '종류'), 'kind')}
-            ${row(t('source', '낸 곳'), 'source')}
+            <div class="topic-modal-row not-registered"><span>viz</span>${t('srf-viz.topic_window.not_registered_not_received')}</div>
+            ${row(t('srf-viz.topic_window.kind'), 'kind')}
+            ${row(t('srf-viz.topic_window.source'), 'source')}
             ${row('<span>viz qos</span>', 'qos')}
-            ${row(t('subscribed', '구독'), 'on')}
-            ${row(t('rate', '빠르기'), 'rate')}
-            ${row(t('received', '받은 수'), 'count')}
-            ${row(t('queue', '큐'), 'queue')}
-            <label class="topic-modal-toggle registered"><input class="subscribe" type="checkbox">${t('subscribed', '구독')}</label>
+            ${row(t('srf-viz.common.subscribed'), 'on')}
+            ${row(t('srf-viz.topic_window.rate'), 'rate')}
+            ${row(t('srf-viz.topic_window.received'), 'count')}
+            ${row(t('srf-viz.topic_window.queue'), 'queue')}
+            <label class="topic-modal-toggle registered"><input class="subscribe" type="checkbox">${t('srf-viz.common.subscribed')}</label>
             <div class="topic-modal-endpoints"></div>
-            <label class="topic-modal-toggle registered">${t('Last message ·', '마지막 메시지 ·')}<input class="pause" type="checkbox">${t('Pause', '멈춤')}<button class="topic-modal-copy" type="button">${t('Copy', '복사')}</button></label>
+            <label class="topic-modal-toggle registered">${t('srf-viz.topic_window.last_message')}<input class="pause" type="checkbox">${t('srf-viz.common.pause')}<button class="topic-modal-copy" type="button">${t('srf-viz.common.copy')}</button></label>
             <pre class="topic-modal-echo registered"></pre>
           </div>
         </div>
@@ -98,12 +97,7 @@ export default (w: Window) => {
     @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED)
     @attribute('.modal-close', 'aria-label', { valueKey: 'close' })
     @attribute('.topic-modal-copy', 'title', { valueKey: 'copy' })
-    renderLang(@swcAppMessage { data = 'en' }: SwcAppMessage<Lang>) {
-      this.now = data;
-      return data === 'ko'
-        ? { close: '닫기', copy: '마지막 메시지 전체를 복사한다 (화면에서 잘린 뒷부분까지)' }
-        : { close: 'Close', copy: 'Copy the whole last message, also the part cut off here' };
-    }
+    renderLang() { return { close: tr('srf-viz.topic_window.close'), copy: tr('srf-viz.common.copy_the_whole_last_message') }; }
 
     open(name: string) {
       this.name = name;
@@ -159,7 +153,7 @@ export default (w: Window) => {
         kind: topic && `${this.page.kindName(topic.kind)} (${topic.kind})`,
         source: topic?.source || 'core',
         qos: topic?.qos || 'default',
-        on: topic?.subscribed ? t('on', '켜짐') : t('off', '꺼짐'),
+        on: topic?.subscribed ? t('srf-viz.common.on') : t('srf-viz.common.off'),
         rate: stats?.hz ? `${stats.hz.toFixed(1)} Hz` : '-',
         count: String(stats?.count ?? 0),
         queue: topic?.stats || '-',
@@ -174,7 +168,7 @@ export default (w: Window) => {
 
     @setInterval(500)
     @innerText('.topic-modal-echo')
-    showMessage() { return this.name && !this.paused ? messageText(this.page.message(this.name), this.now) : undefined; }
+    showMessage() { return this.name && !this.paused ? messageText(this.page.message(this.name)) : undefined; }
 
     @eventChangeDelegateLight('.pause')
     onPause(event: Event) { this.paused = (event.target as HTMLInputElement).checked; }
@@ -196,9 +190,8 @@ export default (w: Window) => {
     @eventClickDelegateLight('.topic-modal-copy')
     async onCopy(event: Event) {
       event.preventDefault();  // inside the label of the pause box
-      const { name, now } = this, ok = await ClipBoardUtils.writeText(messageText(this.page.message(name), now, Infinity), w).then(() => true, () => false);
-      const said = now === 'ko' ? { ok: `메시지를 복사했다: ${name}`, failed: '복사하지 못했다' } : { ok: `Message copied: ${name}`, failed: 'Copying failed' };
-      this.page.toast(ok ? said.ok : said.failed, ok);
+      const { name } = this, ok = await ClipBoardUtils.writeText(messageText(this.page.message(name), Infinity), w).then(() => true, () => false);
+      this.page.toast(ok ? tr('srf-viz.topic_window.message_copied', name) : tr('srf-viz.topic_window.copying_failed'), ok);
     }
 
     /** who publishes and subscribes: when the window opens and every 5 s while it is open */
@@ -219,10 +212,10 @@ export default (w: Window) => {
 
     @replaceChildren('.topic-modal-endpoints')
     private showDetail() {
-      if (!this.detail) return line('endpoint-note', ...tText('Asking for publishers and subscribers…', '발행자와 구독자를 묻는 중…'));
+      if (!this.detail) return line('endpoint-note', ...tText('srf-viz.common.asking_for_publishers_and_subscribers'));
       const { type, publishers, subscriptions, unknown } = this.detail;
-      const part = (en: string, ko: string, list: Endpoint[]) => [
-        line('endpoint-title', ...tText(`${en} (${list.length}) app · node · class`, `${ko} (${list.length}) 앱 · 노드 · 클래스`)),
+      const part = (title: Node[], list: Endpoint[]) => [
+        line('endpoint-title', ...title),
         ...list.flatMap((end) => [
           line('endpoint-who', line('', end.app), line('', end.node), line('', end.node_class)),
           line('endpoint-note', end.qos),
@@ -231,10 +224,10 @@ export default (w: Window) => {
       ];
       return [
         line('endpoint-note', `type ${type || '?'}`),
-        ...part('Publishers', '발행자', publishers),
-        ...part('Subscribers', '구독자', subscriptions),
+        ...part(tText('srf-viz.topic_window.publishers_app_node_class', publishers.length), publishers),
+        ...part(tText('srf-viz.topic_window.subscribers_app_node_class', subscriptions.length), subscriptions),
         ...unknown.map((app) => line('endpoint-note attention',
-          ...tText(`? no answer from ${app}: its publishers and subscribers are unknown`, `? 답하지 않은 앱: ${app}. 그 앱의 발행자와 구독자는 알 수 없다`))),
+          ...tText('srf-viz.common.no_answer_from_its_publishers', app))),
       ];
     }
   }

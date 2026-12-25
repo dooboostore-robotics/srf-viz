@@ -6,8 +6,9 @@
 //   panel.append(imu);
 // The list: topics of the same type that the reference App ★ publishes (without one: all Apps), any other name can be typed. The choice stays in the address
 // (topic.<key>) and wins over the default. It says so when nobody publishes the topic now.
-import { attribute, createElement, elementDefine, eventChangeDelegateLight, eventWindow, innerText, onConnectedAfter, onConnectedBody, property, query, replaceChildren, setInterval, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
-import { LANG_CHANGED, type Lang } from '../VizAppBody.ts';
+import { attribute, createElement, elementDefine, eventChangeDelegateLight, eventWindow, innerText, onConnectedAfter, onConnectedBody, property, query, replaceChildren, setInterval, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
+import { LANG_CHANGED } from '../VizAppBody.ts';
+import { tr } from '../utils/i18n.ts';
 import { t } from './shared.ts';
 
 /** what an App says about itself */
@@ -65,7 +66,6 @@ export default (w: Window) => {
     private stop?: () => void;
     private added = '';  // what this element switched on at the gateway
     private turn: Promise<void> = Promise.resolve();  // on and off at the gateway one after the other: off never overtakes on
-    private now: Lang = 'en';
     @query('select') private list!: HTMLSelectElement | null;
 
     @onConnectedBody
@@ -73,7 +73,7 @@ export default (w: Window) => {
       return `
         <style>srf-topic-picker > .side { display: grid; gap: 2px; min-width: 0; } srf-topic-picker select { min-width: 0; }</style>
         <label></label>
-        <div class="side"><select></select><div class="value warn" hidden>${t('not there now', '지금 없다')}</div></div>
+        <div class="side"><select></select><div class="value warn" hidden>${t('srf-viz.topic_picker.not_there_now')}</div></div>
       `;
     }
 
@@ -107,10 +107,7 @@ export default (w: Window) => {
     }
 
     @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED)
-    onLang(@swcAppMessage { data = 'en' }: SwcAppMessage<Lang>) {
-      this.now = data;
-      this.show();
-    }
+    onLang() { this.show(); }
 
     @onConnectedAfter
     private show() {
@@ -125,12 +122,12 @@ export default (w: Window) => {
     private showNames() {
       if (!this.options) return undefined;
       const { label, type, topic: standard } = this.options;
-      const say = this.now === 'ko'
-        ? { about: `토픽: ${label}`, title: `타입이 ${type}인 토픽. 기준 ★ 로봇의 것이다`, standard: '(기본)', other: '직접 쓰기…' }
-        : { about: `Topic: ${label}`, title: `Topics with the type ${type}, from the reference robot ★`, standard: '(default)', other: 'Type a name…' };
       const option = (value: string, textContent: string) => createElement(w, 'option', { property: { value, textContent, selected: value === this.topic } });
       const names = [...new Set([...this.found, standard, this.topic])].sort();  // the default and the chosen one also when they are not there now
-      return { label, about: say.about, title: say.title, names: [...names.map((name) => option(name, name === standard ? `${name} ${say.standard}` : name)), option('', say.other)] };
+      return {
+        label, about: tr('srf-viz.topic_picker.topic_2', label), title: tr('srf-viz.topic_picker.topics_with_the_type_from_2', type),
+        names: [...names.map((name) => option(name, name === standard ? `${name} ${tr('srf-viz.topic_picker.default_2')}` : name)), option('', tr('srf-viz.topic_picker.type_a_name'))],
+      };
     }
 
     @property('.warn', 'hidden')
@@ -162,7 +159,7 @@ export default (w: Window) => {
     onPick() {
       const list = this.list!, picked = list.value, { label, type } = this.options;
       list.value = this.topic;
-      const name = picked || w.prompt(this.now === 'ko' ? `${label}: 토픽 이름 (${type})` : `${label}: topic name (${type})`, this.topic)?.trim();
+      const name = picked || w.prompt(tr('srf-viz.topic_picker.topic_name_2', label, type), this.topic)?.trim();
       if (name) this.choose(name);
     }
 

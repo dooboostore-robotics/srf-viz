@@ -14,7 +14,7 @@ class DiagnosticsTuiPlugin final : public tui::Plugin {
  public:
   // "g" 는 지도 탭 — 진단은 "h" (health)
   explicit DiagnosticsTuiPlugin(std::string menu_key = "h") : menu_key_(std::move(menu_key)) {}
-  [[nodiscard]] tui::PluginInfo info() const override { return {"diagnostics", tr("Diagnostics")}; }
+  [[nodiscard]] tui::PluginInfo info() const override { return {"diagnostics", tr("srf-viz.common.diagnostics")}; }
   void install(tui::App& app) override;
 
  private:

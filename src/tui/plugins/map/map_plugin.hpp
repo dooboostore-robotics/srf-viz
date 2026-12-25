@@ -11,7 +11,7 @@ namespace srf_viz::features {
 class MapTuiPlugin final : public tui::Plugin {
  public:
   explicit MapTuiPlugin(core::MapLayerOptions options = {}) : layers_(std::move(options)) {}
-  [[nodiscard]] tui::PluginInfo info() const override { return {"map", tr("Map")}; }
+  [[nodiscard]] tui::PluginInfo info() const override { return {"map", tr("srf-viz.common.map")}; }
   void install(tui::App& app) override;
 
  private:

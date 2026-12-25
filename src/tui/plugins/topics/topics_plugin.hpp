@@ -12,7 +12,7 @@ namespace srf_viz::features {
 class TopicsTuiPlugin final : public tui::Plugin {
  public:
   explicit TopicsTuiPlugin(std::string menu_key = "t") : menu_key_(std::move(menu_key)) {}
-  [[nodiscard]] tui::PluginInfo info() const override { return {"topics", tr("Topics")}; }
+  [[nodiscard]] tui::PluginInfo info() const override { return {"topics", tr("srf-viz.common.topics")}; }
   void install(tui::App& app) override;
 
  private:

@@ -25,6 +25,7 @@ class BuiltTest(unittest.TestCase):
         note = json.loads((WEB / "dist" / "build.json").read_text())
         for part in ("src", "assets"):
             self.assertEqual(note[part], digest(files(WEB / part)), f"artifacts/web/{part} changed: run artifacts/web/build.sh")
+        self.assertEqual(note["build"], digest([("build.mjs", WEB / "build.mjs")]), "artifacts/web/build.mjs changed: run artifacts/web/build.sh")
         self.assertEqual(note["dist"], digest(files(WEB / "dist", ["build.json"])), "dist was not made by artifacts/web/build.sh")
         self.assertRegex(note["packages"], r"^[0-9a-f]{40}$", "built from a packages checkout with changes")
 

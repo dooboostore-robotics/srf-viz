@@ -12,8 +12,8 @@
 namespace srf_viz::core {
 
 struct AppClock {
-  static constexpr const char* kOffReason = i18n::tr_later("The clock is off. Set it with chrony.");
-  std::string text = tr("clock unknown");  // "시계 +1.23 s (±4 ms)" · "시계 시뮬 시간" · "시계 기준 (이 viz)"
+  static constexpr const char* kOffReason = i18n::tr_later("srf-viz.common.the_clock_is_off_set");
+  std::string text = tr("srf-viz.common.clock_unknown");  // "시계 +1.23 s (±4 ms)" · "시계 시뮬 시간" · "시계 기준 (이 viz)"
   bool off = false;                // 문턱 (PeerNetworkOptions::clock_warn_sec) 을 넘었다 → 경고색 + kOffReason
 
   // 이 viz 가 아는 시계들에서 App id (srf/apps 의 16 진수) 의 것
@@ -23,9 +23,9 @@ struct AppClock {
       std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(value));
       return std::string(text);
     };
-    if (id == hex(context.id())) return {tr("clock reference (this viz)"), false};
+    if (id == hex(context.id())) return {tr("srf-viz.common.clock_reference_this_viz"), false};
     for (const auto& clock : clocks)
-      if (hex(clock.id) == id) return {i18n::text("clock %s", srf_engine::net::to_string(clock).c_str()), clock.off};
+      if (hex(clock.id) == id) return {i18n::text("srf-viz.common.clock", srf_engine::net::to_string(clock).c_str()), clock.off};
     return {};
   }
   [[nodiscard]] static std::vector<srf_engine::net::ClockOffset> known(const srf_engine::Context& context) {

@@ -167,7 +167,7 @@ void Robots::prefer(std::vector<std::string> targets, const std::string& referen
 }
 
 std::string Robots::label(const std::string& name) const {
-  if (name.empty()) return tr("this app");
+  if (name.empty()) return tr("srf-viz.common.this_app");
   std::lock_guard<std::mutex> lock(mutex_);
   const auto found = ids_.find(name);
   return app_label(name, found == ids_.end() ? std::string() : found->second);

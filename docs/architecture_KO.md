@@ -37,7 +37,7 @@ flowchart LR
 | 터미널 | 거의 전부: `Store`, `Bus`, `Robots`, `map/`, `presentation/`, `models/` |
 | Qt | 몇 가지: `block_mesh`, `fill_choice`, `point_boxes`, `time_chart`, `worker`, `models/topics`, `models/apps/{app_card,app_clock}`. srf-map의 3D 지도 패널은 `splats`와 `hole_fill`도. 저장소는 자기 것인 `VizModel`이다 |
 | 웹 게이트웨이 | `models/topics` (토픽의 자세한 정보와 카운터) |
-| 웹 페이지 | C++은 없다. 같은 계산이 JavaScript로 한 번 더 있다: `point_boxes.js`, `hole_fill.js`, `mesh3d.js`, `splats3d.js`, `plugins/fill_choice.js`, `plugins/time_chart.js` |
+| 웹 페이지 | C++은 없다. 같은 계산이 JavaScript로 한 번 더 있다: `point_boxes.js`, `hole_fill.js`, `mesh3d.js`, `splats3d.js`, `plugins/fill_choice.js`, 그래프(`utils/time_chart.ts`) |
 
 ### 플러그인이 끼는 자리
 

@@ -30,7 +30,7 @@ class Background {
         done.value = work();
       } catch (const std::exception& e) {
         done.error = srf_engine::i18n::local_message(e);
-        if (done.error.empty()) done.error = tr("failed");
+        if (done.error.empty()) done.error = tr("srf-viz.common.failed");
       }
       return done;
     });

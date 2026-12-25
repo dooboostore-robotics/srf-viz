@@ -15,8 +15,8 @@ WaypointTool::WaypointTool(std::vector<Pose2> initial, Callback on_commit, Snap 
     : points_(std::move(initial)), on_commit_(std::move(on_commit)), snap_(std::move(snap)) {}
 
 std::string WaypointTool::hints() const {
-  std::string out = tr("Enter add · Backspace remove · c clear · g send · ");
-  if (snap_) out += snapping_ ? tr("a snap to the middle: on · ") : tr("a snap to the middle: off · ");
+  std::string out = tr("srf-viz.waypoint_tool.enter_add_backspace_remove_c");
+  if (snap_) out += snapping_ ? tr("srf-viz.waypoint_tool.a_snap_to_the_middle") : tr("srf-viz.waypoint_tool.a_snap_to_the_middle_2");
   return out + kTurnHints;
 }
 

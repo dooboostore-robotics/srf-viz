@@ -43,7 +43,7 @@ CommandLine::Result CommandLine::parse(int argc, const char* const* argv) {
       return r;
     }
     if (i + 1 >= argc) {
-      r.error = i18n::text("A value is missing after %s", arg.c_str());
+      r.error = i18n::text("srf-viz.command_line.a_value_is_missing_after", arg.c_str());
       return r;
     }
     const std::string value = argv[++i];
@@ -60,7 +60,7 @@ CommandLine::Result CommandLine::parse(int argc, const char* const* argv) {
       const std::string host = colon == std::string::npos ? value : value.substr(0, colon);
       const auto port = colon == std::string::npos ? std::optional<std::uint16_t>(9000) : port_of(std::string_view(value).substr(colon + 1));
       if (host.empty() || !port) {
-        r.error = i18n::text("--server takes HOST[:PORT], got %s", value.c_str());
+        r.error = i18n::text("srf-viz.command_line.server_takes_host_port_got", value.c_str());
         return r;
       }
       r.options.servers.push_back(host + ":" + std::to_string(*port));
@@ -78,7 +78,7 @@ CommandLine::Result CommandLine::parse(int argc, const char* const* argv) {
     } else if (arg == "--peer-port") {
       const auto port = port_of(value);
       if (!port) {
-        r.error = i18n::text("--peer-port takes a port (1 to 65535), got %s", value.c_str());
+        r.error = i18n::text("srf-viz.command_line.peer_port_takes_a_port", value.c_str());
         return r;
       }
       r.options.peer_port = *port;
@@ -89,18 +89,18 @@ CommandLine::Result CommandLine::parse(int argc, const char* const* argv) {
     } else if (arg == "--fixed-frame") {
       r.options.fixed_frame = value;
     } else {
-      r.error = i18n::text("Unknown option: %s", arg.c_str());
+      r.error = i18n::text("srf-viz.common.unknown_option", arg.c_str());
       return r;
     }
   }
-  if (!r.options.server_key.empty() && r.options.servers.size() > 1) r.error = tr("--server-key is the public key of one app. For several apps, write one for each in network.servers of --config");
+  if (!r.options.server_key.empty() && r.options.servers.size() > 1) r.error = tr("srf-viz.command_line.server_key_is_the_public");
   return r;
 }
 
 std::string CommandLine::usage(const std::string& program) {
   return "usage: " + program +
          " [--server HOST[:PORT]]... [--key-file FILE] [--server-key KEY] [--security on|off] [--config APP_YAML] [--peer-port PORT] [--plugins a,b] [--title T] [--fixed-frame F] [--lang en|ko]\n"
-         "  " + tr("--server  App to connect to, port 9000 when left out (as in --server pak.local:9000). Without it: 127.0.0.1:9000") + "\n  " + tr("Repeat --server to connect to several apps") + "\n";
+         "  " + tr("srf-viz.common.server_app_to_connect_to") + "\n  " + tr("srf-viz.command_line.repeat_server_to_connect_to") + "\n";
 }
 
 }  // namespace srf_viz::tui

@@ -14,7 +14,7 @@ namespace srf_viz::core {
 using Validator = std::function<std::string(const std::string&)>;
 
 struct ConfirmSpec {
-  std::string title = tr("Confirm");
+  std::string title = tr("srf-viz.ui_spec.confirm");
   std::vector<std::string> body;  // 결정 전에 알아야 할 것 (경고 · 현재값)
   std::string question;
   bool default_yes = false;
@@ -24,7 +24,7 @@ struct ConfirmSpec {
 struct InputSpec {
   std::string title;
   std::vector<std::string> body;
-  std::string prompt = tr("Value");
+  std::string prompt = tr("srf-viz.ui_spec.value");
   std::string initial;
   Validator validate;
   bool secret = false;
@@ -47,7 +47,7 @@ struct FormSpec {
   std::string title;
   std::vector<std::string> body;
   std::vector<FormField> fields;
-  std::string submit = tr("OK");
+  std::string submit = tr("srf-viz.common.ok");
 };
 
 // 숫자 검사 (Number 칸과 입력창이 같이 쓴다)
@@ -56,17 +56,17 @@ struct FormSpec {
     try {
       std::size_t used = 0;
       const double v = std::stod(text, &used);
-      if (used != text.size()) return tr("Numbers only");
-      if (v < low || v > high) return i18n::text("Out of range: %g to %g", low, high);
+      if (used != text.size()) return tr("srf-viz.ui_spec.numbers_only");
+      if (v < low || v > high) return i18n::text("srf-viz.ui_spec.out_of_range_to", low, high);
       return {};
     } catch (const std::exception&) {
-      return tr("Not a number");
+      return tr("srf-viz.ui_spec.not_a_number");
     }
   };
 }
 
-[[nodiscard]] inline Validator not_empty(std::string what = tr("Value")) {
-  return [what = std::move(what)](const std::string& text) -> std::string { return text.empty() ? i18n::text("Missing: %s", what.c_str()) : std::string(); };
+[[nodiscard]] inline Validator not_empty(std::string what = tr("srf-viz.ui_spec.value")) {
+  return [what = std::move(what)](const std::string& text) -> std::string { return text.empty() ? i18n::text("srf-viz.ui_spec.missing", what.c_str()) : std::string(); };
 }
 
 }  // namespace srf_viz::core

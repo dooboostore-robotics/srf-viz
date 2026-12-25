@@ -10,14 +10,14 @@ namespace srf_viz::core {
 namespace {
 
 std::string seconds(double value) {
-  if (!(value > 0.0)) return tr("none");
+  if (!(value > 0.0)) return tr("srf-viz.topic_detail.none");
   char text[32];
   std::snprintf(text, sizeof(text), "%g s", value);
   return text;
 }
 
 std::string qos_text(const srf_engine::QoS& qos) {
-  return std::string("depth ") + (qos.depth ? std::to_string(*qos.depth) : tr("unlimited")) + (qos.latched() ? " · transient_local" : " · volatile") +
+  return std::string("depth ") + (qos.depth ? std::to_string(*qos.depth) : tr("srf-viz.topic_detail.unlimited")) + (qos.latched() ? " · transient_local" : " · volatile") +
          " · lifespan " + seconds(qos.lifespan) + " · deadline " + seconds(qos.deadline);
 }
 
@@ -26,8 +26,8 @@ unsigned long long count(std::uint64_t value) { return value; }
 std::string stats_text(const srf_engine::SubscriptionStats& stats) {
   char age[32] = "?";  // 아직 못 받았거나 시계 차이를 모른다
   if (stats.age >= 0.0) std::snprintf(age, sizeof(age), stats.age < 0.01 ? "%.1f ms" : stats.age < 1.0 ? "%.0f ms" : "%.2f s", stats.age < 1.0 ? stats.age * 1e3 : stats.age);
-  return i18n::text("received %llu · dropped %llu (queue full %llu · late %llu) · age %s · deadline missed %llu%s · incompatible %llu", count(stats.received), count(stats.dropped + stats.expired), count(stats.dropped), count(stats.expired), age, count(stats.deadline_missed),
-                    stats.late ? tr(" (nothing arrives now)") : "", count(stats.incompatible));
+  return i18n::text("srf-viz.topic_detail.received_dropped_queue_full_late", count(stats.received), count(stats.dropped + stats.expired), count(stats.dropped), count(stats.expired), age, count(stats.deadline_missed),
+                    stats.late ? tr("srf-viz.topic_detail.nothing_arrives_now") : "", count(stats.incompatible));
 }
 
 srf_engine::Json list(const std::vector<TopicDetail::Endpoint>& endpoints) {

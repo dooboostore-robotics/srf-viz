@@ -6,7 +6,7 @@
 import * as esbuild from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,7 +18,6 @@ const packages = resolve(here, '../../../dooboostore-develop/packages');
 const MODULES = new Map([
   ['utils/i18n', 'i18n'],
   ...['mesh3d', 'points3d', 'splats3d', 'hole_fill', 'point_boxes'].map((name) => ['draw/' + name, name]),
-  ['utils/time_chart', 'plugins/time_chart'],
   ...['fill_choice', 'util'].map((name) => ['plugin-parts/' + name, 'plugins/' + name]),
   ...['apps', 'diagnostics'].map((name) => ['plugins/' + name, 'plugins/' + name]),
 ]);
@@ -46,10 +45,7 @@ const resolver = {
 const files = (folder) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name !== '.DS_Store')
   .map((f) => relative(folder, join(f.parentPath, f.name)).replaceAll('\\', '/')).sort();
 
-rmSync(out, { recursive: true, force: true });
-cpSync(assets, out, { recursive: true, filter: (from) => !from.endsWith('.DS_Store') });
-writeFileSync(join(out, 'index.html'), readFileSync(join(src, 'index.html'), 'utf8').replace('</head>', '    <script type="module" src="/app.js"></script>\n</head>'));
-await esbuild.build({
+const { outputFiles } = await esbuild.build({
   absWorkingDir: here,
   entryPoints: [['index', 'app'], ...MODULES].map(([source, name]) => ({ in: join(src, source + '.ts'), out: name })),
   outdir: out,
@@ -57,7 +53,16 @@ await esbuild.build({
   tsconfigRaw: { compilerOptions: { experimentalDecorators: true, useDefineForClassFields: false } },
   plugins: [resolver],
   logLevel: 'error',
-});
+  write: false,
+}).catch(() => process.exit(1));  // esbuild has said why, and dist stays as it was
+
+rmSync(out, { recursive: true, force: true });
+cpSync(assets, out, { recursive: true, filter: (from) => !from.endsWith('.DS_Store') });
+writeFileSync(join(out, 'index.html'), readFileSync(join(src, 'index.html'), 'utf8').replace('</head>', '    <script type="module" src="/app.js"></script>\n</head>'));
+for (const { path, contents } of outputFiles) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, contents);
+}
 
 // app.js carries their code, so their licences go with it
 writeFileSync(join(out, 'app.js.LICENSE.txt'), [
@@ -69,5 +74,5 @@ const sha = (folder, names) => names.reduce((hash, name) => hash.update(name + '
 const git = (...args) => execFileSync('git', ['-C', packages, ...args], { encoding: 'utf8' }).trim();
 writeFileSync(join(out, 'build.json'), JSON.stringify({
   packages: git('rev-parse', 'HEAD') + (git('status', '--porcelain') ? '+changes' : ''),
-  src: sha(src, files(src)), assets: sha(assets, files(assets)), dist: sha(out, files(out)),
+  build: sha(here, ['build.mjs']), src: sha(src, files(src)), assets: sha(assets, files(assets)), dist: sha(out, files(out)),
 }, null, 2) + '\n');

@@ -1,5 +1,5 @@
 #pragma once
-// Qt 의 tr("…") 이 lang/ko.json 을 보게 한다 (Qt 의 자리표 %1 도 된다). VizWindow 가 처음에 한 번 넣는다
+// Qt 의 tr("…") 도 artifacts/lang/*.yaml 의 키를 받게 한다 (Qt 의 자리표 %1 도 된다). VizWindow 가 처음에 한 번 넣는다
 #include <QCoreApplication>
 #include <QTranslator>
 
@@ -14,8 +14,8 @@ class Translator : public QTranslator {
     QCoreApplication::installTranslator(new Translator(qApp));
     qApp->setProperty("srf_translator", true);
   }
-  [[nodiscard]] QString translate(const char*, const char* text, const char* context, int) const override {
-    const char* found = context == nullptr ? i18n::tr(text) : i18n::tr(text, context);
+  [[nodiscard]] QString translate(const char*, const char* text, const char*, int) const override {
+    const char* found = i18n::tr(text);
     return found == text ? QString() : QString::fromUtf8(found);
   }
   [[nodiscard]] bool isEmpty() const override { return false; }

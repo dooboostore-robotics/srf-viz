@@ -12,7 +12,7 @@ namespace srf_viz::features {
 
 class DisplaysSection final : public tui::Section {
  public:
-  explicit DisplaysSection(core::MapScene& scene) : Section("displays", tr("Displays"), true), scene_(scene) {}
+  explicit DisplaysSection(core::MapScene& scene) : Section("displays", tr("srf-viz.common.displays"), true), scene_(scene) {}
   [[nodiscard]] tui::Lines rows() override;
   void activate(std::size_t row) override;
 

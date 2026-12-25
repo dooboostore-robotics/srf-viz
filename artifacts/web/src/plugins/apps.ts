@@ -108,7 +108,7 @@ function spark(values: number[], color: string) {
 }
 
 export function init(host: AppsHost) {
-  const view = host.addView({ id: 'apps', title: tr('Apps'), apps: 'none' });  // 모든 App 을 함께 본다
+  const view = host.addView({ id: 'apps', title: tr('srf-viz.common.apps'), apps: 'none' });  // 모든 App 을 함께 본다
   const style = document.createElement('style');
   style.textContent = STYLE;
   document.head.append(style);
@@ -139,15 +139,15 @@ export function init(host: AppsHost) {
   let selfId = '';  // 이 viz App 의 id: 시계 차이는 이 App 이 잰 것을 쓴다
   const showHint = () => {
     hint.textContent = (peerPort
-      ? tr('Robots connect to port %s of this PC (their SRF_VIZ_SERVER). If one is missing, check its engine, the Wi-Fi and the firewall of this PC.', peerPort)
-      : tr('This viz connects to the port of the app (--server).')) + ' ' +
-      tr('"Targets" in the header is the same choice as here and in the 2D/3D views. ☑ target: receives teleop, stop, SLAM and map load. ★ reference: the one robot for the view, goals and initialpose.');
+      ? tr('srf-viz.apps.robots_connect_to_port_of', peerPort)
+      : tr('srf-viz.apps.this_viz_connects_to_the')) + ' ' +
+      tr('srf-viz.apps.targets_in_the_header_is');
   };
   host.rpc('apps/discover', { seconds: 0 }).then((reply) => { peerPort = reply?.port || 0; self = reply?.self || self; selfId = reply?.self_id || ''; showHint(); }).catch(() => showHint());
   showHint();
-  const findButton = button(bar, tr('Find apps'), async () => {
+  const findButton = button(bar, tr('srf-viz.apps.find_apps'), async () => {
     findButton.disabled = true;
-    findButton.textContent = tr('Searching…');
+    findButton.textContent = tr('srf-viz.apps.searching');
     try {
       const reply = await host.rpc('apps/discover', { seconds: 1.5 }, 8000);  // 로봇 엔진은 1 초마다 알린다
       const now = Date.now();
@@ -157,18 +157,18 @@ export function init(host: AppsHost) {
         const card = element('div', 'apps-card');
         const head = element('div', 'head');
         head.append(element('span', 'dot gone'), element('span', 'title', app.name));
-        card.append(head, element('div', 'meta', `${tr('Found at %s, not connected to this viz. Check that its SRF_VIZ_SERVER is this PC.', `${app.host}:${app.port}`)}${app.auth ? ' ' + tr('It accepts only apps in its network.clients.') : ''}`));
+        card.append(head, element('div', 'meta', `${tr('srf-viz.apps.found_at_not_connected_to_2', `${app.host}:${app.port}`)}${app.auth ? ' ' + tr('srf-viz.apps.it_accepts_only_apps_in') : ''}`));
         return card;
       }));
-      host.toast(tr('Found on the network: %s · not connected: %s', others.length, missing.length));
+      host.toast(tr('srf-viz.apps.found_on_the_network_not', others.length, missing.length));
     } catch (error) {
-      host.toast(`${tr('Find apps')}: ${(error as Error).message}`);
+      host.toast(`${tr('srf-viz.apps.find_apps')}: ${(error as Error).message}`);
     } finally {
       findButton.disabled = false;
-      findButton.textContent = tr('Find apps');
+      findButton.textContent = tr('srf-viz.apps.find_apps');
     }
   });
-  if (!builtin) for (const mode of SCENES) button(bar, mode === '3d' ? tr('Open the 3D map') : tr('Open the 2D map'), () => host.view(`${mode}@*`)?.open());
+  if (!builtin) for (const mode of SCENES) button(bar, mode === '3d' ? tr('srf-viz.apps.open_the_3d_map') : tr('srf-viz.apps.open_the_2d_map'), () => host.view(`${mode}@*`)?.open());
   bar.append(summary);
 
   const apps = new Map<string, { info: AppInfo; at: number }>();     // id → { info, at }
@@ -197,11 +197,11 @@ export function init(host: AppsHost) {
     const rtt = element('span', '', ms(link.rtt_ms));
     if (link.rtt_ms >= RTT_BAD_MS) rtt.classList.add('apps-bad');
     const dropping = list.length > 1 && list[list.length - 1].dropped > list[0].dropped;
-    const dropped = element('span', dropping ? 'apps-bad' : '', tr('dropped %s', link.dropped));
+    const dropped = element('span', dropping ? 'apps-bad' : '', tr('srf-viz.apps.dropped_2', link.dropped));
     stats.append(rtt, spark(list.map((entry) => entry.rtt), 'var(--warn)'),
                  element('span', '', `↑${human(link.tx_rate)}/s ↓${human(link.rx_rate)}/s`),
                  spark(list.map((entry) => entry.rx + entry.tx), 'var(--blue)'),
-                 element('span', '', tr('queue %s (%s)', link.queued, human(link.queued_bytes))), dropped);
+                 element('span', '', tr('srf-viz.apps.queue_2', link.queued, human(link.queued_bytes))), dropped);
     return stats;
   }
 
@@ -229,8 +229,8 @@ export function init(host: AppsHost) {
     const knownApps = [...apps.values()].filter(({ info }) => isKnown(info));
     const stale = [...apps.values()].filter((entry) => now - entry.at > STALE_MS).length;
     summary.textContent = apps.size
-      ? `${tr('Apps: %s · targets: %s', apps.size, host.targetsText() || tr('all'))}${stale ? ' · ' + tr('silent: %s', stale) : ''} · ${tr('silent after %s s, gone after %s s', STALE_MS / 1000, FORGET_MS / 1000)}`
-      : tr('Nothing on srf/apps yet (it comes every 2 s)');
+      ? `${tr('srf-viz.apps.apps_targets', apps.size, host.targetsText() || tr('srf-viz.common.all'))}${stale ? ' · ' + tr('srf-viz.apps.silent', stale) : ''} · ${tr('srf-viz.apps.silent_after_s_gone_after', STALE_MS / 1000, FORGET_MS / 1000)}`
+      : tr('srf-viz.apps.nothing_on_srf_apps_yet');
     // 헤더 대상 고르기 층의 rtt: 그 App 의 연결 중 가장 짧은 왕복 (보통 이 viz 로의 연결 하나)
     host.setAppLinks(new Map(knownApps.map(({ info }) => {
       const rtts = (info.links || []).map((link) => link.rtt_ms).filter((value) => value >= 0);
@@ -257,20 +257,20 @@ export function init(host: AppsHost) {
       card.classList.toggle('target', target);
       const head = element('div', 'head');
       head.append(element('span', `dot ${live ? 'live' : 'gone'}`), element('span', 'title', short(info)));
-      if (target) head.append(element('span', 'target', reference ? tr('★ reference · target') : tr('target')));
+      if (target) head.append(element('span', 'target', reference ? tr('srf-viz.apps.reference_target') : tr('srf-viz.common.target')));
       const meta = element('div', 'meta', [
-        info.listen ? tr('listens on :%s', info.listen) : tr('does not listen'),
-        info.servers?.length ? tr('connects to %s', info.servers.join(', ')) : '',
-        info.authenticated ? tr('checks keys') : tr('open to anyone'),
+        info.listen ? tr('srf-viz.apps.listens_on', info.listen) : tr('srf-viz.common.does_not_listen'),
+        info.servers?.length ? tr('srf-viz.common.connects_to', info.servers.join(', ')) : '',
+        info.authenticated ? tr('srf-viz.common.checks_keys') : tr('srf-viz.common.open_to_anyone'),
         `v${info.protocol}`,
-        info.relay === false ? tr('no relay') : tr('relays %s', info.relay_filter?.length ? info.relay_filter.join(', ') : tr('all')),
+        info.relay === false ? tr('srf-viz.common.no_relay') : tr('srf-viz.common.relays', info.relay_filter?.length ? info.relay_filter.join(', ') : tr('srf-viz.common.all')),
       ].filter(Boolean).join(' · '));
       const heard = element('div', live ? 'heard' : 'heard apps-bad',
-        tr('last heard %s', `${age < 1000 ? tr('just now') : tr('%s s ago', (age / 1000).toFixed(age < 10000 ? 1 : 0))} (${new Date(at).toLocaleTimeString(language)})`));
+        tr('srf-viz.common.last_heard', `${age < 1000 ? tr('srf-viz.common.just_now') : tr('srf-viz.common.s_ago_2', (age / 1000).toFixed(age < 10000 ? 1 : 0))} (${new Date(at).toLocaleTimeString(language)})`));
       // 그 App 의 시계 − 이 viz 의 시계 (이 viz 의 srf/apps 에 실려 온다, 문턱도 그쪽이 정한다)
       const clock = apps.get(selfId)?.info.clocks?.find((entry) => entry.id === id);
       const clockLine = element('div', clock?.off ? 'heard apps-bad' : 'heard',
-        id === selfId ? tr('clock reference (this viz)') : clock ? tr('clock %s', clock.text) + (clock.off ? ' · ' + tr('The clock is off. Set it with chrony.') : '') : tr('clock unknown'));
+        id === selfId ? tr('srf-viz.common.clock_reference_this_viz') : clock ? tr('srf-viz.common.clock', clock.text) + (clock.off ? ' · ' + tr('srf-viz.common.the_clock_is_off_set') : '') : tr('srf-viz.common.clock_unknown'));
       const links = element('div', 'links');
       for (const link of info.links || []) {
         const other = apps.get(link.id)?.info;
@@ -280,7 +280,7 @@ export function init(host: AppsHost) {
         line.append(linkStats(link, link.dir === 'out' ? `${id}|${link.id}` : `${link.id}|${id}`));
         links.append(line);
       }
-      if (!(info.links || []).length) links.append(element('div', 'muted', tr('no connections')));
+      if (!(info.links || []).length) links.append(element('div', 'muted', tr('srf-viz.common.no_connections')));
       card.replaceChildren(head, meta, heard, clockLine, links);
       if (pickable) {  // 대상 · 2D / 3D · 그리기 (누르면 상세가 열리지 않게)
         const actions = element('div', 'actions');
@@ -291,20 +291,20 @@ export function init(host: AppsHost) {
         targetBox.type = 'checkbox';
         targetBox.checked = target;
         targetBox.addEventListener('change', () => { host.setTarget(origin, targetBox.checked); renderCards(); });
-        targetLabel.title = tr('Target: receives teleop, stop, SLAM and map load');
-        targetLabel.append(targetBox, document.createTextNode(tr('Target')));
+        targetLabel.title = tr('srf-viz.apps.target_receives_teleop_stop_slam');
+        targetLabel.append(targetBox, document.createTextNode(tr('srf-viz.apps.target')));
         actions.append(targetLabel);
-        const star = button(actions, reference ? tr('★ Reference') : tr('☆ Make reference'), () => { host.setReference(origin); renderCards(); });
-        star.title = tr('Reference ★: view, follow, goals and initialpose are those of this app (it also becomes a target)');
-        button(actions, '2D', () => openView(origin, 'map')).title = tr('Make this app the reference ★ and open the 2D map');
-        button(actions, '3D', () => openView(origin, '3d')).title = tr('Make this app the reference ★ and open the 3D map');
+        const star = button(actions, reference ? tr('srf-viz.apps.reference') : tr('srf-viz.apps.make_reference_2'), () => { host.setReference(origin); renderCards(); });
+        star.title = tr('srf-viz.apps.reference_view_follow_goals_and');
+        button(actions, '2D', () => openView(origin, 'map')).title = tr('srf-viz.apps.make_this_app_the_reference');
+        button(actions, '3D', () => openView(origin, '3d')).title = tr('srf-viz.apps.make_this_app_the_reference_2');
         const draw = element('label');
         const box = document.createElement('input');
         box.type = 'checkbox';
         box.checked = (host.apps().find((item) => item.origin === origin)?.visible) !== false;
         box.addEventListener('change', () => host.setAppVisible(origin, box.checked));
-        draw.title = tr('Draw this app in 2D and 3D (same as its check box on the left)');
-        draw.append(box, document.createTextNode(tr('Draw')));
+        draw.title = tr('srf-viz.apps.draw_this_app_in_2d');
+        draw.append(box, document.createTextNode(tr('srf-viz.apps.draw')));
         actions.append(draw);
         card.append(actions);
       }
@@ -317,7 +317,7 @@ export function init(host: AppsHost) {
     root.classList.toggle('with-detail', selected !== null);
     renderCards();
     if (selected === null) return;
-    detail.replaceChildren(element('div', 'apps-summary', tr('Loading…')));
+    detail.replaceChildren(element('div', 'apps-summary', tr('srf-viz.common.loading')));
     await refreshDetail(id);
   }
 
@@ -331,25 +331,25 @@ export function init(host: AppsHost) {
     detail.replaceChildren();
     const info = selected === null ? undefined : details.get(selected);
     if (!info) {
-      detail.append(element('div', 'apps-summary', selected ? tr('No answer (disconnected)') : tr('Click an app for its topics and services (click again to close)')));
+      detail.append(element('div', 'apps-summary', selected ? tr('srf-viz.common.no_answer_disconnected') : tr('srf-viz.apps.click_an_app_for_its')));
       return;
     }
     const others = [...details.entries()].filter(([id]) => id !== selected).map(([, json]) => json);
-    detail.append(element('div', 'apps-summary', [short(info), tr('protocol %s', info.protocol), info.authenticated ? tr('only listed apps') : tr('open to anyone'), ...(info.servers?.length ? [tr('connects to %s', info.servers.join(', '))] : [])].join(' · ')));
+    detail.append(element('div', 'apps-summary', [short(info), tr('srf-viz.apps.protocol', info.protocol), info.authenticated ? tr('srf-viz.apps.only_listed_apps') : tr('srf-viz.common.open_to_anyone'), ...(info.servers?.length ? [tr('srf-viz.common.connects_to', info.servers.join(', '))] : [])].join(' · ')));
     const section = (title: string, items: string[], mark: (name: string) => string[]) => {
       detail.append(element('h3', '', `${title} (${items.length})`));
       for (const name of items) {
         const who = mark(name);
-        detail.append(element('div', who.length ? 'item warn' : 'item', who.length ? tr('! %s (also %s)', name, who.join(', ')) : name));
+        detail.append(element('div', who.length ? 'item warn' : 'item', who.length ? tr('srf-viz.apps.also_2', name, who.join(', ')) : name));
       }
     };
-    detail.append(element('h3', '', tr('Connections (%s)', (info.links || []).length)));
+    detail.append(element('h3', '', tr('srf-viz.apps.connections', (info.links || []).length)));
     for (const link of info.links || []) {
-      detail.append(element('div', 'item', `${link.dir === 'out' ? '→' : '←'} ${short({ app: link.app, id: link.id })}  ${link.endpoint}  ${ms(link.rtt_ms)}  ↑${human(link.tx_rate)}/s ↓${human(link.rx_rate)}/s  ${tr('total ↑%s ↓%s', human(link.tx_bytes), human(link.rx_bytes))}  ${tr('dropped %s', link.dropped)}`));
+      detail.append(element('div', 'item', `${link.dir === 'out' ? '→' : '←'} ${short({ app: link.app, id: link.id })}  ${link.endpoint}  ${ms(link.rtt_ms)}  ↑${human(link.tx_rate)}/s ↓${human(link.rx_rate)}/s  ${tr('srf-viz.apps.total', human(link.tx_bytes), human(link.rx_bytes))}  ${tr('srf-viz.apps.dropped_2', link.dropped)}`));
     }
-    section(tr('Publishes'), info.publishes || [], (name) => SHARED.has(name) ? [] : others.filter((json) => json.publishes?.includes(name)).map(short));
-    section(tr('Subscribes'), info.subscribes || [], () => []);
-    section(tr('Services'), info.services || [], (name) => others.filter((json) => json.services?.includes(name)).map(short));
+    section(tr('srf-viz.common.publishes'), info.publishes || [], (name) => SHARED.has(name) ? [] : others.filter((json) => json.publishes?.includes(name)).map(short));
+    section(tr('srf-viz.common.subscribes'), info.subscribes || [], () => []);
+    section(tr('srf-viz.common.services'), info.services || [], (name) => others.filter((json) => json.services?.includes(name)).map(short));
   }
 
   // 펼친 상세도 5 초마다 다시 받는다 (열려 있는 동안만)

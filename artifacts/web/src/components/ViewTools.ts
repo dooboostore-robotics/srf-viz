@@ -1,7 +1,8 @@
 // <srf-view-tools>: the line under the tabs. A group of buttons for every kind of view ('scene': 2D and 3D), only the one of the shown view is seen.
 // Fit and follow are always in the group 'scene', the buttons added here switch a setting on or off
-import { attribute, createElement, elementDefine, onConnectedAfter, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
-import { LANG_CHANGED, type Lang } from '../VizAppBody.ts';
+import { attribute, createElement, elementDefine, onConnectedAfter, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
+import { LANG_CHANGED } from '../VizAppBody.ts';
+import { tr } from '../utils/i18n.ts';
 import { t } from './shared.ts';
 
 /** What the line asks of the page (utils/viewer.js) */
@@ -31,8 +32,8 @@ export default (w: Window) => {
     render() {
       return `
         <div class="view-tool-group" data-group="scene" hidden>
-          <button id="fit" class="view-tool" type="button">${t('Fit', '맞춤')}</button>
-          <label class="view-tool view-follow"><input id="follow" type="checkbox" checked> ${t('follow (F)', '따라가기 (F)')}</label>
+          <button id="fit" class="view-tool" type="button">${t('srf-viz.common.fit')}</button>
+          <label class="view-tool view-follow"><input id="follow" type="checkbox" checked> ${t('srf-viz.common.follow_f')}</label>
         </div>
       `;
     }
@@ -40,10 +41,8 @@ export default (w: Window) => {
     @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED)
     @attribute('#fit', 'title', { valueKey: 'fit' })
     @attribute('.view-follow', 'title', { valueKey: 'follow' })
-    renderLang(@swcAppMessage { data }: SwcAppMessage<Lang>) {
-      return data === 'ko'
-        ? { fit: '모두 보이게 맞춘다', follow: '기준 ★ 로봇 따라가기 (F 키, Q/Z: 주행 속도)' }
-        : { fit: 'Fit all into the view', follow: 'Follow the reference robot ★ (F key; Q/Z: drive speed)' };
+    renderLang() {
+      return { fit: tr('srf-viz.view_tools.fit_all_into_the_view'), follow: tr('srf-viz.view_tools.follow_the_reference_robot_f') };
     }
 
     add(name: string, key: string, label: string) {

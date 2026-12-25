@@ -13,7 +13,7 @@ namespace srf_viz::core {
 
 class MultiSelectDialogModel final : public DialogModel {
  public:
-  static constexpr const char* kEmpty = i18n::tr_later("(nothing to choose)");
+  static constexpr const char* kEmpty = i18n::tr_later("srf-viz.common.nothing_to_choose");
 
   MultiSelectDialogModel(std::string title, std::vector<std::string> options, std::vector<bool> checked,
                          std::function<void(std::optional<std::vector<std::size_t>>)> done);
@@ -26,7 +26,7 @@ class MultiSelectDialogModel final : public DialogModel {
   void move_to(std::size_t i);
 
   Outcome on_key(const Key& key) override;
-  [[nodiscard]] std::string footer() const override { return tr("↑↓ move · Space choose · a all/none · Enter OK · Esc cancel"); }
+  [[nodiscard]] std::string footer() const override { return tr("srf-viz.multi_select_dialog_model.move_space_choose_a_all"); }
 
  private:
   std::vector<std::string> options_;

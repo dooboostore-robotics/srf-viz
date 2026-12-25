@@ -180,8 +180,7 @@ bool VizWeb::initialize(std::string& error) {
                   static_cast<unsigned>(topic.kind), source.c_str());
       std::string topic_error;
       if (!register_topic(topic, source, true, topic_error)) {
-        std::fprintf(stderr, tr("[viz-web] cannot subscribe to %s: %s\n"), topic.name.c_str(),
-                     topic_error.c_str());
+        std::fputs(i18n::text("srf-viz.viz_web.viz_web_cannot_subscribe_to", topic.name, topic_error).c_str(), stderr);
       }
     }
     link_->start();
@@ -314,7 +313,7 @@ bool VizWeb::register_topic(const ContextLink::TopicSpec& spec, const std::strin
     found = topics_.emplace(spec.name, std::move(entry)).first;
   } else {
     if (found->second.subscribed && found->second.spec.kind != spec.kind) {
-      error = tr("already subscribed with another kind");
+      error = tr("srf-viz.viz_web.already_subscribed_with_another_kind");
       return false;
     }
     if (!found->second.subscribed) {
@@ -328,7 +327,7 @@ bool VizWeb::register_topic(const ContextLink::TopicSpec& spec, const std::strin
   if (subscribe && !found->second.subscribed) {
     try {
       if (!link_->subscribe(found->second.spec)) {
-        error = tr("this kind of message is not supported, or it is already subscribed");
+        error = tr("srf-viz.viz_web.this_kind_of_message_is");
         return false;
       }
       found->second.subscribed = true;
@@ -352,7 +351,7 @@ bool VizWeb::set_topic_subscription(const std::string& name, bool subscribe,
   }
   auto found = topics_.find(name);
   if (found == topics_.end()) {
-    error = tr("topic not registered");
+    error = tr("srf-viz.viz_web.topic_not_registered");
     return false;
   }
   if (found->second.subscribed == subscribe) {
@@ -361,11 +360,11 @@ bool VizWeb::set_topic_subscription(const std::string& name, bool subscribe,
   try {
     if (subscribe) {
       if (!link_->subscribe(found->second.spec)) {
-        error = tr("Subscribing failed");
+        error = tr("srf-viz.common.subscribing_failed");
         return false;
       }
     } else if (!link_->unsubscribe(name)) {
-      error = tr("Unsubscribing failed");
+      error = tr("srf-viz.viz_web.unsubscribing_failed");
       return false;
     }
     if (!subscribe && server_) server_->forget(name);
@@ -432,15 +431,15 @@ int VizWeb::run() {
 void VizWeb::show_pin() const {
   const int terminal = ::open("/dev/tty", O_WRONLY | O_NOCTTY | O_CLOEXEC);
   if (terminal < 0) {
-    std::printf(tr("[viz-web] Started without a terminal, so the PIN cannot be shown and only this PC can open it. For other devices, start it in a terminal.\n"));
+    std::printf(tr("srf-viz.viz_web.viz_web_started_without_a"));
     std::fflush(stdout);
     return;
   }
   std::string text = "\n  \033[1;7m PIN " + server_->pin() + " \033[0m  ";
   if (options_.bind_address.rfind("127.", 0) == 0) {
-    text += tr("Open on this PC only. For other devices: --bind 0.0.0.0\n");
+    text += tr("srf-viz.viz_web.open_on_this_pc_only");
   } else {
-    text += tr("Enter it on other devices (it changes at every start)\n");
+    text += tr("srf-viz.viz_web.enter_it_on_other_devices");
     std::vector<std::string> addresses{options_.bind_address};
     if (ifaddrs* interfaces = nullptr; options_.bind_address == "0.0.0.0" && ::getifaddrs(&interfaces) == 0) {
       addresses.clear();
@@ -455,7 +454,7 @@ void VizWeb::show_pin() const {
     for (const auto& address : addresses) text += "    http://" + address + ":" + std::to_string(server_->port()) + "/\n";
   }
   text += "\n";
-  if (::write(terminal, text.data(), text.size()) < 0) std::printf(tr("[viz-web] Cannot write the PIN to the terminal\n"));
+  if (::write(terminal, text.data(), text.size()) < 0) std::printf(tr("srf-viz.viz_web.viz_web_cannot_write_the"));
   ::close(terminal);
 }
 

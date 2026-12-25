@@ -1,6 +1,7 @@
 // <srf-app-header>: the line at the top (what we are connected to, targets, language, folding the sides)
 import { attribute, elementDefine, eventChange, onConnectedBody, property, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
-import { LANG_CHANGED, LANGS, type Lang, type VizAppBody } from '../VizAppBody.ts';
+import { LANG_CHANGED, type VizAppBody } from '../VizAppBody.ts';
+import { languages, tr, type Lang } from '../utils/i18n.ts';
 import { t } from './shared.ts';
 
 export default (w: Window) => {
@@ -19,9 +20,9 @@ export default (w: Window) => {
           <div id="robot-status" class="status"><span id="robot-dot" class="dot"></span><span id="robot-text">robot</span></div>
           <div class="spacer"></div>
           <div id="target-picker" class="target-picker" hidden>
-            <button id="target-button" type="button" aria-haspopup="listbox" aria-expanded="false">${t('Targets', '대상')} <span id="target-text" class="target-text"></span> ▾</button>
+            <button id="target-button" type="button" aria-haspopup="listbox" aria-expanded="false">${t('srf-viz.common.targets')} <span id="target-text" class="target-text"></span> ▾</button>
           </div>
-          <select id="language" class="language" aria-label="Language">${Object.keys(LANGS).map((code) => `<option value="${code}">${code.toUpperCase()}</option>`).join('')}</select>
+          <select id="language" class="language" aria-label="Language">${languages.map((code) => `<option value="${code}">${code.toUpperCase()}</option>`).join('')}</select>
           <button id="toggle-right" class="pane-toggle" type="button" aria-pressed="true">◨</button>
         </header>
       `;
@@ -35,10 +36,10 @@ export default (w: Window) => {
     @attribute('#toggle-right', 'aria-label', { valueKey: 'right' })
     @attribute('#target-button', 'title', { valueKey: 'targets' })
     renderLang(@swcAppMessage { data: lang = 'en' }: SwcAppMessage<Lang>) {
-      const tips = lang === 'ko'
-        ? { left: '왼쪽 접기 · 펼치기', right: '오른쪽 접기 · 펼치기', targets: '대상: 명령을 같이 받는 로봇 · 기준 ★: 화면 · 목표 · initialpose' }
-        : { left: 'Fold the left side', right: 'Fold the right side', targets: 'Targets: robots that receive the commands · reference ★: view, goals, initialpose' };
-      return { name: LANGS[lang], ...tips };
+      return {
+        name: new Intl.DisplayNames([lang], { type: 'language' }).of(lang) ?? lang,
+        left: tr('srf-viz.app_header.fold_the_left_side'), right: tr('srf-viz.app_header.fold_the_right_side'), targets: tr('srf-viz.app_header.targets_robots_that_receive_the'),
+      };
     }
 
     @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED)
@@ -47,7 +48,7 @@ export default (w: Window) => {
 
     @eventChange('#language')
     onLangChange(event: Event) {
-      this.ownerDocument.querySelector<HTMLElement & VizAppBody>('#app')!.changeLang((event.target as HTMLSelectElement).value as Lang);
+      this.ownerDocument.querySelector<HTMLElement & VizAppBody>('#app')!.changeLang((event.target as HTMLSelectElement).value);
     }
   }
 

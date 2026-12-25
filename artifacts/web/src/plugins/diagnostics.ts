@@ -14,7 +14,7 @@ type DiagnosticsHost = {
 } & SrfViz.Host;
 
 export function init(host: DiagnosticsHost) {
-  const body = host.addPanel(tr('Diagnostics'));  // 기준 ★ 인 App 의 것 (없으면 모두, App 별로 묶어)
+  const body = host.addPanel(tr('srf-viz.common.diagnostics'));  // 기준 ★ 인 App 의 것 (없으면 모두, App 별로 묶어)
   const view = document.createElement('srf-diagnostics');  // components/Diagnostics.ts
   body.append(view);
 

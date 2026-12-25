@@ -1,6 +1,7 @@
 // <srf-topic-list>: a line for every topic of this viewer: receive it or not, its name, its rate, its kind
-import { attribute, createElement, elementDefine, eventChangeDelegateLight, eventClickDelegateLight, onConnectedAfter, onConnectedBody, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
-import { LANG_CHANGED, type Lang } from '../VizAppBody.ts';
+import { attribute, createElement, elementDefine, eventChangeDelegateLight, eventClickDelegateLight, onConnectedAfter, onConnectedBody, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
+import { LANG_CHANGED } from '../VizAppBody.ts';
+import { tr } from '../utils/i18n.ts';
 import type { Topic } from './TopicWindow.ts';
 
 /** What the list asks of the page (utils/viewer.js) */
@@ -47,7 +48,7 @@ export default (w: Window) => {
 
     @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED)
     @attribute((list: HTMLElement) => [...list.querySelectorAll('input')], 'title', { valueKey: 'box' })
-    renderLang(@swcAppMessage { data }: SwcAppMessage<Lang>) { return { box: this.tip = data === 'ko' ? '구독 켜기 · 끄기' : 'Subscribe on or off' }; }
+    renderLang() { return { box: this.tip = tr('srf-viz.common.subscribe_on_or_off') }; }
 
     show(topics: Iterable<Topic>) {
       const sorted = [...topics].sort((a, b) => a.name.localeCompare(b.name));

@@ -27,7 +27,7 @@ const char* level_name(int level) {
 }  // namespace
 
 LogPage::LogPage(core::LogModel& model, core::Robots& robots)
-    : Page(tr("Log")), model_(model), robots_(robots), view_([this] { return lines(); }) {
+    : Page(tr("srf-viz.log.log")), model_(model), robots_(robots), view_([this] { return lines(); }) {
   for (const auto& choice : core::LogFilter::choices()) {
     const auto level = choice.level;
     add<tui::ActionItem>(choice.key, [this, level, label = std::string(tr(choice.label))] { return (model_.filter().level() == level ? "● " : "○ ") + label; },
@@ -37,7 +37,7 @@ LogPage::LogPage(core::LogModel& model, core::Robots& robots)
 
 std::string LogPage::title() const {
   const std::string focus = robots_.focus();
-  return std::string(tr("Log")) + " (" + std::string(core::LogFilter::label(model_.filter().level())) + " · " + (focus.empty() ? tr("all robots") : robots_.label(focus)) + ")";
+  return std::string(tr("srf-viz.log.log")) + " (" + std::string(core::LogFilter::label(model_.filter().level())) + " · " + (focus.empty() ? tr("srf-viz.log.all_robots") : robots_.label(focus)) + ")";
 }
 
 void LogPage::on_enter() { model_.mark_seen(); }
@@ -47,7 +47,7 @@ void LogPage::tick() { model_.mark_seen(); }
 tui::Lines LogPage::lines() const {
   const auto entries = model_.visible();
   if (entries.empty()) {
-    return {{model_.buffer().entries().empty() ? tr("No logs yet (rosout)") : tr("Nothing passes the filter. d shows all levels"), core::Tone::Dim}};
+    return {{model_.buffer().entries().empty() ? tr("srf-viz.log.no_logs_yet_rosout") : tr("srf-viz.log.nothing_passes_the_filter_d"), core::Tone::Dim}};
   }
   tui::Lines out;
   out.reserve(entries.size());
