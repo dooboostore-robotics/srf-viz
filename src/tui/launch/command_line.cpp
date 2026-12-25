@@ -92,7 +92,7 @@ CommandLine::Result CommandLine::parse(int argc, const char* const* argv) {
 std::string CommandLine::usage(const std::string& program) {
   return "usage: " + program +
          " [--server HOST[:PORT]]... [--key-file FILE] [--server-key KEY] [--security on|off] [--config APP_YAML] [--peer-port PORT] [--plugins a,b] [--title T] [--fixed-frame F]\n"
-         "  --server 를 여러 번 주면 여러 App 에 같이 붙는다 (기본 127.0.0.1:9000)\n";
+         "  --server  붙을 App. 포트를 안 적으면 9000 (예: --server pak.local:9000). 안 주면 127.0.0.1:9000. 여러 번 주면 여러 App 에 같이 붙는다\n";
 }
 
 }  // namespace srf_viz::tui

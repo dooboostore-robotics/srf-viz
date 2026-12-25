@@ -14,7 +14,8 @@ namespace {
 
 void print_usage(const std::string& program) {
   std::printf(
-      "usage: %s [--server HOST:PORT] [--key-file FILE] [--server-key KEY] [--security on|off] [--port PORT] [--bind ADDRESS] [--peer-port PORT] [--www DIR] [--config APP_YAML]\n",
+      "usage: %s [--server HOST:PORT] [--key-file FILE] [--server-key KEY] [--security on|off] [--port PORT] [--bind ADDRESS] [--peer-port PORT] [--www DIR] [--config APP_YAML]\n"
+      "  --server  붙을 App. 포트를 안 적으면 9000 (예: --server pak.local:9000). 안 주면 127.0.0.1:9000\n",
       program.c_str());
 }
 

@@ -34,7 +34,8 @@ void print_usage(const std::string& program, const VizCliDefaults& defaults) {
   std::printf(
       "usage: %s [--server HOST[:PORT]] [--key-file FILE] [--server-key KEY] [--security on|off] [--fixed-frame FRAME] [--tab 3d|map|moveit]\n"
       "       [--plugins a,b,...] [--manual|--teleop|--manipulator|--no-manual] [--no-plugins]\n"
-      "       [--distance M] [--screenshot PATH] [--duration SEC] [--peer-port PORT] [--config APP_YAML]%s\n",
+      "       [--distance M] [--screenshot PATH] [--duration SEC] [--peer-port PORT] [--config APP_YAML]%s\n"
+      "  --server  붙을 App. 포트를 안 적으면 9000 (예: --server pak.local:9000). 안 주면 --config 의 network.servers, 그것도 없으면 아무 데도 붙지 않는다\n",
       program.c_str(),
       defaults.usage_extra.empty() ? "" : ("\n       " + defaults.usage_extra).c_str());
 }
