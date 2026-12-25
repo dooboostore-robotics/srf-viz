@@ -1,6 +1,6 @@
-import { mat4Apply } from '../../draw/mat4.ts';
-import { drawParts } from '../../draw/mesh3d.ts';
-import { drawPoints } from '../../draw/points3d.ts';
+import { mat4Apply } from '../draw/mat4.ts';
+import { drawParts } from '../draw/mesh3d.ts';
+import { drawPoints } from '../draw/points3d.ts';
 import { throttleTime } from '@dooboostore/core';
 import { KIND_NAMES, Reader, RPC_MESSAGE, Writer, decodeFrame, yawOf } from './messages.ts';
 import { baseSettings, state } from './state.ts';
@@ -8,7 +8,7 @@ import { applyTransforms, frameTransform, frameTransform3d, lookup, robotHeight,
 import { armPoints, isArmLink, urdfArmOrigin, urdfBoxes, urdfJointAxes, urdfLinkFrames, urdfMeshItems, urdfPosedLinks, urdfPrimitives, urdfTransforms, urdfVisuals, urdfWorkspace } from './urdf.ts';
 
 // 위의 import 는 앱을 켜기 전에 불린다. i18n 은 주소의 언어를 읽으니 라우터가 생긴 지금 부른다
-const { language, languageProblem, tr } = await import('../../utils/i18n.ts');
+const { language, languageProblem, tr } = await import('./i18n.ts');
 
 const $ = (id) => document.getElementById(id);
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));

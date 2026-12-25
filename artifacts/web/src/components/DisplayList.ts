@@ -3,7 +3,7 @@ import { createElement, elementDefine, eventChangeDelegateLight, insertBeforeEnd
 
 export interface Display { key: string; label: string; /** a CSS background */ color?: string }
 
-/** What the list asks of the page (pages/viewer/viewer.js) */
+/** What the list asks of the page (utils/viewer.js) */
 export interface DisplayListPage { set(key: string, on: boolean): void }
 
 export interface DisplayList extends HTMLElement {

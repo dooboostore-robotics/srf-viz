@@ -1,5 +1,5 @@
 // 게이트웨이와 주고받는 바이트 ↔ 메시지 (C++ 의 net_protocol · wire 와 같은 차례, 작은 끝부터)
-import { decodeMesh } from '../../draw/mesh3d.ts';
+import { decodeMesh } from '../draw/mesh3d.ts';
 
 const textDecoder = new TextDecoder();
 const textEncoder = new TextEncoder();

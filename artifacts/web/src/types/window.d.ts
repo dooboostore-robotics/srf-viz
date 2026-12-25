@@ -27,7 +27,7 @@ declare global {
 
   namespace SrfViz {
     /**
-     * 뷰어가 플러그인의 init(host) 에 넣어 주는 것 가운데 플러그인들이 같이 쓰는 몫 (만드는 곳: pages/viewer/viewer.js 의 host).
+     * 뷰어가 플러그인의 init(host) 에 넣어 주는 것 가운데 플러그인들이 같이 쓰는 몫 (만드는 곳: utils/viewer.js 의 host).
      * 플러그인은 자기 토픽 · rpc 의 모양과 혼자 쓰는 것을 & 로 더한다. onTopic · rpc 는 앞에 적은 모양부터 맞춰 보니 자기 것을 앞에 적는다:
      *   type AppsHost = { rpc(method: 'apps/detail', params: { id: string }): Promise<AppDetail> } & SrfViz.Host;
      * 모양을 더하지 않은 토픽 · rpc 의 값은 unknown 이다.

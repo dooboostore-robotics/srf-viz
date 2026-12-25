@@ -3,7 +3,7 @@ import { attribute, createElement, elementDefine, eventChangeDelegateLight, even
 import { LANG_CHANGED, type Lang } from '../VizAppBody.ts';
 import type { Topic } from './TopicWindow.ts';
 
-/** What the list asks of the page (pages/viewer/viewer.js) */
+/** What the list asks of the page (utils/viewer.js) */
 export interface TopicListPage {
   /** the small line under the name */
   meta(topic: Topic): string;

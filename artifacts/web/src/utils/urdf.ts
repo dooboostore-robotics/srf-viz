@@ -1,8 +1,8 @@
 // 로봇의 모양 (robot_description = URDF) 을 관절값 (joint_states) 대로: 링크의 자리, 겉모습, 충돌 도형. 지금 그리는 App 의 것 (state.ts)
-import { tText } from '../../components/shared.ts';
-import { mat4Apply, mat4Identity, mat4Multiply, mat4RotAxis, mat4Rpy, mat4Translate, type Matrix4 } from '../../draw/mat4.ts';
-import { parseStl, shapeTriangles, type Triangles, visualColor } from '../../draw/urdf_mesh.ts';
-import type { Lang } from '../../VizAppBody.ts';
+import { tText } from '../components/shared.ts';
+import { mat4Apply, mat4Identity, mat4Multiply, mat4RotAxis, mat4Rpy, mat4Translate, type Matrix4 } from '../draw/mat4.ts';
+import { parseStl, shapeTriangles, type Triangles, visualColor } from '../draw/urdf_mesh.ts';
+import type { Lang } from '../VizAppBody.ts';
 import type { Messages } from './messages.ts';
 import { latest } from './state.ts';
 

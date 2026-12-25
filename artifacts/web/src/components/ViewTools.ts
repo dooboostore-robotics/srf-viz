@@ -4,7 +4,7 @@ import { attribute, createElement, elementDefine, onConnectedAfter, onConnectedB
 import { LANG_CHANGED, type Lang } from '../VizAppBody.ts';
 import { t } from './shared.ts';
 
-/** What the line asks of the page (pages/viewer/viewer.js) */
+/** What the line asks of the page (utils/viewer.js) */
 export interface ViewToolsPage { isOn(key: string): boolean; toggle(key: string): void }
 
 export interface ViewTools extends HTMLElement {

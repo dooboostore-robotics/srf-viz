@@ -26,7 +26,7 @@ body {
   overflow: hidden;
 }
 
-srf-root-router, srf-viewer-page, srf-app-header, srf-display-list, srf-topic-list, srf-toast { display: contents; }
+srf-viewer-page, srf-app-header, srf-display-list, srf-topic-list, srf-toast { display: contents; }
 header {
   height: 48px;
   display: flex;

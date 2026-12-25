@@ -8,7 +8,7 @@ export interface Topic { name: string; kind: number; source?: string; qos?: stri
 interface Endpoint { app: string; node: string; node_class: string; qos: string; stats?: string; attention?: boolean }
 export interface TopicDetail { type?: string; publishers: Endpoint[]; subscriptions: Endpoint[]; unknown: string[] }
 
-/** What the window asks of the page (pages/viewer/viewer.js) */
+/** What the window asks of the page (utils/viewer.js) */
 export interface TopicPage {
   /** undefined: not registered in this viewer, so only who publishes and subscribes is known */
   topic(name: string): Topic | undefined;

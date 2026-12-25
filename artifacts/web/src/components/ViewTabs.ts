@@ -5,7 +5,7 @@ import { t } from './shared.ts';
 
 export interface View { id: string; title: string; closable: boolean; closed: boolean }
 
-/** What the tabs ask of the page (pages/viewer/viewer.js) */
+/** What the tabs ask of the page (utils/viewer.js) */
 export interface ViewTabsPage {
   activate(id: string): void;
   open(id: string): void;
