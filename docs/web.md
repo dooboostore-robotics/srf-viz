@@ -52,7 +52,7 @@ cmake --build build --target srf_viz_web -j 4
 |---|---|---|
 | `--robot HOST[:PORT]` | `127.0.0.1:9000` | Robot to connect to (port defaults to 9000 if omitted or invalid) |
 | `--key-file FILE` | — | This gateway's secret key ([how to make one](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#keys-one-pair-per-app)), needed for a robot with security on |
-| `--security on\|off` | — | overrides `network.security` of `--config`. Without both: off, or on when a key was given or the file has any security field. With `--peer-port` a key or any security field (`key_file`, `clients`, …) without a word about security is an error |
+| `--security on\|off` | — | wins over everything below. Without it, a viewer that only attaches turns security on when a key was given on the command line; else it does what `network.security` of `--config` says; else it is on when the file has any security field, and off when not. With `--peer-port`: what `network.security` says, off when not written; a key or any security field (`key_file`, `clients`, …) without a word about security is an error |
 | `--server-key KEY` | — | The robot's public key (`srf-key:…`) |
 | `--config APP_YAML` | — | app.yaml with a `network` section: `key_file`, `servers`, `apps`, and in `clients` the Apps that may connect to `--peer-port` |
 | `--port PORT` | `8080` | Web server port (1–65535) |
@@ -377,7 +377,7 @@ int main(int argc, char** argv) {
   network.name = "my_viz_web";
   network.secret_key = options.secret_key;
   network.add_server(options.robot_host, options.robot_port, options.server_key);
-  if (!options.config.empty()) srf_engine::AppConfig::load(options.config).add_network(network);  // key_file, clients, servers, apps
+  (options.config.empty() ? srf_engine::AppConfig() : srf_engine::AppConfig::load(options.config)).add_tool_network(network, false, options.security);  // security, key_file, clients, servers, apps
   srf_engine::App app(nullptr, network);
   srf_viz::web::VizWeb web(std::move(options), std::move(registry), app.context());
   web.rpc().add("battery/reset", [&](const srf_engine::Json& params, const srf_viz::web::WebRpc::Notify&) {

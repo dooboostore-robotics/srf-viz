@@ -52,7 +52,7 @@ cmake --build build --target srf_viz_web -j 4
 |---|---|---|
 | `--robot HOST[:PORT]` | `127.0.0.1:9000` | 붙을 로봇 (포트가 없거나 잘못되면 9000) |
 | `--key-file FILE` | — | 이 게이트웨이의 비밀 열쇠 ([만드는 법](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#열쇠-app마다-한-쌍)). 보안을 켠 로봇에 필요하다 |
-| `--security on\|off` | — | `--config`의 `network.security`를 이긴다. 둘 다 없으면 끄고, 열쇠를 받았거나 파일에 보안 칸이 하나라도 있으면 켠다. `--peer-port`로 포트를 열 때는 열쇠나 보안 칸(`key_file`, `clients` 등)을 주고 보안을 말하지 않으면 오류다 |
+| `--security on\|off` | — | 아래의 모든 것을 이긴다. 이것이 없으면, 붙기만 하는 뷰어는 명령줄로 열쇠를 받았을 때 켜고, 아니면 `--config`의 `network.security`를 따르고, 그것도 없으면 파일에 보안 칸이 하나라도 있을 때 켜고 없으면 끈다. `--peer-port`로 포트를 열 때는 `network.security`를 따르고, 안 적었으면 끈다. 그때 열쇠나 보안 칸(`key_file`, `clients` 등)을 주고 보안을 말하지 않으면 오류다 |
 | `--server-key KEY` | — | 로봇의 공개 열쇠 (`srf-key:…`) |
 | `--config APP_YAML` | — | `network` 칸이 있는 app.yaml: `key_file`, `servers`, `apps`, 그리고 `clients`에 `--peer-port`로 붙을 수 있는 App들 |
 | `--port PORT` | `8080` | 웹 서버 포트 (1–65535) |
@@ -377,7 +377,7 @@ int main(int argc, char** argv) {
   network.name = "my_viz_web";
   network.secret_key = options.secret_key;
   network.add_server(options.robot_host, options.robot_port, options.server_key);
-  if (!options.config.empty()) srf_engine::AppConfig::load(options.config).add_network(network);  // key_file, clients, servers, apps
+  (options.config.empty() ? srf_engine::AppConfig() : srf_engine::AppConfig::load(options.config)).add_tool_network(network, false, options.security);  // security, key_file, clients, servers, apps
   srf_engine::App app(nullptr, network);
   srf_viz::web::VizWeb web(std::move(options), std::move(registry), app.context());
   web.rpc().add("battery/reset", [&](const srf_engine::Json& params, const srf_viz::web::WebRpc::Notify&) {
