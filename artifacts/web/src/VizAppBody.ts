@@ -16,15 +16,21 @@ export const defineVizAppBody = async (w: Window) => {
     override onDisconnected(): void {}
 
     // connect() is done: tell the language once, elements that come later get it too
-    override onSwcAppConnected(): void {
-      w.document.documentElement.lang = language;
-      this.publishMessage({ type: LANG_CHANGED, data: language });
-    }
+    override onSwcAppConnected(): void { this.applyLang(language); }
 
-    // Opens the page again in the other language: plugins of other repositories write their texts once
     changeLang(lang: Lang): void {
       persistLang(w, lang);
+      this.applyLang(lang);
+      // Plugins of other repositories and viewer.js write their texts once, with tr(): open the page again for them
       w.location.reload();
+    }
+
+    /** the pairs t(en, ko) follow the two variables (GlobalStyle), what CSS cannot switch follows the message */
+    private applyLang(lang: Lang): void {
+      this.dataset.lang = w.document.documentElement.lang = lang;
+      this.style.setProperty('--show-en', lang === 'en' ? 'block' : 'none');
+      this.style.setProperty('--show-ko', lang === 'ko' ? 'block' : 'none');
+      this.publishMessage({ type: LANG_CHANGED, data: lang });
     }
   }
 

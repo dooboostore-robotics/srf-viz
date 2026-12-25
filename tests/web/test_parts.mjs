@@ -9,6 +9,8 @@ const page = await open(server.url + '?lang=en&debug');
 const { evaluate } = page;
 const NAME = '<img src=x onerror=globalThis.ran=1>{{= globalThis.ran = 1 }}';  // names come from other programs
 try {
+  // its text, of the two languages the one that is shown
+  await evaluate("globalThis.seen = (node) => (node.nodeType === 3 ? node.data : node.lang && node.lang !== document.documentElement.lang ? '' : [...node.childNodes].map(seen).join('')); 0");
   for (let i = 0; i < 50 && !await evaluate('Boolean(document.querySelector("srf-topic-window .modal-body"))'); ++i) await sleep(100);
 
   // <srf-topic-window>
@@ -17,7 +19,7 @@ try {
     const topic = { name: ${JSON.stringify(NAME)}, kind: 2, subscribed: true, stats: 'received 5' };
     globalThis.asked = [];
     globalThis.win = document.querySelector('srf-topic-window');
-    globalThis.said = (selector) => [...win.querySelectorAll(selector)].map((node) => node.textContent);
+    globalThis.said = (selector) => [...win.querySelectorAll(selector)].filter((node) => node.checkVisibility()).map(seen);
     globalThis.last = { data: '{"a":[' + Array(40).fill('0.123456789') + ']}' };
     win.page = {
       topic: (name) => (name === topic.name ? topic : undefined), kindName: () => 'String', stats: () => ({ hz: 9.96, count: 5 }), message: () => last,
@@ -48,7 +50,7 @@ try {
   assert.equal(await evaluate('win.hidden'), true);
   await evaluate("win.open('elsewhere')");  // a topic that this viewer did not register
   assert.deepEqual(await evaluate("[said('.topic-modal-row'), said('.topic-modal-toggle')]"), [['viznot registered, not received'], []]);
-  await evaluate("win.querySelector('.topic-modal-row').click()");
+  await evaluate("win.querySelector('.topic-modal-name').click()");
   assert.equal(await evaluate('win.hidden'), false);
   await evaluate('win.click()');  // beside the card
   assert.equal(await evaluate('win.hidden'), true);
@@ -60,7 +62,8 @@ try {
     globalThis.asked = [];
     globalThis.list = document.createElement('srf-topic-list');
     globalThis.topics = [{ name: 'b', subscribed: true, stats: 'received 5', attention: true }, { name: ${JSON.stringify(NAME)}, subscribed: false }];
-    globalThis.rows = () => [...list.children].filter((row) => !row.hidden).map((row) => [...row.querySelectorAll('span')].map((node) => node.textContent).join(' '));
+    globalThis.lines = () => [...list.querySelector('.topics').children];
+    globalThis.rows = () => lines().filter((row) => !row.hidden).map((row) => [...row.querySelectorAll('span')].map((node) => node.textContent).join(' '));
     globalThis.boxes = () => [...list.querySelectorAll('input')].map((box) => [box.checked, box.disabled]);
     list.page = {
       meta: (topic) => 'kind ' + (topic.stats ?? ''), rate: (name) => (name === 'b' ? '9.9' : '-'), open: (name) => asked.push(['open', name]),
@@ -71,15 +74,15 @@ try {
   })()`);
   await sleep(300);
   assert.deepEqual(await evaluate('rows()'), [`${NAME} - kind `, 'b 9.9 kind received 5']);
-  assert.deepEqual(await evaluate("[boxes(), [...list.children].map((row) => row.className), list.querySelectorAll('.attention').length]"), [[[false, false], [true, false]], ['topic off', 'topic'], 1]);
+  assert.deepEqual(await evaluate("[boxes(), lines().map((row) => row.className), list.querySelectorAll('.attention').length]"), [[[false, false], [true, false]], ['topic off', 'topic'], 1]);
   await evaluate("list.querySelectorAll('input')[0].click(); list.querySelectorAll('input')[1].click()");  // the second is refused: said, and the box goes back
   await sleep(200);
   assert.deepEqual(await evaluate('asked'), [['on', NAME], ['off', 'b'], ['toast', 'topic b: no answer']]);
   assert.deepEqual(await evaluate('boxes()'), [[true, false], [true, false]]);
   await evaluate("asked = []; list.querySelector('.name').click()");
   assert.deepEqual(await evaluate('asked'), [['open', NAME]]);
-  await evaluate("globalThis.kept = list.lastChild; list.show([...topics, { name: 'a', subscribed: true }])");  // sorted, and the line that was there stays the same element
-  assert.deepEqual(await evaluate("[rows(), list.lastChild === kept, list.hide(new Set(['a'])), rows().length]"), [[`${NAME} - kind `, 'a - kind ', 'b 9.9 kind received 5'], true, 2, 2]);
+  await evaluate("globalThis.kept = lines().at(-1); list.show([...topics, { name: 'a', subscribed: true }])");  // sorted, and the line that was there stays the same element
+  assert.deepEqual(await evaluate("[rows(), lines().at(-1) === kept, list.hide(new Set(['a'])), rows().length]"), [[`${NAME} - kind `, 'a - kind ', 'b 9.9 kind received 5'], true, 2, 2]);
   await evaluate('list.show(topics.slice(0, 1))');
   assert.deepEqual(await evaluate('rows()'), ['b 9.9 kind received 5']);
 
@@ -116,7 +119,7 @@ try {
     globalThis.strip = document.createElement('srf-view-tabs');
     globalThis.views = [{ id: 'a', title: 'A', closable: true, closed: false }, { id: 'b', title: ${JSON.stringify(NAME)}, closable: false, closed: false }, { id: 'c', title: ${JSON.stringify(NAME)}, closable: true, closed: true }];
     globalThis.tabs = () => [...strip.querySelectorAll('.view-tab')].map((tab) => [tab.dataset.view, tab.textContent, tab.hidden, tab.classList.contains('active')]);
-    globalThis.menu = () => { const open = document.querySelector('.view-add-menu'); return [open && [...open.children].map((line) => line.textContent), strip.querySelector('.view-add').getAttribute('aria-expanded')]; };
+    globalThis.menu = () => { const open = document.querySelector('.view-add-menu'); return [open && [...open.children].map(seen), strip.querySelector('.view-add').getAttribute('aria-expanded')]; };
     strip.page = { activate: (id) => asked.push(['activate', id]), open: (id) => asked.push(['open', id]), close: (id) => asked.push(['close', id]) };
     document.body.append(strip);
     strip.show(views, 'a');
@@ -161,8 +164,7 @@ try {
   await evaluate(`(() => {
     globalThis.on = new Set(['b']);
     globalThis.line = document.createElement('srf-view-tools');
-    globalThis.tools = () => [line.classList.contains('has-tools'), [...line.children].filter((group) => !group.hidden).flatMap((group) => [...group.children].map((one) => [one.textContent, one.classList.contains('active')]))];
-    line.innerHTML = '<div data-group="scene" hidden><button>Fit</button></div><div data-group="empty" hidden></div>';
+    globalThis.tools = () => [line.classList.contains('has-tools'), [...line.children].filter((group) => !group.hidden).flatMap((group) => [...group.children].map((one) => [seen(one).trim(), one.classList.contains('active')]))];
     line.page = { isOn: (key) => on.has(key), toggle: (key) => { on[on.has(key) ? 'delete' : 'add'](key); line.sync(); } };
     document.body.append(line);
     line.add('scene', 'a', ${JSON.stringify(NAME)});
@@ -173,21 +175,23 @@ try {
   await sleep(300);
   assert.deepEqual(await evaluate('tools()'), [false, []]);
   await evaluate("line.show('scene')");
-  assert.deepEqual(await evaluate('tools()'), [true, [['Fit', false], [NAME, false], ['B', true]]]);
+  assert.deepEqual(await evaluate('tools()'), [true, [['Fit', false], ['follow (F)', false], [NAME, false], ['B', true]]]);
   await evaluate("line.querySelector('[data-setting=a]').click(); line.querySelector('[data-setting=b]').click()");
-  assert.deepEqual(await evaluate('tools()'), [true, [['Fit', false], [NAME, true], ['B', false]]]);
+  assert.deepEqual(await evaluate('tools()'), [true, [['Fit', false], ['follow (F)', false], [NAME, true], ['B', false]]]);
   await evaluate("line.show('own view')");
   assert.deepEqual(await evaluate('tools()'), [true, [['Mine', false]]]);
-  for (const none of ['null', "'empty'", "'nobody'"]) { await evaluate(`line.show(${none})`); assert.deepEqual(await evaluate('tools()'), [false, []], none); }
+  for (const none of ['null', "'nobody'"]) { await evaluate(`line.show(${none})`); assert.deepEqual(await evaluate('tools()'), [false, []], none); }
 
   // <srf-toast>
-  await evaluate("globalThis.said = document.body.appendChild(document.createElement('srf-toast')); said.show('first', 100, false); said.show(" + JSON.stringify(NAME) + ", 600, true)");
+  await evaluate("globalThis.said = document.body.appendChild(document.createElement('srf-toast')); 0");
+  await sleep(100);
+  await evaluate("said.show('first', 100, false); said.show(" + JSON.stringify(NAME) + ", 600, true)");
   await sleep(300);  // the time of the first one is over, the second one stays
-  assert.deepEqual(await evaluate('[said.textContent, said.className]'), [NAME, 'show ok']);
+  assert.deepEqual(await evaluate('[said.textContent, said.firstChild.className]'), [NAME, 'toast show ok']);
   await sleep(500);
-  assert.equal(await evaluate('said.className'), 'ok');
+  assert.equal(await evaluate('said.firstChild.className'), 'toast ok');
   await evaluate("srfViz.host.toast('from a plugin')");
-  assert.deepEqual(await evaluate("[document.querySelector('#toast').textContent, document.querySelector('#toast').className]"), ['from a plugin', 'toast show']);
+  assert.deepEqual(await evaluate("[document.querySelector('#toast').textContent, document.querySelector('#toast .toast').className]"), ['from a plugin', 'toast show']);
 
   // <srf-diagnostics>
   await evaluate(`(() => {
@@ -202,7 +206,7 @@ try {
     view.show(robots);
   })()`);
   await sleep(300);
-  const lines = "[...view.querySelectorAll('.diag-summary, .muted, summary, .msg, .kv')].map((node) => node.textContent)";
+  const lines = "[...view.querySelectorAll('.diag-summary, .muted, summary, .msg, .kv')].map(seen)";
   const said = ['pak: WARN (agg) · Overall: no state (collected here)', 'pak', 'Sensors [WARN]', '-', 'lidar [ERROR]', NAME, 'hardware_id: usb0', 'rate = 0', 'viz [STALE]', '-'];
   assert.deepEqual(await evaluate(lines), said);
   assert.equal(await evaluate("view.querySelector('.diag-summary').style.color"), 'var(--warn)');

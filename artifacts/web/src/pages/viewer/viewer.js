@@ -1897,13 +1897,13 @@ setInterval(() => {
 }, 5000);
 
 function toast(message, ms = 4000, ok = false) {  // ok: 됐다는 말 · 알림 (초록), 아니면 안 됐다는 말 (빨강)
-  $('toast').show(message, ms, ok);  // src/toast.ts
+  $('toast').show(message, ms, ok);  // components/Toast.ts
 }
 
 let currentPluginView = null;
 const viewRegistry = new Map();
 let activeView = null;
-// 가운데 탭 줄과 끝의 "+ ▾" (닫힌 뷰를 골라 다시 연다 — src/view-tabs.ts)
+// 가운데 탭 줄과 끝의 "+ ▾" (닫힌 뷰를 골라 다시 연다 — components/ViewTabs.ts)
 const viewTabs = $('view-tabs');
 viewTabs.page = { activate: activateView, open: (id) => viewRegistry.get(id).open(), close: (id) => viewRegistry.get(id).close() };
 const showViewTabs = () => viewTabs.show(viewRegistry.values(), activeView);
@@ -1963,7 +1963,7 @@ function activateView(id) {
   }
 }
 
-// 도구 줄 (탭 줄 바로 아래, src/view-tools.ts) 은 지금 뷰의 버튼 묶음만 보인다: 'scene' = 코어 2D · 3D 화면 토글 (Grid + addOverlay 의 tool) —
+// 도구 줄 (탭 줄 바로 아래, components/ViewTools.ts) 은 지금 뷰의 버튼 묶음만 보인다: 'scene' = 코어 2D · 3D 화면 토글 (Grid + addOverlay 의 tool) —
 //   addView({ tools: true }) 인 뷰 (2D · 3D · 로봇 뷰 · MoveIt), addView({ tools: [{ label, key }] }) 는 그 뷰만의 묶음 (열쇠 = 뷰 id)
 const viewTools = $('view-tools');
 viewTools.page = { isOn: (key) => Boolean(state.settings[key]), toggle: (key) => applyViewSetting(key, !state.settings[key]) };
@@ -1980,7 +1980,7 @@ function topicMetaText(info) {
   return `${info.stats_short ? `${info.stats_short} · ` : ''}${KIND_NAMES[info.kind] ?? info.kind} · ${info.source || 'core'}`;
 }
 
-// 토픽 창 (src/topic-window.ts)
+// 토픽 창 (components/TopicWindow.ts)
 const topicWindow = $('topic-window');
 topicWindow.page = {
   topic: (name) => topicCatalog.get(name),
@@ -1992,7 +1992,7 @@ topicWindow.page = {
   toast: (text, ok) => toast(text, 4000, ok),
 };
 
-// 왼쪽 토픽 목록 (src/topic-list.ts)
+// 왼쪽 토픽 목록 (components/TopicList.ts)
 const topicList = $('topics');
 topicList.page = {
   meta: topicMetaText,
@@ -2373,7 +2373,7 @@ const displays = [
 // 3D 점 크기 배수 (3D 화면의 슬라이더, 주소의 dots). shortcut: WebGL 이 없을 때의 CPU 그리기는 안 따른다
 let pointScale = clamp(urlState.numbers('dots')?.[0] ?? 1, 0.25, 4);
 
-// 왼쪽 표시 목록 (src/display-list.ts)
+// 왼쪽 표시 목록 (components/DisplayList.ts)
 const displaysPanel = $('displays');
 displaysPanel.page = { set: applyViewSetting };
 

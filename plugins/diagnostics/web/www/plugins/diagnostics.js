@@ -9,7 +9,7 @@ const DIAGNOSTIC_OFF = '진단을 꺼 두었다';  // the text of srf_engine::DI
 
 export function init(host) {
   const body = host.addPanel(tr('Diagnostics'));  // 로봇 여럿: 다른 패널처럼 맨 위 "로봇" 에서 고른 로봇 것 (안 고르면 모두, 로봇별로 묶어)
-  const view = document.createElement('srf-diagnostics');  // web/src/diagnostics.ts
+  const view = document.createElement('srf-diagnostics');  // artifacts/web/src/components/Diagnostics.ts
   body.append(view);
 
   // diagnostics 는 노드 · 드라이버마다 따로 오므로 status.name 별 최신 값을 합친다.

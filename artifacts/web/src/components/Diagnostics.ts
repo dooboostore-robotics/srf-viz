@@ -1,7 +1,7 @@
 // <srf-diagnostics>: the state of every robot, and its items to unfold (plugins/diagnostics collects them)
-import { elementDefine } from '@dooboostore/simple-web-component';
-import { tr } from '../utils/i18n.ts';
+import { elementDefine, onConnectedAfter, onConnectedBody, replaceChildren, updateStyle } from '@dooboostore/simple-web-component';
 import { el } from '../utils/el.ts';
+import { tText } from './shared.ts';
 
 export interface DiagnosticStatus { name: string; level: number; message?: string; hardware_id?: string; values?: { key: string; value: string }[] }
 export interface RobotDiagnostics {
@@ -28,17 +28,39 @@ export default (w: Window) => {
   @elementDefine(tagName, { window: w })
   class DiagnosticsImpl extends w.HTMLElement implements Diagnostics {
     private unfolded = new Set<string>();  // stays so when everything is drawn again
+    private robots?: RobotDiagnostics[];
+
+    @onConnectedBody
+    render() {
+      return '<div class="diag-summary"></div><div class="diag-list"></div>';
+    }
 
     show(robots: RobotDiagnostics[]) {
-      const summary = el('div', { className: 'diag-summary' }, robots.map(({ label, level, aggregated }) =>
-        `${label || tr('Overall')}: ${level === undefined ? tr('no state') : nameOf(level)} (${aggregated ? 'agg' : tr('collected here')})`).join(' · ') || tr('No diagnostics'));
+      this.robots = robots;
+      this.draw();
+    }
+
+    /** also when it was shown before there was a body */
+    @onConnectedAfter
+    @replaceChildren('.diag-summary', { valueKey: 'summary' })
+    @updateStyle('.diag-summary', { valueKey: 'style' })
+    @replaceChildren('.diag-list', { valueKey: 'lines' })
+    draw() {
+      const { robots } = this;
+      if (!robots) return undefined;
+      const nothing = () => tText('No diagnostics', '진단 없음');
+      const summary = (overall: string, unknown: string, here: string) => robots.map(({ label, level, aggregated }) =>
+        `${label || overall}: ${level === undefined ? unknown : nameOf(level)} (${aggregated ? 'agg' : here})`).join(' · ');
       const worst = Math.max(-1, ...robots.map((robot) => robot.level ?? -1));
-      summary.style.color = worst < 0 ? 'var(--muted)' : colorOf(worst);
       const lines = robots.flatMap(({ origin, label, items }) => [
         ...(origin ? [el('div', { className: 'muted' }, label)] : []),
         ...items.map((item) => this.item(item, `${origin} ${item.status.name || item.label}`)),
       ]);
-      this.replaceChildren(summary, el('div', {}, ...(lines.length ? lines : [el('div', { className: 'muted' }, tr('No diagnostics'))])));
+      return {
+        summary: robots.length ? tText(summary('Overall', 'no state', 'collected here'), summary('전체', '상태 없음', '여기서 모음')) : nothing(),
+        style: { color: worst < 0 ? 'var(--muted)' : colorOf(worst) },
+        lines: lines.length ? lines : [el('div', { className: 'muted' }, ...nothing())],
+      };
     }
 
     private item({ status, label, depth }: RobotDiagnostics['items'][number], key: string) {

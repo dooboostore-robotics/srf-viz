@@ -1,7 +1,7 @@
 // <srf-topic-list>: a line for every topic of this viewer: receive it or not, its name, its rate, its kind
-import { elementDefine, eventChangeDelegateLight, eventClickDelegateLight } from '@dooboostore/simple-web-component';
-import { tr } from '../utils/i18n.ts';
+import { attribute, elementDefine, eventChangeDelegateLight, eventClickDelegateLight, onConnectedAfter, onConnectedBody, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
 import { el } from '../utils/el.ts';
+import { LANG_CHANGED, type Lang } from '../utils/lang.ts';
 import type { Topic } from './TopicWindow.ts';
 
 /** What the list asks of the page (pages/viewer/viewer.js) */
@@ -34,13 +34,28 @@ export default (w: Window) => {
     page!: TopicListPage;
     private rows = new Map<string, Row>();
     private hiding = new Set<string>();
+    private tip = '';
+
+    @onConnectedBody
+    render() {
+      return '<div class="topics"></div>';
+    }
+
+    /** the names changed, or there is a body now */
+    @onConnectedAfter
+    @replaceChildren('.topics')
+    fill() { return [...this.rows.values()].map((row) => row.line); }
+
+    @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED)
+    @attribute((list: HTMLElement) => [...list.querySelectorAll('input')], 'title', { valueKey: 'box' })
+    renderLang(@swcAppMessage { data }: SwcAppMessage<Lang>) { return { box: this.tip = data === 'ko' ? '구독 켜기 · 끄기' : 'Subscribe on or off' }; }
 
     show(topics: Iterable<Topic>) {
       const sorted = [...topics].sort((a, b) => a.name.localeCompare(b.name));
       const names = [...this.rows.keys()].join('\n');
       this.rows = new Map(sorted.map((topic) => [topic.name, this.rows.get(topic.name) ?? this.row(topic.name)]));
-      for (const topic of sorted) this.fill(this.rows.get(topic.name)!, topic);
-      if ([...this.rows.keys()].join('\n') !== names) this.replaceChildren(...[...this.rows.values()].map((row) => row.line));
+      for (const topic of sorted) this.write(this.rows.get(topic.name)!, topic);
+      if ([...this.rows.keys()].join('\n') !== names) this.fill();
       this.hide(this.hiding);
     }
 
@@ -57,14 +72,14 @@ export default (w: Window) => {
     }
 
     private row(name: string): Row {
-      const box = el('input', { type: 'checkbox', title: tr('Subscribe on or off') });
+      const box = el('input', { type: 'checkbox', title: this.tip });
       const [label, rate, meta] = [el('span', { className: 'name', title: name }, name), el('span', { className: 'hz' }), el('span', { className: 'meta' })];
       const line = el('div', { className: 'topic' }, el('div', { className: 'topic-main' }, box, label, rate, meta));
       line.dataset.topic = name;
       return { line, box, rate, meta };
     }
 
-    private fill({ line, box, rate, meta }: Row, topic: Topic) {
+    private write({ line, box, rate, meta }: Row, topic: Topic) {
       const about = this.page.meta(topic);
       line.classList.toggle('off', !topic.subscribed);
       line.title = `${topic.name}\n${about} · ${topic.qos || 'default'}${topic.stats ? `\n${topic.stats}` : ''}`;

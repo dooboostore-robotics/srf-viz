@@ -1,8 +1,9 @@
 // <srf-topic-window>: one topic up close: its rate, who publishes and subscribes, and its last message
-import { elementDefine, eventClickDelegateLight, onConnectedBodyLight, query, replaceChildren } from '@dooboostore/simple-web-component';
-import { tr } from '../utils/i18n.ts';
+import { attribute, elementDefine, eventChangeDelegateLight, eventClick, eventClickDelegateLight, eventDocument, innerHtml, innerText, onConnectedBody, property, replaceChildren, setInterval, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, updateClass, type SwcAppMessage } from '@dooboostore/simple-web-component';
 import { el } from '../utils/el.ts';
+import { LANG_CHANGED, type Lang } from '../utils/lang.ts';
 import { copyText, messageText } from '../utils/message-text.ts';
+import { t, tText } from './shared.ts';
 
 export interface Topic { name: string; kind: number; source?: string; qos?: string; subscribed?: boolean; stats?: string; attention?: boolean }
 interface Endpoint { app: string; node: string; node_class: string; qos: string; stats?: string; attention?: boolean }
@@ -38,33 +39,53 @@ export default (w: Window) => {
   @elementDefine(tagName, { window: w })
   class TopicWindowImpl extends w.HTMLElement implements TopicWindow {
     page!: TopicPage;
-    @query('.title') private heading!: HTMLElement;
     private name = '';
     private detail: TopicDetail | undefined;
     private asking = false;
     private paused = false;  // the last message stands still while it is read
+    private changing = false;  // between a click on subscribe and its answer
     private drawn = 0;
-    private endpoints = el('div', { className: 'topic-modal-endpoints' });
-    private echo = el('pre', { className: 'topic-modal-echo' });
+    private now: Lang = 'en';
 
-    constructor() {
-      super();
-      this.addEventListener('click', (event) => { if (event.target === this) this.close(); });
-      w.document.addEventListener('keydown', (event) => { if (event.key === 'Escape') this.close(); });
-      w.setInterval(() => this.ask(), 5000);
-      w.setInterval(() => { if (this.name && !this.paused) this.showMessage(); }, 500);
-    }
-
-    @onConnectedBodyLight
+    @onConnectedBody
     render() {
+      const row = (label: string, value: string) => `<div class="topic-modal-row registered">${label}<span class="${value}"></span></div>`;
       return `
+        <style>
+          srf-topic-window .unregistered .registered, srf-topic-window .modal-body:not(.unregistered) .not-registered { display: none; }
+        </style>
         <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="topic-modal-title">
           <div class="modal-head">
             <div id="topic-modal-title" class="title"></div>
-            <button class="modal-close" type="button" aria-label="${tr('Close')}">×</button>
+            <button class="modal-close" type="button">×</button>
           </div>
-          <div class="modal-body"></div>
-        </div>`;
+          <div class="modal-body">
+            <div class="topic-modal-name"></div>
+            <div class="topic-modal-row not-registered"><span>viz</span>${t('not registered, not received', '등록되지 않아 받지 않는다')}</div>
+            ${row(t('kind', '종류'), 'kind')}
+            ${row(t('source', '낸 곳'), 'source')}
+            ${row('<span>viz qos</span>', 'qos')}
+            ${row(t('subscribed', '구독'), 'on')}
+            ${row(t('rate', '빠르기'), 'rate')}
+            ${row(t('received', '받은 수'), 'count')}
+            ${row(t('queue', '큐'), 'queue')}
+            <label class="topic-modal-toggle registered"><input class="subscribe" type="checkbox">${t('subscribed', '구독')}</label>
+            <div class="topic-modal-endpoints"></div>
+            <label class="topic-modal-toggle registered">${t('Last message ·', '마지막 메시지 ·')}<input class="pause" type="checkbox">${t('Pause', '멈춤')}<button class="topic-modal-copy" type="button">${t('Copy', '복사')}</button></label>
+            <pre class="topic-modal-echo registered"></pre>
+          </div>
+        </div>
+      `;
+    }
+
+    @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED)
+    @attribute('.modal-close', 'aria-label', { valueKey: 'close' })
+    @attribute('.topic-modal-copy', 'title', { valueKey: 'copy' })
+    renderLang(@swcAppMessage { data = 'en' }: SwcAppMessage<Lang>) {
+      this.now = data;
+      return data === 'ko'
+        ? { close: '닫기', copy: '마지막 메시지 전체를 복사한다 (화면에서 잘린 뒷부분까지)' }
+        : { close: 'Close', copy: 'Copy the whole last message, also the part cut off here' };
     }
 
     open(name: string) {
@@ -82,12 +103,20 @@ export default (w: Window) => {
       this.hidden = true;
     }
 
+    /** beside the card */
+    @eventClick
+    onBackdrop(event: Event) { if (event.target === this) this.close(); }
+
+    @eventDocument('keydown')
+    onKey(event: KeyboardEvent) { if (event.key === 'Escape') this.close(); }
+
     refresh() {
       if (!this.name) return;
-      this.heading.textContent = this.name;
       this.showDetail();
-      if (!this.paused) this.showMessage();
-      this.draw(this.page.topic(this.name));
+      this.showMessage();
+      this.showTopic();
+      this.showSubscribed();
+      this.showPaused();
     }
 
     arrived(name: string) {
@@ -96,51 +125,68 @@ export default (w: Window) => {
       this.refresh();
     }
 
-    @replaceChildren('.modal-body')
-    private draw(topic: Topic | undefined) {
-      const name = this.name, stats = this.page.stats(name);
-      const row = (key: string, value: string) => el('div', { className: 'topic-modal-row' }, el('span', {}, key), el('span', {}, value));
-      const title = el('div', { className: 'topic-modal-name' }, name);
-      if (!topic) return [title, row('viz', tr('not registered, not received')), this.endpoints];
-      const subscribed = el('input', { type: 'checkbox', checked: Boolean(topic.subscribed), onchange: () => this.subscribe(name, subscribed) });
-      const pause = el('input', { type: 'checkbox', checked: this.paused, onchange: () => { this.paused = pause.checked; } });
-      const copy = el('button', { type: 'button', className: 'topic-modal-copy', title: tr('Copy the whole last message, also the part cut off here'), onclick: (event) => this.copy(event, name) }, tr('Copy'));
-      return [
-        title,
-        row(tr('kind'), `${this.page.kindName(topic.kind)} (${topic.kind})`),
-        row(tr('source'), topic.source || 'core'),
-        row('viz qos', topic.qos || 'default'),
-        row(tr('subscribed'), topic.subscribed ? tr('on') : tr('off')),
-        row(tr('rate'), stats?.hz ? `${stats.hz.toFixed(1)} Hz` : '-'),
-        row(tr('received'), String(stats?.count ?? 0)),
-        row(tr('queue'), topic.stats || '-'),
-        el('label', { className: 'topic-modal-toggle' }, subscribed, ` ${tr('subscribed')}`),
-        this.endpoints,
-        el('label', { className: 'topic-modal-toggle' }, `${tr('Last message')} · `, pause, ` ${tr('Pause')}`, copy),
-        this.echo,
-      ];
+    @innerText('.title', { valueKey: 'name' })
+    @innerText('.topic-modal-name', { valueKey: 'name' })
+    @updateClass('.modal-body', { root: 'auto', valueKey: 'classes' })
+    @innerText('.kind', { valueKey: 'kind' })
+    @innerText('.source', { valueKey: 'source' })
+    @innerText('.qos', { valueKey: 'qos' })
+    @innerHtml('.on', { valueKey: 'on' })
+    @innerText('.rate', { valueKey: 'rate' })
+    @innerText('.count', { valueKey: 'count' })
+    @innerText('.queue', { valueKey: 'queue' })
+    private showTopic() {
+      const { name } = this, topic = this.page.topic(name), stats = this.page.stats(name);
+      return {
+        name, classes: { unregistered: !topic },
+        kind: topic && `${this.page.kindName(topic.kind)} (${topic.kind})`,
+        source: topic?.source || 'core',
+        qos: topic?.qos || 'default',
+        on: topic?.subscribed ? t('on', '켜짐') : t('off', '꺼짐'),
+        rate: stats?.hz ? `${stats.hz.toFixed(1)} Hz` : '-',
+        count: String(stats?.count ?? 0),
+        queue: topic?.stats || '-',
+      };
     }
 
-    private showMessage() { this.echo.textContent = messageText(this.page.message(this.name)); }
+    @property('.subscribe', 'checked')
+    private showSubscribed() { return this.changing ? undefined : Boolean(this.page.topic(this.name)?.subscribed); }
 
-    private async subscribe(name: string, box: HTMLInputElement) {
-      box.disabled = true;
+    @property('.pause', 'checked')
+    private showPaused() { return this.paused; }
+
+    @setInterval(500)
+    @innerText('.topic-modal-echo')
+    showMessage() { return this.name && !this.paused ? messageText(this.page.message(this.name), this.now) : undefined; }
+
+    @eventChangeDelegateLight('.pause')
+    onPause(event: Event) { this.paused = (event.target as HTMLInputElement).checked; }
+
+    @eventChangeDelegateLight('.subscribe')
+    async onSubscribe(event: Event) {
+      const box = event.target as HTMLInputElement, { name } = this;
+      box.disabled = this.changing = true;  // the answer is not here yet: the box stays as it was clicked
       try {
         await this.page.subscribe(name, box.checked);
       } catch (error) {
         this.page.toast(`topic ${name}: ${(error as Error).message}`);
+      } finally {
+        box.disabled = this.changing = false;
       }
       this.refresh();
     }
 
-    private async copy(event: Event, name: string) {
+    @eventClickDelegateLight('.topic-modal-copy')
+    async onCopy(event: Event) {
       event.preventDefault();  // inside the label of the pause box
-      const ok = await copyText(messageText(this.page.message(name), Infinity));
-      this.page.toast(ok ? tr('Message copied: %s', name) : tr('Copying failed'), ok);
+      const { name, now } = this, ok = await copyText(messageText(this.page.message(name), now, Infinity));
+      const said = now === 'ko' ? { ok: `메시지를 복사했다: ${name}`, failed: '복사하지 못했다' } : { ok: `Message copied: ${name}`, failed: 'Copying failed' };
+      this.page.toast(ok ? said.ok : said.failed, ok);
     }
 
     /** who publishes and subscribes: when the window opens and every 5 s while it is open */
-    private async ask() {
+    @setInterval(5000)
+    async ask() {
       const name = this.name;
       if (!name || this.asking) return;
       this.asking = true;
@@ -154,25 +200,26 @@ export default (w: Window) => {
       else this.showDetail();
     }
 
+    @replaceChildren('.topic-modal-endpoints')
     private showDetail() {
-      const line = (className: string, text: string) => el('div', { className }, text);
-      if (!this.detail) {
-        this.endpoints.replaceChildren(line('endpoint-note', tr('Asking for publishers and subscribers…')));
-        return;
-      }
+      const line = (className: string, ...text: (Node | string)[]) => el('div', { className }, ...text);
+      if (!this.detail) return line('endpoint-note', ...tText('Asking for publishers and subscribers…', '발행자와 구독자를 묻는 중…'));
       const { type, publishers, subscriptions, unknown } = this.detail;
-      this.endpoints.replaceChildren(
-        line('endpoint-note', `type ${type || '?'}`),
-        ...[{ title: tr('Publishers'), list: publishers }, { title: tr('Subscribers'), list: subscriptions }].flatMap(({ title, list }) => [
-          line('endpoint-title', `${title} (${list.length}) ${tr('app · node · class')}`),
-          ...list.flatMap((end) => [
-            el('div', { className: 'endpoint-who' }, line('', end.app), line('', end.node), line('', end.node_class)),
-            line('endpoint-note', end.qos),
-            ...(end.stats ? [line(end.attention ? 'endpoint-note attention' : 'endpoint-note', end.stats)] : []),
-          ]),
+      const part = (en: string, ko: string, list: Endpoint[]) => [
+        line('endpoint-title', ...tText(`${en} (${list.length}) app · node · class`, `${ko} (${list.length}) 앱 · 노드 · 클래스`)),
+        ...list.flatMap((end) => [
+          line('endpoint-who', line('', end.app), line('', end.node), line('', end.node_class)),
+          line('endpoint-note', end.qos),
+          ...(end.stats ? [line(end.attention ? 'endpoint-note attention' : 'endpoint-note', end.stats)] : []),
         ]),
-        ...unknown.map((app) => line('endpoint-note attention', tr('? no answer from %s: its publishers and subscribers are unknown', app))),
-      );
+      ];
+      return [
+        line('endpoint-note', `type ${type || '?'}`),
+        ...part('Publishers', '발행자', publishers),
+        ...part('Subscribers', '구독자', subscriptions),
+        ...unknown.map((app) => line('endpoint-note attention',
+          ...tText(`? no answer from ${app}: its publishers and subscribers are unknown`, `? 답하지 않은 앱: ${app}. 그 앱의 발행자와 구독자는 알 수 없다`))),
+      ];
     }
   }
 

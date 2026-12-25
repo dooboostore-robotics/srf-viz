@@ -19,7 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Web viewer: the page is made in `artifacts/web` (`src` in TypeScript, starting at `index.html` and `index.ts`; `assets`) and the viewer serves `artifacts/web/dist`; `www/` and `web/` are gone. The addresses that plugins import (`/i18n.js`, `/mesh3d.js`, `/plugins/util.js`, …) are the same.
+- Web viewer: the page is made in `artifacts/web` (`src` in TypeScript, starting at `index.html` and `index.ts`; `assets`) and the viewer serves `artifacts/web/dist`; `www/` and `web/` are gone. Its components write both languages side by side, `t('Fit', '맞춤')`, and CSS shows one; plugins keep `tr`. The addresses that plugins import (`/i18n.js`, `/mesh3d.js`, `/plugins/util.js`, …) are the same.
 - Saved maps have a panel of their own, **Map** (id `maps`, from srf-map); the Qt default panels are `slam,maps,navigation,resources`.
 - Web plugins: `host.toast(text, ms, true)` is green (done, notice); without it a toast stays red (failure).
 - Web viewer: zooms in further, 2D to 4000 px/m (was 400) and 3D to 0.15 m from the point looked at (was 0.6 m).

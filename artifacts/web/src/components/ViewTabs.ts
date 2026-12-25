@@ -1,7 +1,8 @@
 // <srf-view-tabs>: the tabs of the views in the middle, and "+ ▾" to open again what was closed
-import { elementDefine } from '@dooboostore/simple-web-component';
-import { tr } from '../utils/i18n.ts';
+import { attribute, elementDefine, eventClickDelegateLight, eventDocument, insertBeforeEnd, onConnectedAfter, onConnectedBody, query, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
 import { el } from '../utils/el.ts';
+import { LANG_CHANGED, type Lang } from '../utils/lang.ts';
+import { tText } from './shared.ts';
 
 export interface View { id: string; title: string; closable: boolean; closed: boolean }
 
@@ -30,17 +31,31 @@ export default (w: Window) => {
     private views: View[] = [];
     private tabs = new Map<string, HTMLButtonElement>();
     private menu?: HTMLElement;
-    private list = el('div', { id: 'view-tab-list' });
-    private add = el('button', { id: 'view-add', className: 'view-add', type: 'button', title: tr('Open a view (closed ones, one robot)'), ariaHasPopup: 'menu', onclick: () => (this.menu ? this.closeMenu() : this.openMenu()) }, '+ ▾');
+    private closeTip = '';
+    @query('.view-add') private button!: HTMLElement;
 
-    constructor() {
-      super();
-      w.document.addEventListener('pointerdown', ({ target }) => { if (target !== this.add && !this.menu?.contains(target as Node)) this.closeMenu(); }, true);
-      w.document.addEventListener('keydown', (event) => { if (event.key === 'Escape') this.closeMenu(); }, true);
+    @onConnectedBody
+    render() {
+      return '<div id="view-tab-list"></div><button id="view-add" class="view-add" type="button" aria-haspopup="menu">+ ▾</button>';
+    }
+
+    /** those that were made before there was a body */
+    @onConnectedAfter
+    @replaceChildren('#view-tab-list')
+    fill() { return [...this.tabs.values()]; }
+
+    @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED)
+    @attribute('.view-add', 'title', { valueKey: 'add' })
+    @attribute((tabs: HTMLElement) => [...tabs.querySelectorAll('.view-tab-close')], 'title', { valueKey: 'close' })
+    renderLang(@swcAppMessage { data }: SwcAppMessage<Lang>) {
+      const tips = data === 'ko'
+        ? { add: '보기 열기 (닫은 것 · 로봇 하나의 것)', close: '이 보기 닫기 (+ ▾에서 다시 연다)' }
+        : { add: 'Open a view (closed ones, one robot)', close: 'Close this view (open it again with + ▾)' };
+      this.closeTip = tips.close;
+      return tips;
     }
 
     show(views: Iterable<View>, active: string | null) {
-      if (!this.list.parentNode) this.append(this.list, this.add);
       this.views = [...views];
       for (const [id, tab] of this.tabs) if (!this.views.some((view) => view.id === id)) { tab.remove(); this.tabs.delete(id); }
       for (const view of this.views) {
@@ -54,23 +69,36 @@ export default (w: Window) => {
 
     tab(id: string) { return this.tabs.get(id); }
 
+    // onclick and not a delegate: a plugin's own listener on its tab has to run after ours
+    @insertBeforeEnd('#view-tab-list')
     private newTab({ id, title, closable }: View) {
       const tab = el('button', { type: 'button', className: 'view-tab', onclick: () => this.page.activate(id) }, title);
       tab.dataset.view = id;
-      if (closable) tab.append(el('span', { className: 'view-tab-close', title: tr('Close this view (open it again with + ▾)'), onclick: (event) => { event.stopPropagation(); this.page.close(id); } }, '×'));
-      this.list.append(tab);
+      if (closable) tab.append(el('span', { className: 'view-tab-close', title: this.closeTip, onclick: (event) => { event.stopPropagation(); this.page.close(id); } }, '×'));
       return tab;
     }
+
+    @eventClickDelegateLight('.view-add')
+    onAdd() {
+      if (this.menu) this.closeMenu();
+      else this.openMenu();
+    }
+
+    @eventDocument('pointerdown', { capture: true })
+    onOutside({ target }: Event) { if (target !== this.button && !this.menu?.contains(target as Node)) this.closeMenu(); }
+
+    @eventDocument('keydown', { capture: true })
+    onKey(event: KeyboardEvent) { if (event.key === 'Escape') this.closeMenu(); }
 
     private openMenu() {
       const closed = this.views.filter((view) => view.closed).map(({ id, title }) =>
         el('button', { type: 'button', role: 'menuitem', onclick: () => { this.closeMenu(); this.page.open(id); } }, title));
-      this.menu = el('div', { className: 'view-add-menu', role: 'menu' }, ...(closed.length ? closed : [el('div', { className: 'muted' }, tr('All views are open'))]));
-      const { left, bottom } = this.add.getBoundingClientRect();
+      this.menu = el('div', { className: 'view-add-menu', role: 'menu' }, ...(closed.length ? closed : [el('div', { className: 'muted' }, ...tText('All views are open', '모든 보기가 열려 있다'))]));
+      const { left, bottom } = this.button.getBoundingClientRect();
       this.menu.style.left = `${Math.max(4, Math.min(left, w.innerWidth - 220))}px`;
       this.menu.style.top = `${bottom + 2}px`;
       w.document.body.append(this.menu);
-      this.add.ariaExpanded = 'true';
+      this.button.ariaExpanded = 'true';
       closed[0]?.focus();
     }
 
@@ -78,7 +106,7 @@ export default (w: Window) => {
       if (!this.menu) return;
       this.menu.remove();
       this.menu = undefined;
-      this.add.ariaExpanded = 'false';
+      this.button.ariaExpanded = 'false';
     }
   }
 

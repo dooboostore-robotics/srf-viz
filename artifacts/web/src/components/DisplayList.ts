@@ -1,5 +1,5 @@
 // <srf-display-list>: a box for every display (the grid, what plugins draw): shown or not, the color it is drawn in, its name
-import { elementDefine, eventChangeDelegateLight } from '@dooboostore/simple-web-component';
+import { elementDefine, eventChangeDelegateLight, insertBeforeEnd, onConnectedAfter, onConnectedBody, replaceChildren } from '@dooboostore/simple-web-component';
 import { el } from '../utils/el.ts';
 
 export interface Display { key: string; label: string; /** a CSS background */ color?: string }
@@ -21,19 +21,31 @@ export default (w: Window) => {
   @elementDefine(tagName, { window: w })
   class DisplayListImpl extends w.HTMLElement implements DisplayList {
     page!: DisplayListPage;
-    private boxes = new Map<string, HTMLInputElement>();
+    private lines = new Map<string, { line: HTMLElement; box: HTMLInputElement }>();
 
+    @onConnectedBody
+    render() {
+      return '<div class="displays"></div>';
+    }
+
+    /** those that were added before there was a body */
+    @onConnectedAfter
+    @replaceChildren('.displays')
+    fill() { return [...this.lines.values()].map(({ line }) => line); }
+
+    @insertBeforeEnd('.displays')
     add({ key, label, color }: Display, on: boolean) {
       const box = el('input', { type: 'checkbox', checked: on }), swatch = el('span', { className: 'swatch' });
       box.dataset.key = key;
       if (color) swatch.style.background = color;
-      this.boxes.set(key, box);
-      this.append(el('label', {}, box, swatch, label));
+      const line = el('label', {}, box, swatch, label);
+      this.lines.set(key, { line, box });
+      return line;
     }
 
     mark(key: string, on: boolean) {
-      const box = this.boxes.get(key);
-      if (box) box.checked = on;
+      const line = this.lines.get(key);
+      if (line) line.box.checked = on;
     }
 
     @eventChangeDelegateLight('input')
