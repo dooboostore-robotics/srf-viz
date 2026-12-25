@@ -42,7 +42,6 @@ class DotMapPainter final : public core::MapPainter {
     std::uint8_t unknown = 0;  // 모르는 칸이 하나라도 든 점들의 비트
     std::uint8_t cost = 0;     // 가장 센 비용
     std::uint8_t braille = 0;  // 점자 비트 (0 = 없음)
-    std::uint8_t solid = 0;    // 화살표가 (거의) 덮은 점들의 비트
     std::string glyph;         // 글 ("" = 없음)
     core::Color over;          // 점자 · 글의 색
     bool skip = false;         // 앞의 두 칸 글자가 차지했다

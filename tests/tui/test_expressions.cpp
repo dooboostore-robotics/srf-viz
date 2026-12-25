@@ -233,27 +233,19 @@ TEST(overlay_dots_never_hide_a_wall) {
 }
 
 TEST(arrow_shows_every_heading) {
-  // 색이 없어도 어느 각도든: 자리가 칠해져 있고 (십자선이 덮지 않는다), 넓은 화살촉은 앞에만 있다
-  ftxui::Terminal::SetColorSupport(ftxui::Terminal::Color::Palette1);
+  // 자리는 ● (십자선이 덮지 않는다), 선은 어느 각도든 보는 쪽에만 있다
   core::Viewport view;
   view.resize(160, 160);
   for (int degree = 0; degree < 360; degree += 10) {
-    const double yaw = degree * M_PI / 180.0, length = 30.0;
+    const double yaw = degree * M_PI / 180.0;
     tui::DotMapPainter painter(view, 80, 40);
-    painter.arrow({0.0, 0.0, yaw}, length, core::palette::kRobot);
+    painter.arrow({0.0, 0.0, yaw}, 10.0, core::palette::kRobot);
     painter.crosshair(core::palette::kCursor);
-    ftxui::Screen screen(80, 40);
-    ftxui::Render(screen, painter.element());
-    const auto painted = [&](double ahead, double side) {
-      const double x = 80.0 + length * (ahead * std::cos(yaw) - side * std::sin(yaw)), y = 80.0 - length * (ahead * std::sin(yaw) + side * std::cos(yaw));
-      const std::string& glyph = screen.PixelAt(static_cast<int>(x) / 2, static_cast<int>(y) / 4).character;
-      return glyph != " " && glyph != "┼";
-    };
-    CHECK(painted(0.0, 0.0));
-    CHECK(painted(0.45, 0.35) && painted(0.45, -0.35));
-    CHECK(!painted(-0.45, 0.35) && !painted(-0.45, -0.35));
+    const auto screen = draw(painter.element(), 80, 40);
+    const auto shown = [&](double away) { return screen.PixelAt(static_cast<int>(81.0 + away * std::cos(yaw)) / 2, static_cast<int>(82.0 - away * std::sin(yaw)) / 4).character; };
+    CHECK(shown(0.0) == "●");
+    CHECK(shown(7.0) != " " && shown(-7.0) == " ");
   }
-  ftxui::Terminal::SetColorSupport(ftxui::Terminal::Color::TrueColor);
 }
 
 TEST(color_cell_keeps_two_colors_and_walls_exactly) {
