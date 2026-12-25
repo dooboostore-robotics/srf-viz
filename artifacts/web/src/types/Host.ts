@@ -6,8 +6,10 @@ export interface TopicOptions { allOrigins?: boolean; onDemand?: boolean; kind?:
 export interface PanelOptions { route?: 'reference' | 'targets'; routeNote?: string; allRobots?: boolean }
 export interface ViewOptions { id: string; title: string; robots?: 'scene' | 'target' | 'none'; closable?: boolean; open?: boolean; tools?: boolean | { key: string; label: string }[]; key?: string }
 export interface View { id: string; panel: HTMLElement; activate(): void; open(activate?: boolean): void; close(): void; setTitle(text: string): void }
-/** origin = 꼬리표 "이름#id" */
-export interface Robot { origin: string; name: string; id: string; visible: boolean; label: string }
+/** 뷰어에 불러온 다른 플러그인: api = 그 init 이 돌려준 값, panel · tab = 오른쪽 패널 (없으면 null) */
+export interface Plugin { name: string; title: string; module: unknown; api: unknown; panel: HTMLElement | null; tab: HTMLElement | null; activate(): void }
+/** 붙어 있는 App. origin = 꼬리표 "이름#id" */
+export interface App { origin: string; name: string; id: string; visible: boolean; label: string }
 
 export interface Host {
   // 데이터
@@ -20,8 +22,12 @@ export interface Host {
   addView(options: ViewOptions): View;
   view(id: string): View | null;
   toast(text: string, ms?: number, ok?: boolean): void;
-  // 로봇 · 기준 ★ ('' = 로봇 없음)
-  robots(): Robot[];
+  // 다른 플러그인 찾기. plugin: 아직 안 불렀거나 없으면 null · requirePlugin: 다 부른 뒤에 찾고, 없으면 화면에 알린다 (init 안에서는 await 하지 않는다)
+  plugin(name: string): Plugin | null;
+  plugins(): Plugin[];
+  requirePlugin(name: string, why?: string): Promise<Plugin | null>;
+  // 붙은 App 들 · 기준 ★ 인 App ('' = 없음)
+  robots(): App[];
   robotLabel(origin: string): string;
   reference(): string;
   focusRobot(): string;
