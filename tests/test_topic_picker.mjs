@@ -1,6 +1,6 @@
-// artifacts/web/src/plugins/topic_picker.ts 시험 (node): 같은 타입을 내는 토픽만 고른다 (C++ 의 core::topics_of_type 과 같은 물음)
+// artifacts/web/src/plugin-parts/topic_picker.ts 시험 (node): 같은 타입을 내는 토픽만 고른다 (C++ 의 core::topics_of_type 과 같은 물음)
 import assert from 'node:assert/strict';
-import { topicsOfType } from '../artifacts/web/src/plugins/topic_picker.ts';
+import { topicsOfType } from '../artifacts/web/src/plugin-parts/topic_picker.ts';
 
 const endpoints = [
   { topic: 'imu/data', type: 'sensor_msgs/Imu', publisher: true },

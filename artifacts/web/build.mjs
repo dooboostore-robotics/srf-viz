@@ -1,7 +1,7 @@
 // src and assets → dist: the whole page that the viewer serves (committed, so building and running a viewer needs no Node).
 //   src/index.html   → dist/index.html, with the line that loads app.js
 //   src/index.ts     → dist/app.js, with everything that only the page uses, SWC too
-//   src/<MODULES>    → dist/<name>.js, a file each
+//   src/<MODULES>    → dist/<name>.js, a file each. src/plugin-parts → dist/plugins: a plugin finds its parts next to itself (./util.js)
 //   assets/*         → dist/*, as they are
 import * as esbuild from 'esbuild';
 import { execFileSync } from 'node:child_process';
@@ -18,7 +18,7 @@ const packages = resolve(here, '../../../dooboostore-develop/packages');
 const MODULES = new Map([
   ...['i18n', 'url_state'].map((name) => ['utils/' + name, name]),
   ...['mesh3d', 'points3d', 'splats3d', 'hole_fill', 'point_boxes'].map((name) => ['draw/' + name, name]),
-  ...['attitude', 'fill_choice', 'time_chart', 'topic_picker', 'util'].map((name) => ['plugins/' + name, 'plugins/' + name]),
+  ...['attitude', 'fill_choice', 'time_chart', 'topic_picker', 'util'].map((name) => ['plugin-parts/' + name, 'plugins/' + name]),
 ]);
 const addressOf = (file) => MODULES.get(relative(src, file).replaceAll('\\', '/').replace(/\.ts$/, ''));
 

@@ -1,4 +1,4 @@
-// 구멍 채우기 칸의 규칙: 웹 artifacts/web/src/plugins/fill_choice.ts 와 같은 답 (tests/test_fill_choice.mjs)
+// 구멍 채우기 칸의 규칙: 웹 artifacts/web/src/plugin-parts/fill_choice.ts 와 같은 답 (tests/test_fill_choice.mjs)
 #include <string>
 #include <vector>
 

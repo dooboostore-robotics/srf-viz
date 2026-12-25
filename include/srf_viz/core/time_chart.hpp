@@ -1,6 +1,6 @@
 #pragma once
 // 시간 축 하나를 같이 쓰는 선 그래프 여러 칸의 계산 (화면과 상관없다): 값 보관 (최근 60 초) · 화면 폭만큼 줄이기 · 빈틈 끊기 · 눈금 · 멈춤.
-// Qt 는 qt/time_chart.hpp 가 그린다. 웹은 artifacts/web/src/plugins/time_chart.ts 가 같은 규칙으로 따로 계산한다: 한쪽을 고치면 다른 쪽도 고친다.
+// Qt 는 qt/time_chart.hpp 가 그린다. 웹은 artifacts/web/src/plugin-parts/time_chart.ts 가 같은 규칙으로 따로 계산한다: 한쪽을 고치면 다른 쪽도 고친다.
 #include <array>
 #include <cstddef>
 #include <cstdint>

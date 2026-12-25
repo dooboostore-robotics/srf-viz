@@ -1,5 +1,5 @@
 #pragma once
-// 화면에서 토픽 고르기 한 줄 (RViz Display 의 Topic 칸, 웹은 artifacts/web/src/plugins/topic_picker.ts — 같은 규칙):
+// 화면에서 토픽 고르기 한 줄 (RViz Display 의 Topic 칸, 웹은 artifacts/web/src/plugin-parts/topic_picker.ts — 같은 규칙):
 //   auto* imu = new TopicPicker(model, {"imu", "sensor_msgs/Imu", "imu/data", "iphone.imu"}, panel);
 //   subscribe(imu->topic());  connect(imu, &TopicPicker::changed, this, [this](const QString& topic) { subscribe(topic); });   // 구독은 부른 쪽이 (타입마다 다르다)
 // 목록 = 기준 ★ 로봇이 내는 같은 타입의 토픽, 직접 적기도 된다. 고른 것은 QSettings 에 남고 기본 이름을 이긴다. 지금 내는 곳이 없으면 그렇다고 적는다.
