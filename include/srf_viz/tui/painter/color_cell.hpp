@@ -20,6 +20,8 @@ struct ColorCell {
 
 // keep = 꼭 제 모양 · 제 색으로 남아야 하는 점들의 비트 (벽) — 나머지 점들이 한 색으로 섞인다
 [[nodiscard]] ColorCell color_cell(const ColorDots& dots, std::uint8_t keep = 0);
+// 그 점들만 칠한 1/4 블록 글자 (비트 차례는 ColorDots 와 같다)
+[[nodiscard]] const char* quarter_blocks(std::uint8_t dots);
 // 색 없이: 네 점의 밝기를 진하기로 (어두움 " " → 밝음 "█"). 점이 없으면 " "
 [[nodiscard]] const char* shade(const ColorDots& dots);
 

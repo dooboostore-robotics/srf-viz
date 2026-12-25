@@ -232,6 +232,28 @@ TEST(overlay_dots_never_hide_a_wall) {
   CHECK(crossed > 0);
 }
 
+TEST(arrow_shows_every_heading) {
+  // 어느 각도든: 자리는 채워져 있고, 가장 멀리 나온 쪽이 앞이다
+  core::Viewport view;
+  view.resize(80, 80);
+  for (int degree = 0; degree < 360; degree += 10) {
+    const double yaw = degree * M_PI / 180.0;
+    tui::DotMapPainter painter(view, 40, 20);
+    painter.arrow({0.0, 0.0, yaw}, 10.0, core::palette::kRobot);
+    const auto screen = draw(painter.element(), 40, 20);
+    CHECK(screen.PixelAt(20, 10).character != " ");
+    double x = 0.0, y = 0.0, most = 0.0;
+    for (int row = 0; row < 20; ++row) {
+      for (int col = 0; col < 40; ++col) {
+        if (screen.PixelAt(col, row).character == " ") continue;
+        const double dx = col * 2 + 1 - 40.0, dy = 40.0 - (row * 4 + 2);
+        if (std::hypot(dx, dy) > most) most = std::hypot(dx, dy), x = dx, y = dy;
+      }
+    }
+    CHECK((x * std::cos(yaw) + y * std::sin(yaw)) / most > 0.9);  // 글자 한 칸이 굵어도 25° 안
+  }
+}
+
 TEST(color_cell_keeps_two_colors_and_walls_exactly) {
   const core::Color a{10, 20, 30}, b{200, 100, 0};
   const auto two = tui::color_cell({a, b, b, a});

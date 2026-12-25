@@ -115,6 +115,7 @@ void DotMapPainter::braille_dot(int x, int y, core::Color color) {
   Cell* cell = at(x >= 0 ? x / 2 : -1, y >= 0 ? y / 4 : -1);
   if (cell == nullptr || cell->skip) return;
   cell->glyph.clear();
+  cell->solid = 0;
   cell->braille |= braille_bit(x % 2, y % 4);
   cell->over = color;
 }
@@ -159,8 +160,13 @@ void DotMapPainter::polygon(std::span<const core::Point2> points, core::Color st
 void DotMapPainter::put(int col, int row, const std::string& glyph, core::Color color) {
   Cell* cell = at(col, row);
   if (cell == nullptr || cell->skip) return;
+  if (cell->solid != 0) {  // 화살표 위의 이름 · 십자선: 같은 색이라 묻힌다 — 화살표를 바탕으로 흰 글
+    cell->dots.fill(cell->over);
+    cell->wall = 0;
+    color = {255, 255, 255};
+  }
   cell->glyph = glyph;
-  cell->braille = 0;
+  cell->braille = cell->solid = 0;
   cell->over = color;
 }
 
@@ -170,17 +176,29 @@ void DotMapPainter::dot(core::Point2 at_world, core::Color color, double radius)
   else if (x >= 0 && y >= 0) put(x / 2, y / 4, "●", color);
 }
 
+// 둥근 몸 + 앞으로 나온 막대, 속이 찬 1/4 블록. 화살표 글자는 여덟 방향뿐이고 점자는 성겨서 흩어져 보인다.
+//   이 크기 (글자 몇 칸) 에서 화살촉은 비스듬할 때 어디가 앞인지 안 보인다 — 몸에서 막대가 나온 쪽은 어느 각도든 보인다
 void DotMapPainter::arrow(core::Pose2 pose, double length, core::Color color) {
   const core::Point2 c = viewport_.to_screen(pose.point());
-  const auto ray = [&](double x0, double y0, double angle, double from, double to) {
-    for (double t = from; t <= to; t += 0.5) {
-      const double x = x0 + t * std::cos(angle), y = y0 - t * std::sin(angle);
-      braille_dot(static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)), color);
-    }
+  const double cosine = std::cos(pose.yaw), sine = std::sin(pose.yaw), body = 0.5 * length, half = 0.14 * length, tip = 1.2 * length;
+  const auto inside = [&](double x, double y) {  // 화면 단위, 자리에서 잰 것 (아래가 +)
+    const double ahead = x * cosine - y * sine, side = x * sine + y * cosine;
+    return x * x + y * y < body * body || (ahead > 0.0 && ahead < tip && std::abs(side) < half);
   };
-  ray(c.x, c.y, pose.yaw, 2.0, length);
-  const double tip_x = c.x + length * std::cos(pose.yaw), tip_y = c.y - length * std::sin(pose.yaw);
-  for (int side : {-1, 1}) ray(tip_x, tip_y, pose.yaw + M_PI + side * 28.0 * M_PI / 180.0, 0.0, std::max(2.0, length * 0.3));
+  const auto first = [&](double at) { return std::max(0, static_cast<int>(std::floor(at - tip))); };
+  for (int y = first(c.y) / 2; y * 2 < std::min(c.y + tip, rows_ * 4.0); ++y) {
+    for (int x = first(c.x); x < std::min(c.x + tip, cols_ * 2.0); ++x) {
+      Cell& cell = *at(x / 2, y / 2);
+      if (cell.skip) continue;
+      int covered = 0;  // 색 점 (1×2) 안의 32 곳 중 든 곳
+      for (int i = 0; i < 32; ++i) covered += inside(x + (i % 4 + 0.5) / 4.0 - c.x, y * 2.0 + (i / 4 + 0.5) / 4.0 - c.y) ? 1 : 0;
+      if (covered < 14) continue;
+      cell.solid = static_cast<std::uint8_t>(cell.solid | 1U << (y % 2 * 2 + x % 2));
+      cell.glyph.clear();
+      cell.braille = 0;
+      cell.over = color;
+    }
+  }
 }
 
 void DotMapPainter::text(core::Point2 at_world, std::string_view label, core::Color color) {
@@ -213,9 +231,9 @@ ftxui::Element DotMapPainter::element() const {
         out.glyph.clear();
         continue;
       }
-      const bool covered = cell.braille != 0 || !cell.glyph.empty();
+      const bool covered = cell.braille != 0 || cell.solid != 0 || !cell.glyph.empty();
       if (covered) {
-        out.glyph = cell.braille != 0 ? braille_glyph(cell.braille) : cell.glyph;
+        out.glyph = cell.solid != 0 ? quarter_blocks(cell.solid) : cell.braille != 0 ? braille_glyph(cell.braille) : cell.glyph;
         out.fg = to_color(cell.over);
       }
       if (colorless()) {

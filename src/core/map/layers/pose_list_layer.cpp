@@ -18,7 +18,7 @@ void PoseListLayer::draw(MapPainter& painter) const {
   }
   for (const auto& item : items) {
     if (item.show_heading) painter.arrow(item.pose, 6.0, color_);
-    painter.dot(item.pose.point(), color_, 1.5);
+    else painter.dot(item.pose.point(), color_, 1.5);
     if (!item.label.empty()) painter.text(item.pose.point(), item.label, color_);
   }
 }

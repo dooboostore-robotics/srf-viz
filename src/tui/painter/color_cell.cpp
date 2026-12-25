@@ -46,6 +46,8 @@ unsigned colored(const ColorDots& dots) {
 }
 }  // namespace
 
+const char* quarter_blocks(std::uint8_t dots) { return kQuad[dots & 15U]; }
+
 ColorCell color_cell(const ColorDots& dots, std::uint8_t keep) {
   if (keep != 0) return split(dots, keep & 15U);
   if (const unsigned mask = colored(dots); mask != 15) return split(dots, mask);  // 지도 밖이 섞인 칸: 안과 밖으로 나눈다

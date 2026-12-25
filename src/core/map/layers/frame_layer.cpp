@@ -15,7 +15,6 @@ void FrameLayer::draw(MapPainter& painter) const {
   const auto pose = anchor();
   if (!pose) return;
   painter.arrow(*pose, 10.0, color_);
-  painter.dot(pose->point(), color_, 2.0);
   if (!label_.empty()) painter.text(pose->point(), label_, color_);
 }
 

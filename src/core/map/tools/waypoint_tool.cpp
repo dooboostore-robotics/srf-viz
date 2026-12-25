@@ -84,7 +84,6 @@ void WaypointTool::draw(MapPainter& painter, const MapScene& scene) const {
     const auto& p = points_[i];
     line.push_back(p.point());
     painter.arrow(p, 6.0, palette::kWaypoint);
-    painter.dot(p.point(), palette::kWaypoint, 1.5);
     painter.text(p.point(), std::to_string(i + 1), palette::kWaypoint);
   }
   painter.polyline(line, palette::kWaypoint, 1.0);
