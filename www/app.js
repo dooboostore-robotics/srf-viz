@@ -1751,7 +1751,6 @@ function addRouteLine(parent, all, note = '') {
 
 // ---- 왼쪽 Robots: 로봇마다 보이기 · 표시 켜고 끄기 · 그 로봇이 내는 토픽 (Hz) ----
 const displayList = [];  // addDisplay 가 모은다: { key, label, color, topics }
-const displayTopics = new Map();  // 토픽 → 그 토픽을 그리는 표시 키들 (overlay.topics) — App 아래 토픽 줄의 "표시" 토글이 켜고 끈다
 let robotPanelsBuilt = '';
 function renderRobotPanels() {
   const holder = document.getElementById('robot-panels');
@@ -2020,10 +2019,7 @@ function syncViewTools() {
 function applyViewSetting(key, value) {
   state.settings[key] = value;
   scheduleUrlState();
-  const checkbox = document.querySelector(`#displays input[data-key="${key}"]`);
-  if (checkbox) {
-    checkbox.checked = value;
-  }
+  displaysPanel.mark(key, value);
   syncViewTools();
 }
 
@@ -2481,29 +2477,15 @@ const displays = [
 // 3D 점 크기 배수 (3D 화면의 슬라이더, 주소의 dots). shortcut: WebGL 이 없을 때의 CPU 그리기는 안 따른다
 let pointScale = clamp(urlState.numbers('dots')?.[0] ?? 1, 0.25, 4);
 
+// 왼쪽 표시 목록 (web/src/display-list.ts)
+const displaysPanel = $('displays');
+displaysPanel.page = { set: applyViewSetting };
+
 // topics: 이 표시가 그리는 토픽들 — 있으면 왼쪽 Displays 가 아니라 App 아래 그 토픽 줄의 "표시" 토글로 켜고 끈다 (App 마다). 없으면 (Grid …) Displays 에
 function addDisplay(key, label, color, topics = []) {
   displayList.push({ key, label, color, topics });
-  for (const topicName of topics) {
-    if (!displayTopics.has(topicName)) displayTopics.set(topicName, new Set());
-    displayTopics.get(topicName).add(key);
-  }
   renderRobotPanels();
-  const wrapper = document.createElement('label');
-  const checkbox = document.createElement('input');
-  checkbox.type = 'checkbox';
-  checkbox.checked = state.settings[key];
-  checkbox.dataset.key = key;
-  checkbox.addEventListener('change', () => {
-    state.settings[key] = checkbox.checked;
-    syncViewTools();
-    scheduleUrlState();
-  });
-  const swatch = document.createElement('span');  // 범례: 지도에서 이 색으로 그린다
-  swatch.style.cssText = 'display:inline-block;width:16px;height:6px;border-radius:2px;margin:0 6px 0 2px;vertical-align:middle;flex:none';
-  if (color) swatch.style.background = color;
-  wrapper.append(checkbox, swatch, document.createTextNode(label));
-  if (!topics.length) $('displays').append(wrapper);  // 토픽이 있는 표시는 App 아래 토픽 줄에서 (전체 켜짐은 그대로 둔다)
+  if (!topics.length) displaysPanel.add({ key, label, color }, state.settings[key]);  // 토픽이 있는 표시는 App 아래 토픽 줄에서 (전체 켜짐은 그대로 둔다)
 }
 for (const [key, label, color] of displays) addDisplay(key, label, color);
 
