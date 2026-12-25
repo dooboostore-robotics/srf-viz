@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Saved maps have a panel of their own, **Map** (id `maps`, from srf-map); the Qt default panels are `slam,maps,navigation,resources`.
+- Web plugins: `host.toast(text, ms, true)` is green (done, notice); without it a toast stays red (failure).
 - Web viewer: zooms in further, 2D to 4000 px/m (was 400) and 3D to 0.15 m from the point looked at (was 0.6 m).
 - The App to attach to is `--server HOST[:PORT]` in all three viewers (was `--robot`).
 - A choice of several in the address repeats its name (`targets=pak&targets=pa23`) instead of a comma list; older links with several fall back to the defaults. The browser gives the Apps a message is for as `topic\0app\0app`. A command to several targets is published once, with one list of Apps.

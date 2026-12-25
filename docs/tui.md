@@ -24,7 +24,7 @@ Only the cells that changed are written, at most ten times a second (plus once p
 
 With no `--plugins`, every plugin added with `by_default = true` is installed, in the order it was added.
 
-Library features live in each library's `viz/tui` (target `<lib>::viz_tui`), with their screen-independent models in `viz/core` (`<lib>::viz_core`, shared with the Qt panel): e.g. srf-nav `NavigationTuiPlugin` · `SlamTuiPlugin`, srf-tf `FramesTuiPlugin`, srf-system-agent `ResourcesTuiPlugin`, [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) `TeleopTuiPlugin` (`teleop` · `teleop_drone`).
+Library features live in each library's `viz/tui` (target `<lib>::viz_tui`), with their screen-independent models in `viz/core` (`<lib>::viz_core`, shared with the Qt panel): e.g. srf-nav `NavigationTuiPlugin` · `SlamTuiPlugin`, srf-map `MapsTuiPlugin`, srf-tf `FramesTuiPlugin`, srf-system-agent `ResourcesTuiPlugin`, [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) `TeleopTuiPlugin` (`teleop` · `teleop_drone`).
 
 ## Writing a plugin
 

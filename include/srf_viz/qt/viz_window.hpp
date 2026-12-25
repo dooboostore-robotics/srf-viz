@@ -32,7 +32,7 @@ class MapView2D;
 class TopicDialog;
 
 // 코어 Viz 창. 화면/토픽/TF/디스플레이 토글만 담당한다.
-// 텔레옵, SLAM/지도, 주행 목표, 매니퓰레이터는 플러그인으로 붙인다.
+// 텔레옵, SLAM, 지도, 주행 목표, 매니퓰레이터는 플러그인으로 붙인다.
 class VizWindow : public QMainWindow, public VizHost {
   Q_OBJECT
 

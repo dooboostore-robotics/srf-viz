@@ -588,6 +588,7 @@ aside {
   transition: opacity .15s, transform .15s;
   pointer-events: none;
 }
+.toast.ok { background: #1f6b45; }
 .toast.show { opacity: 1; transform: translateY(0); }
 
 .diag { border-top: 1px solid var(--line); padding: 5px 0; }

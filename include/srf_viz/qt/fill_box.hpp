@@ -1,5 +1,5 @@
 #pragma once
-// 구멍 채우기 칸: 고르기 + 지름 (m) + 곁의 글 (3D 지도의 "보기" · SLAM / Map 의 "저장할 때") — 규칙은 core/fill_choice.hpp, 웹 fill_choice.js 의 fillControl 과 같다
+// 구멍 채우기 칸: 고르기 + 지름 (m) + 곁의 글 (3D 지도의 "보기" · 지도 패널의 "저장할 때") — 규칙은 core/fill_choice.hpp, 웹 fill_choice.js 의 fillControl 과 같다
 #include <QWidget>
 
 #include <functional>

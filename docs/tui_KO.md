@@ -24,7 +24,7 @@
 
 `--plugins`가 없으면 `by_default = true`로 더한 플러그인이 모두, 더한 차례대로 들어간다.
 
-라이브러리의 기능은 저마다의 `viz/tui`(target `<lib>::viz_tui`)에 있고, 화면과 상관없는 모델은 `viz/core`(`<lib>::viz_core`, Qt 패널과 함께 씀)에 있다: 예를 들면 srf-nav `NavigationTuiPlugin` · `SlamTuiPlugin`, srf-tf `FramesTuiPlugin`, srf-system-agent `ResourcesTuiPlugin`, [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) `TeleopTuiPlugin` (`teleop` · `teleop_drone`).
+라이브러리의 기능은 저마다의 `viz/tui`(target `<lib>::viz_tui`)에 있고, 화면과 상관없는 모델은 `viz/core`(`<lib>::viz_core`, Qt 패널과 함께 씀)에 있다: 예를 들면 srf-nav `NavigationTuiPlugin` · `SlamTuiPlugin`, srf-map `MapsTuiPlugin`, srf-tf `FramesTuiPlugin`, srf-system-agent `ResourcesTuiPlugin`, [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) `TeleopTuiPlugin` (`teleop` · `teleop_drone`).
 
 ## 플러그인 만들기
 

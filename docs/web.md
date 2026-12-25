@@ -157,7 +157,7 @@ Views that show one robot (such as a Camera view) use the first App when none is
 | `markers` | `Map markers · zones` | Place, draw, edit and save markers and zones — moved to [srf-map](https://github.com/dooboostore-robotics/srf-map)'s `viz/web` (`srf_map::viz::register_web_plugins(registry, {"markers"})`, target `srf_map::viz_web`); it adds the `markers/upsert`·`remove`·`save` RPCs | |
 | `scheduler` | `Schedule` | Action goals at set times, like crontab — moved to [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler)'s `viz/web` (`srf_scheduler::viz::register_web_plugins(registry, {"scheduler"})`, target `srf_scheduler::viz_web`); it adds the `scheduler/call` RPC and the `scheduler/status` topic | |
 
-- The navigation and map panels (`slam`, `navigation`, `mapeditor`) and their RPCs (`nav/*`, `map/*`) are web plugins of [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins): a project gateway adds them with `srf_nav::viz::register_web_plugins(registry, {"slam", "navigation"})`. `navigation` also draws the costmaps, plan, goal and waypoints and owns map clicks (goal, Initialpose Estimate, waypoints).
+- The navigation panels (`slam`, `navigation`, `mapeditor`) and their RPCs (`nav/*`) are web plugins of [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins): a project gateway adds them with `srf_nav::viz::register_web_plugins(registry, {"slam", "navigation"})`. The Map panel (`maps`: load, save, delete, copy) and the `map/*` RPCs come from [srf-map](https://github.com/dooboostore-robotics/srf-map#viewer-plugin). `navigation` also draws the costmaps, plan, goal and waypoints and owns map clicks (goal, Initialpose Estimate, waypoints).
 - The core draws only the grid. The other map layers are display plugins of the libraries that own the data (no panel, so no tab): `map` — [srf-map](https://github.com/dooboostore-robotics/srf-map) (`srf_map::viz::register_web_plugins(registry, {"map"})`), `tf` — [srf-tf](https://github.com/dooboostore-robotics/srf-tf) (TF axes, URDF robot model), `odometry` — [srf-localization](https://github.com/dooboostore-robotics/srf-localization) (odom, filtered, trail), and the laser scan in lds03-srf's `lds03` panel.
 - `srf_viz_web` enables `diagnostics, apps`; a project gateway adds `teleop`, `map` / `markers`, `tf`, `odometry`, `scheduler` … from the libraries.
 - If a plugin creates no panels, its tab disappears.
@@ -330,7 +330,7 @@ A plugin that only needs its JS (no topics, RPCs or folder of its own) is regist
 | `urdfPrimitives(filter, visual)`, `urdfMeshItems(filter, visual)`, `urdfBoxes(filter)`, `urdfLinkFrames()`, `urdfLinkTransform(name)`, `urdfJointAxes()`, `urdfArmOrigin()`, `urdfWorkspace(pitch, q1)`, `armPoints()`, `isArmLink(name)`, `mat4Apply(m, p)` | URDF information |
 | `urdfVisuals(transforms?)` · `urdfPosedLinks(path)` | What the robot looks like: `[{name, transform, triangles, color}]` for every `<visual>` (mesh, or its shape), base_link frame — draw it with `draw.mesh3d`, or in a plugin's own canvas with `drawParts(context2d, items, { camera, width, height }, { frame, color, alpha })` from `../mesh3d.js`. `transforms` = `Map(link → 4x4)` draws only those links there; `urdfPosedLinks(moveit_arm)` gives the links of the planned arm pose |
 | `draw.arrow2d`, `draw.grid2d(msgOrTopic, builder, alpha)`, `draw.grid3d`, `draw.box3d`, `draw.primitive3d`, `draw.mesh3d` | Drawing helpers for `draw2d` / `draw3d` |
-| `fitMap()`, `toast(text)`, `settings` | Fit the view to the displays' `bounds()`, notification, Displays settings object |
+| `fitMap()`, `toast(text, ms, ok)`, `settings` | Fit the view to the displays' `bounds()`, notification (red for a failure, green when `ok` is true), Displays settings object |
 | `setArmTorque(on)`, `stopArm()`, `resetArm(target)`, `beep(freq, dur)` | Arm and buzzer RPCs (`arm/*`, `buzzer` — work only in projects that register those RPCs) |
 
 Inside `draw3d`, `info.robot` is the tag of the robot being drawn and `info.drawPoints(points)` draws large point sets on the GPU (WebGL) with `points = {key, xyz: Float32Array, color: Uint8Array, channels: 3|4, count, frame: {x, y, z, yaw}, size: [k, min, max], solid}`. `key` is unique per plugin buffer; point size is `clamp(k / depth, min, max)` px; points after the first `solid` ones are drawn as soft translucent haze. It returns `false` when WebGL is unavailable, so the plugin must then draw with Canvas 2D.
@@ -372,6 +372,7 @@ int main(int argc, char** argv) {
   options.forward_topics.push_back({"battery_status", srf_engine::net::Kind::String, srf_engine::QOS_LATCHED});
 
   srf_viz::web::VizWebPluginRegistry registry;
+  srf_map::viz::register_web_plugins(registry, {"map", "maps"});          // srf-map (link srf_map::viz_web)
   srf_nav::viz::register_web_plugins(registry, {"slam", "navigation"});   // srf-nav (link srf_nav::viz_web)
   srf_teleop::viz::register_web_plugins(registry, {"teleop"});            // srf-teleop (link srf_teleop::viz_web)
   srf_viz::web::register_web_plugins(registry, {"diagnostics", "apps"});

@@ -1580,7 +1580,7 @@ function rpcTargets(method, params = {}, timeoutMs = 10000) {
 }
 // 기준에게만 가는 명령을 보낼 때: 대상이 여럿이면 알린다
 function noteReferenceOnly(what) {
-  if (targetOrigins().length > 1) toast(tr('%s → only %s (reference ★)', what, robotLabel(state.focus)));
+  if (targetOrigins().length > 1) toast(tr('%s → only %s (reference ★)', what, robotLabel(state.focus)), 4000, true);
 }
 
 // 헤더 오른쪽 대상 고르기: 단추 "대상 ★ robot1#9b9993 +1 ▾" → 떠 있는 층 (붙은 App 모두 — 구분 없이 이름순: ☑ 대상 · ★ 기준 · ● 연결 · 이름#id · rtt · 마지막 수신)
@@ -1907,8 +1907,9 @@ setInterval(() => {
   }
 }, 5000);
 
-function toast(message, ms = 4000) {
+function toast(message, ms = 4000, ok = false) {  // ok: 됐다는 말 · 알림 (초록), 아니면 안 됐다는 말 (빨강)
   const element = $('toast');
+  element.classList.toggle('ok', ok);
   element.textContent = message;
   element.classList.add('show');
   clearTimeout(toast.timer);
@@ -2219,7 +2220,7 @@ function renderTopicModal(info) {
   copy.addEventListener('click', async (event) => {
     event.preventDefault();  // label 안이라 멈춤 체크박스가 같이 눌리지 않게
     const ok = await copyText(topicEchoText(state.latest.get(info.name), Infinity));
-    toast(ok ? tr('Message copied: %s', info.name) : tr('Copying failed'));
+    toast(ok ? tr('Message copied: %s', info.name) : tr('Copying failed'), 4000, ok);
   });
   echoHead.append(document.createTextNode(tr('Last message') + ' · '), pause, document.createTextNode(' ' + tr('Pause')), copy);
   const echo = document.createElement('pre');

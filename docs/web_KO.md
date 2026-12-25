@@ -157,7 +157,7 @@ cmake --build build --target srf_viz_web -j 4
 | `markers` | `지도 마커 · 구역` | 마커와 구역을 놓고, 그리고, 고치고, 저장한다 — [srf-map](https://github.com/dooboostore-robotics/srf-map)의 `viz/web`로 옮겼다 (`srf_map::viz::register_web_plugins(registry, {"markers"})`, target `srf_map::viz_web`). `markers/upsert`·`remove`·`save` RPC를 더한다 | |
 | `scheduler` | `스케줄` | crontab처럼 정한 시각에 액션 goal을 보낸다 — [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler)의 `viz/web`로 옮겼다 (`srf_scheduler::viz::register_web_plugins(registry, {"scheduler"})`, target `srf_scheduler::viz_web`). `scheduler/call` RPC와 `scheduler/status` 토픽을 더한다 | |
 
-- 내비게이션과 지도 패널(`slam`, `navigation`, `mapeditor`)과 그 RPC(`nav/*`, `map/*`)는 [srf-nav](https://github.com/dooboostore-robotics/srf-nav/blob/main/README_KO.md#뷰어-플러그인)의 웹 플러그인이다: 프로젝트 게이트웨이가 `srf_nav::viz::register_web_plugins(registry, {"slam", "navigation"})`로 더한다. `navigation`은 costmap, plan, 목표, 경유점도 그리고 지도 누르기(목표, Initialpose Estimate, 경유점)를 맡는다.
+- 내비게이션 패널(`slam`, `navigation`, `mapeditor`)과 그 RPC(`nav/*`)는 [srf-nav](https://github.com/dooboostore-robotics/srf-nav/blob/main/README_KO.md#뷰어-플러그인)의 웹 플러그인이다: 프로젝트 게이트웨이가 `srf_nav::viz::register_web_plugins(registry, {"slam", "navigation"})`로 더한다. 지도 패널(`maps`: 불러오기, 저장, 삭제, 복사)과 `map/*` RPC는 [srf-map](https://github.com/dooboostore-robotics/srf-map/blob/main/README_KO.md#뷰어-플러그인)에서 온다. `navigation`은 costmap, plan, 목표, 경유점도 그리고 지도 누르기(목표, Initialpose Estimate, 경유점)를 맡는다.
 - core는 격자만 그린다. 다른 지도 층은 그 데이터를 가진 라이브러리의 표시 플러그인이다(패널이 없어 탭도 없다): `map` — [srf-map](https://github.com/dooboostore-robotics/srf-map) (`srf_map::viz::register_web_plugins(registry, {"map"})`), `tf` — [srf-tf](https://github.com/dooboostore-robotics/srf-tf) (TF 축, URDF 로봇 모델), `odometry` — [srf-localization](https://github.com/dooboostore-robotics/srf-localization) (odom, filtered, 지나온 길), 라이다 scan은 lds03-srf의 `lds03` 패널.
 - `srf_viz_web`은 `diagnostics, apps`를 켠다. 프로젝트 게이트웨이가 라이브러리에서 `teleop`, `map` / `markers`, `tf`, `odometry`, `scheduler` …를 더한다.
 - 플러그인이 패널을 만들지 않으면 그 탭은 사라진다.
@@ -330,7 +330,7 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 | `urdfPrimitives(filter, visual)`, `urdfMeshItems(filter, visual)`, `urdfBoxes(filter)`, `urdfLinkFrames()`, `urdfLinkTransform(name)`, `urdfJointAxes()`, `urdfArmOrigin()`, `urdfWorkspace(pitch, q1)`, `armPoints()`, `isArmLink(name)`, `mat4Apply(m, p)` | URDF 정보 |
 | `urdfVisuals(transforms?)` · `urdfPosedLinks(path)` | 로봇의 겉모습: `<visual>`마다(메시나 그 모양) `[{name, transform, triangles, color}]`, base_link 좌표계 — `draw.mesh3d`로 그리거나, 플러그인의 canvas에 `../mesh3d.js`의 `drawParts(context2d, items, { camera, width, height }, { frame, color, alpha })`로 그린다. `transforms` = `Map(link → 4x4)`이면 그 link들만 거기에 그린다. `urdfPosedLinks(moveit_arm)`는 계획한 팔 자세의 link를 준다 |
 | `draw.arrow2d`, `draw.grid2d(msgOrTopic, builder, alpha)`, `draw.grid3d`, `draw.box3d`, `draw.primitive3d`, `draw.mesh3d` | `draw2d` / `draw3d`용 그리기 도우미 |
-| `fitMap()`, `toast(text)`, `settings` | 표시들의 `bounds()`에 화면 맞추기, 알림, Displays 설정 객체 |
+| `fitMap()`, `toast(text, ms, ok)`, `settings` | 표시들의 `bounds()`에 화면 맞추기, 알림 (안 된 것은 빨강, `ok`가 참이면 초록), Displays 설정 객체 |
 | `setArmTorque(on)`, `stopArm()`, `resetArm(target)`, `beep(freq, dur)` | 팔과 부저 RPC (`arm/*`, `buzzer` — 그 RPC를 등록한 프로젝트에서만 된다) |
 
 `draw3d` 안에서 `info.robot`은 지금 그리는 로봇의 표시이고, `info.drawPoints(points)`는 많은 점을 GPU(WebGL)로 그린다. `points = {key, xyz: Float32Array, color: Uint8Array, channels: 3|4, count, frame: {x, y, z, yaw}, size: [k, min, max], solid}`다. `key`는 플러그인의 버퍼마다 하나뿐인 이름이고, 점 크기는 `clamp(k / depth, min, max)` px이며, 앞의 `solid`개 뒤의 점은 흐릿하고 비치는 안개처럼 그린다. WebGL을 쓸 수 없으면 `false`를 돌려주므로 그때는 플러그인이 Canvas 2D로 그려야 한다.
@@ -372,6 +372,7 @@ int main(int argc, char** argv) {
   options.forward_topics.push_back({"battery_status", srf_engine::net::Kind::String, srf_engine::QOS_LATCHED});
 
   srf_viz::web::VizWebPluginRegistry registry;
+  srf_map::viz::register_web_plugins(registry, {"map", "maps"});          // srf-map (link srf_map::viz_web)
   srf_nav::viz::register_web_plugins(registry, {"slam", "navigation"});   // srf-nav (link srf_nav::viz_web)
   srf_teleop::viz::register_web_plugins(registry, {"teleop"});            // srf-teleop (link srf_teleop::viz_web)
   srf_viz::web::register_web_plugins(registry, {"diagnostics", "apps"});
