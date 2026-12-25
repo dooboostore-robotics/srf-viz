@@ -5,7 +5,7 @@
 지금 뷰어 셋이 어떻게 나뉘는지는 [architecture.md](architecture_KO.md), 쓰는 법은 [tui.md](tui_KO.md).
 
 srf-viz 의 **TUI (터미널)** 를 옛 CLI (Lv2_bee_Assignment tools/cli) 구조로 다시 세운 설계다. core (화면과 무관한 모델 · 표현 모델) 는 C++ 화면 누구나 쓸 수 있지만,
-**Qt · Web 은 기존 화면 (옛 Qt 창 · www/index.html) 을 그대로 쓰고** 기능은 웹을 기준으로 Qt 에 더한다 (2026-12-21 결정). 아래에서 Qt · Web 이 나오는 곳은 "같은 core 를 쓸 수 있다" 는 뜻일 뿐, 같은 화면 구조로 만든다는 뜻이 아니다.
+**Qt · Web 은 기존 화면 (옛 Qt 창 · www/index.html) 을 그대로 쓰고** 기능은 웹을 기준으로 Qt 에 더한다 (2026-12-21 결정). 터미널의 배치는 웹과 같은 세 칸 (왼쪽 목록 · 가운데 보기 탭 · 오른쪽 플러그인 탭) 이고, 아래에서 Qt · Web 이 나오는 곳은 "같은 core 를 쓸 수 있다" 는 뜻이다.
 세 화면은 같은 클래스 이름과 같은 책임을 갖고, 같은 키 규약과 같은 흐름 규약을 따른다. 그리는 방법만 다르다.
 
 모델로 삼은 것: 운영자 CLI (visualkhh/Lv2_bee_Assignment `lv2_module6/tools/cli`) 의 Component · Window · Bar · State · Dialog · View · Page · Menu · StateStore · Bus 구조.

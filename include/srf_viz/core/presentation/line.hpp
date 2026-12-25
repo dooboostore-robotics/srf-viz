@@ -21,4 +21,9 @@ struct Line {
 };
 using Lines = std::vector<Line>;
 
+// 여러 줄짜리 그래프를 줄로. 지금 값의 숫자는 바로 위의 Wave 줄에 있다. 값이 둘 미만이면 없다
+inline void graph_lines(Lines& lines, const std::vector<double>& values, Tone tone, int rows = 3) {
+  for (int row = 0; values.size() > 1 && row < rows; ++row) lines.push_back({.text = {}, .tone = tone, .figure = Graph{values, row, rows}});
+}
+
 }  // namespace srf_viz::core

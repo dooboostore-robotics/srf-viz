@@ -14,7 +14,7 @@ void MapTuiPlugin::install(tui::App& app) {
   layers_.install(app.map(), app.store(), app.frames());
   app.navigator().route("map", [&app](const core::Params&) { return std::make_unique<MapPage>(app.map()); });
   app.window().main_menu().add<tui::GoMenu>("g", tr("Map"), app.window(), [&app] { return app.navigator().make("map"); });
-  app.window().left().add<DisplaysSection>(2, app.map());
+  app.window().left().add<DisplaysSection>(0, app.map());
 }
 
 }  // namespace srf_viz::features

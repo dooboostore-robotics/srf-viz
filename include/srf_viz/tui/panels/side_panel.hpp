@@ -1,6 +1,6 @@
 #pragma once
 // 왼쪽 칸 (웹 viz 의 left aside): 접을 수 있는 묶음 (Section) 을 세로로 — "▾ Apps (2)" 머리 + 줄들. 키 규칙은 core::SectionCursor,
-// 접힘 기억은 core::FoldState (앱이 도는 동안). 플러그인이 묶음을 단다: app.window().left().add<TopicsSection>(1, …);
+// 접힘 기억은 core::FoldState (앱이 도는 동안). 플러그인이 묶음을 단다: app.window().left().add<TopicsSection>(1, …); 차례는 웹과 같다: Displays 0 · Topics 1 · Apps 2
 #include <memory>
 #include <utility>
 #include <vector>
