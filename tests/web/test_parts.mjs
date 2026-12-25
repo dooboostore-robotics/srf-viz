@@ -110,5 +110,8 @@ try {
 
   assert.equal(await evaluate('globalThis.ran ?? 0'), 0, 'a name ran as a program');
   assert.deepEqual(page.troubles, []);
+  await evaluate("(() => { try { new Function('1')(); } catch { /* swallowed, like in SWC */ } })()");  // the list above would have told
+  await sleep(200);
+  assert.ok(page.troubles.some((text) => text.includes('the script policy stopped eval')), 'nobody watches for eval');
   console.log('parts: topic window, topic list, diagnostics');
 } finally { await page.close(); await server.stop(); }
