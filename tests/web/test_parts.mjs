@@ -83,7 +83,32 @@ try {
   await evaluate('list.show(topics.slice(0, 1))');
   assert.deepEqual(await evaluate('rows()'), ['b 9.9 kind received 5']);
 
+  // <srf-diagnostics>
+  await evaluate(`(() => {
+    globalThis.view = document.createElement('srf-diagnostics');
+    globalThis.robots = [
+      { origin: 'pak#1', label: 'pak', level: 1, aggregated: true, items: [
+        { status: { name: '/Sensors', level: 1 }, label: 'Sensors', depth: 0 },
+        { status: { name: '/Sensors/lidar', level: 2, message: ${JSON.stringify(NAME)}, hardware_id: 'usb0', values: [{ key: 'rate', value: '0' }] }, label: 'lidar', depth: 1 }] },
+      { origin: '', label: '', aggregated: false, items: [{ status: { name: 'viz', level: 3 }, label: 'viz', depth: 0 }] },
+    ];
+    document.body.append(view);
+    view.show(robots);
+  })()`);
+  await sleep(300);
+  const lines = "[...view.querySelectorAll('.diag-summary, .muted, summary, .msg, .kv')].map((node) => node.textContent)";
+  const said = ['pak: WARN (agg) · Overall: no state (collected here)', 'pak', 'Sensors [WARN]', '-', 'lidar [ERROR]', NAME, 'hardware_id: usb0', 'rate = 0', 'viz [STALE]', '-'];
+  assert.deepEqual(await evaluate(lines), said);
+  assert.equal(await evaluate("view.querySelector('.diag-summary').style.color"), 'var(--warn)');
+  await evaluate("view.querySelectorAll('summary')[1].click()");
+  await sleep(200);
+  await evaluate('view.show(robots)');  // drawn again every second: what was unfolded stays so
+  assert.deepEqual(await evaluate("[...view.querySelectorAll('details')].map((node) => node.open)"), [false, true, false]);
+  assert.deepEqual(await evaluate(lines), said);
+  await evaluate('view.show([])');
+  assert.deepEqual(await evaluate(lines), ['No diagnostics', 'No diagnostics']);
+
   assert.equal(await evaluate('globalThis.ran ?? 0'), 0, 'a name ran as a program');
   assert.deepEqual(page.troubles, []);
-  console.log('parts: topic window, topic list');
+  console.log('parts: topic window, topic list, diagnostics');
 } finally { await page.close(); await server.stop(); }

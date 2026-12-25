@@ -612,6 +612,7 @@ body.hide-left #left, body.hide-left #left-resizer, body.hide-right #right, body
 .pane-toggle { padding: 2px 8px; font-size: 16px; line-height: 1; }
 .pane-toggle.off { opacity: 0.45; }
 .language { flex: none; width: auto; padding: 3px 4px; }
+srf-diagnostics { display: grid; gap: 6px; }  /* like .panel .body, in which its two boxes were */
 .diag-summary { font-weight: 600; padding: 0 0 6px; }
 
 @media (max-width: 1250px) {
