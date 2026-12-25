@@ -160,11 +160,7 @@ void DotMapPainter::polygon(std::span<const core::Point2> points, core::Color st
 void DotMapPainter::put(int col, int row, const std::string& glyph, core::Color color) {
   Cell* cell = at(col, row);
   if (cell == nullptr || cell->skip) return;
-  if (cell->solid != 0) {  // 화살표 위의 이름 · 십자선: 같은 색이라 묻힌다 — 화살표를 바탕으로 흰 글
-    cell->dots.fill(cell->over);
-    cell->wall = 0;
-    color = {255, 255, 255};
-  }
+  if (cell->solid != 0) color = {255, 255, 255};  // 화살표 위의 이름은 같은 색이라 묻힌다
   cell->glyph = glyph;
   cell->braille = cell->solid = 0;
   cell->over = color;
@@ -176,14 +172,15 @@ void DotMapPainter::dot(core::Point2 at_world, core::Color color, double radius)
   else if (x >= 0 && y >= 0) put(x / 2, y / 4, "●", color);
 }
 
-// 둥근 몸 + 앞으로 나온 막대, 속이 찬 1/4 블록. 화살표 글자는 여덟 방향뿐이고 점자는 성겨서 흩어져 보인다.
-//   이 크기 (글자 몇 칸) 에서 화살촉은 비스듬할 때 어디가 앞인지 안 보인다 — 몸에서 막대가 나온 쪽은 어느 각도든 보인다
+// 축 + 화살촉, 자리가 한가운데. 색 점마다 덮인 만큼 바탕과 섞는다 — 가장자리가 부드러워 어느 각도든 화살표로 보인다
+//   (화살표 글자는 여덟 방향뿐이고, 점자는 성겨서 흩어지고, 섞지 않은 1/4 블록은 덩어리가 된다)
 void DotMapPainter::arrow(core::Pose2 pose, double length, core::Color color) {
-  const core::Point2 c = viewport_.to_screen(pose.point());
-  const double cosine = std::cos(pose.yaw), sine = std::sin(pose.yaw), body = 0.5 * length, half = 0.14 * length, tip = 1.2 * length;
+  const core::Point2 at_dot = viewport_.to_screen(pose.point());
+  const core::Point2 c{std::floor(at_dot.x) + 0.5, std::floor(at_dot.y / 2.0) * 2.0 + 1.0};  // 색 점의 가운데로: 걸치면 축이 두 줄로 흐려진다
+  const double cosine = std::cos(pose.yaw), sine = std::sin(pose.yaw), tip = 1.3 * length;
   const auto inside = [&](double x, double y) {  // 화면 단위, 자리에서 잰 것 (아래가 +)
-    const double ahead = x * cosine - y * sine, side = x * sine + y * cosine;
-    return x * x + y * y < body * body || (ahead > 0.0 && ahead < tip && std::abs(side) < half);
+    const double ahead = (x * cosine - y * sine) / length, side = std::abs(x * sine + y * cosine) / length;
+    return ahead < 0.3 ? ahead > -1.0 && side < 0.1 : side < (1.3 - ahead) * 0.6;
   };
   const auto first = [&](double at) { return std::max(0, static_cast<int>(std::floor(at - tip))); };
   for (int y = first(c.y) / 2; y * 2 < std::min(c.y + tip, rows_ * 4.0); ++y) {
@@ -192,8 +189,15 @@ void DotMapPainter::arrow(core::Pose2 pose, double length, core::Color color) {
       if (cell.skip) continue;
       int covered = 0;  // 색 점 (1×2) 안의 32 곳 중 든 곳
       for (int i = 0; i < 32; ++i) covered += inside(x + (i % 4 + 0.5) / 4.0 - c.x, y * 2.0 + (i / 4 + 0.5) / 4.0 - c.y) ? 1 : 0;
+      if (covered == 0) continue;
+      const int q = y % 2 * 2 + x % 2;
+      core::Color part = color;
+      part.a = static_cast<std::uint8_t>(std::min(255, 255 * covered / 26));
+      auto& dot = cell.dots[static_cast<std::size_t>(q)];
+      dot = blend(dot.value_or(core::palette::kFree), part);
       if (covered < 14) continue;
-      cell.solid = static_cast<std::uint8_t>(cell.solid | 1U << (y % 2 * 2 + x % 2));
+      cell.solid = static_cast<std::uint8_t>(cell.solid | 1U << q);
+      cell.wall = static_cast<std::uint8_t>(cell.wall & ~(1U << q));
       cell.glyph.clear();
       cell.braille = 0;
       cell.over = color;
@@ -217,7 +221,9 @@ void DotMapPainter::text(core::Point2 at_world, std::string_view label, core::Co
   }
 }
 
-void DotMapPainter::crosshair(core::Color color) { put(cols_ / 2, rows_ / 2, "┼", color); }
+void DotMapPainter::crosshair(core::Color color) {
+  if (at(cols_ / 2, rows_ / 2)->solid == 0) put(cols_ / 2, rows_ / 2, "┼", color);  // 화살표 위에는 안 그린다: 그 자리는 화살표가 말한다
+}
 
 ftxui::Element DotMapPainter::element() const {
   // 16 색에서는 섞은 회색이 빈 곳과 같은 색으로 떨어진다 — 섞지 않고 모름으로
@@ -231,9 +237,10 @@ ftxui::Element DotMapPainter::element() const {
         out.glyph.clear();
         continue;
       }
-      const bool covered = cell.braille != 0 || cell.solid != 0 || !cell.glyph.empty();
+      const bool block = cell.solid != 0 && (coarse || colorless());  // 섞은 색을 못 내면 모양으로
+      const bool covered = cell.braille != 0 || block || !cell.glyph.empty();
       if (covered) {
-        out.glyph = cell.solid != 0 ? quarter_blocks(cell.solid) : cell.braille != 0 ? braille_glyph(cell.braille) : cell.glyph;
+        out.glyph = block ? quarter_blocks(cell.solid) : cell.braille != 0 ? braille_glyph(cell.braille) : cell.glyph;
         out.fg = to_color(cell.over);
       }
       if (colorless()) {

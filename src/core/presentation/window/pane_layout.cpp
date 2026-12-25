@@ -6,9 +6,10 @@ namespace srf_viz::core {
 
 PaneLayout PaneLayout::compute(int width, bool left_open, bool right_open, WindowFocus focus) {
   PaneLayout l;
+  const bool right = focus == WindowFocus::Right || focus == WindowFocus::Tabs;
   if (width < kTiny) {
     l.left = left_open && focus == WindowFocus::Left;
-    l.right = right_open && focus == WindowFocus::Right;
+    l.right = right_open && right;
     l.main = !l.left && !l.right;
   } else if (width < kNarrow) {
     l.left = left_open && focus == WindowFocus::Left;

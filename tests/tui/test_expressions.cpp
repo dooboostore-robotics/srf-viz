@@ -233,25 +233,27 @@ TEST(overlay_dots_never_hide_a_wall) {
 }
 
 TEST(arrow_shows_every_heading) {
-  // 어느 각도든: 자리는 채워져 있고, 가장 멀리 나온 쪽이 앞이다
+  // 색이 없어도 어느 각도든: 자리가 칠해져 있고 (십자선이 덮지 않는다), 넓은 화살촉은 앞에만 있다
+  ftxui::Terminal::SetColorSupport(ftxui::Terminal::Color::Palette1);
   core::Viewport view;
-  view.resize(80, 80);
+  view.resize(160, 160);
   for (int degree = 0; degree < 360; degree += 10) {
-    const double yaw = degree * M_PI / 180.0;
-    tui::DotMapPainter painter(view, 40, 20);
-    painter.arrow({0.0, 0.0, yaw}, 10.0, core::palette::kRobot);
-    const auto screen = draw(painter.element(), 40, 20);
-    CHECK(screen.PixelAt(20, 10).character != " ");
-    double x = 0.0, y = 0.0, most = 0.0;
-    for (int row = 0; row < 20; ++row) {
-      for (int col = 0; col < 40; ++col) {
-        if (screen.PixelAt(col, row).character == " ") continue;
-        const double dx = col * 2 + 1 - 40.0, dy = 40.0 - (row * 4 + 2);
-        if (std::hypot(dx, dy) > most) most = std::hypot(dx, dy), x = dx, y = dy;
-      }
-    }
-    CHECK((x * std::cos(yaw) + y * std::sin(yaw)) / most > 0.9);  // 글자 한 칸이 굵어도 25° 안
+    const double yaw = degree * M_PI / 180.0, length = 30.0;
+    tui::DotMapPainter painter(view, 80, 40);
+    painter.arrow({0.0, 0.0, yaw}, length, core::palette::kRobot);
+    painter.crosshair(core::palette::kCursor);
+    ftxui::Screen screen(80, 40);
+    ftxui::Render(screen, painter.element());
+    const auto painted = [&](double ahead, double side) {
+      const double x = 80.0 + length * (ahead * std::cos(yaw) - side * std::sin(yaw)), y = 80.0 - length * (ahead * std::sin(yaw) + side * std::cos(yaw));
+      const std::string& glyph = screen.PixelAt(static_cast<int>(x) / 2, static_cast<int>(y) / 4).character;
+      return glyph != " " && glyph != "┼";
+    };
+    CHECK(painted(0.0, 0.0));
+    CHECK(painted(0.45, 0.35) && painted(0.45, -0.35));
+    CHECK(!painted(-0.45, 0.35) && !painted(-0.45, -0.35));
   }
+  ftxui::Terminal::SetColorSupport(ftxui::Terminal::Color::TrueColor);
 }
 
 TEST(color_cell_keeps_two_colors_and_walls_exactly) {

@@ -51,7 +51,7 @@ TEST(tui_diagnostics_state_cell_opens_page_with_detail) {
   robot.publish(srf_engine::DIAGNOSTICS_TOPIC_NAME, array);
   CHECK(wait_shows(drive, "Diagnostics: 1 warnings"));
 
-  drive.press("tab");  // 상태바 → 진단 칸 → Enter
+  drive.press("tab").press("tab");  // 탭 줄 → 상태바 → 진단 칸 → Enter
   CHECK(app.window().focus() == tui::Window::Focus::States);
   drive.press("enter");
   CHECK(drive.shows("Main › Diagnostics"));

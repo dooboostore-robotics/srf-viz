@@ -16,7 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Terminal viewer: a robot, goal or waypoint on the 2D map is a solid body with a bar towards its heading, readable at any angle. It was a ● and a line of loose dots beside it.
+- Terminal viewer: `Tab` also stops at the tabs of the right column; `←` `→` move along them and open each, `Enter` goes in.
+- Terminal viewer: a robot, goal or waypoint on the 2D map is a smooth arrow at any angle: its edge is blended with the map. It was a ● and a line of loose dots beside it.
 - Terminal viewer: the 2D map is no longer stretched to twice its height, keeps every wall cell at any zoom, never shows unknown as free, and is readable without color.
 - Terminal viewer: ● and ○ no longer cover the name of the map layer beside them.
 - Terminal viewer: a two-cell letter (Korean) cut by the right edge no longer spills into the next line.

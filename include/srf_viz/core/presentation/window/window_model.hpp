@@ -2,7 +2,7 @@
 // 화면 틀의 규칙 (Presentation Model · Mediator): 세 칸 (왼쪽 토픽 · App / 가운데 큰 보기 / 오른쪽 플러그인 탭 · 패널) ·
 // 오른쪽 Page 쌓기 · 창 쌓기 · 포커스 고리 · 키 나누기 (Chain of Responsibility) · 미뤄 둔 화면/창 바꾸기 (Command 큐).
 // 화면의 Window 는 이것을 갖고 그리기와 자기 입력 바꾸기만 한다.
-//   키: 창이 떠 있으면 창 → Tab 고리 (왼쪽 → 가운데 → 오른쪽 → 상태바) → 포커스된 부품 → 오른쪽 화면의 항목 키 → 못 받은 키는 전역 키
+//   키: 창이 떠 있으면 창 → Tab 고리 (왼쪽 → 가운데 → 오른쪽 → 그 탭 줄 → 상태바) → 포커스된 부품 → 오른쪽 화면의 항목 키 → 못 받은 키는 전역 키
 //       오른쪽 칸에 쌓인 화면의 항목 키는 어느 칸에 포커스가 있든 그 항목을 바로 실행하고, 전역 탭 글자보다 먼저다 (page_key).
 //       (q 끝 · ? 도움말 · m 개요 · b 뒤로 · Esc 오른쪽으로 · [ ] 칸 접기 · < > 가운데 보기 · 플러그인 글자 = 오른쪽 탭).
 //   화면 · 창을 바꾸는 일은 키 처리가 끝난 뒤에 한다 (지금 키를 처리 중인 메뉴 항목 · 창이 그 도중에 지워지지 않게).
@@ -83,6 +83,8 @@ class WindowModel {
   // ---- 오른쪽 칸 탭 (메인 메뉴 항목 = 플러그인) ----
   // 지금 탭을 연 메인 항목 키 ("" = 개요)
   [[nodiscard]] const std::string& active_tab() const { return tab_; }
+  // 탭 줄에서 고른 탭: 화면을 여는 탭은 옮기는 대로 열려 active_tab 과 같고, 창만 여는 탭 (텔레옵) 은 Enter 를 기다린다
+  [[nodiscard]] const std::string& chosen_tab() const { return focus_ == Focus::Tabs && tab_cursor_ ? *tab_cursor_ : tab_; }
   // 그 키의 메인 항목을 연다 (어디서나 — 창 · 입력창이 떠 있으면 키가 여기 오지 않는다). 그런 항목이 없으면 false
   bool switch_tab(const Key& key) {
     for (auto* item : main_.visible_items()) {
@@ -215,6 +217,7 @@ class WindowModel {
     switch (focus_) {
       case Focus::Left: return &left_;
       case Focus::Main: return &main_component();
+      case Focus::Tabs:
       case Focus::Right: return &page().menu();
       case Focus::States: return &state_bar_;
     }
@@ -222,6 +225,7 @@ class WindowModel {
   }
   // 하단 안내: 포커스된 부품의 안내 + 칸 옮기기
   [[nodiscard]] std::string hints() const {
+    if (focus_ == Focus::Tabs) return std::string(tr("srf-viz.window_model.tabs_change_enter")) + " · " + tr("srf-viz.window_model.tab_next_side_fold_a");
     std::string text = focus_ == Focus::Right && right_folded() ? std::string(tr("srf-viz.window_model.enter_space_unfold")) : focused_component()->hints();
     if (focus_ == Focus::Right && !right_folded()) text += std::string(" · ") + tr("srf-viz.window_model.space_fold");
     return text + (text.empty() ? "" : " · ") + tr("srf-viz.window_model.tab_next_side_fold_a");
@@ -244,12 +248,15 @@ class WindowModel {
     switch (focus_) {
       case Focus::Left: used = left_.on_key(key); break;
       case Focus::Main: used = main_component().on_key(key); break;
+      case Focus::Tabs: used = tabs_key(key); break;
       case Focus::Right: used = right_key(key); break;
       case Focus::States: used = state_bar_.on_key(key); break;
     }
+    const bool on_tabs = used && focus_ == Focus::Tabs;
     if (!used) used = page_key(key);
     if (!used) global_key(key);
     apply_pending();
+    if (on_tabs) set_focus(Focus::Tabs);  // 옮겨 다니는 동안 열린 화면이 포커스를 가져가지 않게
     fix_focus();  // 포커스가 가리키던 것이 사라졌으면 (상태 칸이 숨거나 화면이 바뀌어)
   }
   // 화면 스레드에서 자주 (0.1 s): 맨 위 화면 · 창의 tick, 미뤄 둔 바꾸기
@@ -295,6 +302,31 @@ class WindowModel {
     if (!pushed) return;
     right_open_ = true;
     if (!stack_.empty()) pending_.insert(pending_.begin() + static_cast<std::ptrdiff_t>(mark), Pending{Pending::Kind::Home, nullptr, 0, {}});
+  }
+
+  // 탭 줄: ←→ 로 옮기면 그 탭이 바로 열린다. Enter · ↓ = 그 탭 안으로 (창만 여는 탭은 Enter 가 연다)
+  bool tabs_key(const Key& key) {
+    std::vector<std::string> keys{""};  // 개요
+    const auto items = main_.visible_items();
+    for (const auto* item : items) {
+      if (!item->key().empty()) keys.push_back(item->key());
+    }
+    const auto find = [&](const std::string& at) { return std::find_if(items.begin(), items.end(), [&](const auto* item) { return !at.empty() && item->key() == at; }); };
+    if (key == "left" || key == "right") {
+      const auto at = std::find(keys.begin(), keys.end(), chosen_tab());
+      const std::size_t i = at == keys.end() ? 0 : static_cast<std::size_t>(at - keys.begin());
+      const std::string next = keys[(i + (key == "right" ? 1 : keys.size() - 1)) % keys.size()];
+      const auto item = find(next);
+      if (next.empty()) home();
+      else if ((*item)->opens_page() && (*item)->enabled()) activate_main(**item);
+      tab_cursor_ = next;
+      return true;
+    }
+    if (key != "enter" && key != "down") return false;
+    const auto item = find(chosen_tab());
+    if (key == "enter" && item != items.end() && chosen_tab() != tab_) activate_main(**item);
+    else set_focus(Focus::Right);
+    return true;
   }
 
   bool right_key(const Key& key) {
@@ -384,7 +416,11 @@ class WindowModel {
     std::vector<Focus> out;
     if (left_open_ && left_.focusable()) out.push_back(Focus::Left);
     if (main_component().focusable() || !right_open_) out.push_back(Focus::Main);
-    if (right_open_) out.push_back(Focus::Right);
+    if (right_open_) {
+      out.push_back(Focus::Right);
+      const auto items = main_.visible_items();
+      if (std::any_of(items.begin(), items.end(), [](const auto* item) { return !item->key().empty(); })) out.push_back(Focus::Tabs);
+    }
     if (state_bar_.focusable()) out.push_back(Focus::States);
     return out;
   }
@@ -401,11 +437,12 @@ class WindowModel {
     const int n = static_cast<int>(list.size());
     const int i = it == list.end() ? 0 : static_cast<int>(it - list.begin());
     focus_ = list[static_cast<std::size_t>(((i + step) % n + n) % n)];
+    tab_cursor_.reset();
   }
 
   void show_help() {
     const Component* c = focused_component();
-    open(frontend_.pager(tr("srf-viz.window_model.help"), key_help(frontend_.help_extra, c != nullptr ? c->hints() : std::string())));
+    open(frontend_.pager(tr("srf-viz.window_model.help"), key_help(frontend_.help_extra, focus_ == Focus::Tabs ? std::string(tr("srf-viz.window_model.tabs_change_enter")) : c != nullptr ? c->hints() : std::string())));
   }
 
   [[nodiscard]] bool alive(const Page* page) const {
@@ -440,6 +477,7 @@ class WindowModel {
     else if (!alive(view_)) view_ = topmost_view();
     focus_ = top.focus_main_on_enter() && main_component().focusable() ? Focus::Main : Focus::Right;
     if (focus_ == Focus::Right && !right_open_) focus_ = Focus::Main;
+    tab_cursor_.reset();
     top.on_enter();
   }
 
@@ -491,6 +529,7 @@ class WindowModel {
   std::vector<Pending> pending_;  // 키 처리 뒤에 할 화면 · 창 바꾸기 (Command 큐)
   Focus focus_ = Focus::Right;
   std::string tab_;      // 오른쪽 탭 = 쌓인 첫 화면을 연 메인 항목 키
+  std::optional<std::string> tab_cursor_;  // 탭 줄에서 고른 탭 (없으면 tab_)
   Page* view_ = nullptr;  // 가운데 큰 보기 (nullptr = 지도)
   std::vector<Page*> closed_;  // 닫은 보기 (Ctrl+W) — 쌓인 화면만
   mutable bool map_closed_ = false;  // 지도 보기도 닫을 수 있다 (남은 보기가 없으면 다시 연다)

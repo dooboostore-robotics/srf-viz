@@ -224,6 +224,8 @@ struct FakeItem {
   [[nodiscard]] const std::string& key() const { return k; }
   [[nodiscard]] bool enabled() const { return ok; }
   [[nodiscard]] std::string label() const { return "항목"; }
+  bool page = true;
+  [[nodiscard]] bool opens_page() const { return page; }
   void activate() {
     ++runs;
     if (action) action();
@@ -367,6 +369,32 @@ TEST(presentation_window_dialog_first_then_ring_then_focused) {
   f.model.set_focus(WindowFocus::Left);
   f.key("r");
   CHECK(f.follow == 1 && f.left.got.back() == "r");
+}
+
+TEST(presentation_window_tabs_of_the_right_side_by_arrows) {
+  WindowFixture f;
+  FakeItem map{"g"}, log{"l"}, teleop{"t"};
+  map.action = [&] { f.model.push(std::make_unique<FakePage>("지도", true)); };  // 가운데로 포커스를 가져가는 화면
+  log.action = [&] { f.model.push(std::make_unique<FakePage>("로그")); };
+  teleop.page = false;  // 창만 여는 탭
+  f.main.items = {&map, &log, &teleop};
+  f.key("tab");
+  CHECK(f.model.focus() == WindowFocus::Tabs && f.model.chosen_tab().empty());
+  f.key("right");  // 옮기는 대로 열리고 포커스는 탭 줄에 남는다
+  CHECK(f.model.active_tab() == "g" && f.model.focus() == WindowFocus::Tabs);
+  f.key("right");
+  CHECK(f.model.active_tab() == "l" && f.model.depth() == 1 && f.model.focus() == WindowFocus::Tabs);
+  f.key("right");  // 창만 여는 탭은 고르기만 — Enter 가 연다
+  CHECK(f.model.chosen_tab() == "t" && f.model.active_tab() == "l" && teleop.runs == 0);
+  f.key("enter");
+  CHECK(teleop.runs == 1);
+  f.key("right");  // 한 바퀴: 개요
+  CHECK(f.model.chosen_tab().empty() && f.model.depth() == 0 && f.model.focus() == WindowFocus::Tabs);
+  f.key("left");
+  f.key("left");
+  CHECK(f.model.active_tab() == "l");
+  f.key("enter");  // 안으로
+  CHECK(f.model.focus() == WindowFocus::Right && f.model.active_tab() == "l");
 }
 
 TEST(presentation_window_menu_enter_disabled_help_quit_and_hints) {

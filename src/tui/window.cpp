@@ -58,12 +58,12 @@ Elements Window::tab_rows(int width) const {
     std::string label;
     bool active;
   };
-  std::vector<Tab> tabs = {{std::string("m ") + tr("srf-viz.window.overview"), model_.depth() == 0}};
+  std::vector<Tab> tabs = {{std::string("m ") + tr("srf-viz.window.overview"), model_.chosen_tab().empty()}};
   for (const MenuItem* item : main_menu_->visible_items()) {
     if (item->key().empty()) continue;
-    tabs.push_back({item->key() + " " + short_label(item->label()), model_.depth() > 0 && item->key() == model_.active_tab()});
+    tabs.push_back({item->key() + " " + short_label(item->label()), item->key() == model_.chosen_tab()});
   }
-  const bool focused = model_.focused(Focus::Right);
+  const bool focused = model_.focused(Focus::Tabs);
   Elements rows;
   Elements line;
   int used = 0;

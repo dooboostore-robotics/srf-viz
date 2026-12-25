@@ -89,7 +89,7 @@ One map page serves many uses **through tools and callbacks** (view · goal · i
 
 | Where | Keys |
 |---|---|
-| Anywhere | `Tab` / `Shift+Tab` focus ring (left → centre → right → state bar) · a plugin letter = its tab on the right · `m` overview · `b` back · `[` / `]` fold the left / right column · `<` / `>` change the centre view · `Ctrl+W` / `Ctrl+T` close / reopen a view · `r` follow the robot · `t` pick the target · `Ctrl+L` redraw everything · `?` help · `q` quit |
+| Anywhere | `Tab` / `Shift+Tab` focus ring (left → centre → right → its tabs → state bar; on the tabs `←` `→` open the next one, `Enter` goes in) · a plugin letter = its tab on the right · `m` overview · `b` back · `[` / `]` fold the left / right column · `<` / `>` change the centre view · `Ctrl+W` / `Ctrl+T` close / reopen a view · `r` follow the robot · `t` pick the target · `Ctrl+L` redraw everything · `?` help · `q` quit |
 | Left | `↑↓` move · `Enter` open (on a group header: fold and unfold) · `Esc` to the right |
 | Right (menu) | `↑↓` move · `Enter` run · item key (number · letter) · `Space` fold a panel · `Esc` / `←` / `b` back |
 | Centre part | The part gets the key first (e.g. map: ↑↓←→ pan · +/- zoom · f fit · numbers toggle overlays · Enter mark). Of the keys it does not take, Esc goes to the right |

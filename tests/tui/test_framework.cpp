@@ -185,7 +185,7 @@ TEST(tui_state_bar_focus_and_activate) {
   Fixture f;
   int opened = 0;
   f.app.window().state_bar().add<TextState>(1, [] { return std::string("진단 OK(3)"); }, [] { return core::Tone::Good; }, [&] { ++opened; });
-  f.drive.press("tab");
+  f.drive.press("tab").press("tab");  // 탭 줄 → 상태바
   CHECK(f.app.window().focus() == Window::Focus::States);
   f.drive.press("enter");
   CHECK(opened == 1);
