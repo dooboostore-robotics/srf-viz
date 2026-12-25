@@ -21,7 +21,7 @@ const MODULES = new Map([
   ...['attitude', 'fill_choice', 'time_chart', 'topic_picker', 'util'].map((name) => ['plugin-parts/' + name, 'plugins/' + name]),
   ...['apps', 'diagnostics'].map((name) => ['plugins/' + name, 'plugins/' + name]),
 ]);
-const addressOf = (file) => MODULES.get(relative(src, file).replaceAll('\\', '/').replace(/\.[jt]s$/, ''));
+const addressOf = (file) => MODULES.get(relative(src, file).replaceAll('\\', '/').replace(/\.ts$/, ''));
 
 const resolver = {
   name: 'srf-viz',
@@ -50,7 +50,7 @@ cpSync(assets, out, { recursive: true, filter: (from) => !from.endsWith('.DS_Sto
 writeFileSync(join(out, 'index.html'), readFileSync(join(src, 'index.html'), 'utf8').replace('</head>', '    <script type="module" src="/app.js"></script>\n</head>'));
 await esbuild.build({
   absWorkingDir: here,
-  entryPoints: [['index', 'app'], ...MODULES].map(([source, name]) => ({ in: join(src, source), out: name })),
+  entryPoints: [['index', 'app'], ...MODULES].map(([source, name]) => ({ in: join(src, source + '.ts'), out: name })),
   outdir: out,
   bundle: true, format: 'esm', target: 'es2022', charset: 'utf8', legalComments: 'none', minify: true,
   tsconfigRaw: { compilerOptions: { experimentalDecorators: true, useDefineForClassFields: false } },

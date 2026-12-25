@@ -48,18 +48,57 @@ const STYLE = `
 .apps-hint { color: var(--muted); font-size: 12px; margin-top: 10px; line-height: 1.5; }
 `;
 
-const human = (bytes) => {
+// srf/apps 에 실려 오는 것 (srf-engine 의 net_peer.cpp)
+interface Link { dir: 'in' | 'out'; id: string; app: string; endpoint: string; rtt_ms: number; tx_rate: number; rx_rate: number; tx_bytes: number; rx_bytes: number; dropped: number; queued: number; queued_bytes: number }
+interface AppId { app: string; id: string }
+interface AppInfo extends AppId {
+  protocol: number;
+  listen?: number;
+  servers?: string[];
+  authenticated?: boolean;
+  relay?: boolean;
+  relay_filter?: string[];
+  links?: Link[];
+  clocks?: { id: string; text: string; off?: boolean }[];
+}
+// srf/apps/<id> 의 답
+interface AppDetail extends AppInfo { publishes?: string[]; subscribes?: string[]; services?: string[] }
+interface Discovered { port?: number; self?: string; self_id?: string; apps?: { name: string; host: string; port: number; auth?: boolean }[] }
+
+// 화면의 host 가운데 여기서 쓰는 것
+interface AppsHost {
+  addView(options: { id: string; title: string; robots: 'none' }): { panel: HTMLElement };
+  addSceneView(options: { mode: SceneMode }): unknown;
+  view(id: string): { open(): void } | null;
+  onTopic(name: 'srf/apps', callback: (message: { data: string }) => void, options: { allOrigins: boolean }): unknown;
+  rpc(method: 'apps/discover', params: { seconds: number }, timeoutMs?: number): Promise<Discovered | undefined>;
+  rpc(method: 'apps/detail', params: { id: string }): Promise<AppDetail>;
+  toast(text: string): void;
+  reference(): string;
+  setFocusRobot(origin: string): void;
+  robots(): { origin: string; visible: boolean }[];
+  robotLabel(origin: string): string;
+  setRobotVisible(origin: string, on: boolean): void;
+  setRobotLinks(links: Map<string, { rtt_ms: number | undefined }>): void;
+  targetsText(): string;
+  isTarget(origin: string): boolean;
+  setTarget(origin: string, on: boolean): void;
+}
+type SceneMode = 'map' | '3d';
+const SCENES: SceneMode[] = ['map', '3d'];
+
+const human = (bytes: number) => {
   const units = ['B', 'K', 'M', 'G'];
   let value = Number(bytes) || 0;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
   return unit ? `${value.toFixed(1)}${units[unit]}` : `${Math.round(value)}${units[unit]}`;
 };
-const ms = (value) => (value < 0 || value === undefined ? 'rtt -' : value < 10 ? `${value.toFixed(1)}ms` : `${Math.round(value)}ms`);
-const originOf = (info) => `${info.app}#${info.id}`;  // 게이트웨이의 꼬리표 (이름#id 16 자리)
+const ms = (value?: number) => (value === undefined || value < 0 ? 'rtt -' : value < 10 ? `${value.toFixed(1)}ms` : `${Math.round(value)}ms`);
+const originOf = (info: AppId) => `${info.app}#${info.id}`;  // 게이트웨이의 꼬리표 (이름#id 16 자리)
 
 // 최근 값들의 작은 선 그래프 (SVG)
-function spark(values, color) {
+function spark(values: number[], color: string) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('width', '60');
   svg.setAttribute('height', '16');
@@ -76,7 +115,7 @@ function spark(values, color) {
   return svg;
 }
 
-export function init(host) {
+export function init(host: AppsHost) {
   const view = host.addView({ id: 'apps', title: tr('Apps'), robots: 'none' });  // 모든 App 을 함께 본다
   const style = document.createElement('style');
   style.textContent = STYLE;
@@ -95,9 +134,9 @@ export function init(host) {
 
   // ---- 뷰: 코어 2D · 3D 가 없으면 (멀티 로봇 ws) "2D 맵" · "3D 맵" 하나씩 — 헤더에서 고른 대상들을 그린다 (로봇마다 따로 여는 뷰는 없다) ----
   const builtin = !!host.view('map');
-  if (!builtin) for (const mode of ['map', '3d']) host.addSceneView({ mode });
+  if (!builtin) for (const mode of SCENES) host.addSceneView({ mode });
   // 카드의 2D / 3D: 그 로봇을 기준 ★ (대상에도) 으로 하고 맵 탭을 연다
-  const openView = (origin, mode) => {
+  const openView = (origin: string, mode: SceneMode) => {
     host.setFocusRobot(origin);
     host.view(builtin ? mode : `${mode}@*`)?.open();
   };
@@ -131,22 +170,22 @@ export function init(host) {
       }));
       host.toast(tr('Found on the network: %s · not connected: %s', others.length, missing.length));
     } catch (error) {
-      host.toast(`${tr('Find apps')}: ${error.message}`);
+      host.toast(`${tr('Find apps')}: ${(error as Error).message}`);
     } finally {
       findButton.disabled = false;
       findButton.textContent = tr('Find apps');
     }
   });
-  if (!builtin) for (const mode of ['map', '3d']) button(bar, mode === '3d' ? tr('Open the 3D map') : tr('Open the 2D map'), () => host.view(`${mode}@*`)?.open());
+  if (!builtin) for (const mode of SCENES) button(bar, mode === '3d' ? tr('Open the 3D map') : tr('Open the 2D map'), () => host.view(`${mode}@*`)?.open());
   bar.append(summary);
 
-  const apps = new Map();     // id → { info, at }
-  const history = new Map();  // "자식|부모" (붙인 쪽 | 받은 쪽) → [{ rtt, tx, rx, dropped }]
-  const details = new Map();  // id → srf/apps/<id> 응답
-  let selected = null;
+  const apps = new Map<string, { info: AppInfo; at: number }>();     // id → { info, at }
+  const history = new Map<string, { rtt: number; tx: number; rx: number; dropped: number }[]>();  // "자식|부모" (붙인 쪽 | 받은 쪽) → [{ rtt, tx, rx, dropped }]
+  const details = new Map<string, AppDetail>();  // id → srf/apps/<id> 응답
+  let selected: string | null = null;
 
   host.onTopic('srf/apps', (message) => {
-    let info;
+    let info: AppInfo | undefined;
     try { info = JSON.parse(message.data); } catch { return; }
     if (!info?.id) return;
     apps.set(info.id, { info, at: Date.now() });
@@ -160,7 +199,7 @@ export function init(host) {
     }
   }, { allOrigins: true });  // 앱마다 자기 것을 낸다 — 보는 로봇과 상관없이 다 받는다
 
-  function linkStats(link, key) {
+  function linkStats(link: Link, key: string) {
     const stats = element('span', 'stats');
     const list = history.get(key) || [];
     const rtt = element('span', '', ms(link.rtt_ms));
@@ -175,11 +214,11 @@ export function init(host) {
   }
 
   // 카드 하나 = App 하나 (srf/apps 를 들은 것). 안 들리면 그 자리에 멈춘 채 점점 흐려지다 FORGET_MS 에 사라진다
-  const cardEls = new Map();  // id → 카드 요소 (다시 그려도 자리 · 누른 상태가 그대로)
+  const cardEls = new Map<string, HTMLElement>();  // id → 카드 요소 (다시 그려도 자리 · 누른 상태가 그대로)
   let pressing = false;  // 누르는 동안 다시 그리지 않는다 (버튼이 바뀌어 누름이 사라지지 않게)
   grid.addEventListener('pointerdown', () => { pressing = true; });
   window.addEventListener('pointerup', () => { pressing = false; });
-  const short = (info) => host.robotLabel(originOf(info));
+  const short = (info: AppId) => host.robotLabel(originOf(info));
   function renderCards() {
     if (pressing) return;
     const now = Date.now();
@@ -194,7 +233,7 @@ export function init(host) {
     }
     const focus = host.reference();
     const known = new Set(host.robots().map((app) => app.origin));  // 이 viz 가 메시지를 받은 App (고를 수 있다)
-    const isRobot = (info) => known.has(originOf(info));
+    const isRobot = (info: AppId) => known.has(originOf(info));
     const robotEntries = [...apps.values()].filter(({ info }) => isRobot(info));
     const stale = [...apps.values()].filter((entry) => now - entry.at > STALE_MS).length;
     summary.textContent = apps.size
@@ -205,9 +244,7 @@ export function init(host) {
       const rtts = (info.links || []).map((link) => link.rtt_ms).filter((value) => value >= 0);
       return [originOf(info), { rtt_ms: rtts.length ? Math.min(...rtts) : undefined }];
     })));
-    const ids = [...apps.keys()].sort((a, b) => short(apps.get(a).info).localeCompare(short(apps.get(b).info)));
-    for (const id of ids) {
-      const { info, at } = apps.get(id);
+    for (const [id, { info, at }] of [...apps].sort(([, a], [, b]) => short(a.info).localeCompare(short(b.info)))) {
       let card = cardEls.get(id);
       if (!card) {
         card = element('div', 'apps-card');
@@ -283,7 +320,7 @@ export function init(host) {
   }
 
   // 누른 App 의 자세한 몫. ! 를 가리려면 다른 App 들 것도 필요하다 — 고를 때마다 모두 다시 받는다
-  async function select(id) {
+  async function select(id: string) {
     selected = selected === id ? null : id;  // 같은 카드를 다시 누르면 닫는다 — 카드만 넓게 (대시보드)
     root.classList.toggle('with-detail', selected !== null);
     renderCards();
@@ -292,7 +329,7 @@ export function init(host) {
     await refreshDetail(id);
   }
 
-  async function refreshDetail(id) {
+  async function refreshDetail(id: string) {
     await Promise.all([...apps.keys()].map((appId) => host.rpc('apps/detail', { id: appId })
       .then((json) => details.set(appId, json)).catch(() => details.delete(appId))));
     if (selected === id) renderDetail();
@@ -300,14 +337,14 @@ export function init(host) {
 
   function renderDetail() {
     detail.replaceChildren();
-    const info = details.get(selected);
+    const info = selected === null ? undefined : details.get(selected);
     if (!info) {
       detail.append(element('div', 'apps-summary', selected ? tr('No answer (disconnected)') : tr('Click an app for its topics and services (click again to close)')));
       return;
     }
     const others = [...details.entries()].filter(([id]) => id !== selected).map(([, json]) => json);
     detail.append(element('div', 'apps-summary', [short(info), tr('protocol %s', info.protocol), info.authenticated ? tr('only listed apps') : tr('open to anyone'), ...(info.servers?.length ? [tr('connects to %s', info.servers.join(', '))] : [])].join(' · ')));
-    const section = (title, items, mark) => {
+    const section = (title: string, items: string[], mark: (name: string) => string[]) => {
       detail.append(element('h3', '', `${title} (${items.length})`));
       for (const name of items) {
         const who = mark(name);

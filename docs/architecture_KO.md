@@ -28,7 +28,7 @@ flowchart LR
 | 웹 페이지 | `artifacts/web/src` | 로봇마다 값을 갖고, 2D · 3D를 그리고, 플러그인에 `host` API를 준다 |
 | Qt 뷰어 | `src/qt`: `Viz`, `VizWindow`, `VizModel`, `MapView2D`, `SceneView` | `VizModel`이 구독해서 마지막 값을 갖고, 화면들이 그것을 그린다 |
 | 터미널 뷰어 | `src/tui`: `App`, `Window`, `Page` | core의 저장소와 모델이 가진 것을 FTXUI로 그린다 |
-| 패널 | `src/{qt,web,tui}/plugins/<name>`, `artifacts/web/src/plugins/<name>.js` | srf-viz에 딸려 오는 패널 |
+| 패널 | `src/{qt,web,tui}/plugins/<name>`, `artifacts/web/src/plugins/<name>.ts` | srf-viz에 딸려 오는 패널 |
 
 ### 셋이 함께 쓰는 것
 
