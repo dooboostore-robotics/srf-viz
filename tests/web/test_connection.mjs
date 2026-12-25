@@ -57,14 +57,14 @@ try {
   // a large one in parts, another between them. A part that is not the next one ends it
   const big = "globalThis.whole = new Uint8Array(frame('words\\0pak#12ab34', 'x'.repeat(1000))); globalThis.cut = (from, to, number) => part(number, from, whole.length, whole.subarray(from, to));";
   await evaluate(big + "last().say(cut(0, 400, 1)); 0");
-  assert.equal(await evaluate("host.receivingText('words')"), 'to the screen: 39 %');
+  assert.equal(await evaluate("host.receivingText('words').in.en"), 'to the screen: 39 %');
   assert.equal(await evaluate("host.receivingText('words', 'other#1') + host.receivingText('else')"), '');
   await evaluate("last().say(frame('other', 'small')); last().say(cut(400, 1000, 1)); last().say(cut(1000, whole.length, 1)); 0");
   assert.deepEqual(await evaluate("[heard.splice(0).map(([text]) => text.length), host.receivingText('words')]"), [[1000], '']);
   await evaluate("last().say(cut(0, 400, 2)); last().say(cut(600, whole.length, 2)); last().say(frame('words\\0pak#12ab34', 'anew')); last().say(cut(400, whole.length, 2)); 0");
   assert.deepEqual(await evaluate("[heard.splice(0), host.receivingText('words')]"), [[['anew', 'pak#12ab34']], '']);
   await evaluate("last().say({ type: 'incoming', items: [{ topic: 'words', origin: 'pak#12ab34', part: 0.5 }] }); 0");
-  assert.equal(await evaluate("host.receivingText('words', 'pak#12ab34')"), 'from the robot: 50 %');
+  assert.equal(await evaluate("host.receivingText('words', 'pak#12ab34').in.en"), 'from the robot: 50 %');
   await evaluate("last().say({ type: 'incoming', items: [] }); 0");
 
   // topics listened to only while somebody wants them

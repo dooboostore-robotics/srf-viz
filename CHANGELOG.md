@@ -9,13 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- The three viewers speak English and Korean. Qt and terminal: `--lang en|ko`, else the system language. Web: `?lang=`, else the browser's language, with an `EN`/`KO` select box at the top right. Plugins: `tr` from `/i18n.js`, `QObject::tr` in Qt, `srf_viz::i18n::tr` elsewhere, keys in the source and the texts in the repository's `artifacts/lang/`, one file per language ([how](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/translations.md)).
+- The three viewers speak English and Korean. Qt and terminal: `--lang en|ko`, else the system language. Web: `?lang=`, else the browser's language, with an `EN`/`KO` select box at the top right. The page changes it at once, without loading again: `t('key')` and `say(node, text)` from `/i18n.js` put every language on the page and CSS shows one, a plugin hears of it with `host.app.observeMessage('viz:lang-changed')`; `tr` is only for a canvas and `confirm()`. Plugins: `t` from `/i18n.js`, `QObject::tr` in Qt, `srf_viz::i18n::tr` elsewhere, keys in the source and the texts in the repository's `artifacts/lang/`, one file per language ([how](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/translations.md)).
 
 - Web viewer: a script policy (only the gateway's own `.js` files run), and a test in a real Chrome of what plugins rely on ([docs](docs/web.md)).
 - Terminal viewer: a graph of the last minute under the numbers of a topic and of an App link, when the window is tall enough. Drawing parts for the next screens (big numbers, charts, radar, filter list, route map, ...) in `tui/painter` and `tui/views` ([list](docs/tui-expressions.md)).
 
 ### Fixed
 
+- Terminal viewer: a robot, goal or waypoint on the 2D map is a solid body with a bar towards its heading, readable at any angle. It was a ● and a line of loose dots beside it.
 - Terminal viewer: the 2D map is no longer stretched to twice its height, keeps every wall cell at any zoom, never shows unknown as free, and is readable without color.
 - Terminal viewer: ● and ○ no longer cover the name of the map layer beside them.
 - Terminal viewer: a two-cell letter (Korean) cut by the right edge no longer spills into the next line.
@@ -27,7 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Web viewer, what plugins get: `host.urlState` and `/url_state.js` are gone, `host.router` is the router of SWC (`getSearchParams().getAll(name)`, `replaceUpsertSearchParam({ name: [values] })`). Old links still open the same view.
 - Web viewer, what plugins get: everything attached is an App, so the names say so. `host.robots` → `apps`, `robotLabel` → `appLabel`, `setFocusRobot` → `setReference`, `setRobotVisible` → `setAppVisible`, `setRobotLinks` → `setAppLinks`, `setViewRobotExtra` → `setViewAppExtra`, `drawingRobot` → `drawingApp`; `focusRobot` is gone (`reference`). `addView({robots})` → `apps`, `addPanel(…, {allRobots})` → `allApps`, `info.robot` in `draw3d` → `info.app`. Events: `robot-focus` → `app-reference`, `robot-targets` → `app-targets`, `robot-offline` → `app-offline`. The old names do not work any more.
 - The panels that ship with srf-viz stand in the viewer they belong to: `src/qt/plugins`, `src/web/plugins`, `src/tui/plugins` and `artifacts/web/src/plugins` (were `plugins/` and `features/`). A project's terminal viewer includes `srf_viz/tui/plugins/default_tui_plugins.hpp` (was `features/default_tui_plugins.hpp`). The targets `srf_viz::apps` and `srf_viz::diagnostics` are part of `srf_viz::qt_plugins`.
-- Web viewer: the page is made in `artifacts/web` (`src` in TypeScript, starting at `index.html` and `index.ts`; `assets`) and the viewer serves `artifacts/web/dist`; `www/` and `web/` are gone. Its components write both languages side by side, `t('Fit', '맞춤')`, and CSS shows one; plugins keep `tr`. The addresses that plugins import (`/i18n.js`, `/mesh3d.js`, `/plugins/util.js`, …) are the same.
+- Web viewer: the page is made in `artifacts/web` (`src` in TypeScript, starting at `index.html` and `index.ts`; `assets`) and the viewer serves `artifacts/web/dist`; `www/` and `web/` are gone.  The addresses that plugins import (`/i18n.js`, `/mesh3d.js`, `/plugins/util.js`, …) are the same.
 - Saved maps have a panel of their own, **Map** (id `maps`, from srf-map); the Qt default panels are `slam,maps,navigation,resources`.
 - Web plugins: `host.toast(text, ms, true)` is green (done, notice); without it a toast stays red (failure).
 - Terminal viewer: the left column is in the order of the web viewer: Displays, Topics, Apps.

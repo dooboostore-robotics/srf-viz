@@ -11,6 +11,7 @@ const NAMES = new URL('./host_names.json', import.meta.url), WWW = new URL('../.
 
 // The probe is an ordinary plugin
 const PROBE = `
+import { say, t } from '../i18n.js';
 export function init(host) {
   const seen = globalThis.probe = { events: [] };
   const names = (object, front = '') => Object.keys(object).flatMap((key) => [front + key, ...(key === 'draw' ? names(object[key], 'draw.') : [])]);
@@ -24,6 +25,10 @@ export function init(host) {
   seen.row = value instanceof HTMLElement && value.className === 'value' && value.textContent === 'right' && value.parentElement.matches('.field') && value.parentElement.parentElement === body;
   const view = host.addView({ id: 'probe', title: 'Probe' });
   seen.view = view.panel instanceof HTMLElement && view.panel.isConnected && view.panel.className === 'view-panel' && host.view('probe') === view;
+  const grid = t('srf-viz.common.grid');
+  seen.said = say(say(body.appendChild(document.createElement('p')), t((tr) => tr(grid) + ' <b>')), grid, 'title');
+  seen.option = say(body.appendChild(document.createElement('select')).appendChild(new Option()), grid);
+  host.app.observeMessage('viz:lang-changed').subscribe(({ data }) => { seen.heard = data; });
   seen.active = () => view.panel.classList.contains('active');
 
   // the look that plugins take from style.css: the class changes the element
@@ -40,7 +45,7 @@ try {
   const manifest = await (await fetch(server.url + 'plugins.json')).json();
   page = await open(server.url + '?debug', { files: { '/plugins.json': JSON.stringify([...manifest, { name: 'probe', title: 'Probe', module: '/plugins/probe_test.js' }]), '/plugins/probe_test.js': PROBE } });
   for (let i = 0; i < 100 && !await page.evaluate('Boolean(globalThis.probe && globalThis.srfViz?.host.plugin("probe"))'); ++i) await sleep(100);
-  const { names, router, panel, row, view, looks } = await page.evaluate('(({ active, ...rest }) => rest)(probe)');
+  const { names, router, panel, row, view, looks } = await page.evaluate('(({ active, said, option, ...rest }) => rest)(probe)');
 
   if (process.argv.includes('--write')) writeFileSync(NAMES, JSON.stringify(names, null, 1) + '\n');
   assert.deepEqual(JSON.parse(readFileSync(NAMES, 'utf8')).filter((name) => !names.includes(name)), [], 'names that went away from the host object');
@@ -74,9 +79,18 @@ try {
   assert.ok(!(await page.evaluate("localStorage.getItem('srf.view')")).includes('abc'));
   await go('/');
   assert.deepEqual([await params('lang'), await params('view'), await params('off.pak')], [['ko'], ['probe'], ['scan', 'map']]);
-  await page.evaluate("const list = document.querySelector('#language'); list.value = 'en'; list.dispatchEvent(new Event('change', { bubbles: true }))");
-  await sleep(2500);
-  assert.equal(await page.evaluate('document.documentElement.lang'), 'en');
+// another language: at once, the page is not loaded again. Texts, a title and an option of a plugin, and the message for the rest
+  const seen = () => page.evaluate("[[...probe.said.children].filter((one) => getComputedStyle(one).display !== 'none').map((one) => one.textContent).join('|'), probe.said.title, probe.option.textContent, probe.heard]");
+  const language = (to) => page.evaluate(`globalThis.same = true; { const list = document.querySelector('#language'); list.value = '${to}'; list.dispatchEvent(new Event('change', { bubbles: true })); }`);
+  await language('en');
+  await sleep(300);
+  assert.deepEqual(await seen(), ['Grid <b>', 'Grid', 'Grid', 'en']);
+  await language('ko');
+  await sleep(300);
+  assert.deepEqual(await seen(), ['격자 <b>', '격자', '격자', 'ko']);
+  await language('en');
+  await sleep(300);
+  assert.equal(await page.evaluate("globalThis.same && document.documentElement.lang"), 'en');
 
   await page.evaluate('probe.events.length = 0');
   await server.stop();

@@ -1,8 +1,7 @@
 // <srf-app-header>: the line at the top (what we are connected to, targets, language, folding the sides)
 import { attribute, elementDefine, eventChange, onConnectedBody, property, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED, type VizAppBody } from '../VizAppBody.ts';
-import { languages, tr, type Lang } from '../utils/i18n.ts';
-import { t } from './shared.ts';
+import { languages, t, tr, type Lang } from '../utils/i18n.ts';
 
 export default (w: Window) => {
   const tagName = 'srf-app-header';

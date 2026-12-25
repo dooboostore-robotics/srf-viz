@@ -1,7 +1,7 @@
 // <srf-diagnostics>: the state of every App, and its items to unfold (plugins/diagnostics collects them)
-import { createElement, elementDefine, onConnectedAfter, onConnectedBody, replaceChildren, updateStyle } from '@dooboostore/simple-web-component';
-import { inEach, line, tText } from './shared.ts';
-import { textIn, type Lang } from '../utils/i18n.ts';
+import { createElement, elementDefine, innerHtml, onConnectedAfter, onConnectedBody, replaceChildren, updateStyle } from '@dooboostore/simple-web-component';
+import { t, type Tr } from '../utils/i18n.ts';
+import { line } from './shared.ts';
 
 export interface DiagnosticStatus { name: string; level: number; message?: string; hardware_id?: string; values?: { key: string; value: string }[] }
 export interface AppDiagnostics {
@@ -42,24 +42,24 @@ export default (w: Window) => {
 
     /** also when it was shown before there was a body */
     @onConnectedAfter
-    @replaceChildren('.diag-summary', { valueKey: 'summary' })
+    @innerHtml('.diag-summary', { valueKey: 'summary' })
     @updateStyle('.diag-summary', { valueKey: 'style' })
     @replaceChildren('.diag-list', { valueKey: 'lines' })
     draw() {
       const { apps } = this;
       if (!apps) return undefined;
-      const nothing = () => tText('srf-viz.diagnostics.no_diagnostics');
-      const summary = (lang: Lang) => apps.map(({ label, level, aggregated }) =>
-        `${label || textIn(lang, 'srf-viz.diagnostics.overall')}: ${level === undefined ? textIn(lang, 'srf-viz.diagnostics.no_state') : nameOf(level)} (${aggregated ? 'agg' : textIn(lang, 'srf-viz.common.collected_here')})`).join(' · ');
+      const nothing = t('srf-viz.diagnostics.no_diagnostics');
+      const summary = (tr: Tr) => apps.map(({ label, level, aggregated }) =>
+        `${label || tr('srf-viz.diagnostics.overall')}: ${level === undefined ? tr('srf-viz.diagnostics.no_state') : nameOf(level)} (${aggregated ? 'agg' : tr('srf-viz.common.collected_here')})`).join(' · ');
       const worst = Math.max(-1, ...apps.map((app) => app.level ?? -1));
       const lines = apps.flatMap(({ origin, label, items }) => [
         ...(origin ? [line('muted', label)] : []),
         ...items.map((item) => this.item(item, `${origin} ${item.status.name || item.label}`)),
       ]);
       return {
-        summary: apps.length ? inEach(summary) : nothing(),
+        summary: String(apps.length ? t(summary) : nothing),
         style: { color: worst < 0 ? 'var(--muted)' : colorOf(worst) },
-        lines: lines.length ? lines : [line('muted', ...nothing())],
+        lines: lines.length ? lines : [line('muted', nothing)],
       };
     }
 

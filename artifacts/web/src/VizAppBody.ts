@@ -1,6 +1,6 @@
 import { StorageUtils } from '@dooboostore/core-web';
 import { elementDefine, SwcAppMixin, type SwcAppInterface } from '@dooboostore/simple-web-component';
-import { languages, setLanguage, type Lang } from './utils/i18n.ts';
+import { languages, sayAgain, setLanguage, type Lang } from './utils/i18n.ts';
 
 /** published by the app, elements hear it with @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED) */
 export const LANG_CHANGED = 'viz:lang-changed';
@@ -49,15 +49,14 @@ export const defineVizAppBody = async (w: Window) => {
     changeLang(lang: Lang): void {
       this.router!.replaceUpsertSearchParam({ lang: lang === this.browserLang() ? [] : [lang] });
       this.applyLang(lang);
-      // Plugins of other repositories and viewer.js write their texts once, with tr(): open the page again for them
-      w.location.reload();
     }
 
-    /** the texts of t(key) follow the variables (GlobalStyle), what CSS cannot switch follows the message */
+    /** the texts of t(key) follow the variables (GlobalStyle), titles and options are written again, the rest follows the message (a plugin: host.app.observeMessage) */
     private applyLang(lang: Lang): void {
       setLanguage(lang);
       this.dataset.lang = w.document.documentElement.lang = lang;
-      for (const one of languages) this.style.setProperty(`--show-${one}`, one === lang ? 'block' : 'none');
+      for (const one of languages) this.style.setProperty(`--show-${one}`, one === lang ? 'inline' : 'none');
+      sayAgain(this);
       this.publishMessage({ type: LANG_CHANGED, data: lang });
     }
   }

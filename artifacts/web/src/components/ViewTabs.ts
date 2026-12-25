@@ -1,10 +1,9 @@
 // <srf-view-tabs>: the tabs of the views in the middle, and "+ ▾" to open again what was closed
 import { attribute, createElement, elementDefine, eventClickDelegateLight, eventDocument, insertBeforeEnd, onConnectedAfter, onConnectedBody, query, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED } from '../VizAppBody.ts';
-import { tr } from '../utils/i18n.ts';
-import { t } from './shared.ts';
+import { say, t, tr, type Said } from '../utils/i18n.ts';
 
-export interface View { id: string; title: string; closable: boolean; closed: boolean }
+export interface View { id: string; title: Said; closable: boolean; closed: boolean }
 
 /** What the tabs ask of the page (utils/viewer.js) */
 export interface ViewTabsPage {
@@ -59,7 +58,7 @@ export default (w: Window) => {
       for (const view of this.views) {
         if (!this.tabs.has(view.id)) this.tabs.set(view.id, this.newTab(view));
         const tab = this.tabs.get(view.id)!;
-        tab.firstChild!.nodeValue = view.title;
+        say(tab.firstChild as HTMLElement, view.title);
         tab.hidden = view.closed;
         tab.classList.toggle('active', view.id === active);
       }
@@ -70,7 +69,8 @@ export default (w: Window) => {
     // onclick and not a delegate: a plugin's own listener on its tab has to run after ours
     @insertBeforeEnd('#view-tab-list')
     private newTab({ id, title, closable }: View) {
-      const tab = createElement<HTMLButtonElement>(w, 'button', { attrs: { type: 'button', class: 'view-tab', 'data-view': id }, property: { textContent: title, onclick: () => this.page.activate(id) } });
+      const tab = createElement<HTMLButtonElement>(w, 'button', { attrs: { type: 'button', class: 'view-tab', 'data-view': id }, property: { onclick: () => this.page.activate(id) } });
+      tab.append(say(createElement<HTMLSpanElement>(w, 'span'), title));
       if (closable) tab.append(createElement(w, 'span', { attrs: { class: 'view-tab-close', title: this.closeTip }, property: { textContent: '×', onclick: (event: Event) => { event.stopPropagation(); this.page.close(id); } } }));
       return tab;
     }
@@ -89,7 +89,7 @@ export default (w: Window) => {
 
     private openMenu() {
       const closed = this.views.filter((view) => view.closed).map(({ id, title }) =>
-        createElement(w, 'button', { attrs: { type: 'button', role: 'menuitem' }, property: { textContent: title, onclick: () => { this.closeMenu(); this.page.open(id); } } }));
+        say(createElement<HTMLButtonElement>(w, 'button', { attrs: { type: 'button', role: 'menuitem' }, property: { onclick: () => { this.closeMenu(); this.page.open(id); } } }), title));
       this.menu = createElement(w, 'div', { attrs: { class: 'view-add-menu', role: 'menu' }, innerHtml: closed.length ? '' : `<div class="muted">${t('srf-viz.common.all_views_are_open')}</div>` });
       this.menu.append(...closed);
       const { left, bottom } = this.button.getBoundingClientRect();

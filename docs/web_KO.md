@@ -66,7 +66,7 @@ cmake --build build --target srf_viz_web -j 4
 
 ### 언어
 
-화면은 영어나 한국어로 나온다. 주소의 `?lang=en` · `?lang=ko`가 먼저이고, 없으면 브라우저의 언어를 따른다. 오른쪽 위의 `EN`/`KO` 고르는 칸으로 바꿀 수 있고 (PIN 화면에도 있다), 고른 것은 주소에 남는다. 모든 언어의 글은 프로그램 안에 들어 있으니(`artifacts/lang/*.yaml`, `/lang.json`으로 내준다. 화면은 언어 목록도 거기서 안다), 새로 받으면 뷰어를 다시 빌드하고 다시 켠다. `--lang`은 게이트웨이의 터미널에만 쓴다. 브라우저 두 개가 서로 다른 언어로 볼 수 있다.
+화면은 영어나 한국어로 나온다. 주소의 `?lang=en` · `?lang=ko`가 먼저이고, 없으면 브라우저의 언어를 따른다. 오른쪽 위의 `EN`/`KO` 고르는 칸으로 바꾸면 새로고침 없이 바로 바뀌고 (PIN 화면에도 있다), 고른 것은 주소에 남는다. 모든 언어의 글은 프로그램 안에 들어 있으니(`artifacts/lang/*.yaml`, `/lang.json`으로 내준다. 화면은 언어 목록도 거기서 안다), 새로 받으면 뷰어를 다시 빌드하고 다시 켠다. `--lang`은 게이트웨이의 터미널에만 쓴다. 브라우저 두 개가 서로 다른 언어로 볼 수 있다.
 
 ### 다른 기기에서 열기
 
@@ -431,5 +431,5 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 - [`src/web/main.cpp`](../src/web/main.cpp) — `srf_viz_web`
 - [`include/srf_viz/web/`](../include/srf_viz/web/) — `viz_web.hpp` (VizWeb, VizWebOptions), `viz_web_cli.hpp`, `viz_web_plugins.hpp`, `context_link.hpp`, `web_rpc.hpp`, `http_server.hpp`, `web_auth.hpp` (PIN, 세션, Host / Origin 검사), `websocket.hpp`
 - [`src/web/`](../src/web/) — 구현 (`viz_web.cpp` 기본 토픽 목록, `web_rpc.cpp` 기본 RPC, `http_server.cpp` 갖고 있기와 솎기)
-- [`artifacts/web/src/`](../artifacts/web/src/) — `index.html` 과 `index.ts` (화면의 시작점: 서비스, `<body>` 의 앱, 요소들), `VizAppBody.ts` (앱 본체, 언어를 가진다), `pages/` (`index.ts`: 하나뿐인 페이지, 쿼리만 바뀐다), `components/` (`shared.ts` 의 `t('en', 'ko')`: 두 언어를 나란히 적고 `styles/GlobalStyle.ts` 가 하나만 보인다), `types/` (`window.d.ts`, `SrfViz.Host`: 모든 플러그인이 받는 것. 플러그인은 자기 것을 `&` 로 더한다), `utils/` (화면이 아닌 것: 연결, 메시지, 좌표. `viewer.js`: host API), `draw/` (WebGL), `plugins/` (`apps.ts`, `diagnostics.ts`: 뷰어에 딸려 오는 플러그인), `plugin-parts/` (플러그인이 아니라 플러그인들이 같이 쓰는 부품. 주소는 `/plugins/util.js` …). [`assets/`](../artifacts/web/assets/) — `style.css`, `vendor/`, `pin.html` (들어오기 전에 내주는 단 하나의 파일)
+- [`artifacts/web/src/`](../artifacts/web/src/) — `index.html` 과 `index.ts` (화면의 시작점: 서비스, `<body>` 의 앱, 요소들), `VizAppBody.ts` (앱 본체, 언어를 가진다), `pages/` (`index.ts`: 하나뿐인 페이지, 쿼리만 바뀐다), `components/`, `styles/GlobalStyle.ts` (`t('키')` 의 글은 모든 언어로 화면에 있고, 이것이 하나만 보인다), `types/` (`window.d.ts`, `SrfViz.Host`: 모든 플러그인이 받는 것. 플러그인은 자기 것을 `&` 로 더한다), `utils/` (화면이 아닌 것: 연결, 메시지, 좌표. `viewer.js`: host API), `draw/` (WebGL), `plugins/` (`apps.ts`, `diagnostics.ts`: 뷰어에 딸려 오는 플러그인), `plugin-parts/` (플러그인이 아니라 플러그인들이 같이 쓰는 부품. 주소는 `/plugins/util.js` …). [`assets/`](../artifacts/web/assets/) — `style.css`, `vendor/`, `pin.html` (들어오기 전에 내주는 단 하나의 파일)
 - [`net_protocol.hpp`](https://github.com/dooboostore-robotics/srf-engine/blob/main/include/srf_engine/net/net_protocol.hpp) (srf-engine) — 프레임 종류와 kind 번호

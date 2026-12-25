@@ -6,7 +6,7 @@ const texts = readFileSync(new URL('../artifacts/lang/default.yaml', import.meta
 globalThis.fetch = async () => ({ json: async () => ({ en: Object.fromEntries([...texts].map((row) => [JSON.parse(row[1]), JSON.parse(row[2])])) }) });
 const { FillChoice, diameterOf } = await import('../artifacts/web/src/plugin-parts/fill_choice.ts');
 
-const labels = (fill) => fill.choices().map(([, label]) => label);
+const labels = (fill) => fill.choices().map(([, label]) => label.in.en);
 const fill = new FillChoice();
 assert.equal(fill.read('none', '0.3'), '');  // 고른 것이 없으면 노드의 값
 assert.equal(fill.shown(), 'none');

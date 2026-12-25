@@ -2,7 +2,7 @@
 //   규칙은 C++ core/fill_choice.hpp (Qt · 터미널) 와 같다 (시험: tests/test_fill_choice.mjs)
 //   노드의 칸: 칸 = 노드의 값. 여기서 고른 값은 노드가 다시 뜰 때 한 번 노드에 보낸다 (말없이 뒤집히지 않게). 다른 곳에서 노드 값을 바꾸면 그 값을 따른다.
 //   불러온 지도의 칸 (full = false): 노드가 없다. value 는 이 화면이 갖는다.
-import { tr } from '../utils/i18n.ts';
+import { say, t, type Said, type Words } from '../utils/i18n.ts';
 import { element, select } from './util.ts';
 
 const MAX = 10;  // m
@@ -10,11 +10,11 @@ const numeric = (value: string) => Number(value) > 0;
 const keyOf = (value: string) => (numeric(value) ? 'small' : value);
 
 // 사람이 적은 지름 → { value } | { error }
-export function diameterOf(text: string): { value: string; error?: undefined } | { error: string } {
+export function diameterOf(text: string): { value: string; error?: undefined } | { error: Words } {
   const number = text.trim() ? Number(text) : NaN;
-  if (!Number.isFinite(number)) return { error: tr('srf-viz.fill_choice.enter_the_diameter_as_a') };
-  if (number <= 0) return { error: tr('srf-viz.fill_choice.the_diameter_must_be_above') };
-  if (number > MAX) return { error: tr('srf-viz.fill_choice.the_diameter_may_be_at', MAX) };
+  if (!Number.isFinite(number)) return { error: t('srf-viz.fill_choice.enter_the_diameter_as_a') };
+  if (number <= 0) return { error: t('srf-viz.fill_choice.the_diameter_must_be_above') };
+  if (number > MAX) return { error: t('srf-viz.fill_choice.the_diameter_may_be_at', MAX) };
   return { value: String(number) };
 }
 
@@ -35,30 +35,31 @@ export class FillChoice {
   shown() { return this.value; }
   diameter() { return [this.value, this.initial].find(numeric) ?? '0.15'; }
   // [고를 것 (none · small · full), 글]. 노드가 켜질 때의 값에는 그렇다고 적는다
-  choices(): [key: string, text: string][] {
-    const list = [['none', tr('srf-viz.common.none')], ['small', this.full ? tr('srf-viz.fill_choice.small_holes_only') : tr('srf-viz.fill_choice.diameter')], ...(this.full ? [['full', tr('srf-viz.common.all_of_it')]] : [])];
-    return list.map(([key, label]) => [key, this.initial && key === keyOf(this.initial) ? tr('srf-viz.fill_choice.from_the_settings_file', key === 'small' ? `${label} ${this.initial} m` : label) : label]);
+  choices(): [key: string, text: Words][] {
+    const list: [string, Words][] = [['none', t('srf-viz.common.none')], ['small', this.full ? t('srf-viz.fill_choice.small_holes_only') : t('srf-viz.fill_choice.diameter')], ...(this.full ? [['full', t('srf-viz.common.all_of_it')] as [string, Words]] : [])];
+    return list.map(([key, label]) => [key, this.initial && key === keyOf(this.initial) ? t('srf-viz.fill_choice.from_the_settings_file', key === 'small' ? t((tr) => `${tr(label)} ${this.initial} m`) : label) : label]);
   }
 }
 
 // 칸: 고르기 + 지름 (m) + 곁의 글. pick(값) 은 사람이 고른 때만 불린다
-export function fillControl(parent: ParentNode, label: string, title: string, pick: (value: string) => void) {
-  const line = element('label', '', `${label} `), list = select(line), metres = element('span'), size = element('input'), note = element('span', 'view-map-note');
-  line.title = title;
+export function fillControl(parent: ParentNode, label: Said, title: Said, pick: (value: string) => void) {
+  const line = element('label'), list = select(line), metres = element('span'), size = element('input'), note = element('span', 'view-map-note');
+  line.prepend(element('span', '', label), ' ');
+  say(line, title, 'title');
   size.type = 'text';
   size.inputMode = 'decimal';
   size.style.cssText = 'width:52px;margin:0 3px 0 6px';
-  size.setAttribute('aria-label', tr('srf-viz.common.diameter_of_the_holes_m'));
+  say(size, t('srf-viz.common.diameter_of_the_holes_m'), 'ariaLabel');
   metres.append(size, 'm');
   note.style.cssText = 'display:inline-block;max-width:220px;vertical-align:middle;margin-left:6px';
   line.append(metres, note);
   parent.append(line);
-  let drawn = '', wrong = '';
+  let drawn = '', wrong: Said = '';
   const chosen = () => {
     const answer = list.value === 'small' ? diameterOf(size.value) : { value: list.value };
     wrong = answer.error ?? '';
     metres.hidden = list.value !== 'small';
-    note.textContent = wrong;
+    say(note, wrong);
     if (answer.error === undefined) pick(answer.value);
   };
   list.addEventListener('change', chosen);
@@ -66,17 +67,17 @@ export function fillControl(parent: ParentNode, label: string, title: string, pi
   return {
     line,
     busy(on: boolean) { list.disabled = size.disabled = on; if (!on) drawn = ''; },
-    render(fill: FillChoice, text = '', help = '') {
-      note.title = help;
+    render(fill: FillChoice, text: Said = '', help: Said = '') {
+      say(note, help, 'title');
       const choices = fill.choices(), value = keyOf(fill.shown()), now = JSON.stringify([choices, fill.shown(), fill.diameter()]);
       if (now !== drawn && !wrong && !list.disabled) {
         drawn = now;
-        list.replaceChildren(...choices.map(([key, name]) => new Option(name, key)));
+        list.replaceChildren(...choices.map(([key, name]) => say(new Option('', key), name)));
         list.value = value;
         size.value = fill.diameter();
         metres.hidden = value !== 'small';
       }
-      note.textContent = wrong || text;
+      say(note, wrong || text);
     },
     reset() { wrong = drawn = ''; },
   };

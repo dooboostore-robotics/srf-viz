@@ -9,8 +9,7 @@
 import { createElement, elementDefine, eventKeydown, eventPointerleave, eventPointermove, innerHtml, innerText, onConnectedAfter, onConnectedBody, query, replaceChildren, resizeObserver, setInterval, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { type CellOptions, TimeChartModel } from '../utils/time_chart.ts';
 import { LANG_CHANGED } from '../VizAppBody.ts';
-import { tr } from '../utils/i18n.ts';
-import { t, tText } from './shared.ts';
+import { say, t, tr, type Said } from '../utils/i18n.ts';
 
 const SPANS = [10, 30, 60];  // s
 const PERIOD = 50;  // ms (20 pictures a second: with 30 s across, 1 or 2 pixels at a time)
@@ -18,9 +17,9 @@ const LEFT = 52, RIGHT = 14;
 
 export interface TimeChart extends HTMLElement {
   readonly controls: HTMLElement;
-  cell(options: CellOptions & { title?: string; unit?: string }): { push(stamp: number, values: readonly number[]): void };
+  cell(options: CellOptions & { title?: Said; unit?: string }): { push(stamp: number, values: readonly number[]): void };
   clear(): void;
-  notice(text: string): void;
+  notice(text: Said): void;
 }
 
 export default (w: Window) => {
@@ -40,11 +39,12 @@ export default (w: Window) => {
     private cells: { node: HTMLElement; canvas: HTMLCanvasElement; values: HTMLElement[] }[] = [];
     private cursor: number | null = null;  // 0 … 1
     private dirty = true;
-    private said = '';
-    private spans = SPANS.map((span) => createElement<HTMLButtonElement>(w, 'button', { innerHtml: t('srf-viz.time_chart.s_3', span), property: { type: 'button', onclick: () => { this.model.span = span; this.press(); } } }));
+    private said: Said = '';
+    private spans = SPANS.map((span) => createElement<HTMLButtonElement>(w, 'button', { innerHtml: String(t('srf-viz.time_chart.s_3', span)), property: { type: 'button', onclick: () => { this.model.span = span; this.press(); } } }));
     private pause = createElement<HTMLButtonElement>(w, 'button', { property: { type: 'button', onclick: () => { this.model.pause(!this.model.frozen, seconds()); this.press(); } } });
     readonly controls = make('div', 'tc-controls', ...this.spans, this.pause);
     @query('.tc-foot') private foot!: HTMLElement | null;
+    @query('.tc-notice') private noticeBox!: HTMLElement | null;
     @query('.here') private here!: HTMLElement | null;
 
     @onConnectedBody
@@ -101,9 +101,9 @@ export default (w: Window) => {
       const lines = this.model.cells[index].lines.map(({ name, color }, i) => {
         const key = make('i', '');
         key.style.background = color;
-        return make('span', 'tc-line', key, name, values[i]);
+        return make('span', 'tc-line', key, say(make('span', ''), name), values[i]);
       });
-      const node = make('div', 'tc-cell', make('div', 'tc-head', make('span', 'title', options.title ?? ''), make('span', 'unit', options.unit ?? ''), ...lines), make('div', 'tc-plot', canvas));
+      const node = make('div', 'tc-cell', make('div', 'tc-head', say(make('span', 'title'), options.title ?? ''), make('span', 'unit', options.unit ?? ''), ...lines), make('div', 'tc-plot', canvas));
       this.cells.push({ node, canvas, values });
       this.showCells();
       return { push: (stamp: number, list: readonly number[]) => this.model.push(index, stamp, list, seconds()) };
@@ -114,14 +114,13 @@ export default (w: Window) => {
       this.press();
     }
 
-    notice(text: string) {
-      if (text === this.said) return;
+    notice(text: Said) {
       this.said = text;
-      this.showNotice();
+      if (this.noticeBox) this.showNotice();
     }
 
-    @innerText('.tc-notice')
-    private showNotice() { return this.said; }
+    @onConnectedAfter
+    private showNotice() { say(this.noticeBox!, this.said); }
 
     @replaceChildren('.tc-cells')
     private showCells() { return this.cells.map(({ node }) => node); }
@@ -130,7 +129,7 @@ export default (w: Window) => {
       const { span, frozen } = this.model;
       this.spans.forEach((button, i) => button.setAttribute('aria-pressed', String(SPANS[i] === span)));
       this.pause.setAttribute('aria-pressed', String(!!frozen));
-      this.pause.replaceChildren(...(frozen ? tText('srf-viz.time_chart.resume') : tText('srf-viz.common.pause')));
+      say(this.pause, frozen ? t('srf-viz.time_chart.resume') : t('srf-viz.common.pause'));
       this.showMarks();
       this.dirty = true;
     }

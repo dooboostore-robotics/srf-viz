@@ -1,8 +1,7 @@
 // 로봇의 모양 (robot_description = URDF) 을 관절값 (joint_states) 대로: 링크의 자리, 겉모습, 충돌 도형. 지금 그리는 App 의 것 (state.ts)
-import { inEach } from '../components/shared.ts';
 import { mat4Apply, mat4Identity, mat4Multiply, mat4RotAxis, mat4Rpy, mat4Translate, type Matrix4 } from '../draw/mat4.ts';
 import { parseStl, shapeTriangles, type Triangles, visualColor } from '../draw/urdf_mesh.ts';
-import { language, textIn, type Lang } from './i18n.ts';
+import { say, t, type Said, type Tr } from './i18n.ts';
 import type { Messages } from './messages.ts';
 import { latest } from './state.ts';
 
@@ -15,7 +14,7 @@ type Item = { origin: Origin; color: number[]; triangles?: Triangles } & Geometr
 type MeshItem = Item & Mesh;
 interface Joint { name: string; type: string; parent: string; child: string; origin: Origin; axis: number[]; lower: number; upper: number; mimic: string | null; multiplier: number }
 interface Model { links: Map<string, { collisions: Item[]; visuals: Item[] }>; joints: Joint[] }
-interface StlFile { filename: string; triangles: Triangles; error: ((lang: Lang) => string) | null }
+interface StlFile { filename: string; triangles: Triangles; error: Said | null }
 type Filter = (link: string) => boolean;
 export interface Visual { name: string; transform: Matrix4; triangles: Triangles; color?: number[] }
 export type Primitive = { name: string } & ({ type: 'box'; corners: number[][] } | { type: 'cylinder'; transform: Matrix4; radius: number; length: number } | { type: 'sphere'; center: number[]; radius: number });
@@ -240,11 +239,11 @@ function loadStlMesh(item: MeshItem) {
     stlCache.set(key, file);
     const failed = (error: StlFile['error']) => { file.error = error; };
     (async () => {
-      if (!url) return failed((lang) => textIn(lang, 'srf-viz.urdf.not_package_package_path'));
+      if (!url) return failed(t('srf-viz.urdf.not_package_package_path'));
       const response = await fetch(url);
-      if (!response.ok) return failed((lang) => textIn(lang, 'srf-viz.urdf.check_that_the_package_is', response.status));
+      if (!response.ok) return failed(t('srf-viz.urdf.check_that_the_package_is', response.status));
       file.triangles = parseStl(await response.arrayBuffer(), item.scale);
-    })().catch((error: Error) => failed(() => error.message)).then(noteMeshErrors);
+    })().catch((error: Error) => failed(error.message)).then(noteMeshErrors);
   }
   return entry;
 }
@@ -255,9 +254,9 @@ function noteMeshErrors() {
   const note = document.getElementById('mesh-note')!;
   note.hidden = failed.length === 0;
   if (failed.length === 0) return;
-  const lines = (lang: Lang) => failed.map(([, { filename, error }]) => `${filename}: ${error!(lang)}`);
-  note.replaceChildren(...inEach((lang) => textIn(lang, 'srf-viz.urdf.robot_meshes_not_loaded_drawn', failed.length, lines(lang)[0])));
-  note.title = lines(language).join('\n');
+  const lines = (tr: Tr) => failed.map(([, { filename, error }]) => `${filename}: ${tr(error!)}`);
+  say(note, t((tr) => tr('srf-viz.urdf.robot_meshes_not_loaded_drawn', failed.length, lines(tr)[0])));
+  say(note, t((tr) => lines(tr).join('\n')), 'title');
   note.onclick = () => { for (const [key] of failed) stlCache.delete(key); note.hidden = true; };
 }
 

@@ -1,7 +1,8 @@
 // <srf-display-list>: a box for every display (the grid, what plugins draw): shown or not, the color it is drawn in, its name
 import { createElement, elementDefine, eventChangeDelegateLight, insertBeforeEnd, onConnectedAfter, onConnectedBody, replaceChildren } from '@dooboostore/simple-web-component';
+import { say, type Said } from '../utils/i18n.ts';
 
-export interface Display { key: string; label: string; /** a CSS background */ color?: string }
+export interface Display { key: string; label: Said; /** a CSS background */ color?: string }
 
 /** What the list asks of the page (utils/viewer.js) */
 export interface DisplayListPage { set(key: string, on: boolean): void }
@@ -39,7 +40,7 @@ export default (w: Window) => {
       box.checked = on;
       box.dataset.key = key;
       if (color) swatch.style.background = color;
-      line.append(label);
+      line.append(say(createElement<HTMLSpanElement>(w, 'span'), label));
       this.lines.set(key, { line, box });
       return line;
     }

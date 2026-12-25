@@ -1,14 +1,14 @@
-import { tr } from '../utils/i18n.ts';
+import { say, t, type Said } from '../utils/i18n.ts';
 import type { SwcAppInterface } from '@dooboostore/simple-web-component';
 
-export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
+export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text: Said = ''): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  if (text) node.textContent = text;
+  if (text) say(node, text);
   return node;
 }
 
-export function row(parent: ParentNode, label: string) {
+export function row(parent: ParentNode, label: Said) {
   const wrapper = element('div', 'field');
   const left = element('label', '', label);
   const right = element('div', 'value', '-');
@@ -17,7 +17,7 @@ export function row(parent: ParentNode, label: string) {
   return right;
 }
 
-export function button(parent: ParentNode, label: string, onClick: (event: MouseEvent) => unknown, className = '') {
+export function button(parent: ParentNode, label: Said, onClick: (event: MouseEvent) => unknown, className = '') {
   const node = element('button', className, label);
   node.type = 'button';
   node.addEventListener('click', onClick);
@@ -31,23 +31,23 @@ export function buttonRow(parent: ParentNode) {
   return wrapper;
 }
 
-type Choice = string | number | { value: string | number; label: string };
+type Choice = string | number | { value: string | number; label: Said | number };
 export function select(parent: ParentNode, options: readonly Choice[] = []) {
   const node = element('select');
   for (const option of options) {
     const { value, label } = typeof option === 'object' ? option : { value: option, label: option };
     const item = document.createElement('option');
     item.value = String(value);
-    item.textContent = String(label);
+    say(item, typeof label === 'number' ? String(label) : label);
     node.append(item);
   }
   parent.append(node);
   return node;
 }
 
-export function input(parent: ParentNode, placeholder = '') {
+export function input(parent: ParentNode, placeholder: Said = '') {
   const node = element('input');
-  node.placeholder = placeholder;
+  say(node, placeholder, 'placeholder');
   parent.append(node);
   return node;
 }
@@ -62,8 +62,8 @@ export interface PointStyle {
   style: string;
   boxSize: number;
   minPoints: number;
-  tell(text: string): void;
-  disable(name: string, reason: string): void;
+  tell(text: Said): void;
+  disable(name: string, reason: Said): void;
   actual(metres: number, what: string): void;
 }
 export function pointStyle(parent: ParentNode, name: string, styles: readonly string[] = ['Points', 'Boxes', 'Voxels']): PointStyle {
@@ -77,27 +77,30 @@ export function pointStyle(parent: ParentNode, name: string, styles: readonly st
   const wrapper = element('span');
   wrapper.style.cssText = 'display:inline-flex;align-items:center;gap:6px';
   const style = select(wrapper, styles);
-  style.title = tr('srf-viz.common.how_the_same_data_is');
-  style.setAttribute('aria-label', tr('srf-viz.common.style'));
+  say(style, t('srf-viz.common.how_the_same_data_is'), 'title');
+  say(style, t('srf-viz.common.style'), 'ariaLabel');
   style.value = choice.style;
-  const sizeLabel = element('label', '', `${tr('srf-viz.common.size_m')} `);
-  sizeLabel.title = tr('srf-viz.util.edge_of_a_box_empty');
+  const sizeLabel = element('label');
+  sizeLabel.append(element('span', '', t('srf-viz.common.size_m')), ' ');
+  say(sizeLabel, t('srf-viz.util.edge_of_a_box_empty'), 'title');
   style.style.width = '96px';  // 까닭이 붙은 긴 줄이 칸을 넓히지 않게
   const note = element('span', 'view-map-note');
   note.style.maxWidth = '250px';
-  const size = input(sizeLabel, tr('srf-viz.common.auto'));
+  const size = input(sizeLabel, t('srf-viz.common.auto'));
   Object.assign(size, { type: 'number', min: '0.005', max: '1', step: '0.005', value: String(boxEdge || '') });
   size.style.width = '92px';
-  const voxelLabel = element('label', '', `${tr('srf-viz.common.size')} `);
-  voxelLabel.title = tr('srf-viz.common.edge_of_a_cell');
+  const voxelLabel = element('label'), voxelTitle = element('span', '', t('srf-viz.common.size'));
+  voxelLabel.append(voxelTitle, ' ');
+  say(voxelLabel, t('srf-viz.common.edge_of_a_cell'), 'title');
   const voxelSize = select(voxelLabel, VOXEL_SIZES.map((m) => ({ value: m, label: `${Math.round(m * 100)} cm` })));
   voxelSize.value = String(voxel.size);
-  const leastLabel = element('label', '', `${tr('srf-viz.common.min_points')} `);
-  leastLabel.title = tr('srf-viz.common.draws_only_cells_with_at');
+  const leastLabel = element('label');
+  leastLabel.append(element('span', '', t('srf-viz.common.min_points')), ' ');
+  say(leastLabel, t('srf-viz.common.draws_only_cells_with_at'), 'title');
   const minPoints = input(leastLabel);
   Object.assign(minPoints, { type: 'number', min: '1', max: '1000', step: '1', value: String(voxel.minPoints) });
   minPoints.style.width = '64px';
-  wrapper.prepend(document.createTextNode(tr('srf-viz.common.style')));
+  wrapper.prepend(element('span', '', t('srf-viz.common.style')));
   wrapper.append(sizeLabel, voxelLabel, leastLabel, note);
   parent.append(wrapper);
   const apply = () => {
@@ -114,31 +117,28 @@ export function pointStyle(parent: ParentNode, name: string, styles: readonly st
   };
   for (const control of [style, size, voxelSize, minPoints]) control.addEventListener('change', apply);
   apply();
-  const reasons = new Map<string, string>();
-  let told = '';
-  const explain = () => { note.textContent = reasons.get(choice.style) || told; };
+  const reasons = new Map<string, Said>();
+  let told: Said = '';
+  const explain = () => { say(note, reasons.get(choice.style) || told); };
   style.addEventListener('change', explain);
-  const disable = (name: string, reason: string) => {
-    if ((reasons.get(name) ?? '') === reason) return;
+  const disable = (name: string, reason: Said) => {
     reasons.set(name, reason);
     const option = [...style.options].find((item) => item.value === name)!;
     option.disabled = Boolean(reason);
-    option.textContent = reason ? `${name} — ${reason}` : name;
+    say(option, reason ? t((tr) => `${name} — ${tr(reason)}`) : name);
     explain();
   };
   const grown = new Map<string, number>();  // 점 묶음마다: 면이 너무 많아 고른 것보다 키운 칸
   const actual = (m: number, what: string) => {
     if (choice.style === 'Voxels') {
       grown.set(what, m > choice.boxSize * 1.01 ? m : 0);
-      const most = Math.max(...grown.values()), text = most ? `${tr('srf-viz.util.size_drawn_at_cm_too', Math.round(most * 100))} ` : `${tr('srf-viz.common.size')} `;
-      const title = voxelLabel.firstChild as Text;
-      if (title.data !== text) title.data = text;
+      const most = Math.max(...grown.values());
+      say(voxelTitle, most ? t('srf-viz.util.size_drawn_at_cm_too', Math.round(most * 100)) : t('srf-viz.common.size'));
       return;
     }
-    const text = tr('srf-viz.util.auto', +m.toFixed(3));
-    if (size.placeholder !== text) size.placeholder = text;
+    say(size, t('srf-viz.util.auto', +m.toFixed(3)), 'placeholder');
   };
-  return Object.assign(choice, { tell(text: string) { if (text !== told) { told = text; explain(); } }, disable, actual });
+  return Object.assign(choice, { tell(text: Said) { told = text; explain(); }, disable, actual });
 }
 
 export function parseFields(text: string | null | undefined): Map<string, string> {
@@ -150,8 +150,8 @@ export function parseFields(text: string | null | undefined): Map<string, string
   return values;
 }
 
-export function setLevel(node: HTMLElement, text: string, level = '') {
-  node.textContent = text;
+export function setLevel(node: HTMLElement, text: Said, level = '') {
+  say(node, text);
   // nowrap 등 다른 클래스를 지우지 않고 레벨 클래스만 교체한다.
   node.classList.add('value');
   node.classList.remove('ok', 'warn', 'bad');
@@ -174,7 +174,7 @@ export function numberDialog(parent: ParentNode) {
   editCurrent.className = 'edit-current';
   const editLabel = document.createElement('label');
   const editCaption = document.createElement('span');
-  editCaption.textContent = tr('srf-viz.util.new_value');
+  say(editCaption, t('srf-viz.util.new_value'));
   const editInput = document.createElement('input');
   editInput.type = 'number';
   editInput.step = 'any';
@@ -210,20 +210,20 @@ export function numberDialog(parent: ParentNode) {
   editDialog.addEventListener('close', () => finishEdit(null));
   const cancelEdit = document.createElement('button');
   cancelEdit.type = 'button';
-  cancelEdit.textContent = tr('srf-viz.util.cancel');
+  say(cancelEdit, t('srf-viz.util.cancel'));
   cancelEdit.addEventListener('click', () => finishEdit(null));
   const applyEdit = document.createElement('button');
   applyEdit.type = 'button';
   applyEdit.className = 'primary';
-  applyEdit.textContent = tr('srf-viz.common.ok');
+  say(applyEdit, t('srf-viz.common.ok'));
   applyEdit.addEventListener('click', () => editForm.requestSubmit());
   editButtons.append(cancelEdit, applyEdit);
 
-  return (caption: string, value: number | string) => new Promise<number | null>((resolve) => {
+  return (caption: Said, value: number | string) => new Promise<number | null>((resolve) => {
     editResolve = resolve;
-    editTitle.textContent = caption;
-    editCurrent.textContent = tr('srf-viz.util.current_value', value);
-    editCaption.textContent = tr('srf-viz.util.new_value');
+    say(editTitle, caption);
+    say(editCurrent, t('srf-viz.util.current_value', value));
+    say(editCaption, t('srf-viz.util.new_value'));
     editInput.step = 'any';
     editInput.value = String(value);
     editDialog.showModal();

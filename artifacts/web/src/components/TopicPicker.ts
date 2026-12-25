@@ -8,15 +8,14 @@
 // (topic.<key>) and wins over the default. It says so when nobody publishes the topic now.
 import { attribute, createElement, elementDefine, eventChangeDelegateLight, eventWindow, innerText, onConnectedAfter, onConnectedBody, property, query, replaceChildren, setInterval, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED } from '../VizAppBody.ts';
-import { tr } from '../utils/i18n.ts';
-import { t } from './shared.ts';
+import { say, t, tr, type Said } from '../utils/i18n.ts';
 
 /** what an App says about itself */
 interface AppInfo { endpoints?: { publisher?: boolean; type: string; topic: string }[] }
 type TopicPickerHost = { rpc(method: 'app/info', params: { app: string }): Promise<AppInfo | null> } & SrfViz.Host;
 
 export interface TopicPickerOptions {
-  label: string;
+  label: Said;
   type: string;
   kind: number;
   /** the default */
@@ -125,7 +124,7 @@ export default (w: Window) => {
       const option = (value: string, textContent: string) => createElement(w, 'option', { property: { value, textContent, selected: value === this.topic } });
       const names = [...new Set([...this.found, standard, this.topic])].sort();  // the default and the chosen one also when they are not there now
       return {
-        label, about: tr('srf-viz.topic_picker.topic_2', label), title: tr('srf-viz.topic_picker.topics_with_the_type_from_2', type),
+        label: tr(label), about: tr('srf-viz.topic_picker.topic_2', label), title: tr('srf-viz.topic_picker.topics_with_the_type_from_2', type),
         names: [...names.map((name) => option(name, name === standard ? `${name} ${tr('srf-viz.topic_picker.default_2')}` : name)), option('', tr('srf-viz.topic_picker.type_a_name'))],
       };
     }
@@ -152,7 +151,7 @@ export default (w: Window) => {
         if (!name) return;
         if (!host.topicInfo(name)?.subscribed) this.added = name;
         await host.registerTopic({ name, kind, qos, source: key });  // no change when it is received already
-      }).catch((error) => host.toast(`${label}: ${error.message}`));
+      }).catch((error) => host.toast(t((tr) => `${tr(label)}: ${error.message}`)));
     }
 
     @eventChangeDelegateLight('select')

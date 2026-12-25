@@ -1,5 +1,5 @@
 import type { DiagnosticStatus, AppDiagnostics } from '../components/Diagnostics.ts';
-import { tr } from '../utils/i18n.ts';
+import { t } from '../utils/i18n.ts';
 
 // 진단 패널: 전체 상태(diagnostics_toplevel_state) + 항목 목록.
 // diagnostic_aggregator 가 돌면 diagnostics_agg(그룹 · stale 표시)를, 없으면 diagnostics 를 이름별로 직접 모아 보여 준다.
@@ -14,7 +14,7 @@ type DiagnosticsHost = {
 } & SrfViz.Host;
 
 export function init(host: DiagnosticsHost) {
-  const body = host.addPanel(tr('srf-viz.common.diagnostics'));  // 기준 ★ 인 App 의 것 (없으면 모두, App 별로 묶어)
+  const body = host.addPanel(t('srf-viz.common.diagnostics'));  // 기준 ★ 인 App 의 것 (없으면 모두, App 별로 묶어)
   const view = document.createElement('srf-diagnostics');  // components/Diagnostics.ts
   body.append(view);
 

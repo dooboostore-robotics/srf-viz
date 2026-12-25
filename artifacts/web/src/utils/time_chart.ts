@@ -2,12 +2,13 @@
 // 다른 쪽도 고친다.
 // 칸: { title, unit, lines: [{ name, color }], gap = 0.5 (s: 이보다 떨어진 값은 잇지 않는다), minRange = 1 (세로 폭의 최소), floor (아래 끝을 고정),
 //   wrap (한 바퀴: 각도 360), digits = 2, optional (값이 한 번도 안 온 칸은 자리를 차지하지 않는다) }
+import type { Said } from './i18n.ts';
 
 const KEEP = 60, STALE = 3;  // s
 
 // 세 축은 어디서나 같은 색: x 빨강 · y 초록 · z 파랑 (ROS). 초록을 밝게 해서 적록 색각에도 갈린다
 export const AXIS_COLORS = ['#ff5c5c', '#8be8b4', '#4d94ff'];
-export interface Line { name: string; /** 없으면 차례대로 축의 색 */ color?: string }
+export interface Line { name: Said; /** 없으면 차례대로 축의 색 */ color?: string }
 
 function niceStep(raw: number) {
   const power = 10 ** Math.floor(Math.log10(raw));

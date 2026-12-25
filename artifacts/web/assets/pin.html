@@ -26,6 +26,7 @@
     input:focus-visible, button:focus-visible { outline: 2px solid #54d18c; outline-offset: 1px; }
     .language { margin-left: auto; padding: 3px 4px; border: 1px solid #2a3850; border-radius: 5px; background: #1a2230; color: inherit; font-size: 13px; }
     #message { min-height: 1.4em; margin: 10px 0 0; color: #ff6b6b; }
+    html[lang="en"] span[lang="ko"], html[lang="ko"] span[lang="en"] { display: none; }
   </style>
 </head>
 <body>
@@ -33,10 +34,10 @@
   <main>
     <form id="form">
       <label for="pin">PIN</label>
-      <p id="what">The 6 digits shown in the terminal that runs the viz</p>
+      <p id="what"><span lang="en">The 6 digits shown in the terminal that runs the viz</span><span lang="ko">viz를 켠 터미널에 나온 숫자 6자리를 넣으세요</span></p>
       <input id="pin" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus aria-describedby="message">
-      <button id="enter">Enter</button>
-      <p id="message" role="alert"></p>
+      <button id="enter"><span lang="en">Enter</span><span lang="ko">들어가기</span></button>
+      <p id="message" role="alert"><span lang="en"></span><span lang="ko"></span></p>
     </form>
   </main>
   <script>
@@ -46,21 +47,20 @@
     try { if (view.length < 2) view = localStorage.getItem('srf.view') ?? ''; } catch { /* 주소만 */ }  // url_state.js 처럼: 주소가 비면 마지막에 쓰던 주소
     const query = new URLSearchParams(view), chosen = query.get('lang');
     const korean = ['en', 'ko'].includes(chosen) ? chosen === 'ko' : navigator.language.toLowerCase().startsWith('ko');
-    const say = (english, text) => (korean ? text : english);
-    if (korean) {
-      document.documentElement.lang = 'ko';
-      document.getElementById('what').textContent = 'viz를 켠 터미널에 나온 숫자 6자리를 넣으세요';
-      enter.textContent = '들어가기';
-    }
+    const say = (...texts) => texts.forEach((text, i) => { message.children[i].textContent = text; });  // 영어, 한국어: 보이는 것은 CSS 가 고른다
     const language = document.getElementById('language');
-    language.value = korean ? 'ko' : 'en';
-    language.addEventListener('change', () => { query.set('lang', language.value); location.search = query; });
+    document.documentElement.lang = language.value = korean ? 'ko' : 'en';
+    language.addEventListener('change', () => {
+      document.documentElement.lang = language.value;
+      query.set('lang', language.value);
+      history.replaceState(null, '', `?${query}`);
+    });
     let busy = false;
-    function wait(seconds, why) {
+    function wait(seconds, english, korean) {
       busy = seconds > 0;
       enter.disabled = busy;
-      message.textContent = busy ? `${why} ${say(`Try again in ${seconds} s.`, `${seconds}초 뒤에 다시 넣으세요.`)}` : why;
-      if (busy) setTimeout(() => wait(seconds - 1, why), 1000);
+      say(busy ? `${english} Try again in ${seconds} s.` : english, busy ? `${korean} ${seconds}초 뒤에 다시 넣으세요.` : korean);
+      if (busy) setTimeout(() => wait(seconds - 1, english, korean), 1000);
     }
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -71,9 +71,9 @@
         if (response.ok) { location.reload(); return; }
         pin.value = '';
         pin.focus();
-        wait(Number(response.headers.get('Retry-After')), response.status === 429 ? say('Too many wrong PINs.', '틀린 PIN이 여러 번 들어왔다.') : say('Wrong PIN.', 'PIN이 다르다.'));
+        wait(Number(response.headers.get('Retry-After')), ...(response.status === 429 ? ['Too many wrong PINs.', '틀린 PIN이 여러 번 들어왔다.'] : ['Wrong PIN.', 'PIN이 다르다.']));
       } catch {
-        wait(0, say('Cannot reach the viz.', 'viz에 연결할 수 없다.'));
+        wait(0, 'Cannot reach the viz.', 'viz에 연결할 수 없다.');
       }
     });
     pin.addEventListener('input', () => {

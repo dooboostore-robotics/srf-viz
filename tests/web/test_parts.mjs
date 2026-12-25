@@ -158,7 +158,7 @@ try {
   await evaluate("for (const view of srfViz.host.views()) view.close()");
   assert.equal(await evaluate('srfViz.host.views().filter((view) => !view.closed).length'), 1);
   await evaluate("one.setTitle('Uno'); srfViz.host.removeView('two')");
-  assert.deepEqual(await evaluate("[one.tab.firstChild.data, document.querySelector('#view-tabs [data-view=two]'), two.panel.isConnected]"), ['Uno', null, false]);
+  assert.deepEqual(await evaluate("[one.tab.firstChild.textContent, document.querySelector('#view-tabs [data-view=two]'), two.panel.isConnected]"), ['Uno', null, false]);
 
   // <srf-view-tools>
   await evaluate(`(() => {

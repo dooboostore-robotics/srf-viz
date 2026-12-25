@@ -1,14 +1,14 @@
 // <srf-topic-list>: a line for every topic of this viewer: receive it or not, its name, its rate, its kind
 import { attribute, createElement, elementDefine, eventChangeDelegateLight, eventClickDelegateLight, onConnectedAfter, onConnectedBody, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED } from '../VizAppBody.ts';
-import { tr } from '../utils/i18n.ts';
+import { say, tr, type Said } from '../utils/i18n.ts';
 import type { Topic } from './TopicWindow.ts';
 
 /** What the list asks of the page (utils/viewer.js) */
 export interface TopicListPage {
   /** the small line under the name */
   meta(topic: Topic): string;
-  rate(name: string): string;
+  rate(name: string): Said;
   open(name: string): void;
   subscribe(name: string, on: boolean): Promise<unknown>;
   toast(text: string): void;
@@ -68,7 +68,7 @@ export default (w: Window) => {
 
     arrived(name: string) {
       const row = this.rows.get(name);
-      if (row) row.rate.textContent = this.page.rate(name);
+      if (row) say(row.rate, this.page.rate(name));
     }
 
     private row(name: string): Row {
@@ -84,7 +84,7 @@ export default (w: Window) => {
       line.classList.toggle('off', !topic.subscribed);
       line.title = `${topic.name}\n${about} · ${topic.qos || 'default'}${topic.stats ? `\n${topic.stats}` : ''}`;
       if (!box.disabled) box.checked = Boolean(topic.subscribed);  // disabled: the person just clicked it and the answer is not here yet
-      rate.textContent = this.page.rate(topic.name);
+      say(rate, this.page.rate(topic.name));
       meta.textContent = about;
       meta.classList.toggle('attention', Boolean(topic.attention));
     }

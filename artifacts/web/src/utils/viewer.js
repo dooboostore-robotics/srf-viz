@@ -3,7 +3,7 @@ import { drawParts } from '../draw/mesh3d.ts';
 import { drawPoints } from '../draw/points3d.ts';
 import { throttleTime } from '@dooboostore/core';
 import * as gateway from './gateway.ts';
-import { languageProblem, tr } from './i18n.ts';
+import { languageProblem, say, t, tr } from './i18n.ts';
 import { KIND_NAMES, Writer, yawOf } from './messages.ts';
 import { baseSettings, state } from './state.ts';
 import { applyTransforms, frameTransform, frameTransform3d, lookup, robotHeight, robotPose, transformPoint } from './transforms.ts';
@@ -50,7 +50,7 @@ function topic(topicName) {
 function sendBinary(topicName, kind, payload) {
   if (state.focus && !topicName.includes('\0')) topicName = `${topicName}\0${state.focus}`;
   const sent = gateway.sendMessage(topicName, kind, payload);
-  if (!sent) toast(tr('srf-viz.viewer.not_connected_yet_try_again'));
+  if (!sent) toast(t('srf-viz.viewer.not_connected_yet_try_again'));
   return sent;
 }
 // app 을 주면 그 App 에게 (예: 다른 App 의 저장된 지도 읽기), 아니면 기준 ★ 에게
@@ -87,7 +87,7 @@ function sendString(topicName, text) {
 function receivingText(topicName, origin = '') {
   const now = gateway.receiving(topicName, origin);
   if (!now) return '';
-  return now.from === 'robot' ? tr('srf-viz.viewer.from_the_robot', `${now.percent} %`) : tr('srf-viz.viewer.to_the_screen', `${now.percent} %`);
+  return now.from === 'robot' ? t('srf-viz.viewer.from_the_robot', `${now.percent} %`) : t('srf-viz.viewer.to_the_screen', `${now.percent} %`);
 }
 function forgetLatest(topicName, origin) {
   state.latestByOrigin.get(topicName)?.delete(origin);
@@ -249,13 +249,13 @@ function renderViewRobots() {
   box.replaceChildren();
   const title = document.createElement('div');
   title.className = 'view-robots-title';
-  title.textContent = tr('srf-viz.viewer.apps_what_to_draw_reference');
+  say(title, t('srf-viz.viewer.apps_what_to_draw_reference'));
   box.append(title);
   const nameButton = (robot) => {
     const name = document.createElement('span');
     name.className = 'view-robot-name';
     name.textContent = (robot.origin === state.focus ? '★ ' : '') + robotLabel(robot.origin);
-    name.title = robot.origin === state.focus ? tr('srf-viz.viewer.reference_follow_info_line_goals') : robot.origin;
+    say(name, robot.origin === state.focus ? t('srf-viz.viewer.reference_follow_info_line_goals') : robot.origin, 'title');
     return name;
   };
   const dotOf = (robot) => {
@@ -268,9 +268,9 @@ function renderViewRobots() {
   const table = document.createElement('table');
   table.className = 'view-robot-table';
   const head = table.createTHead().insertRow();
-  for (const text of [tr('srf-viz.viewer.all'), tr('srf-viz.common.robot'), ...columns.map((column) => column.label)]) {
+  for (const text of [t('srf-viz.viewer.all'), t('srf-viz.common.robot'), ...columns.map((column) => column.label)]) {
     const th = document.createElement('th');
-    th.textContent = text;
+    say(th, text);
     head.append(th);
   }
   // 둘째 머리줄: 세로 전체 토글 — 그 열을 모든 App 에서 한 번에 (전체 열 = 모든 App 켜기 · 끄기)
@@ -282,20 +282,20 @@ function renderViewRobots() {
     box.type = 'checkbox';
     box.checked = checked;
     box.disabled = disabled;
-    box.title = title;
+    say(box, title, 'title');
     box.addEventListener('change', () => onChange(box.checked));
     th.append(box);
     allRow.append(th);
   };
-  allCheck(list.every((robot) => !selection || selection.has(robot.origin)), tr('srf-viz.viewer.show_or_hide_all_apps'), (on) => {
+  allCheck(list.every((robot) => !selection || selection.has(robot.origin)), t('srf-viz.viewer.show_or_hide_all_apps'), (on) => {
     saveViewRobotsOff(activeView, on ? new Set() : new Set(list.map((robot) => robot.name)));
     viewRobotSelection.delete(activeView);
     renderViewRobots();
   });
-  { const th = document.createElement('th'); th.textContent = tr('srf-viz.viewer.all'); th.className = 'view-robot-all-label'; allRow.append(th); }
+  { const th = document.createElement('th'); say(th, t('srf-viz.viewer.all')); th.className = 'view-robot-all-label'; allRow.append(th); }
   for (const column of columns) {
     const globallyOff = column.keys.every((key) => !baseSettings[key]);
-    allCheck(!globallyOff && list.every((robot) => column.keys.some((key) => robot.settings[key] !== false)), tr('srf-viz.viewer.show_or_hide_for_all', column.label), (on) => {
+    allCheck(!globallyOff && list.every((robot) => column.keys.some((key) => robot.settings[key] !== false)), t('srf-viz.viewer.show_or_hide_for_all', column.label), (on) => {
       if (on && globallyOff) for (const key of column.keys) applyViewSetting(key, true);
       for (const robot of list) {
         for (const key of column.keys) robot.settings[key] = on;
@@ -314,7 +314,7 @@ function renderViewRobots() {
     const check = document.createElement('input');
     check.type = 'checkbox';
     check.checked = !selection || selection.has(robot.origin);
-    check.title = tr('srf-viz.viewer.show_or_hide_this_robot');
+    say(check, t('srf-viz.viewer.show_or_hide_this_robot'), 'title');
     check.addEventListener('change', () => {
         const off = viewRobotsOff(activeView);
       if (check.checked) off.delete(robot.name); else off.add(robot.name);
@@ -340,7 +340,7 @@ function renderViewRobots() {
       const globallyOff = column.keys.every((key) => !baseSettings[key]);
       box.checked = column.keys.some((key) => robot.settings[key] !== false) && !globallyOff;
       box.classList.toggle('globally-off', globallyOff);  // 위 도구 줄에서 꺼져 있다 — 체크하면 그것도 켠다
-      box.title = globallyOff ? tr('srf-viz.viewer.off_in_the_tool_bar', column.keys.join(', ')) : `${robotLabel(robot.origin)}: ${column.label} (${column.keys.join(', ')})`;
+      say(box, globallyOff ? t('srf-viz.viewer.off_in_the_tool_bar', column.keys.join(', ')) : t((tr) => `${robotLabel(robot.origin)}: ${tr(column.label)} (${column.keys.join(', ')})`), 'title');
       box.addEventListener('change', () => {
         if (box.checked && globallyOff) for (const key of column.keys) applyViewSetting(key, true);
         for (const key of column.keys) robot.settings[key] = box.checked;
@@ -359,13 +359,13 @@ function viewRobotColumns() {
   const have = new Set(displayList.map((item) => item.key));
   const columns = [
     { label: 'TF', keys: ['tf', 'axes'] },
-    { label: tr('srf-viz.common.scan'), keys: ['scan'] },
-    { label: tr('srf-viz.viewer.points'), keys: [...have].filter((key) => /points/.test(key) && !key.startsWith('map')) },
-    { label: tr('srf-viz.viewer.model'), keys: ['robot', 'urdf_visual'] },
-    { label: tr('srf-viz.common.plan'), keys: ['path'] },
-    { label: tr('srf-viz.common.local_plan'), keys: ['local_plan'] },
-    { label: tr('srf-viz.common.trail'), keys: ['trail'] },
-    { label: tr('srf-viz.viewer.markers'), keys: ['map_markers', 'map_zones'] },  // srf-map markers 플러그인이 있을 때만
+    { label: t('srf-viz.common.scan'), keys: ['scan'] },
+    { label: t('srf-viz.viewer.points'), keys: [...have].filter((key) => /points/.test(key) && !key.startsWith('map')) },
+    { label: t('srf-viz.viewer.model'), keys: ['robot', 'urdf_visual'] },
+    { label: t('srf-viz.common.plan'), keys: ['path'] },
+    { label: t('srf-viz.common.local_plan'), keys: ['local_plan'] },
+    { label: t('srf-viz.common.trail'), keys: ['trail'] },
+    { label: t('srf-viz.viewer.markers'), keys: ['map_markers', 'map_zones'] },  // srf-map markers 플러그인이 있을 때만
   ];
   return columns.map((column) => ({ ...column, keys: column.keys.filter((key) => have.has(key)) })).filter((column) => column.keys.length);
 }
@@ -480,7 +480,7 @@ function setTargeted(origin, on) {
   if (on) targetNames.add(name);
   else {
     if (!targetNames.has(name)) return;
-    if (targetOrigins().length <= 1) { toast(tr('srf-viz.viewer.at_least_one_target_is')); return; }
+    if (targetOrigins().length <= 1) { toast(t('srf-viz.viewer.at_least_one_target_is')); return; }
     targetNames.delete(name);
     sendTwist('cmd_vel_teleop', 0, 0, 0, 0, [origin]);  // 빠지는 로봇은 세운다
     if (originName(state.focus) === name) setFocusRobot(targetOrigins()[0]);
@@ -513,7 +513,7 @@ function rpcTargets(method, params = {}, timeoutMs = 10000) {
 }
 // 기준에게만 가는 명령을 보낼 때: 대상이 여럿이면 알린다
 function noteReferenceOnly(what) {
-  if (targetOrigins().length > 1) toast(tr('srf-viz.viewer.only_reference', what, robotLabel(state.focus)), 4000, true);
+  if (targetOrigins().length > 1) toast(t('srf-viz.viewer.only_reference', what, robotLabel(state.focus)), 4000, true);
 }
 
 // 헤더 오른쪽 대상 고르기: 단추 "대상 ★ robot1#9b9993 +1 ▾" → 떠 있는 층 (붙은 App 모두 — 구분 없이 이름순: ☑ 대상 · ★ 기준 · ● 연결 · 이름#id · rtt · 마지막 수신)
@@ -538,27 +538,27 @@ function openTargetMenu() {
   menu.className = 'target-menu';
   menu.setAttribute('role', 'listbox');
   menu.setAttribute('aria-multiselectable', 'true');
-  menu.setAttribute('aria-label', tr('srf-viz.viewer.target_robots'));
+  say(menu, t('srf-viz.viewer.target_robots'), 'ariaLabel');
   menu.tabIndex = -1;
   const head = document.createElement('div');
   head.className = 'target-menu-head';
-  head.textContent = tr('srf-viz.viewer.target_receives_the_commands_reference');
+  say(head, t('srf-viz.viewer.target_receives_the_commands_reference'));
   const list = document.createElement('div');
   list.className = 'target-menu-list';
   const foot = document.createElement('div');
   foot.className = 'target-menu-foot';
   const all = document.createElement('button');
   all.type = 'button';
-  all.textContent = tr('srf-viz.common.select_all');
+  say(all, t('srf-viz.common.select_all'));
   all.addEventListener('click', selectAllTargets);
   const none = document.createElement('button');
   none.type = 'button';
-  none.textContent = tr('srf-viz.common.select_none');
-  none.title = tr('srf-viz.viewer.keeps_only_the_reference');
+  say(none, t('srf-viz.common.select_none'));
+  say(none, t('srf-viz.viewer.keeps_only_the_reference'), 'title');
   none.addEventListener('click', selectNoTargets);
   const keys = document.createElement('span');
   keys.className = 'muted';
-  keys.textContent = tr('srf-viz.common.space_target_enter_reference_esc');
+  say(keys, t('srf-viz.common.space_target_enter_reference_esc'));
   foot.append(all, none, keys);
   menu.append(head, list, foot);
   const rect = button.getBoundingClientRect();
@@ -622,13 +622,13 @@ function renderTargetMenu() {
       const check = document.createElement('input');
       check.type = 'checkbox';
       check.tabIndex = -1;
-      check.title = tr('srf-viz.viewer.target_receives_the_commands_space');
+      say(check, t('srf-viz.viewer.target_receives_the_commands_space'), 'title');
       check.addEventListener('change', () => setTargeted(robot.origin, check.checked));
       const star = document.createElement('button');
       star.type = 'button';
       star.className = 'target-star';
       star.tabIndex = -1;
-      star.title = tr('srf-viz.viewer.reference_view_follow_goals_initialpose');
+      say(star, t('srf-viz.viewer.reference_view_follow_goals_initialpose'), 'title');
       star.addEventListener('click', () => setFocusRobot(robot.origin));
       const dot = document.createElement('span');
       const name = document.createElement('span');
@@ -656,13 +656,13 @@ function renderTargetMenu() {
     star.setAttribute('aria-pressed', String(reference));
     const live = liveRobot(robot);
     dot.className = `target-dot ${live ? 'on' : 'off'}`;
-    dot.title = live ? tr('srf-viz.viewer.connected') : tr('srf-viz.viewer.lost_nothing_heard_for_over');
+    say(dot, live ? t('srf-viz.viewer.connected') : t('srf-viz.viewer.lost_nothing_heard_for_over'), 'title');
     dot.textContent = live ? '●' : '○';
     name.textContent = robotLabel(robot.origin);
     const link = robotLinks.get(robot.origin);
     rtt.textContent = live && Number.isFinite(link?.rtt_ms) ? `${link.rtt_ms.toFixed(0)} ms` : '';
     const seconds = robot.at ? (now - robot.at) / 1000 : Infinity;
-    age.textContent = !Number.isFinite(seconds) ? tr('srf-viz.common.not_heard') : seconds < 1 ? tr('srf-viz.common.just_now') : tr('srf-viz.common.s_ago_2', seconds.toFixed(seconds < 10 ? 1 : 0));
+    say(age, !Number.isFinite(seconds) ? t('srf-viz.common.not_heard') : seconds < 1 ? t('srf-viz.common.just_now') : t('srf-viz.common.s_ago_2', seconds.toFixed(seconds < 10 ? 1 : 0)));
   }
 }
 $('target-button')?.addEventListener('click', openTargetMenu);
@@ -675,9 +675,9 @@ function addRouteLine(parent, all, note = '') {
     const count = targetOrigins().length;
     line.hidden = !state.focus;
     if (line.hidden) return;
-    line.textContent = all
-      ? `→ ${targetsText()}${count > 1 ? ' ' + tr('srf-viz.common.all_targets') : ''}${note ? ` · ${note}` : ''}`
-      : `→ ★ ${robotLabel(state.focus)}${count > 1 ? ' ' + tr('srf-viz.viewer.reference_only') : ''}`;
+    say(line, all
+      ? t((tr) => `→ ${targetsText()}${count > 1 ? ' ' + tr('srf-viz.common.all_targets') : ''}${note ? ` · ${tr(note)}` : ''}`)
+      : t((tr) => `→ ★ ${robotLabel(state.focus)}${count > 1 ? ' ' + tr('srf-viz.viewer.reference_only') : ''}`));
     line.title = targetOrigins().map(robotLabel).join(', ');
   };
   window.addEventListener('app-targets', refresh);
@@ -707,7 +707,7 @@ function renderRobotPanels() {
       const visible = document.createElement('input');
       visible.type = 'checkbox';
       visible.checked = robot.visible;
-      visible.title = tr('srf-viz.viewer.draw_this_robot_in_2d');
+      say(visible, t('srf-viz.viewer.draw_this_robot_in_2d'), 'title');
       visible.addEventListener('click', (event) => event.stopPropagation());
       visible.addEventListener('change', () => { robot.visible = visible.checked; saveRobotDisplays(robot); });
       const dot = document.createElement('span');
@@ -725,7 +725,7 @@ function renderRobotPanels() {
         box.type = 'checkbox';
         box.checked = robot.settings[key] !== false;
         box.addEventListener('change', () => { robot.settings[key] = box.checked; saveRobotDisplays(robot); });
-        row.append(box, document.createTextNode(label));
+        row.append(box, say(document.createElement('span'), label));
         displaysBox.append(row);
       }
       const topicsBox = document.createElement('div');
@@ -760,15 +760,15 @@ function renderRobotPanels() {
       const subscribed = known && info.subscribed !== false && !(info.muted || []).includes(robot.name);  // App 단위 구독
       const row = document.createElement('div');
       row.className = `topic robot-topic${subscribed ? '' : ' off'}`;
-      if (!known) row.title = tr('srf-viz.viewer.not_registered_in_viz_so', topicName);
-      if (onlySubscribed) row.title = tr('srf-viz.viewer.subscribed_to_by_but_no', topicName, robotLabel(robot.origin));
+      if (!known) say(row, t('srf-viz.viewer.not_registered_in_viz_so', topicName), 'title');
+      if (onlySubscribed) say(row, t('srf-viz.viewer.subscribed_to_by_but_no', topicName, robotLabel(robot.origin)), 'title');
       const main = document.createElement('div');
       main.className = 'topic-main';
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
       checkbox.checked = subscribed;
       checkbox.disabled = !known;
-      checkbox.title = tr('srf-viz.viewer.subscribe_receive_this_topic_from', robotLabel(robot.origin));
+      say(checkbox, t('srf-viz.viewer.subscribe_receive_this_topic_from', robotLabel(robot.origin)), 'title');
       checkbox.addEventListener('click', (event) => event.stopPropagation());
       checkbox.addEventListener('change', () => {
         const on = checkbox.checked;
@@ -790,7 +790,7 @@ function renderRobotPanels() {
       meta.className = 'meta';
       meta.classList.toggle('attention', Boolean(info.attention));
       meta.title = info.stats || '';  // 이 viz 가 받은 수 · 버린 수 · 나이 · deadline (모든 App 의 같은 이름을 더한 것)
-      meta.textContent = (info.kind !== undefined ? topicMetaText(info) : '') + (onlySubscribed ? ' · ' + tr('srf-viz.viewer.nobody_publishes_it') : '');
+      say(meta, t((tr) => (info.kind !== undefined ? topicMetaText(info) : '') + (onlySubscribed ? ' · ' + tr('srf-viz.viewer.nobody_publishes_it') : '')));
       main.append(checkbox, nameNode, hz, meta);
       main.addEventListener('click', () => topicWindow.open(topicName));
       row.append(main);
@@ -798,10 +798,10 @@ function renderRobotPanels() {
     });
     const legend = document.createElement('div');  // 머리줄: 토픽 줄과 같은 칸
     legend.className = 'robot-topic-legend';
-    for (const [text, title] of [[tr('srf-viz.viewer.sub'), tr('srf-viz.viewer.receive_this_topic_from_this')], [tr('srf-viz.common.topic'), tr('srf-viz.viewer.topics_this_app_publishes')], ['Hz', tr('srf-viz.viewer.rate_received_from_this_app')]]) {
+    for (const [text, title] of [[t('srf-viz.viewer.sub'), t('srf-viz.viewer.receive_this_topic_from_this')], [t('srf-viz.common.topic'), t('srf-viz.viewer.topics_this_app_publishes')], ['Hz', t('srf-viz.viewer.rate_received_from_this_app')]]) {
       const cell = document.createElement('span');
-      cell.textContent = text;
-      cell.title = title;
+      say(cell, text);
+      say(cell, title, 'title');
       legend.append(cell);
     }
     details.querySelector('.robot-topics').replaceChildren(legend, ...rows);
@@ -818,8 +818,8 @@ function renderRobotPanels() {
   const topicsSection = document.getElementById('topics-section');
   if (topicsSection) {
     topicsSection.style.display = robots.size > 0 && left === 0 ? 'none' : '';  // (섹션 CSS 가 display 를 정해 hidden 속성이 안 먹는다)
-    topicsSection.querySelector('h2').textContent = robots.size > 0 ? tr('srf-viz.viewer.topics_nobody_publishes_them') : tr('srf-viz.common.topics');
-    topicsSection.title = robots.size > 0 ? tr('srf-viz.viewer.topics_the_viz_plugins_wait') : '';
+    say(topicsSection.querySelector('h2'), robots.size > 0 ? t('srf-viz.viewer.topics_nobody_publishes_them') : t('srf-viz.common.topics'));
+    say(topicsSection, robots.size > 0 ? t('srf-viz.viewer.topics_the_viz_plugins_wait') : '', 'title');
   }
 }
 setInterval(renderRobotPanels, 1000);
@@ -872,11 +872,11 @@ const viewMode = (id = activeView) => sceneViews.get(id) ?? id;  // 'map' · '3d
 const pluginHints = [];  // host.addHint — 2D · 3D 화면의 안내 줄 끝에 플러그인이 붙인 글
 function renderHint() {
   const mode = viewMode();
-  $('hint').textContent = mode === '3d'
-    ? [tr('srf-viz.viewer.left_drag_orbit_right_shift'), ...pluginHints].join(' · ')
+  say($('hint'), mode === '3d'
+    ? t((tr) => [tr('srf-viz.viewer.left_drag_orbit_right_shift'), ...pluginHints.map((hint) => tr(hint))].join(' · '))
     : mode === 'map'
-      ? [tr('srf-viz.common.drag_pan_wheel_zoom_click'), ...pluginHints].join(' · ')
-      : '';  // 플러그인의 탭은 자기 자리에 설명을 둔다 (화면 위에 떠서 겹치지 않게)
+      ? t((tr) => [tr('srf-viz.common.drag_pan_wheel_zoom_click'), ...pluginHints.map((hint) => tr(hint))].join(' · '))
+      : '');  // 플러그인의 탭은 자기 자리에 설명을 둔다 (화면 위에 떠서 겹치지 않게)
 }
 
 function activateView(id) {
@@ -905,7 +905,7 @@ function activateView(id) {
 //   addView({ tools: true }) 인 뷰 (2D · 3D · 로봇 뷰 · MoveIt), addView({ tools: [{ label, key }] }) 는 그 뷰만의 묶음 (열쇠 = 뷰 id)
 const viewTools = $('view-tools');
 viewTools.page = { isOn: (key) => Boolean(state.settings[key]), toggle: (key) => applyViewSetting(key, !state.settings[key]) };
-viewTools.add('scene', 'grid', tr('srf-viz.common.grid'));  // 나머지 (Visual · Collision · Axes · Scan …) 는 플러그인이 addOverlay 의 tool 로 더한다
+viewTools.add('scene', 'grid', t('srf-viz.common.grid'));  // 나머지 (Visual · Collision · Axes · Scan …) 는 플러그인이 addOverlay 의 tool 로 더한다
 
 function applyViewSetting(key, value) {
   state.settings[key] = value;
@@ -1016,6 +1016,7 @@ function enhancePanel(section) {
 const host = {
   // 화면에서 고른 것은 주소에: SWC 의 라우터. router.getSearchParams().getAll(이름) · router.replaceUpsertSearchParam({ 이름: 값들 }), [] = 기본값
   router,
+  app: document.querySelector('#app'),  // SwcAppInterface: 언어가 바뀌면 app.observeMessage('viz:lang-changed') 로 안다 (t() · say() 로 적은 글은 저절로 바뀐다)
   onTopic,
   // 지도 위에 덧그린다: { key, label, visible, draw2d(ctx, { worldToScreen, screenToWorld, scale }), draw3d(ctx, { project3d }) }
   //   key·label을 주면 Displays에 켜고 끄는 칸이 생긴다 (visible: 처음 켜짐 여부, 기본 true · color: 범례 색 CSS). tool 도 주면 3D·Map 위쪽 토글 버튼도 생긴다
@@ -1191,7 +1192,7 @@ const host = {
       open(activate = true) { setViewClosed(view, false); if (activate) activateView(viewId); },
       close() {
         if (!closable) return;
-        if (![...viewRegistry.values()].some((other) => other !== view && !other.closed)) { toast(tr('srf-viz.common.the_last_view_stays_open')); return; }
+        if (![...viewRegistry.values()].some((other) => other !== view && !other.closed)) { toast(t('srf-viz.common.the_last_view_stays_open')); return; }
         setViewClosed(view, true);
       },
       setTitle(text) { view.title = text; showViewTabs(); },
@@ -1208,7 +1209,7 @@ const host = {
     const id = `${mode}@*`;
     if (viewRegistry.has(id)) return viewRegistry.get(id);
     sceneViews.set(id, mode);
-    return host.addView({ id, title: title || (mode === '3d' ? tr('srf-viz.viewer.3d_map') : tr('srf-viz.common.2d_map')), closable, open, tools: true });
+    return host.addView({ id, title: title || (mode === '3d' ? t('srf-viz.viewer.3d_map') : t('srf-viz.common.2d_map')), closable, open, tools: true });
   },
   removeView(id) {
     const view = viewRegistry.get(id);
@@ -1247,7 +1248,7 @@ const host = {
   async requirePlugin(name, why = '') {
     await pluginsReady;
     const found = pluginRegistry.get(name);
-    if (!found) toast(tr('srf-viz.viewer.this_needs_a_plugin_add', why ? `${name} (${why})` : name));
+    if (!found) toast(t('srf-viz.viewer.this_needs_a_plugin_add', why ? `${name} (${why})` : name));
     return found || null;
   },
   //   view(id): 가운데 화면 탭 { id, tab, panel, activate() } — 코어 2D 는 'map', 3D 는 '3d', 로봇 뷰는 'map@이름#id' · '3d@…'
@@ -1260,7 +1261,7 @@ const host = {
     const section = document.createElement('section');
     section.className = 'panel';
     const heading = document.createElement('h2');
-    heading.textContent = title;
+    say(heading, title);
     const bodyElement = document.createElement('div');
     bodyElement.className = 'body';
     section.append(heading, bodyElement);
@@ -1273,10 +1274,10 @@ const host = {
     const row = document.createElement('div');
     row.className = 'field';
     const label = document.createElement('label');
-    label.textContent = left;
+    say(label, left);
     const value = document.createElement('div');
     value.className = 'value';
-    if (right !== undefined) value.textContent = right;
+    if (right !== undefined) say(value, right);
     row.append(label, value);
     parent.append(row);
     return value;
@@ -1304,7 +1305,7 @@ if (kept('follow')[0] === '0' && $('follow')) $('follow').checked = false;
 
 // [key, 이름, 범례 색 (CSS background)] — 코어는 격자만. 나머지는 플러그인 (host.addOverlay)
 const displays = [
-  ['grid', tr('srf-viz.common.grid'), '#3a4352'],
+  ['grid', t('srf-viz.common.grid'), '#3a4352'],
 ];
 
 // 3D 점 크기 배수 (3D 화면의 슬라이더, 주소의 dots). shortcut: WebGL 이 없을 때의 CPU 그리기는 안 따른다
@@ -1405,13 +1406,13 @@ function clearRobotData() {
 function updateRobotStatus() {
   const connected = state.robotConnected;
   $('robot-dot').className = `dot ${connected ? 'on' : 'off'}`;
-  $('robot-text').textContent = connected ? tr('srf-viz.viewer.robot_connected') : tr('srf-viz.viewer.robot_not_connected');
+  say($('robot-text'), connected ? t('srf-viz.viewer.robot_connected') : t('srf-viz.viewer.robot_not_connected'));
   const overlay = $('offline-overlay');
   if (overlay) overlay.hidden = connected;
 }
 function updateWsStatus() {
   $('ws-dot').className = `dot ${gateway.isOpen() ? 'on' : 'off'}`;
-  $('ws-text').textContent = gateway.isOpen() ? tr('srf-viz.viewer.viz_connected') : tr('srf-viz.viewer.viz_not_connected');
+  say($('ws-text'), gateway.isOpen() ? t('srf-viz.viewer.viz_connected') : t('srf-viz.viewer.viz_not_connected'));
 }
 
 updateWsStatus();
@@ -1481,7 +1482,7 @@ new ResizeObserver(() => renderViewRobots()).observe(controls3d);  // 줄이 커
     value.textContent = pointScale + '×';
   });
   slider.addEventListener('change', () => keep({ dots: pointScale === 1 ? [] : [String(pointScale)] }));
-  wrapper.append(document.createTextNode(tr('srf-viz.viewer.point_size')), slider, value);
+  wrapper.append(say(document.createElement('span'), t('srf-viz.viewer.point_size')), slider, value);
   controls3d.append(wrapper);
 }
 
@@ -2441,13 +2442,12 @@ async function loadPlugins() {
   };
 
   for (const entry of manifest) {
-    const label = tr(entry.title || entry.name);
+    const label = t(entry.title || entry.name);
     const tab = document.createElement('button');
     tab.type = 'button';
     tab.className = 'plugin-tab';
     tab.dataset.tab = entry.name;
-    tab.textContent = label;
-    tab.title = label;
+    say(say(tab, label), label, 'title');
     tab.setAttribute('role', 'tab');
     const view = document.createElement('div');
     view.className = 'plugin-view';
@@ -2506,6 +2506,7 @@ async function loadPlugins() {
   scheduleUrlState();
   await refreshTopics();
   setInterval(refreshTopics, 5000);
+  host.app.observeMessage('viz:lang-changed').subscribe(refreshTopics);  // 게이트웨이가 브라우저의 언어로 답하는 글
 }
 
 

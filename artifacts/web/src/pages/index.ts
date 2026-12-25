@@ -1,9 +1,8 @@
 // <srf-viewer-page>: the whole viewer, the only page (the path never changes, what is chosen goes to the query). Left: displays and topics, middle: the views, right: the panels of the plugins
 import { attribute, elementDefine, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
-import { t } from '../components/shared.ts';
 import { GlobalStyle } from '../styles/GlobalStyle.ts';
 import { LANG_CHANGED } from '../VizAppBody.ts';
-import { tr } from '../utils/i18n.ts';
+import { t, tr } from '../utils/i18n.ts';
 
 const viewerPageFactory = (w: Window) => {
   const tagName = 'srf-viewer-page';

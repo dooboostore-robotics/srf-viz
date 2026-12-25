@@ -2,8 +2,8 @@
 import { ClipBoardUtils } from '@dooboostore/core-web';
 import { attribute, elementDefine, eventChangeDelegateLight, eventClick, eventClickDelegateLight, eventDocument, innerHtml, innerText, onConnectedBody, property, replaceChildren, setInterval, subscribeSwcAppMessageBehaviorConnectedDone, updateClass } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED } from '../VizAppBody.ts';
-import { tr } from '../utils/i18n.ts';
-import { line, t, tText } from './shared.ts';
+import { t, tr, type Said, type Words } from '../utils/i18n.ts';
+import { line } from './shared.ts';
 
 export interface Topic { name: string; kind: number; source?: string; qos?: string; subscribed?: boolean; stats?: string; attention?: boolean }
 interface Endpoint { app: string; node: string; node_class: string; qos: string; stats?: string; attention?: boolean }
@@ -20,7 +20,7 @@ export interface TopicPage {
   detail(name: string): Promise<TopicDetail>;
   subscribe(name: string, on: boolean): Promise<unknown>;
   /** ok: something worked (green), else it did not (red) */
-  toast(text: string, ok?: boolean): void;
+  toast(text: Said, ok?: boolean): void;
 }
 
 export interface TopicWindow extends HTMLElement {
@@ -65,7 +65,7 @@ export default (w: Window) => {
 
     @onConnectedBody
     render() {
-      const row = (label: string, value: string) => `<div class="topic-modal-row registered">${label}<span class="${value}"></span></div>`;
+      const row = (label: Said, value: string) => `<div class="topic-modal-row registered">${label}<span class="${value}"></span></div>`;
       return `
         <style>
           srf-topic-window .unregistered .registered, srf-topic-window .modal-body:not(.unregistered) .not-registered { display: none; }
@@ -153,7 +153,7 @@ export default (w: Window) => {
         kind: topic && `${this.page.kindName(topic.kind)} (${topic.kind})`,
         source: topic?.source || 'core',
         qos: topic?.qos || 'default',
-        on: topic?.subscribed ? t('srf-viz.common.on') : t('srf-viz.common.off'),
+        on: String(topic?.subscribed ? t('srf-viz.common.on') : t('srf-viz.common.off')),
         rate: stats?.hz ? `${stats.hz.toFixed(1)} Hz` : '-',
         count: String(stats?.count ?? 0),
         queue: topic?.stats || '-',
@@ -191,7 +191,7 @@ export default (w: Window) => {
     async onCopy(event: Event) {
       event.preventDefault();  // inside the label of the pause box
       const { name } = this, ok = await ClipBoardUtils.writeText(messageText(this.page.message(name), Infinity), w).then(() => true, () => false);
-      this.page.toast(ok ? tr('srf-viz.topic_window.message_copied', name) : tr('srf-viz.topic_window.copying_failed'), ok);
+      this.page.toast(ok ? t('srf-viz.topic_window.message_copied', name) : t('srf-viz.topic_window.copying_failed'), ok);
     }
 
     /** who publishes and subscribes: when the window opens and every 5 s while it is open */
@@ -212,10 +212,10 @@ export default (w: Window) => {
 
     @replaceChildren('.topic-modal-endpoints')
     private showDetail() {
-      if (!this.detail) return line('endpoint-note', ...tText('srf-viz.common.asking_for_publishers_and_subscribers'));
+      if (!this.detail) return line('endpoint-note', t('srf-viz.common.asking_for_publishers_and_subscribers'));
       const { type, publishers, subscriptions, unknown } = this.detail;
-      const part = (title: Node[], list: Endpoint[]) => [
-        line('endpoint-title', ...title),
+      const part = (title: Words, list: Endpoint[]) => [
+        line('endpoint-title', title),
         ...list.flatMap((end) => [
           line('endpoint-who', line('', end.app), line('', end.node), line('', end.node_class)),
           line('endpoint-note', end.qos),
@@ -224,10 +224,10 @@ export default (w: Window) => {
       ];
       return [
         line('endpoint-note', `type ${type || '?'}`),
-        ...part(tText('srf-viz.topic_window.publishers_app_node_class', publishers.length), publishers),
-        ...part(tText('srf-viz.topic_window.subscribers_app_node_class', subscriptions.length), subscriptions),
+        ...part(t('srf-viz.topic_window.publishers_app_node_class', publishers.length), publishers),
+        ...part(t('srf-viz.topic_window.subscribers_app_node_class', subscriptions.length), subscriptions),
         ...unknown.map((app) => line('endpoint-note attention',
-          ...tText('srf-viz.common.no_answer_from_its_publishers', app))),
+          t('srf-viz.common.no_answer_from_its_publishers', app))),
       ];
     }
   }

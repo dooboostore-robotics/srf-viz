@@ -2,8 +2,7 @@
 // Fit and follow are always in the group 'scene', the buttons added here switch a setting on or off
 import { attribute, createElement, elementDefine, onConnectedAfter, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED } from '../VizAppBody.ts';
-import { tr } from '../utils/i18n.ts';
-import { t } from './shared.ts';
+import { say, t, tr, type Said } from '../utils/i18n.ts';
 
 /** What the line asks of the page (utils/viewer.js) */
 export interface ViewToolsPage { isOn(key: string): boolean; toggle(key: string): void }
@@ -11,7 +10,7 @@ export interface ViewToolsPage { isOn(key: string): boolean; toggle(key: string)
 export interface ViewTools extends HTMLElement {
   page: ViewToolsPage;
   /** a button for a setting. The same one again changes nothing */
-  add(group: string, key: string, label: string): void;
+  add(group: string, key: string, label: Said): void;
   /** null, or a group without buttons: no line at all */
   show(group: string | null): void;
   /** settings changed somewhere else */
@@ -26,7 +25,7 @@ export default (w: Window) => {
   class ViewToolsImpl extends w.HTMLElement implements ViewTools {
     page!: ViewToolsPage;
 
-    private tools: { name: string; key: string; label: string }[] = [];
+    private tools: { name: string; key: string; label: Said }[] = [];
 
     @onConnectedBody
     render() {
@@ -45,7 +44,7 @@ export default (w: Window) => {
       return { fit: tr('srf-viz.view_tools.fit_all_into_the_view'), follow: tr('srf-viz.view_tools.follow_the_reference_robot_f') };
     }
 
-    add(name: string, key: string, label: string) {
+    add(name: string, key: string, label: Said) {
       if (this.tools.some((tool) => tool.name === name && tool.key === key)) return;
       this.tools.push({ name, key, label });
       this.fill();
@@ -58,7 +57,7 @@ export default (w: Window) => {
       for (const { name, key, label } of this.tools) {
         const group = this.groups().find((one) => one.dataset.group === name) ?? createElement(w, 'div', { attrs: { class: 'view-tool-group', 'data-group': name }, property: { hidden: true } });
         if ([...group.children].some((one) => (one as HTMLElement).dataset.setting === key)) continue;
-        group.append(createElement(w, 'button', { attrs: { type: 'button', class: 'view-tool', 'data-setting': key }, property: { textContent: label, onclick: () => this.page.toggle(key) } }));
+        group.append(say(createElement<HTMLButtonElement>(w, 'button', { attrs: { type: 'button', class: 'view-tool', 'data-setting': key }, property: { onclick: () => this.page.toggle(key) } }), label));
         if (!group.parentNode) this.append(group);
       }
       this.sync();
