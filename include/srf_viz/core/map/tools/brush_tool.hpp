@@ -6,6 +6,7 @@
 #include "srf_viz/core/map/map_grid.hpp"
 
 #include "srf_viz/core/map/map_tool.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -14,7 +15,7 @@ class BrushTool final : public MapTool {
   using Callback = std::function<void(Point2 center, double radius, Cell value)>;
   explicit BrushTool(Callback on_paint, double radius = 0.15);
 
-  [[nodiscard]] std::string title() const override { return "칠하기"; }
+  [[nodiscard]] std::string title() const override { return tr("Paint"); }
   [[nodiscard]] std::string hints() const override;
   bool on_key(const Key& key, MapScene& scene) override;
   bool on_pointer(const PointerEvent& event, MapScene& scene) override;

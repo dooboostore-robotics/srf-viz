@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "srf_viz/qt/viz_window.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::qt {
 
@@ -105,9 +106,9 @@ void Viz::update_connection_status() {
     const auto endpoints = peer->peer_endpoints();
     connected = !endpoints.empty();
     if (endpoints.empty()) {
-      endpoint = "peer: waiting";
+      endpoint = tr("waiting for a connection");
     } else {
-      endpoint = "peer: ";
+      endpoint = "";
       for (std::size_t i = 0; i < endpoints.size(); ++i) {
         if (i != 0) {
           endpoint += ",";

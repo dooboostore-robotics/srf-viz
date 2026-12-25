@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const source = readFileSync(new URL('../www/plugins/time_chart.js', import.meta.url), 'utf8').replace(/^import .*$/m, '');  // util.js 는 화면만 쓴다
+const source = readFileSync(new URL('../www/plugins/time_chart.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '');  // util.js 는 화면만 쓴다
 const { TimeChartModel } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
 const chart = (cell, span = 10) => { const c = new TimeChartModel(); c.addCell({ title: 'a', unit: '', lines: [{ name: 'v' }], ...cell }); c.span = span; return c; };
 

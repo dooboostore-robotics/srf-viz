@@ -59,9 +59,14 @@ cmake --build build --target srf_viz_web -j 4
 | `--bind ADDRESS` | `127.0.0.1` | IPv4 address to listen on. The default is this PC only; `0.0.0.0` opens it to other devices, which must enter the PIN |
 | `--www DIR` | `www/` in the source tree | Static files folder (`share/srf/viz-web` when installed) |
 | `--peer-port PORT` | `0` (off) | Peer port that other srf apps (e.g. object-detector) connect to through this gateway; they reach the robot's topics, services and actions without a second robot connection |
+| `--lang en\|ko` | system language | Language of the terminal texts (`LC_ALL`, `LC_MESSAGES`, `LANG`; anything but Korean is English) |
 | `-h`, `--help` | | Usage |
 
 Unknown arguments are an error. Unlike the `srf` command, it does not read the `SRF_SERVER` environment variable.
+
+### Language
+
+The page is in English or Korean: `?lang=en` or `?lang=ko` in the address, else the language of the browser. The `EN | KO` buttons at the top right (also on the PIN page) change it and keep the choice in the address. `--lang` is only for the terminal of the gateway; two browsers may show different languages at the same time.
 
 ### Opening it from another device
 
@@ -80,9 +85,9 @@ The terminal shows the addresses to open and a random 6-digit PIN, new at every 
 
 | Area | Contents |
 |---|---|
-| Top bar | WebSocket status (robot connection status when no robot App is connected) and, at the right end next to ◨, the **target picker** "대상 [★ robot1#9b9993 +1 ▾]" (see *Targets* below). `Fit` and **follow (F)** sit in the 2D · 3D tools strip; the cursor coordinates are on the map info line next to "★ robot x y z yaw" |
+| Top bar | WebSocket status (robot connection status when no robot App is connected) and, at the right end next to ◨, the **target picker** "Targets [★ robot1#9b9993 +1 ▾]" (see *Targets* below). `Fit` and **follow (F)** sit in the 2D · 3D tools strip; the cursor coordinates are on the map info line next to "★ robot x y z yaw" |
 | Left: Displays | Grid (core) + what the display plugins add: Map (srf-map), Global/Local costmap · Plan · Local plan (srf-nav), Robot model · URDF visual/collision · TF axes · Axes · Joint axes (srf-tf), Odom · Odometry filtered · Robot trail (srf-localization), Laser scan (lds03-srf), Map zones / markers (srf-map) … With no plugin only the grid is drawn. A display that draws an App's topics is not listed here: it draws while the topic is subscribed |
-| Left: App Topics | One block per App the gateway sees (the viz itself included), with a box that draws that App in 2D · 3D. Under each App, the topics it publishes: a subscribe toggle (off: the gateway stops forwarding that App's topic), the name and the Hz. A topic a plugin waits for and no App publishes is under the viz itself, marked `받기만`. Click a name for details (image below) |
+| Left: App Topics | One block per App the gateway sees (the viz itself included), with a box that draws that App in 2D · 3D. Under each App, the topics it publishes: a subscribe toggle (off: the gateway stops forwarding that App's topic), the name and the Hz. A topic a plugin waits for and no App publishes is under the viz itself, marked `nobody publishes it`. Click a name for details (image below) |
 | Left: Topics | The gateway's topics with kind, source (core / plugin name), live Hz and a subscribe toggle, while no App is known. Hidden when empty |
 | Center | `2D` / `3D` tabs (plugins can add tabs) |
 | Right | Plugin tabs |
@@ -117,19 +122,19 @@ Every view choice is in the query (`www/url_state.js`, plugins: `host.urlState`)
 
 Robots are written by name, because the `#id` changes at every start. Two apps with the same name share one entry. `fill.<robot>` only changes what this screen draws, never the robot or the map file. A name nobody reads is dropped, and names like `token`, `pin` or `password` are refused. Values come from whoever made the link, so check them and never put them in `innerHTML`.
 
-### Multiple robots (2D 맵 / 3D 맵)
+### Multiple robots (2D map / 3D map)
 
-When several robots connect to one gateway (each app is a robot, tagged `name#id`), the page keeps a registry per robot: last values, TF, display switches. Every App is shown as `name#id` (`host.robotLabel`; the name is the App's network name and is never renamed). The built-in **Apps** tab lists every App; every App (no robot / tool distinction — the viz server, probe and tui are Apps too) gets a **대상으로** checkbox and **★ 기준** button (the same state as the header picker), **2D** / **3D** (make it ★ and open the map tab) and a draw toggle. A restarted App's old id is merged into the new one. **App 찾기** lists beacons that are not connected (rpc `apps/discover`, which also reports the peer port for the hint). When the ws has no built-in 2D/3D views (`builtin_views` empty, e.g. multi-control-ws) the Apps plugin registers one **2D 맵** and one **3D 맵** (`host.addSceneView({mode})`) — there are no per-robot views: the maps draw the robots picked as targets in the header.
+When several robots connect to one gateway (each app is a robot, tagged `name#id`), the page keeps a registry per robot: last values, TF, display switches. Every App is shown as `name#id` (`host.robotLabel`; the name is the App's network name and is never renamed). The built-in **Apps** tab lists every App; every App (no robot / tool distinction — the viz server, probe and tui are Apps too) gets a **Target** checkbox and **★ Reference** button (the same state as the header picker), **2D** / **3D** (make it ★ and open the map tab) and a draw toggle. A restarted App's old id is merged into the new one. **Find apps** lists beacons that are not connected (rpc `apps/discover`, which also reports the peer port for the hint). When the ws has no built-in 2D/3D views (`builtin_views` empty, e.g. multi-control-ws) the Apps plugin registers one **2D map** and one **3D map** (`host.addSceneView({mode})`) — there are no per-robot views: the maps draw the robots picked as targets in the header.
 
-**Targets (대상) and reference (기준 ★).** The header picker (a custom popup layer, not a native select) lists every connected App by name (no robot distinction): ☑ target · ★ reference · ● live / ○ gone · `name#id` · rtt · last seen, with 모두 선택 / 모두 해제; ↑↓ · Space (check) · `*` / Enter (★) · Esc. The page picks a first target by itself: never an App that receives nothing (a router), nor this viewer itself as soon as another App is there. While Apps are connected there is at least one target and exactly one reference, which is always a target (clicking ★ on an unchecked row checks it). The choice is kept by App **name** in the address (`targets`). Commands to **all targets**: teleop (WASD, buttons — `host.sendTwist`), stop, navigation cancel, SLAM start/stop, map load/unload, collision toggle (`host.rpcTargets`). Commands to the **reference only**: initial pose, goal, waypoints, path preview, map save/delete/copy, device panels (`host.rpc` / `host.sendBinary` default) — with a toast "→ robot1(…) 에게만" when several robots are targets (`host.noteReferenceOnly`). Each right panel starts with one line "→ ★ robot1(…) +1" instead of a per-panel App selector. The map follows the reference; its label gets ★, other targets a bold outline.
+**Targets and reference ★.** The header picker (a custom popup layer, not a native select) lists every connected App by name (no robot distinction): ☑ target · ★ reference · ● live / ○ gone · `name#id` · rtt · last seen, with **Select all** and **Select none** (keeps only the ★); ↑↓ · Space (check) · `*` / Enter (★) · Esc. The page picks a first target by itself: never an App that receives nothing (a router), nor this viewer itself as soon as another App is there. While Apps are connected there is at least one target and exactly one reference, which is always a target (clicking ★ on an unchecked row checks it). The choice is kept by App **name** in the address (`targets`). Commands to **all targets**: teleop (WASD, buttons — `host.sendTwist`), stop, navigation cancel, SLAM start/stop, map load/unload, collision toggle (`host.rpcTargets`). Commands to the **reference only**: initial pose, goal, waypoints, path preview, map save/delete/copy, device panels (`host.rpc` / `host.sendBinary` default) — with a toast "→ robot1(…) only (reference ★)" when several robots are targets (`host.noteReferenceOnly`). Each right panel starts with one line "→ ★ robot1(…) +1" instead of a per-panel App selector. The map follows the reference; its label gets ★, other targets a bold outline.
 
-![2D 맵: robot table, floor map and markers](images/multi-robot-2d.png)
+![2D map: robot table, floor map and markers](images/multi-robot-2d.png)
 
 | Bottom-left: **robot table** | |
 |---|---|
-| Row | One **target** robot (robots not picked in the header are not in the table and not drawn). First box "전체" turns the whole robot on / off in this view. ★ marks the reference; a plugin can add a note under the name (`host.setViewRobotExtra` → `{note, tone}`) |
-| Columns | One box per display, per robot: TF (+ Axes) · Scan · Points · Model · Plan · Local · Trail · Markers (only the displays that exist). The boxes are the same values as the per-App toggles on the left. The second header row turns a whole column on or off for every robot (`모두` = every robot) |
-| Persistence | Both the "전체" boxes (per view, by robot name) and the columns are kept in the address (`hide.<view>`, `off.<robot>`). By default every target is drawn |
+| Row | One **target** robot (robots not picked in the header are not in the table and not drawn). First box "All" turns the whole robot on / off in this view. ★ marks the reference; a plugin can add a note under the name (`host.setViewRobotExtra` → `{note, tone}`) |
+| Columns | One box per display, per robot: TF (+ Axes) · Scan · Points · Model · Plan · Local · Trail · Markers (only the displays that exist). The boxes are the same values as the per-App toggles on the left. The second header row turns a whole column on or off for every robot (`All` = every robot) |
+| Persistence | Both the "All" boxes (per view, by robot name) and the columns are kept in the address (`hide.<view>`, `off.<robot>`). By default every target is drawn |
 
 | Bottom-right: **floor map** | |
 |---|---|
@@ -139,7 +144,7 @@ When several robots connect to one gateway (each app is a robot, tagged `name#id
 
 Views that show one robot (such as a Camera view) use the first App when none is chosen.
 
-![3D 맵](images/multi-robot-3d.png)
+![3D map](images/multi-robot-3d.png)
 
 ## Core plugins
 
@@ -149,8 +154,8 @@ Views that show one robot (such as a Camera view) use the first App when none is
 | `apps` | Apps | Dashboard: one card per App that publishes `srf/apps` (name, id, port, round-trip time, rate, queue, drops, one-minute trend, clock offset); select one for its topics, subscriptions and services ([plugins/apps](../plugins/apps)) | `srf/apps` topic, `apps/detail` RPC |
 | `resources` | Resources | Machine status and the web terminal — moved to [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent)'s `viz/web` (`srf_system_agent::viz::register_web_plugins(registry, {"resources"})`, target `srf_system_agent::viz_web`); it adds the `system/*` RPCs and the `system/terminal/out` topic | |
 | `teleop` · `teleop_drone` | Teleop | Direction buttons, STOP, speed sliders and the driving keys — moved to [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop)'s `viz/web` (`srf_teleop::viz::register_web_plugins(registry, {"teleop"})`, target `srf_teleop::viz_web`) | publishes `cmd_vel_teleop` |
-| `markers` | `지도 마커 · 구역` (Map markers · zones) | Place, draw, edit and save markers and zones — moved to [srf-map](https://github.com/dooboostore-robotics/srf-map)'s `viz/web` (`srf_map::viz::register_web_plugins(registry, {"markers"})`, target `srf_map::viz_web`); it adds the `markers/upsert`·`remove`·`save` RPCs | |
-| `scheduler` | `스케줄` (Schedule) | Action goals at set times, like crontab — moved to [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler)'s `viz/web` (`srf_scheduler::viz::register_web_plugins(registry, {"scheduler"})`, target `srf_scheduler::viz_web`); it adds the `scheduler/call` RPC and the `scheduler/status` topic | |
+| `markers` | `Map markers · zones` | Place, draw, edit and save markers and zones — moved to [srf-map](https://github.com/dooboostore-robotics/srf-map)'s `viz/web` (`srf_map::viz::register_web_plugins(registry, {"markers"})`, target `srf_map::viz_web`); it adds the `markers/upsert`·`remove`·`save` RPCs | |
+| `scheduler` | `Schedule` | Action goals at set times, like crontab — moved to [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler)'s `viz/web` (`srf_scheduler::viz::register_web_plugins(registry, {"scheduler"})`, target `srf_scheduler::viz_web`); it adds the `scheduler/call` RPC and the `scheduler/status` topic | |
 
 - The navigation and map panels (`slam`, `navigation`, `mapeditor`) and their RPCs (`nav/*`, `map/*`) are web plugins of [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins): a project gateway adds them with `srf_nav::viz::register_web_plugins(registry, {"slam", "navigation"})`. `navigation` also draws the costmaps, plan, goal and waypoints and owns map clicks (goal, Initialpose Estimate, waypoints).
 - The core draws only the grid. The other map layers are display plugins of the libraries that own the data (no panel, so no tab): `map` — [srf-map](https://github.com/dooboostore-robotics/srf-map) (`srf_map::viz::register_web_plugins(registry, {"map"})`), `tf` — [srf-tf](https://github.com/dooboostore-robotics/srf-tf) (TF axes, URDF robot model), `odometry` — [srf-localization](https://github.com/dooboostore-robotics/srf-localization) (odom, filtered, trail), and the laser scan in lds03-srf's `lds03` panel.
@@ -303,7 +308,7 @@ A plugin that only needs its JS (no topics, RPCs or folder of its own) is regist
 | `urlState` | `get(name)` · `set(name, value)` (`null` = default) · `list` · `setList` · `flag` · `setFlag` · `numbers`: this plugin's view choices in the address (above). Read each name once in `init`, or it is dropped |
 | `latest(name)` | Last value of a topic |
 | `registerTopic({name, kind, qos, source, subscribe, onDemand})`, `subscribeTopic(name)`, `unsubscribeTopic(name)`, `refreshTopics()` | Manage gateway topics |
-| `receivingText(name, origin?)` | `로봇에서 40 %` or `화면으로 40 %` while a large message of that topic is arriving, else `''` |
+| `receivingText(name, origin?)` | `from the robot: 40%` or `to the screen: 40%` while a large message of that topic is arriving, else `''` |
 | `rpc(method, params, timeoutMs=10000, app?)` → `Promise` | JSON RPC (rejects on failure). `app` = a robot tag `name#id` to call that robot instead of the focused one |
 | `robots()` · `robotLabel(origin)` · `setRobotVisible(origin, on)` · `focusRobot()` / `reference()` · `setFocusRobot(origin)` · `drawingRobot()` | Connected robots `{origin, name, id, visible, label}`, their label `name#id`, the draw toggle, the reference ★ (set it — also makes it a target), and the robot an overlay is being drawn for (inside `draw2d` / `draw3d`) |
 | `targets()` · `isTarget(origin)` · `setTarget(origin, on)` · `selectAllTargets()` · `selectNoTargets()` · `targetsText()` | The header targets (tags), edit them (the last target cannot be removed; "none" keeps only ★), and the "★ robot1(…) +1" text. Events: `robot-targets` (targets or ★ changed), `robot-focus` (★ changed) |
@@ -311,7 +316,7 @@ A plugin that only needs its JS (no topics, RPCs or folder of its own) is regist
 | `addPanel(title, {route, routeNote, allRobots})` | `route: 'targets'` when the panel's commands go to every target (Teleop · SLAM · Navigation) — default `'reference'`; `routeNote` is appended to the "→ ★ …" line; `allRobots: true` = no line |
 | `setRobotLinks(map)` | `Map(origin → {rtt_ms})` for the picker's rtt column (the Apps plugin feeds it) |
 | `onTopic(name, cb, {allOrigins: true})` | `cb(message, origin)` for every robot instead of only the focused one |
-| `addSceneView({mode, title, closable, open})` | The one **2D 맵** (`mode: 'map'`) or **3D 맵** (`'3d'`) tab of a ws without built-in views; it draws the header targets with the robot table. Always has the 2D · 3D tools strip |
+| `addSceneView({mode, title, closable, open})` | The one **2D map** (`mode: 'map'`) or **3D map** (`'3d'`) tab of a ws without built-in views; it draws the header targets with the robot table. Always has the 2D · 3D tools strip |
 | `setMapSource(source)` · `mapSource()` · `addSceneControl(element, mode)` · `setViewRobotExtra(fn)` | The floor map of the multi-robot views, the bottom-right box (`mode` `'3d'` = the point-size row of the 3D view instead, shown without robots too), and a note with its tone per robot row (see above) |
 | `onEvent(name, cb)` → dispose function | Receive events during RPC processing |
 | `getParameters(node, names)`, `setParameters(node, params)`, `describeParameters(node, names)` | `params/get` · `params/set` · `params/describe` |

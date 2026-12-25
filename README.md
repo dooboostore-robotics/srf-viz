@@ -168,7 +168,7 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 
 - **`srf-viz: Qt6 not found — skipping the Qt viewer`** — install Qt (`brew install qt` / `sudo apt install qt6-base-dev`) and configure again. With a CMake that is not from Homebrew, point it at Qt: `-DCMAKE_PREFIX_PATH="$(brew --prefix qt)"`.
 - **The first configure hangs or fails at `srf_engine` or `ftxui`** — it is cloning them from GitHub. Check the network/proxy, or put a srf-engine checkout next to this repo (`git clone https://github.com/dooboostore-robotics/srf-engine.git ../srf-engine`).
-- **It exits with `web: bind 실패` (bind failed)** — port 8080 is taken; use `--port 8081`.
+- **It exits with `web: cannot use this address and port (another program has it?): 127.0.0.1:8080`** — port 8080 is taken; use `--port 8081`.
 - **The page loads but stays empty with `--server`** — the App is not listening at that address (it needs a server port, e.g. the simulator's `--port 9000`), or it accepts only listed Apps (`--key-file`, `--server-key`; the robot's log says which key was refused).
 - **`CMake 3.25 or higher is required`** — install a newer CMake from [Kitware's APT repository](https://apt.kitware.com/) or with `pip install cmake`.
 - **The machine slows to a crawl or the compiler gets killed during the build** — with the default Makefile generator, `-j` without a number starts every compile job at once, which is why the build commands here say `-j 4`. Raise the number if you have more cores and RAM (about 1 GB per job), or configure with `-G Ninja`, which picks a sensible number by itself.
@@ -181,7 +181,7 @@ Desktop viewer (Qt6 Widgets): TF, URDF meshes, map/costmap, scans, paths, logs, 
 ./build/qt/srf_viz_app --server 127.0.0.1:9000     # attach to an App; --plugins a,b,… · --tab 3d|map|moveit
 ```
 
-Also: `--fixed-frame F` (`odom`), `--no-plugins`, `--distance M` (3D camera), `--screenshot FILE` with `--duration SECONDS` (saves the window after that time and quits), `--peer-port PORT`. An unknown option is ignored.
+Also: `--lang en|ko` (else the system language), `--fixed-frame F` (`odom`), `--no-plugins`, `--distance M` (3D camera), `--screenshot FILE` with `--duration SECONDS` (saves the window after that time and quits), `--peer-port PORT`. An unknown option is ignored.
 
 | Input | Action |
 |---|---|
@@ -212,7 +212,7 @@ Only this PC can open it. For a phone or another PC add `--bind 0.0.0.0`, then o
 
 ![Web viewer, 3D: the same robot with its URDF mesh, TF and map points](docs/images/web-3d.jpg)
 
-**Several robots in one viewer**: robots tagged `name#id` get their own state, panels follow the focused robot, and the **2D 맵 / 3D 맵** views draw all of them over one floor map with a per-robot table of displays (TF · Scan · Points · Model · Plan · Local · Trail · Markers) — see [docs/web.md](docs/web.md#multiple-robots-2d-맵--3d-맵) and [multi-control-ws](https://github.com/dooboostore-robotics/srf-examples/tree/main/examples/multi-control-ws).
+**Several robots in one viewer**: robots tagged `name#id` get their own state, panels follow the focused robot, and the **2D map / 3D map** views draw all of them over one floor map with a per-robot table of displays (TF · Scan · Points · Model · Plan · Local · Trail · Markers) — see [docs/web.md](docs/web.md#multiple-robots-2d-map--3d-map) and [multi-control-ws](https://github.com/dooboostore-robotics/srf-examples/tree/main/examples/multi-control-ws).
 
 ![Web viewer, two robots on one floor map with a per-robot display table](docs/images/multi-robot-2d.png)
 

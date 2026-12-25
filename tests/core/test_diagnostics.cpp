@@ -71,7 +71,7 @@ TEST(diagnostics_raw_merges_and_goes_stale) {
   auto rows = d.rows("pak", t0 + 10s);
   CHECK(rows.size() == 3 && rows[0].name == "camera" && rows[1].name == "lidar" && rows[2].name == "motor");  // 이름순
   CHECK(rows[1].level == DiagnosticsRow::kWarn && rows[1].robot == "pak" && rows[1].message == "느림");
-  CHECK(d.source(t0).label() == "직접 모음");
+  CHECK(d.source(t0).label() == "collected here");
   rows = d.rows("pak", t0 + 16s);  // motor · lidar 는 16 s 째 소식 없음 → STALE, camera 는 6 s
   CHECK(rows[0].level == DiagnosticsRow::kError && rows[1].level == DiagnosticsRow::kStale && rows[2].level == DiagnosticsRow::kStale);
 }
@@ -108,7 +108,7 @@ TEST(diagnostics_agg_groups_while_fresh_then_falls_back) {
   CHECK(rows[3].name == "Motors" && !rows[3].group);  // 자식 없는 그룹은 개수에 든다
   CHECK(rows[1].key() != rows[0].key());
   rows = d.rows("", t0 + 6s);  // agg 가 5 s 넘게 안 왔다 → 직접 모음
-  CHECK(d.source(t0 + 6s).label() == "직접 모음" && rows.size() == 1 && rows[0].name == "raw_only");
+  CHECK(d.source(t0 + 6s).label() == "collected here" && rows.size() == 1 && rows[0].name == "raw_only");
   CHECK(!d.toplevel(t0));
   d.set_toplevel(status("toplevel", 2), t0);
   CHECK(d.toplevel(t0 + 4s) == 2);
@@ -139,7 +139,7 @@ TEST(diagnostics_model_keeps_every_array_and_filters_by_focus) {
   raw.accept("pa23", array({status("motor", 0)}));
   dispatcher.drain();
   auto groups = model.groups();
-  CHECK(groups.size() == 3 && groups[0].robot.empty() && groups[0].label == "이 App" && groups[1].robot == "pa23" && groups[2].robot == "pak");
+  CHECK(groups.size() == 3 && groups[0].robot.empty() && groups[0].label == "this app" && groups[1].robot == "pa23" && groups[2].robot == "pak");
   CHECK(find_row(groups, "pak", "motor")->level == DiagnosticsRow::kError && find_row(groups, "pa23", "motor")->level == DiagnosticsRow::kOk);
   auto s = model.summary();
   CHECK(s.total >= 4 && s.warn >= 1 && s.error == 1);
@@ -155,5 +155,5 @@ TEST(diagnostics_model_keeps_every_array_and_filters_by_focus) {
   dispatcher.drain();
   groups = model.groups();
   CHECK(groups[1].source == "agg" && groups[1].toplevel == 0 && groups[1].rows.size() == 2 && groups[1].rows[0].group);
-  CHECK(groups[0].source == "직접 모음" && !groups[0].toplevel);
+  CHECK(groups[0].source == "collected here" && !groups[0].toplevel);
 }

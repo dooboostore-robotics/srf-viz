@@ -31,6 +31,7 @@
 #include "srf_viz/qt/topic_picker.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/qt/viz_window.hpp"
+#include "srf_viz/qt/translator.hpp"
 #include "apps_view.hpp"
 #include "support/check.hpp"
 
@@ -38,8 +39,8 @@ using srf_viz::qt::echo_text;
 using srf_viz::qt::kEchoNoLimit;
 
 TEST(echo_missing_and_undecodable) {
-  CHECK(echo_text(std::nullopt).find("아직 받은 메시지 없음") != std::string::npos);
-  CHECK(echo_text(std::string("{}"), false).find("풀지 못한다") != std::string::npos);
+  CHECK(echo_text(std::nullopt).find("no message yet") != std::string::npos);
+  CHECK(echo_text(std::string("{}"), false).find("cannot decode") != std::string::npos);
 }
 
 TEST(echo_indents_and_keeps_key_order) {
@@ -54,12 +55,12 @@ TEST(echo_shortens_floats_and_long_arrays_on_screen_only) {
   const std::string json = R"({"x":0.123456789,"v":)" + array + "}";
   const std::string screen = echo_text(json);
   CHECK(screen.find("0.123457") != std::string::npos);
-  CHECK(screen.find("\"… 모두 40 개\"") != std::string::npos);
+  CHECK(screen.find("\"… 40 in total\"") != std::string::npos);
   CHECK(screen.find("\n    32") == std::string::npos);  // 33 번째부터는 안 보인다
   const std::string copy = echo_text(json, true, kEchoNoLimit);
   CHECK(copy.find("0.123456789") != std::string::npos);
   CHECK(copy.find("39") != std::string::npos);
-  CHECK(copy.find("모두") == std::string::npos);
+  CHECK(copy.find("in total") == std::string::npos);
 }
 
 TEST(echo_unwraps_string_json_and_cuts_long_text) {
@@ -68,7 +69,7 @@ TEST(echo_unwraps_string_json_and_cuts_long_text) {
   CHECK(echo_text(std::string(R"({"data":"not json"})")) == "{\n  \"data\": \"not json\"\n}");
   const std::string cut = echo_text(std::string(R"({"data":"0123456789"})"), true, 8);
   CHECK(cut.rfind("{\n  \"dat", 0) == 0);
-  CHECK(cut.find("자 중 앞부분") != std::string::npos);
+  CHECK(cut.find("only the start of") != std::string::npos);
 }
 
 namespace {
@@ -438,4 +439,18 @@ TEST(topic_picker_lists_remembers_and_says_what_is_missing) {
     CHECK(picker.topic() == "imu/none");
   }
   CHECK(!QSettings("srf", "viz").contains("topics/test.imu"));  // 기본으로 돌리면 남기지 않는다
+}
+
+TEST(qt_tr_uses_the_table) {
+  using srf_viz::i18n::Language;
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  srf_viz::qt::Translator::install();
+  CHECK(QObject::tr("Topic: %1").arg("imu") == "Topic: imu");
+  srf_viz::i18n::set_language(Language::Korean);
+  CHECK(QObject::tr("Topic: %1").arg("imu") == QString::fromUtf8("토픽: imu") && QObject::tr("no such text") == "no such text");
+  srf_viz::i18n::set_language(Language::English);
 }

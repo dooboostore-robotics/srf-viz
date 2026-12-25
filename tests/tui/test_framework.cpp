@@ -67,22 +67,22 @@ TEST(tui_main_menu_lists_items_and_status) {
   CHECK(f.drive.shows("srf test"));
   CHECK(f.drive.shows(" c 카운터"));  // 플러그인 항목 = 오른쪽 위 탭 (개요 메뉴에는 안 나온다)
   CHECK(!f.drive.shows("c) 카운터"));
-  CHECK(f.drive.shows("요약"));
-  CHECK(f.drive.shows("로봇 없음 — 이 App 안의 토픽"));
-  CHECK(f.drive.shows("로컬"));  // 연결 칸 (peer 없음)
-  CHECK(f.drive.shows("? 도움말"));
+  CHECK(f.drive.shows("Summary"));
+  CHECK(f.drive.shows("No robot: this app only"));
+  CHECK(f.drive.shows("local"));  // 연결 칸 (peer 없음)
+  CHECK(f.drive.shows("? help"));
 }
 
 TEST(tui_go_menu_pushes_and_esc_backs) {
   Fixture f;
   f.drive.press("c");  // 탭 글자 = 바로 그 탭
-  CHECK(f.drive.shows("메인 › 카운터"));
+  CHECK(f.drive.shows("Main › 카운터"));
   f.drive.press("enter").press("enter");
   CHECK(f.drive.shows("count=2"));
   CHECK(f.drive.shows("하나 더 (2)"));
   f.drive.press("esc");
   CHECK(f.app.window().depth() == 0);
-  CHECK(!f.drive.shows("메인 › 카운터"));
+  CHECK(!f.drive.shows("Main › 카운터"));
 }
 
 TEST(tui_confirm_dialog_swallows_global_keys) {
@@ -101,7 +101,7 @@ TEST(tui_confirm_dialog_swallows_global_keys) {
 TEST(tui_input_dialog_validates_and_defaults) {
   Fixture f;
   f.drive.press("c").press("3").press("enter");
-  CHECK(f.drive.shows("빈칸 Enter = 기본"));
+  CHECK(f.drive.shows("empty = 기본"));
   f.drive.press("enter");  // 빈칸 = 기본값
   CHECK(f.drive.shows("이름 기본"));
   f.drive.press("3").press("enter").type("로봇 가");
@@ -112,15 +112,15 @@ TEST(tui_input_dialog_validates_and_defaults) {
 TEST(tui_disabled_item_toasts) {
   Fixture f;
   f.drive.press("c").press("end").press("enter");
-  CHECK(f.drive.shows("지금은 쓸 수 없습니다"));
+  CHECK(f.drive.shows("Not available now"));
 }
 
 TEST(tui_help_and_quit) {
   Fixture f;
   f.drive.press("?");
-  CHECK(f.drive.shows("키 규약"));
+  CHECK(f.drive.shows("Keys (the same"));
   f.drive.press("esc");
-  CHECK(!f.drive.shows("키 규약"));
+  CHECK(!f.drive.shows("Keys (the same"));
   f.drive.press("q");
   CHECK(f.app.window().quit_requested());
 }
@@ -135,7 +135,7 @@ TEST(tui_form_dialog_moves_fields_and_validates) {
                   [&](std::optional<core::FormValues> v) { got = v; });
   CHECK(f.drive.shows("◀ 한 점씩 ▶"));
   f.drive.press("ctrl+u").type("abc").press("enter");
-  CHECK(f.drive.shows("숫자가 아닙니다"));
+  CHECK(f.drive.shows("Not a number"));
   f.drive.press("ctrl+u").type("2.5").press("tab").press("right").press("tab").press("space").press("enter");
   CHECK(got && got->at("x") == "2.5" && got->at("mode") == "한 번에" && got->at("loop") == "1");
 }
@@ -201,8 +201,8 @@ TEST(tui_tab_keys_are_unique_and_duplicates_are_reported) {
   for (const auto& id : registry.ids()) app.install(registry.create(id));
   CHECK(app.window().main_menu().duplicate_keys().empty());  // 기본 기능의 탭 글자는 겹치지 않는다 (지도 g · 진단 h)
   TuiDriver drive(app, 160, 45);
-  CHECK(drive.shows("g 지도"));  // 오른쪽 탭 줄
-  CHECK(drive.shows("h 진단"));
+  CHECK(drive.shows("g Map"));  // 오른쪽 탭 줄
+  CHECK(drive.shows("h Diagnostics"));
   CHECK(!drive.shows("주행"));  // 텔레옵은 srf-teleop 이 더할 때만
   app.window().main_menu().add<GoMenu>("g", "겹친 것", app.window(), [] { return nullptr; });
   CHECK(app.window().main_menu().duplicate_keys() == std::vector<std::string>({"g"}));
@@ -211,10 +211,10 @@ TEST(tui_tab_keys_are_unique_and_duplicates_are_reported) {
 TEST(tui_three_columns_collapse_and_narrow) {
   Fixture f;
   f.drive.press("c");
-  CHECK(f.drive.shows("m 개요"));  // 오른쪽 탭
+  CHECK(f.drive.shows("m Overview"));  // 오른쪽 탭
   CHECK(f.drive.shows("c 카운터"));
   CHECK(f.drive.shows("▾ 카운터"));  // 오른쪽 패널 머리
-  CHECK(f.drive.shows("지도 2D"));  // 가운데 보기 탭
+  CHECK(f.drive.shows("2D map"));  // 가운데 보기 탭
   f.drive.press("space");  // 오른쪽 패널 접기
   CHECK(f.drive.shows("▸ 카운터"));
   CHECK(!f.drive.shows("하나 더"));
@@ -224,10 +224,10 @@ TEST(tui_three_columns_collapse_and_narrow) {
   CHECK(!f.drive.shows("▾ 카운터") && f.app.window().focus() == Window::Focus::Main);
   f.drive.press("]");
   TuiDriver narrow(f.app, 60, 30);  // 아주 좁음: 포커스된 칸 하나만 (오른쪽이 가운데 위에 탭처럼)
-  CHECK(narrow.shows("지도 2D") && !narrow.shows("▾ 카운터"));
+  CHECK(narrow.shows("2D map") && !narrow.shows("▾ 카운터"));
   f.drive.press("tab");
   CHECK(f.app.window().focus() == Window::Focus::Right);
-  CHECK(narrow.shows("▾ 카운터") && !narrow.shows("지도 2D"));
+  CHECK(narrow.shows("▾ 카운터") && !narrow.shows("2D map"));
 }
 
 TEST(tui_multi_select_dialog) {

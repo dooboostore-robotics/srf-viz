@@ -7,12 +7,13 @@
 #include <vector>
 
 #include "srf_viz/core/presentation/dialogs/dialog_model.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
 class MultiSelectDialogModel final : public DialogModel {
  public:
-  static constexpr const char* kEmpty = "(고를 것이 없습니다)";
+  static constexpr const char* kEmpty = i18n::tr_later("(nothing to choose)");
 
   MultiSelectDialogModel(std::string title, std::vector<std::string> options, std::vector<bool> checked,
                          std::function<void(std::optional<std::vector<std::size_t>>)> done);
@@ -25,7 +26,7 @@ class MultiSelectDialogModel final : public DialogModel {
   void move_to(std::size_t i);
 
   Outcome on_key(const Key& key) override;
-  [[nodiscard]] std::string footer() const override { return "↑↓ 이동 · Space 고르기 · a 모두/없음 · Enter 확인 · Esc 취소"; }
+  [[nodiscard]] std::string footer() const override { return tr("↑↓ move · Space choose · a all/none · Enter OK · Esc cancel"); }
 
  private:
   std::vector<std::string> options_;

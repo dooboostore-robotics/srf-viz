@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "srf_viz/tui/painter/tui_map_painter.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
@@ -28,8 +29,8 @@ Element MapView::render(const RenderContext& context) {
 
   const core::Point2 c = scene_.cursor();
   char status[160];
-  std::snprintf(status, sizeof(status), " + %.2f, %.2f · 한 칸 %.2f m · %s · %s", c.x, c.y, scene_.viewport().scale() * 2.0,
-                scene_.following() ? "따라가기" : "고정", scene_.tool().title().c_str());
+  std::snprintf(status, sizeof(status), tr(" + %.2f, %.2f · cell %.2f m · %s · %s"), c.x, c.y, scene_.viewport().scale() * 2.0,
+                scene_.following() ? tr("following") : tr("fixed"), scene_.tool().title().c_str());
   Element head = text(status) | (context.focused ? color(Color::Cyan) : dim);
   std::string tools;  // 한 줄 글 (칸마다 나누면 좁을 때 FTXUI 가 칸마다 잘라 읽을 수 없다 — 넘치면 끝만 잘린다)
   for (std::size_t i = 0; i < scene_.layers().size(); ++i) {

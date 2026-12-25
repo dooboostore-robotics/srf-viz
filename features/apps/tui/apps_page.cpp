@@ -6,6 +6,7 @@
 #include "srf_viz/core/robots.hpp"
 #include "srf_viz/tui/menus/action_item.hpp"
 #include "srf_viz/tui/menus/info_item.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::features {
 
@@ -34,11 +35,11 @@ void AppsPage::rebuild() {
   clear_items();
   // 맨 끝 줄 (App 번호 차례를 흔들지 않게): 로봇 찾기
   const auto add_find = [this] {
-    add<tui::ActionItem>("f", [this] { return std::string(finding_ ? "찾는 중…" : "App 찾기 (네트워크 비콘 — 안 붙은 App)"); }, [this] { find(); },
+    add<tui::ActionItem>("f", [this] { return std::string(finding_ ? tr("Searching…") : tr("Find apps (on the network, not connected here)")); }, [this] { find(); },
                          [this] { return !finding_; });
   };
   if (cards.empty()) {
-    add<tui::InfoItem>("srf/apps 를 아직 못 들었다");
+    add<tui::InfoItem>(tr("Nothing on srf/apps yet"));
     add_find();
     return;
   }
@@ -57,7 +58,7 @@ void AppsPage::find() {
     finding_ = false;
     found_.clear();
     if (!result) {
-      found_.push_back("App 찾기: " + result.error());
+      found_.push_back(std::string(tr("Find apps")) + ": " + result.error());
       return;
     }
     std::set<std::string> heard;
@@ -66,10 +67,10 @@ void AppsPage::find() {
     }
     for (const auto& peer : result.value()) {
       if (heard.count(peer.name) != 0) continue;
-      found_.push_back("○ " + peer.name + " — 찾음 " + peer.host + ":" + std::to_string(peer.port) + " · 이 viz 에 안 붙었다 (붙는 곳" +
-                       (peer.auth ? " · 목록의 App 만 받는다" : "") + ")");
+      found_.push_back("○ " + peer.name + ": " + i18n::text("found at %s:%d, not connected to this viz", peer.host.c_str(), static_cast<int>(peer.port)) +
+                       (peer.auth ? std::string(" · ") + tr("only listed apps") : std::string()));
     }
-    if (found_.empty()) found_.push_back("네트워크에서 찾은 " + std::to_string(result.value().size()) + "개 모두 붙어 있다");
+    if (found_.empty()) found_.push_back(i18n::text("Found on the network: %zu, all connected", result.value().size()));
     dirty_ = true;
   });
 }
@@ -77,14 +78,14 @@ void AppsPage::find() {
 tui::Lines AppsPage::center_lines() {
   tui::Lines lines;
   if (count_ == 0) {
-    lines.push_back({.text = "srf/apps 를 아직 못 들었다 (2 초마다 온다)", .figure = core::Flow{}});
+    lines.push_back({.text = tr("Nothing on srf/apps yet (it comes every 2 s)"), .figure = core::Flow{}});
     return lines;
   }
   const std::string targets = robots_.targets_text();
-  lines.push_back({"App " + std::to_string(count_) + "개 · 대상 " + (targets.empty() ? std::string("모두") : targets) + " · 안 들림 " + std::to_string(stale_) +
-                       " · 2 초마다 srf/apps · 5 초 안 들리면 멈춤 · 60 초에 사라짐",
+  lines.push_back({i18n::text("Apps: %s · targets: %s", std::to_string(count_).c_str(), targets.empty() ? tr("all") : targets.c_str()) + " · " + i18n::text("silent: %s", std::to_string(stale_).c_str()) + " · " +
+                       i18n::text("silent after %s s, gone after %s s", "5", "60"),
                    stale_ > 0 ? core::Tone::Warn : core::Tone::Normal});
-  if (finding_) lines.push_back({.text = "네트워크에서 App 찾는 중", .figure = core::Flow{}});
+  if (finding_) lines.push_back({.text = tr("Searching the network for apps"), .figure = core::Flow{}});
   for (const auto& line : found_) lines.push_back({line, core::Tone::Warn});
   lines.push_back({""});
   if (const auto* item = dynamic_cast<const AppItem*>(menu().focused())) {

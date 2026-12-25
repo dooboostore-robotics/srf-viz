@@ -146,6 +146,7 @@ TEST(frame_patch_sends_only_changed_cells) {
   const auto wide = screen_of(text("가"), 4), narrow = screen_of(text("x"), 4);
   CHECK(frame_patch(&wide, narrow) == "\x1b[1;1Hx ");
   CHECK(frame_patch(&narrow, wide) == "\x1b[1;1H가");
+  CHECK(frame_patch(nullptr, screen_of(text("abc가"), 4)).ends_with("abc"));  // 한 칸 남은 줄 끝에 두 칸 글자는 안 찍는다
 }
 
 TEST(frame_patch_for_plain_terminals) {

@@ -6,7 +6,7 @@ const labels = (fill) => fill.choices().map(([, label]) => label);
 const fill = new FillChoice();
 assert.equal(fill.read('none', '0.3'), '');  // 고른 것이 없으면 노드의 값
 assert.equal(fill.shown(), 'none');
-assert.deepEqual(labels(fill), ['없음', '작은 구멍만 (설정 파일 값 0.3 m)', '전부']);
+assert.deepEqual(labels(fill), ['None', 'Small holes only 0.3 m (from the settings file)', 'All of it']);
 assert.equal(fill.diameter(), '0.3');
 
 fill.picked = 'none';
@@ -22,7 +22,7 @@ assert.equal(fill.read('full'), '');  // 옛 고름은 다시 보내지 않는�
 const loaded = new FillChoice();  // 불러온 지도의 칸
 loaded.full = false;
 loaded.value = '0.3';
-assert.deepEqual([labels(loaded), loaded.diameter()], [['없음', '지름'], '0.3']);
+assert.deepEqual([labels(loaded), loaded.diameter()], [['None', 'Diameter'], '0.3']);
 
 assert.equal(diameterOf(' 0.30 ').value, '0.3');
 for (const wrong of ['', 'abc', '0', '-1', '11', '1e999', '0.1m']) assert.ok(diameterOf(wrong).error, wrong);

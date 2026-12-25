@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "srf_viz/core/presentation/dialogs/line_editing.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -16,7 +17,7 @@ FormDialogModel::FormDialogModel(FormSpec spec, std::function<void(std::optional
 }
 
 std::string FormDialogModel::footer() const {
-  return "Tab/↓ 다음 · Shift+Tab/↑ 앞 · ←→ 고르기 · Space 켜기 · Enter " + spec_.submit + " · Esc 취소";
+  return i18n::text("Tab/↓ next · Shift+Tab/↑ previous · ←→ choose · Space switch · Enter %s · Esc cancel", spec_.submit.c_str());
 }
 
 std::string FormDialogModel::display_value(std::size_t i) const {

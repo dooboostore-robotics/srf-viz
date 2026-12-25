@@ -88,7 +88,7 @@ TEST(promise_dropped_reports_cancelled) {
     promise.task().then(owner.guard(), [&](const Result<int>& r) { error = r.error(); });
   }
   dispatcher.drain();
-  CHECK(error == "취소됨");
+  CHECK(error == "cancelled");
 }
 
 TEST(bus_run_returns_value_error_and_unit) {
@@ -192,7 +192,7 @@ TEST(robots_focus_and_label) {
   CHECK(robots.label("pak") == "pak");  // id 를 모르면 이름만
   robots.identify("pak", "00f7d6c3aaaaaaaa");
   CHECK(robots.label("pak") == "pak#00f7d6");  // "이름#id" — 별칭 없음
-  CHECK(robots.label("") == "이 App");
+  CHECK(robots.label("") == "this app");
   CHECK(app_label("probe", "") == "probe" && app_label("viz", "0123456789abcdef") == "viz#012345");
 }
 
@@ -275,7 +275,7 @@ TEST(robots_last_seen_and_overview_rows) {
   MainMenuModel model(context, robots);
   CHECK(model.take_changed());  // 처음은 늘 만든다
   auto rows = model.entries();
-  CHECK(rows.size() == 1 && !rows[0].action && rows[0].label().find("로봇 없음") == 0);
+  CHECK(rows.size() == 1 && !rows[0].action && rows[0].label().find("No robot") == 0);
   CHECK(!robots.last_seen_sec("pak"));
   robots.seen("pak");
   dispatcher.drain();
@@ -287,13 +287,13 @@ TEST(robots_last_seen_and_overview_rows) {
   dispatcher.drain();
   rows = model.entries();
   CHECK(rows.size() == 2);                                // 로봇마다 (모두 보기 없음 — 기준은 늘 하나)
-  CHECK(rows[1].label() == "☑ ★ ● pak · 방금");          // 처음 붙은 로봇 = 대상 + 기준
-  CHECK(rows[0].label() == "☐   ● pa23 · 방금");
+  CHECK(rows[1].label() == "☑ ★ ● pak · just now");          // 처음 붙은 로봇 = 대상 + 기준
+  CHECK(rows[0].label() == "☐   ● pa23 · just now");
   rows[0].action();  // Enter = 기준 (대상에도 들어간다)
   CHECK(robots.focus() == "pa23");
-  CHECK(rows[0].label() == "☑ ★ ● pa23 · 방금" && rows[1].label() == "☑   ● pak · 방금");
+  CHECK(rows[0].label() == "☑ ★ ● pa23 · just now" && rows[1].label() == "☑   ● pak · just now");
   const auto lines = model.center_lines({{"SLAM localization", Tone::Good}});
-  CHECK(lines[0].text == "요약" && lines[1].text == "SLAM localization");
+  CHECK(lines[0].text == "Summary" && lines[1].text == "SLAM localization");
 }
 
 TEST(rate_steady_stream_and_burst) {

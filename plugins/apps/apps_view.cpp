@@ -7,6 +7,7 @@
 #include "srf_engine/context.hpp"
 #include "srf_engine/net/net_peer.hpp"
 #include "srf_engine/util/json.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz {
 
@@ -132,12 +133,12 @@ AppDetail AppsView::detail(const std::string& id) {
       got[app_id] = Got{app_label((*json)["app"].as_string(), app_id), strings((*json)["publishes"]),
                         strings((*json)["subscribes"]), strings((*json)["services"])};
     } catch (const std::exception& error) {
-      if (app_id == id) detail.error = error.what();
+      if (app_id == id) detail.error = srf_viz::i18n::local_message(error);
     }
   }
   const auto mine = got.find(id);
   if (mine == got.end()) {
-    if (detail.error.empty()) detail.error = "응답이 없다 (끊겼다)";
+    if (detail.error.empty()) detail.error = tr("No answer (disconnected)");
     return detail;
   }
   detail.publishes = mine->second.publishes;

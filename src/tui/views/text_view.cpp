@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "srf_viz/tui/views/figure_view.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
@@ -36,7 +37,7 @@ Element TextView::render(const RenderContext& context) {
   }
   if (overflow_) {
     const int below = static_cast<int>(lines.size()) - scroll_ - shown;
-    rows.push_back(text(below > 0 ? "  ↓ 아래 " + std::to_string(below) + "줄 (Tab 으로 와서 ↓)" : "  ― 끝 ―") | dim);
+    rows.push_back(text(below > 0 ? "  ↓ " + i18n::text("%d lines below (Tab here, then ↓)", below) : std::string("  ― ") + tr("end") + " ―") | dim);
   }
   return vbox(std::move(rows));
 }

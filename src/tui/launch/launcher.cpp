@@ -10,6 +10,7 @@
 #include "srf_viz/tui/app.hpp"
 #include "srf_viz/tui/launch/stderr_redirect.hpp"
 #include "srf_viz/tui/terminal.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
@@ -18,7 +19,7 @@ int Launcher::run() {
   const auto ids = options_.plugins.empty() ? registry_.default_ids() : options_.plugins;
   for (const auto& id : ids) {
     if (!registry_.has(id)) {
-      std::fprintf(stderr, "[viz-tui] 없는 플러그인: %s\n", id.c_str());
+      std::fprintf(stderr, tr("[viz-tui] No such plugin: %s\n"), id.c_str());
       return 1;
     }
   }
@@ -31,7 +32,7 @@ int Launcher::run() {
   try {
     (options_.config.empty() ? srf_engine::AppConfig() : srf_engine::AppConfig::load(options_.config)).add_tool_network(network, options_.peer_port != 0, options_.security);  // security · key_file · clients · servers · apps
   } catch (const std::exception& error) {
-    std::fprintf(stderr, "[viz-tui] %s\n", error.what());
+    std::fprintf(stderr, "[viz-tui] %s\n", srf_viz::i18n::local_message(error).c_str());
     return 1;
   }
   // 뷰어는 끝점: 로봇 여러 대에 붙어도 로봇끼리 토픽을 넘겨 주는 허브가 되지 않게 (12 MB/s 를 넘겨 조종 명령이 밀렸다).
@@ -53,7 +54,7 @@ int Launcher::run() {
     code = InteractiveTerminal().run(app);
   }
   if (code != 0) std::cerr << std::ifstream(log_path).rdbuf();
-  std::fprintf(stderr, "[viz-tui] 엔진 로그: %s\n", log_path.c_str());
+  std::fprintf(stderr, tr("[viz-tui] Log of the engine: %s\n"), log_path.c_str());
   return code;
 }
 

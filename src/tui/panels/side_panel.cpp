@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "srf_viz/tui/views/figure_view.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
@@ -74,7 +75,7 @@ Element SidePanel::render(const RenderContext& context) {
     else if (selected) row = row | bold;
     out.push_back(row);
   }
-  if (out.empty()) out.push_back(text(" (비어 있음)") | dim);
+  if (out.empty()) out.push_back(text(std::string(" ") + tr("(empty)")) | dim);
   return vbox(std::move(out));
 }
 

@@ -103,7 +103,7 @@ function createRenderer() {
     pointProgram = build(POINT_VERTEX, POINT_FRAGMENT);
     if (instancing) boxProgram = build(BOX_VERTEX, BOX_FRAGMENT);
   } catch (error) {
-    console.warn('3D 점: WebGL 셰이더를 못 만들었다 — CPU 로 그린다', error);
+    console.warn('3D points: no WebGL shader, drawing on the CPU', error);
     return null;
   }
   const store = (buffer, data) => { gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); };
@@ -126,7 +126,7 @@ function createRenderer() {
   let worker = null;
   const startWorker = () => {
     worker = new Worker(new URL('./point_boxes.js', import.meta.url), { type: 'module' });
-    worker.onerror = (event) => console.warn('3D 상자: 못 만들었다 — 점으로 그린다', event.message);
+    worker.onerror = (event) => console.warn('3D boxes: failed, drawing points', event.message);
     worker.onmessage = ({ data }) => {
       const slot = boxSlots.get(data.key);
       if (!slot) return;
@@ -158,7 +158,7 @@ function createRenderer() {
     gl.vertexAttribPointer(location, count, type, normalized, 0, 0);
     instancing?.vertexAttribDivisorANGLE(location, divisor);
   };
-  console.info('3D 점: WebGL', gl.getParameter(gl.VERSION));
+  console.info('3D points: WebGL', gl.getParameter(gl.VERSION));
   return (context2d, points, info) => {
     if (lost || gl.isContextLost()) return false;
     if (!points.count) return true;

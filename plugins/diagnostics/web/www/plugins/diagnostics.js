@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 import { element } from './util.js';
 
 // 진단 패널: 전체 상태(diagnostics_toplevel_state) + 항목 목록.
@@ -12,7 +13,7 @@ const levelColor = (level) =>
   level >= 3 ? 'var(--muted)' : level === 2 ? 'var(--bad)' : level === 1 ? 'var(--warn)' : 'var(--accent)';
 
 export function init(host) {
-  const body = host.addPanel('Diagnostics');  // 로봇 여럿: 다른 패널처럼 맨 위 "로봇" 에서 고른 로봇 것 (안 고르면 모두, 로봇별로 묶어)
+  const body = host.addPanel(tr('Diagnostics'));  // 로봇 여럿: 다른 패널처럼 맨 위 "로봇" 에서 고른 로봇 것 (안 고르면 모두, 로봇별로 묶어)
   const summary = element('div', 'diag-summary');
   const list = element('div');
   body.append(summary, list);
@@ -52,7 +53,7 @@ export function init(host) {
       const useAgg = agg && now - agg.at < AGG_FRESH_MS;
       const top = toplevel.get(origin);
       const name = origin ? host.robotLabel?.(origin) || origin : '';
-      parts.push(`${name || '전체'}: ${top && now - top.at < AGG_FRESH_MS ? LEVELS[top.status.level] ?? top.status.level : '상태 없음'} (${useAgg ? 'agg' : '직접 모음'})`);
+      parts.push(`${name || tr('Overall')}: ${top && now - top.at < AGG_FRESH_MS ? LEVELS[top.status.level] ?? top.status.level : tr('no state')} (${useAgg ? 'agg' : tr('collected here')})`);
       if (origin) list.append(element('div', 'muted', host.robotLabel(origin)));  // 로봇 구분 머리글: 이름#id
       if (useAgg) {
         // "/<그룹>" 요약 다음에 "/<그룹>/<이름>" 항목들
@@ -74,9 +75,9 @@ export function init(host) {
       }
     }
     const worst = [...toplevel.values()].filter((entry) => now - entry.at < AGG_FRESH_MS).reduce((level, entry) => Math.max(level, entry.status.level), -1);
-    summary.textContent = parts.length ? parts.join(' · ') : '진단 없음';
+    summary.textContent = parts.length ? parts.join(' · ') : tr('No diagnostics');
     summary.style.color = worst < 0 ? 'var(--muted)' : levelColor(worst);
-    if (!list.children.length) list.append(element('div', 'muted', 'diagnostics 없음'));
+    if (!list.children.length) list.append(element('div', 'muted', tr('No diagnostics')));
   }
 
   host.onTopic('diagnostics', (message, origin = '') => {

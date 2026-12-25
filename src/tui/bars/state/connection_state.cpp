@@ -7,6 +7,7 @@
 #include "srf_engine/context.hpp"
 #include "srf_engine/net/net_peer.hpp"
 #include "srf_viz/core/store.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
@@ -37,13 +38,13 @@ ConnectionState::Flowing ConnectionState::flowing() const {
 }
 
 std::string ConnectionState::text() const {
-  if (context_.peer_network() == nullptr) return "● 로컬";
+  if (context_.peer_network() == nullptr) return std::string("● ") + tr("local");
   if (!connected()) {
     rates_ = {};  // 다시 붙으면 새로 — 끊긴 앞뒤가 이어져 보이지 않게
-    return "○ 연결 안 됨";
+    return std::string("○ ") + tr("not connected");
   }
   const Flowing now = flowing();
-  return now.mark + " 연결됨 " + core::spark(rates_.values(), kWave) + " " + per_second(now.rate);
+  return now.mark + " " + tr("connected") + " " + core::spark(rates_.values(), kWave) + " " + per_second(now.rate);
 }
 
 core::Tone ConnectionState::tone() const {
@@ -54,7 +55,7 @@ core::Tone ConnectionState::tone() const {
 Lines ConnectionState::summary() const {
   if (!connected()) return State::summary();
   const Flowing now = flowing();
-  return {{.text = now.mark + " 연결됨", .figure = core::Wave{rates_.values()}, .value = per_second(now.rate)}};
+  return {{.text = now.mark + " " + tr("connected"), .figure = core::Wave{rates_.values()}, .value = per_second(now.rate)}};
 }
 
 }  // namespace srf_viz::tui

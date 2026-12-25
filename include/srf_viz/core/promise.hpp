@@ -1,5 +1,5 @@
 #pragma once
-// Promise: 작업 스레드가 resolve / reject 로 Task 를 끝낸다. 끝내지 않고 사라지면 "취소됨".
+// Promise: 작업 스레드가 resolve / reject 로 Task 를 끝낸다. 끝내지 않고 사라지면 tr("cancelled").
 #include <memory>
 #include <mutex>
 #include <string>
@@ -7,6 +7,7 @@
 
 #include "srf_viz/core/dispatcher.hpp"
 #include "srf_viz/core/task.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -14,9 +15,9 @@ template <class T>
 class Promise {
  public:
   explicit Promise(Dispatcher& dispatcher) : state_(std::make_shared<typename Task<T>::State>(dispatcher)) {}
-  // 끝내지 않고 사라지면 "취소됨" 으로 끝낸다 (기다리던 쪽이 영영 처리 중으로 남지 않게)
+  // 끝내지 않고 사라지면 tr("cancelled") 으로 끝낸다 (기다리던 쪽이 영영 처리 중으로 남지 않게)
   ~Promise() {
-    if (state_ && !settled_) settle(Result<T>::failure("취소됨"));
+    if (state_ && !settled_) settle(Result<T>::failure(tr("cancelled")));
   }
   Promise(Promise&&) noexcept = default;
   Promise& operator=(Promise&&) noexcept = default;

@@ -20,7 +20,7 @@ using Labels = std::vector<std::string>;
 TEST(fill_choice_keeps_what_was_picked_until_the_node_changes) {
   FillChoice fill;
   CHECK(fill.read("none", "0.3").empty() && fill.value == "none");
-  CHECK((labels(fill) == Labels{"없음", "작은 구멍만 (설정 파일 값 0.3 m)", "전부"}) && fill.diameter() == "0.3");
+  CHECK((labels(fill) == Labels{"None", "Small holes only 0.3 m (from the settings file)", "All of it"}) && fill.diameter() == "0.3");
   fill.picked = "none";
   fill.read("");
   CHECK(fill.read("full") == "none" && fill.value == "none");  // 노드가 다시 떴다: 고른 값을 한 번 보낸다
@@ -33,7 +33,7 @@ TEST(fill_choice_keeps_what_was_picked_until_the_node_changes) {
 TEST(fill_choice_of_a_loaded_map_has_no_full) {
   FillChoice loaded;
   loaded.full = false, loaded.value = "0.3";
-  CHECK((labels(loaded) == Labels{"없음", "지름"}) && loaded.diameter() == "0.3");
+  CHECK((labels(loaded) == Labels{"None", "Diameter"}) && loaded.diameter() == "0.3");
 }
 
 TEST(fill_diameter_refuses_what_is_not_a_hole) {

@@ -9,6 +9,8 @@
 #include <string>
 #include <utility>
 
+#include "srf_viz/core/i18n.hpp"
+
 namespace srf_viz::tui {
 
 template <class T>
@@ -27,8 +29,8 @@ class Background {
       try {
         done.value = work();
       } catch (const std::exception& e) {
-        done.error = e.what();
-        if (done.error.empty()) done.error = "실패";
+        done.error = srf_engine::i18n::local_message(e);
+        if (done.error.empty()) done.error = tr("failed");
       }
       return done;
     });

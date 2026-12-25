@@ -12,6 +12,7 @@
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/net/net_peer.hpp"
 #include "srf_engine/net/origin.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -39,7 +40,7 @@ TopicChoices topics_of_type(srf_engine::Context& context, const std::string& typ
       if (id == context.id() || (!app.empty() && srf_engine::net::app_name(id) != app)) continue;
       try {
         const auto reply = srf_engine::Json::parse(context.services().call<srf_engine::msgs::Empty, srf_engine::msgs::String>(service, {}, srf_engine::net::app_id(id)).data);
-        if (!reply || !(*reply)["endpoints"].is_array()) throw std::runtime_error("endpoints 가 없다");
+        if (!reply || !(*reply)["endpoints"].is_array()) throw std::runtime_error("no endpoints");
         for (auto& topic : topics_of_type(*reply, type)) found.insert(std::move(topic));
         ++answered;
       } catch (const std::exception&) {  // 다른 App 의 것은 그대로 보인다

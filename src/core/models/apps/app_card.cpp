@@ -1,13 +1,14 @@
 #include "srf_viz/core/models/apps/app_card.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
 std::string relay_text(const srf_engine::Json& intro) {
-  if (!intro["relay"].as_bool(true)) return "중계 안 함";
+  if (!intro["relay"].as_bool(true)) return tr("no relay");
   std::string out;
   if (intro["relay_filter"].is_array())
-    for (const auto& app : intro["relay_filter"].as_array()) out += (out.empty() ? "중계 " : ", ") + app.as_string();
-  return out.empty() ? "중계 모두" : out;
+    for (const auto& app : intro["relay_filter"].as_array()) out += (out.empty() ? "" : ", ") + app.as_string();
+  return i18n::text("relays %s", out.empty() ? tr("all") : out.c_str());
 }
 
 std::optional<AppCard> AppCard::parse(std::string_view text) {

@@ -50,6 +50,7 @@ std::string_view ascii(std::string_view glyph) {
 std::string_view glyph_at(const Screen& screen, int x, int y) {
   if (x > 0 && ftxui::string_width(screen.PixelAt(x - 1, y).character) == 2) return {};
   const std::string& glyph = screen.PixelAt(x, y).character;
+  if (x + 1 == screen.dimx() && ftxui::string_width(glyph) == 2) return " ";  // 한 칸 남은 줄 끝의 두 칸 글자는 반이 잘려 앞 칸이나 다음 줄을 덮는다
   return glyph.empty() ? std::string_view(" ") : std::string_view(glyph);
 }
 

@@ -21,6 +21,7 @@
 #include "srf_viz/core/promise.hpp"
 #include "srf_viz/core/task.hpp"
 #include "srf_viz/core/worker.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -79,7 +80,7 @@ class Bus {
         try {
           reply.value = context.services().call<Req, Res>(service, request, filter);
         } catch (const std::exception& e) {
-          reply.error = e.what();
+          reply.error = srf_engine::i18n::local_message(e);
         }
         out.push_back(std::move(reply));
       }
@@ -103,9 +104,9 @@ class Bus {
           promise->resolve(work());
         }
       } catch (const std::exception& e) {
-        promise->reject(e.what());
+        promise->reject(srf_engine::i18n::local_message(e));
       } catch (...) {
-        promise->reject("알 수 없는 오류");
+        promise->reject(tr("unknown error"));
       }
     });
     return task;  // submit 이 거절되면 promise 가 사라지며 "취소됨" 으로 끝난다

@@ -5,13 +5,14 @@
 #include <utility>
 
 #include "srf_viz/tui/plugin.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::features {
 
 class TopicsTuiPlugin final : public tui::Plugin {
  public:
   explicit TopicsTuiPlugin(std::string menu_key = "t") : menu_key_(std::move(menu_key)) {}
-  [[nodiscard]] tui::PluginInfo info() const override { return {"topics", "토픽"}; }
+  [[nodiscard]] tui::PluginInfo info() const override { return {"topics", tr("Topics")}; }
   void install(tui::App& app) override;
 
  private:

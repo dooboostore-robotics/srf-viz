@@ -7,6 +7,7 @@
 #include "srf_engine/net/keys.hpp"
 #include "srf_engine/util/args.hpp"
 #include "srf_engine/util/strings.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::web {
 
@@ -14,9 +15,8 @@ namespace {
 
 void print_usage(const std::string& program) {
   std::printf(
-      "usage: %s [--server HOST:PORT] [--key-file FILE] [--server-key KEY] [--security on|off] [--port PORT] [--bind ADDRESS] [--peer-port PORT] [--www DIR] [--config APP_YAML]\n"
-      "  --server  붙을 App. 포트를 안 적으면 9000 (예: --server pak.local:9000). 안 주면 127.0.0.1:9000\n",
-      program.c_str());
+      "usage: %s [--server HOST:PORT] [--key-file FILE] [--server-key KEY] [--security on|off] [--port PORT] [--bind ADDRESS] [--peer-port PORT] [--www DIR] [--config APP_YAML] [--lang en|ko]\n  %s\n",
+      program.c_str(), i18n::tr("--server  App to connect to, port 9000 when left out (as in --server pak.local:9000). Without it: 127.0.0.1:9000"));
 }
 
 void parse_server(const std::string& text, VizWebOptions& options) {
@@ -45,6 +45,7 @@ bool parse_viz_web_options(int argc, char** argv, VizWebOptions& options, bool& 
 
   try {
     const srf_engine::Args args(argc, argv);
+    i18n::set_language(i18n::choose_language(args.get("--lang", std::string())));
     if (args.help()) {
       print_usage(program);
       help = true;
@@ -56,29 +57,29 @@ bool parse_viz_web_options(int argc, char** argv, VizWebOptions& options, bool& 
     if (const auto robot = args.value("--server")) parse_server(*robot, options);
     const int port = args.get("--port", static_cast<int>(options.port));
     if (port <= 0 || port > 65535) {
-      error = "--port 값이 포트 범위(1..65535)가 아니다: " + std::to_string(port);
+      error = i18n::text("--port takes a port (1 to 65535), got %d", port);
       return false;
     }
     options.port = static_cast<std::uint16_t>(port);
     options.bind_address = args.get("--bind", options.bind_address);
     const int peer_port = args.get("--peer-port", static_cast<int>(options.peer_port));
     if (peer_port < 0 || peer_port > 65535) {
-      error = "--peer-port 값이 포트 범위(0..65535)가 아니다: " + std::to_string(peer_port);
+      error = i18n::text("--peer-port takes a port (0 to 65535), got %d", peer_port);
       return false;
     }
     options.peer_port = static_cast<std::uint16_t>(peer_port);
     options.www_root = args.get("--www", options.www_root);
     options.config = args.get("--config", options.config);
     if (const auto unknown = args.unknown(); !unknown.empty()) {
-      error = "알 수 없는 인자: " + unknown.front();
+      error = i18n::text("Unknown option: %s", unknown.front().c_str());
       return false;
     }
     if (const auto extra = args.positional(); !extra.empty()) {
-      error = "알 수 없는 인자: " + extra.front();
+      error = i18n::text("Unknown option: %s", extra.front().c_str());
       return false;
     }
   } catch (const std::exception& exception) {  // 틀린 숫자 · 못 읽는 열쇠 파일 · 없앤 옵션
-    error = exception.what();
+    error = srf_viz::i18n::local_message(exception);
     return false;
   }
   return true;

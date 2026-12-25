@@ -5,6 +5,7 @@
 
 #include "srf_viz/core/params.hpp"
 #include "srf_viz/tui/window.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::features {
 
@@ -27,7 +28,7 @@ tui::Lines TopicsSection::rows() {
     }
     out.push_back(std::move(line));
   }
-  if (out.empty()) out.push_back({"토픽이 없습니다", core::Tone::Dim});
+  if (out.empty()) out.push_back({tr("No topics"), core::Tone::Dim});
   return out;
 }
 

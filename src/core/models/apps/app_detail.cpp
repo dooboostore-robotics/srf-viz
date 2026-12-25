@@ -6,6 +6,7 @@
 #include <set>
 
 #include "srf_engine/util/json.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -36,7 +37,7 @@ AppDetail AppDetail::compose(const std::string& id, const std::map<std::string, 
   detail.id = id;
   const auto mine = replies.find(id);
   if (mine == replies.end()) {
-    detail.error = call_error.empty() ? "응답이 없다 (끊겼다)" : call_error;
+    detail.error = call_error.empty() ? tr("No answer (disconnected)") : call_error;
     return detail;
   }
   detail.publishes = mine->second.publishes;

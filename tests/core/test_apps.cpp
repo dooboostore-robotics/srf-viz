@@ -76,7 +76,7 @@ TEST(apps_detail_overlap_rules) {
   CHECK(d.error.empty() && d.publishes.size() == 3 && d.subscribes.size() == 1);
   CHECK(d.shared_topics.size() == 1 && d.shared_topics.at("scan") == std::vector<std::string>({"pa23#bbbbbb"}));  // rosout 은 겹침 아님
   CHECK(d.shared_services.at("map_save") == std::vector<std::string>({"pa23#bbbbbb"}));
-  CHECK(AppDetail::compose("cccccccccccccccc", replies).error == "응답이 없다 (끊겼다)");
+  CHECK(AppDetail::compose("cccccccccccccccc", replies).error == "No answer (disconnected)");
   CHECK(AppDetail::compose("cccccccccccccccc", replies, "시간 초과").error == "시간 초과");
   CHECK(!AppInterfaces::parse(kPak, "[1,2"));
 }
@@ -84,7 +84,7 @@ TEST(apps_detail_overlap_rules) {
 TEST(apps_format_text) {
   CHECK(AppsFormat::bytes(12) == "12B" && AppsFormat::bytes(1536) == "1.5K" && AppsFormat::bytes(3.0 * 1024 * 1024) == "3.0M");
   CHECK(AppsFormat::rtt(-1) == "rtt -" && AppsFormat::rtt(0.42) == "0.4ms" && AppsFormat::rtt(12.4) == "12ms");
-  CHECK(AppsFormat::age(0.3) == "방금" && AppsFormat::age(12.2) == "12초 전");
+  CHECK(AppsFormat::age(0.3) == "just now" && AppsFormat::age(12.2) == "12 s ago");
 }
 
 TEST(apps_model_cards_stale_forget_and_detail) {
@@ -209,6 +209,6 @@ TEST(apps_model_shows_clock_offset_of_each_app) {
   const double shown = srf_viz::testing::shown_clock(clocks["pak"].text);
   CHECK(shown > 1.0 && shown < 1.4);
   if (shown <= 1.0 || shown >= 1.4) std::printf("  보인 글: %s\n", clocks["pak"].text.c_str());
-  CHECK(clocks["viz"].text == "시계 기준 (이 viz)" && !clocks["viz"].off);
-  CHECK(AppClock::find(context, {}, "aaaaaaaaaaaaaaaa").text == "시계 모름");
+  CHECK(clocks["viz"].text == "clock reference (this viz)" && !clocks["viz"].off);
+  CHECK(AppClock::find(context, {}, "aaaaaaaaaaaaaaaa").text == "clock unknown");
 }

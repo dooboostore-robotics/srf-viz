@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 import { urlState } from '../url_state.js';
 
 export function element(tag, className = '', text = '') {
@@ -65,27 +66,27 @@ export function pointStyle(parent, name, styles = ['Points', 'Boxes', 'Voxels'])
   const wrapper = element('span');
   wrapper.style.cssText = 'display:inline-flex;align-items:center;gap:6px';
   const style = select(wrapper, styles);
-  style.title = '그리는 모양 — Points = 점, Boxes = 칸을 꽉 채운 상자 (면처럼 보인다), Voxels = 공간을 지도 원점부터 고른 크기의 칸으로 나눠 점이 든 칸마다 정육면체 하나 (색 = 그 칸 점들의 평균). 데이터는 같다. 점만으로는 막힌 칸만 안다: 안 그려진 칸이 빈 곳인지 못 본 곳인지는 가르지 못한다';
-  style.setAttribute('aria-label', 'Style');
+  style.title = tr('How the same data is drawn. Points: dots. Boxes: boxes that fill the gaps, so surfaces look closed. Voxels: a grid from the origin of the map, one cube for each cell with points in it, in their mean color. Points only tell where something is: a place without them may be free or never seen.');
+  style.setAttribute('aria-label', tr('Style'));
   style.value = choice.style;
-  const sizeLabel = element('label', '', 'Size (m) ');
-  sizeLabel.title = '상자 한 변. 비우면 자동 — 점 사이가 벌어지지 않는 가장 작은 칸을 찾는다';
+  const sizeLabel = element('label', '', `${tr('Size (m)')} `);
+  sizeLabel.title = tr('Edge of a box. Empty: automatic, the smallest that leaves no gaps between the points');
   style.style.width = '96px';  // 까닭이 붙은 긴 줄이 칸을 넓히지 않게
   const note = element('span', 'view-map-note');
   note.style.maxWidth = '250px';
-  const size = input(sizeLabel, '자동');
+  const size = input(sizeLabel, tr('auto'));
   Object.assign(size, { type: 'number', min: '0.005', max: '1', step: '0.005', value: boxEdge || '' });
   size.style.width = '92px';
-  const voxelLabel = element('label', '', 'Size ');
-  voxelLabel.title = '칸 한 변';
+  const voxelLabel = element('label', '', `${tr('Size')} `);
+  voxelLabel.title = tr('Edge of a cell');
   const voxelSize = select(voxelLabel, VOXEL_SIZES.map((m) => ({ value: m, label: `${Math.round(m * 100)} cm` })));
   voxelSize.value = voxel.size;
-  const leastLabel = element('label', '', 'Min points ');
-  leastLabel.title = '점이 이만큼 든 칸만 그린다 — 홀로 뜬 잡음을 거른다. 크면 점이 성긴 진짜 면도 빠진다';
+  const leastLabel = element('label', '', `${tr('Min points')} `);
+  leastLabel.title = tr('Draws only cells with at least this many points. Removes lone noise; too high also removes real surfaces with few points');
   const minPoints = input(leastLabel);
   Object.assign(minPoints, { type: 'number', min: '1', max: '1000', step: '1', value: voxel.minPoints });
   minPoints.style.width = '64px';
-  wrapper.prepend(document.createTextNode('Style'));
+  wrapper.prepend(document.createTextNode(tr('Style')));
   wrapper.append(sizeLabel, voxelLabel, leastLabel, note);
   parent.append(wrapper);
   const apply = () => {
@@ -118,11 +119,11 @@ export function pointStyle(parent, name, styles = ['Points', 'Boxes', 'Voxels'])
   choice.actual = (m, what) => {
     if (choice.style === 'Voxels') {
       grown.set(what, m > choice.boxSize * 1.01 ? m : 0);
-      const most = Math.max(...grown.values()), text = most ? `Size (면이 많아 ${Math.round(most * 100)} cm 로 그린다) ` : 'Size ';
+      const most = Math.max(...grown.values()), text = most ? `${tr('Size (drawn at %s cm, too many faces)', Math.round(most * 100))} ` : `${tr('Size')} `;
       if (voxelLabel.firstChild.data !== text) voxelLabel.firstChild.data = text;
       return;
     }
-    const text = `자동 ${+m.toFixed(3)}`;
+    const text = tr('auto %s', +m.toFixed(3));
     if (size.placeholder !== text) size.placeholder = text;
   };
   return choice;
@@ -161,7 +162,7 @@ export function numberDialog(parent) {
   editCurrent.className = 'edit-current';
   const editLabel = document.createElement('label');
   const editCaption = document.createElement('span');
-  editCaption.textContent = '새 값';
+  editCaption.textContent = tr('New value');
   const editInput = document.createElement('input');
   editInput.type = 'number';
   editInput.step = 'any';
@@ -197,20 +198,20 @@ export function numberDialog(parent) {
   editDialog.addEventListener('close', () => finishEdit(null));
   const cancelEdit = document.createElement('button');
   cancelEdit.type = 'button';
-  cancelEdit.textContent = '취소';
+  cancelEdit.textContent = tr('Cancel');
   cancelEdit.addEventListener('click', () => finishEdit(null));
   const applyEdit = document.createElement('button');
   applyEdit.type = 'button';
   applyEdit.className = 'primary';
-  applyEdit.textContent = '확인';
+  applyEdit.textContent = tr('OK');
   applyEdit.addEventListener('click', () => editForm.requestSubmit());
   editButtons.append(cancelEdit, applyEdit);
 
   return (caption, value) => new Promise((resolve) => {
     editResolve = resolve;
     editTitle.textContent = caption;
-    editCurrent.textContent = `현재값: ${value}`;
-    editCaption.textContent = '새 값';
+    editCurrent.textContent = tr('Current value: %s', value);
+    editCaption.textContent = tr('New value');
     editInput.step = 'any';
     editInput.value = String(value);
     editDialog.showModal();

@@ -5,6 +5,7 @@
 #include "srf_viz/core/presentation/menus/menu_cursor.hpp"
 #include "srf_viz/tui/menus/action_item.hpp"
 #include "srf_viz/tui/menus/info_item.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
@@ -39,7 +40,7 @@ void Page::warn_if_duplicate(const std::string& key) const {
   if (key.empty()) return;
   for (const auto& item : items_) {
     if (item->key() == key) {
-      std::fprintf(stderr, "[viz] 메뉴 키 겹침: \"%s\" (%s) — 뒤 항목은 키로 못 고른다\n", key.c_str(), title_.c_str());
+      std::fprintf(stderr, tr("[viz] Menu key used twice: \"%s\" (%s). The later item has no key\n"), key.c_str(), title_.c_str());
       return;
     }
   }

@@ -45,14 +45,14 @@ TEST(tui_map_page_draws_map_robot_and_toggles_layers) {
   CHECK(app.frames().pose("base_footprint").has_value());
 
   drive.press("g");  // 탭 글자 = 바로 지도 탭
-  CHECK(drive.shows("메인 › 지도"));
+  CHECK(drive.shows("Main › Map"));
   CHECK(app.window().focus() == tui::Window::Focus::Main);  // 지도가 먼저 키를 받는다
   CHECK(drive.shows("●"));                                    // 로봇
-  CHECK(drive.shows("1●점유 지도"));                         // 지도 위 보기 도구 줄  CHECK(drive.shows("○map 원점 (M)"));
+  CHECK(drive.shows("1●Occupancy map"));                         // 지도 위 보기 도구 줄  CHECK(drive.shows("○map 원점 (M)"));
   auto* layer = app.map().layer("map");
   CHECK(layer != nullptr);
   drive.press("1");  // 지도에서 숫자 = 그 겹침 켜고 끄기
-  CHECK(drive.shows("1○점유 지도"));
+  CHECK(drive.shows("1○Occupancy map"));
   CHECK(!layer->visible());
   // 왼쪽 칸 Displays 묶음 (처음엔 접힘): 머리 Enter 로 펴고, 줄 Enter 로 켜고 끄기
   CHECK(drive.shows("▸ Displays"));
@@ -60,10 +60,10 @@ TEST(tui_map_page_draws_map_robot_and_toggles_layers) {
   CHECK(app.window().focus() == tui::Window::Focus::Left);
   drive.press("enter");
   CHECK(drive.shows("▾ Displays"));
-  CHECK(drive.shows("○ 점유 지도"));
+  CHECK(drive.shows("○ Occupancy map"));
   drive.press("down").press("enter");
   CHECK(layer->visible());
-  CHECK(drive.shows("● 점유 지도"));
+  CHECK(drive.shows("● Occupancy map"));
   drive.press("enter").press("[");  // 다시 끄고 · 왼쪽 칸 접기
   CHECK(!layer->visible());
   CHECK(!drive.shows("Displays"));

@@ -21,6 +21,7 @@
 #include "srf_engine/msgs/rcl_interfaces.hpp"
 #include "srf_engine/parameter_rpc.hpp"
 #include "srf_engine/msgs/controller_manager_msgs.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::web {
 
@@ -162,6 +163,7 @@ struct WebRpc::Impl {
     std::string method;
     srf_engine::Json params;
     std::string app;  // 브라우저가 고른 로봇 (App 이름). 처리기가 부르는 서비스 · 액션 · 발행이 그 App 에게만 간다
+    std::string lang;  // 그 브라우저의 언어: 답에 든 글을 그 언어로
     Reply reply;
     Send send;
   };
@@ -220,6 +222,7 @@ struct WebRpc::Impl {
           handler = found->second;
         }
       }
+      const i18n::InLanguage language(task.lang == "ko" ? i18n::Language::Korean : i18n::Language::English);
       srf_engine::Json response = srf_engine::Json::object();
       response["id"] = task.id;
       if (!handler && !message_handler) {
@@ -250,7 +253,7 @@ struct WebRpc::Impl {
           response["result"] = std::move(result);
         } catch (const std::exception& error) {
           response["ok"] = false;
-          response["error"] = error.what();
+          response["error"] = srf_viz::i18n::local_message(error);
         }
       }
       if (task.reply) {
@@ -303,13 +306,14 @@ void WebRpc::handle(const std::string& text, Reply reply, Send send) {
   task.method = (*parsed)["method"].as_string();
   task.params = (*parsed)["params"];
   task.app = (*parsed)["app"].as_string();
+  task.lang = (*parsed)["lang"].as_string();
   task.reply = std::move(reply);
   task.send = std::move(send);
   if (task.method.empty()) {
     srf_engine::Json response = srf_engine::Json::object();
     response["id"] = task.id;
     response["ok"] = false;
-    response["error"] = "method가 없다";
+    response["error"] = "no method";
     if (task.reply) {
       task.reply(response.dump());
     }

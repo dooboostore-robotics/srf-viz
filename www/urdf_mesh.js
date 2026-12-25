@@ -29,7 +29,7 @@ function simplify(vertices, grid) {
 export function parseStl(buffer, scale = [1, 1, 1]) {
   const view = new DataView(buffer);
   const count = view.byteLength < 84 ? 0 : view.getUint32(80, true);
-  if (count === 0 || count > 500000 || 84 + count * 50 > view.byteLength) throw new Error('이진 STL 이 아니다');
+  if (count === 0 || count > 500000 || 84 + count * 50 > view.byteLength) throw new Error('not a binary STL');
   const vertices = new Float32Array(count * 9);
   for (let i = 0; i < count; ++i) {
     for (let k = 0; k < 9; ++k) vertices[i * 9 + k] = view.getFloat32(84 + i * 50 + 12 + k * 4, true) * scale[k % 3];

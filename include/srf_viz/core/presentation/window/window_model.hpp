@@ -24,6 +24,7 @@
 #include "srf_viz/core/presentation/window/key_help.hpp"
 #include "srf_viz/core/presentation/window/window_focus.hpp"
 #include "srf_viz/core/tone.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -72,7 +73,7 @@ class WindowModel {
   bool navigate(const std::string& route, const Params& params = {}) {
     auto made = navigator_.make(route, params);
     if (!made) {
-      frontend_.toast("없는 화면: " + route, Tone::Error);
+      frontend_.toast(i18n::text("No such screen: %s", route.c_str()), Tone::Error);
       return false;
     }
     push(std::move(made));
@@ -155,12 +156,12 @@ class WindowModel {
   void open_view_menu() {
     auto list = closed_views();
     if (list.empty() || !frontend_.select) {
-      frontend_.toast("다시 열 보기가 없습니다 (Ctrl+W 로 닫은 보기가 여기 온다)", Tone::Info);
+      frontend_.toast(tr("No closed views (views closed with Ctrl+W come here)"), Tone::Info);
       return;
     }
     std::vector<std::string> names;
-    for (Page* p : list) names.push_back(p == nullptr ? std::string("지도 2D") : p->title());
-    open(frontend_.select("보기 다시 열기", std::move(names), [this, list](std::optional<std::size_t> i) {
+    for (Page* p : list) names.push_back(p == nullptr ? std::string(tr("2D map")) : p->title());
+    open(frontend_.select(tr("Open a closed view"), std::move(names), [this, list](std::optional<std::size_t> i) {
       if (i && *i < list.size() && (list[*i] == nullptr ? map_closed_ : is_closed(list[*i]))) reopen_view(list[*i]);  // 창이 떠 있는 동안 화면이 닫혔으면 무시
     }));
   }
@@ -221,9 +222,9 @@ class WindowModel {
   }
   // 하단 안내: 포커스된 부품의 안내 + 칸 옮기기
   [[nodiscard]] std::string hints() const {
-    std::string text = focus_ == Focus::Right && right_folded() ? std::string("Enter/Space 펼치기") : focused_component()->hints();
-    if (focus_ == Focus::Right && !right_folded()) text += " · Space 접기";
-    return text + (text.empty() ? "" : " · ") + "Tab 칸 · [ ] 칸 접기";
+    std::string text = focus_ == Focus::Right && right_folded() ? std::string(tr("Enter/Space unfold")) : focused_component()->hints();
+    if (focus_ == Focus::Right && !right_folded()) text += std::string(" · ") + tr("Space fold");
+    return text + (text.empty() ? "" : " · ") + tr("Tab next side · [ ] fold a side");
   }
 
   // ---- 키 · 시간 ----
@@ -280,7 +281,7 @@ class WindowModel {
   template <class Item>
   void activate_main(Item& item) {
     if (!item.enabled()) {
-      frontend_.toast("지금은 쓸 수 없습니다: " + item.label(), Tone::Warn);
+      frontend_.toast(i18n::text("Not available now: %s", item.label().c_str()), Tone::Warn);
       return;
     }
     const std::size_t mark = pending_.size();
@@ -314,7 +315,7 @@ class WindowModel {
       if (stack_.empty()) {
         activate_main(*item);
       } else if (!item->enabled()) {
-        frontend_.toast("지금은 쓸 수 없습니다: " + item->label(), Tone::Warn);
+        frontend_.toast(i18n::text("Not available now: %s", item->label().c_str()), Tone::Warn);
       } else {
         item->activate();
       }
@@ -334,7 +335,7 @@ class WindowModel {
       if (item->key().empty() || !(key == item->key())) continue;
       page().menu().on_key(key);
       if (!item->enabled()) {
-        frontend_.toast("지금은 쓸 수 없습니다: " + item->label(), Tone::Warn);
+        frontend_.toast(i18n::text("Not available now: %s", item->label().c_str()), Tone::Warn);
       } else {
         item->activate();
       }
@@ -371,7 +372,7 @@ class WindowModel {
     } else if (key == "<" || key == ">") {
       cycle_view(key == ">" ? 1 : -1);
     } else if (key == "ctrl+w") {
-      if (!close_view(view_)) frontend_.toast("마지막 보기는 닫을 수 없습니다 — Ctrl+T 로 다른 보기를 먼저 연다", Tone::Warn);
+      if (!close_view(view_)) frontend_.toast(tr("The last view stays open. Open another one with Ctrl+T first."), Tone::Warn);
     } else if (key == "ctrl+t") {
       open_view_menu();
     } else {
@@ -404,7 +405,7 @@ class WindowModel {
 
   void show_help() {
     const Component* c = focused_component();
-    open(frontend_.pager("도움말", key_help(frontend_.help_extra, c != nullptr ? c->hints() : std::string())));
+    open(frontend_.pager(tr("Help"), key_help(frontend_.help_extra, c != nullptr ? c->hints() : std::string())));
   }
 
   [[nodiscard]] bool alive(const Page* page) const {

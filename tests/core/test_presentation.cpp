@@ -59,7 +59,7 @@ TEST(presentation_input_validates_defaults_and_secret) {
     called = true;
     got = v;
   });
-  CHECK(d.default_hint() == "(빈칸 Enter = 기본)");
+  CHECK(d.default_hint() == "(empty = 기본)");
   CHECK(press(d, "가") == Outcome::Continue && d.value() == "가" && d.default_hint().empty());
   press(d, "backspace");
   CHECK(d.value().empty());
@@ -124,14 +124,14 @@ TEST(presentation_pager_scrolls_and_clamps) {
   CHECK(d.scroll() == 0);
   CHECK(press(d, "q") == Outcome::Close);
   PagerDialogModel empty("빈", "");
-  CHECK(empty.lines() == std::vector<std::string>({"(출력 없음)"}) && !empty.scrollable());
+  CHECK(empty.lines() == std::vector<std::string>({"(no output)"}) && !empty.scrollable());
 }
 
 TEST(presentation_busy_ignores_keys) {
   BusyDialogModel d("지도 저장");
   CHECK(press(d, "esc") == Outcome::Continue);
   d.set_progress("1/2");
-  CHECK(d.progress() == "1/2" && d.title() == "처리 중");
+  CHECK(d.progress() == "1/2" && d.title() == "Working");
 }
 
 TEST(presentation_form_moves_cycles_and_validates) {
@@ -145,7 +145,7 @@ TEST(presentation_form_moves_cycles_and_validates) {
   CHECK(d.hint() == "미터");
   press(d, "ctrl+u");
   press(d, "a");
-  CHECK(press(d, "enter") == Outcome::Continue && d.error() == "x [m]: 숫자가 아닙니다");
+  CHECK(press(d, "enter") == Outcome::Continue && d.error() == "x [m]: Not a number");
   press(d, "backspace");
   press(d, "2");
   press(d, "shift+tab");  // 앞으로 돌아 감 → 마지막 칸
@@ -313,7 +313,7 @@ TEST(presentation_window_stack_is_deferred_and_paths) {
   CHECK(f.model.depth() == 1 && f.main.left == 1 && counter->entered == 1 && f.model.path() == "메인 › 카운터");
   f.key("b");  // 뒤로
   CHECK(f.model.depth() == 0 && f.main.entered == 2);
-  CHECK(!f.model.navigate("없는길") && f.toasts.back() == "없는 화면: 없는길");
+  CHECK(!f.model.navigate("없는길") && f.toasts.back() == "No such screen: 없는길");
   f.navigator.route("map", [](const Params&) { return std::make_unique<FakePage>("지도", true); });
   CHECK(f.model.navigate("map"));
   f.model.tick();
@@ -375,18 +375,18 @@ TEST(presentation_window_menu_enter_disabled_help_quit_and_hints) {
   CHECK(f.main.menu_.item.runs == 1);
   f.main.menu_.item.ok = false;
   f.key("enter");
-  CHECK(f.main.menu_.item.runs == 1 && f.toasts.back() == "지금은 쓸 수 없습니다: 항목");
+  CHECK(f.main.menu_.item.runs == 1 && f.toasts.back() == "Not available now: 항목");
   f.main.menu_.eats = {"down"};
   f.key("down");
   CHECK(f.main.menu_.got.back() == "down");
-  CHECK(f.model.hints() == "메뉴 안내 · Space 접기 · Tab 칸 · [ ] 칸 접기");
+  CHECK(f.model.hints() == "메뉴 안내 · Space fold · Tab next side · [ ] fold a side");
   f.key("?");
-  CHECK(f.model.modal() != nullptr && f.help.find("키 규약") == 0);
-  CHECK(f.help.find("  마우스 줄\n") != std::string::npos && f.help.find("지금 포커스: 메뉴 안내") != std::string::npos);
+  CHECK(f.model.modal() != nullptr && f.help.find("Keys (the same") == 0);
+  CHECK(f.help.find("  마우스 줄\n") != std::string::npos && f.help.find("Here: 메뉴 안내") != std::string::npos);
   f.key("esc");
   f.model.set_focus(WindowFocus::Main);
   f.map.hint = "지도 안내";
-  CHECK(f.model.hints() == "지도 안내 · Tab 칸 · [ ] 칸 접기");
+  CHECK(f.model.hints() == "지도 안내 · Tab next side · [ ] fold a side");
   f.key("q");
   CHECK(f.model.quit_requested());
 }
@@ -412,7 +412,7 @@ TEST(presentation_window_letter_keys_switch_tabs_from_anywhere) {
   CHECK(f.model.depth() == 0 && f.model.active_tab().empty());
   nav.ok = false;
   f.key("n");
-  CHECK(f.model.depth() == 0 && f.toasts.back() == "지금은 쓸 수 없습니다: 항목");
+  CHECK(f.model.depth() == 0 && f.toasts.back() == "Not available now: 항목");
 }
 
 TEST(presentation_window_page_item_keys_beat_tab_letters_from_any_focus) {
@@ -441,7 +441,7 @@ TEST(presentation_window_page_item_keys_beat_tab_letters_from_any_focus) {
   CHECK(nav_tab.runs == 2);
   goal.ok = false;
   f.key("g");
-  CHECK(goal.runs == 2 && f.toasts.back() == "지금은 쓸 수 없습니다: 항목");
+  CHECK(goal.runs == 2 && f.toasts.back() == "Not available now: 항목");
   f.model.toggle_right();  // 오른쪽 칸을 닫으면 화면 글자가 아니다 → 전역 탭
   f.key("g");
   CHECK(map_tab.runs == 1);
@@ -477,9 +477,9 @@ TEST(presentation_window_main_views_follow_stack) {
 TEST(presentation_window_close_and_reopen_views) {
   WindowFixture f;
   f.key("ctrl+w");  // 마지막 보기는 닫을 수 없다 (지도도 다른 보기가 있으면 닫힌다)
-  CHECK(f.model.views().size() == 1 && f.toasts.back().starts_with("마지막 보기는 닫을 수 없습니다"));
+  CHECK(f.model.views().size() == 1 && f.toasts.back().starts_with("The last view stays open"));
   f.key("ctrl+t");  // 닫은 보기가 없으면 창 없이 알림
-  CHECK(f.model.modal() == nullptr && f.toasts.back().starts_with("다시 열 보기가 없습니다"));
+  CHECK(f.model.modal() == nullptr && f.toasts.back().starts_with("No closed views"));
   auto log = std::make_unique<FakePage>("로그", false, true);
   FakePage* log_page = log.get();
   f.model.push(std::move(log));
@@ -582,8 +582,8 @@ TEST(presentation_menu_keys_duplicates) {
 
 TEST(presentation_key_help_without_extra) {
   const std::string text = key_help("", "");
-  CHECK(text.find("결과창") != std::string::npos && text.find("지금 포커스") == std::string::npos);
-  CHECK(text.substr(text.size() - 30).find("먹지 않습니다.") != std::string::npos);
+  CHECK(text.find("  Result ") != std::string::npos && text.find("Here:") == std::string::npos);
+  CHECK(text.substr(text.size() - 30).find("do not work.") != std::string::npos);
 }
 
 TEST(presentation_section_cursor_jumps_between_sections) {

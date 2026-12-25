@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "srf_viz/core/i18n.hpp"
 #include "srf_viz/core/models/apps/app_card.hpp"
 #include "srf_viz/tui/panels/section.hpp"
 
@@ -20,7 +21,7 @@ namespace srf_viz::features {
 class AppsSection final : public tui::Section {
  public:
   AppsSection(core::AppsModel& model, core::Robots& robots, tui::Window& window, core::UiPort& ui)
-      : Section("apps", "Apps"), model_(model), robots_(robots), window_(window), ui_(ui) {}
+      : Section("apps", tr("Apps")), model_(model), robots_(robots), window_(window), ui_(ui) {}
   [[nodiscard]] tui::Lines rows() override;
   void activate(std::size_t row) override;
 

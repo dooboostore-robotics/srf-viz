@@ -30,6 +30,7 @@
 
 #include "srf_engine/cloud_io.hpp"
 #include "srf_engine/math.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::qt {
 
@@ -94,17 +95,17 @@ SceneView::SceneView(VizModel& model, QWidget* parent) : QWidget(parent), model_
   view_tools_->setFloatable(false);
   view_tools_->setToolButtonStyle(Qt::ToolButtonTextOnly);  // 모양은 창 스타일 (QToolBar#view-tools)
   const auto add_tool = [this](const char* text, const char* key, bool checked) {
-    QAction* action = view_tools_->addAction(QString::fromUtf8(text));
+    QAction* action = view_tools_->addAction(QObject::tr(text));
     action->setCheckable(true);
     action->setChecked(checked);
     connect(action, &QAction::toggled, this, [this, key](bool on) { set_enabled(key, on); });
   };
-  add_tool("Visual", "model", true);
-  add_tool("Collision", "collision", false);
-  add_tool("Axes", "axes", true);
-  add_tool("Joint Axes", "joint_axes", false);
-  add_tool("Grid", "grid", true);
-  add_tool("Scan", "scan", true);
+  add_tool(i18n::tr_later("Visual"), "model", true);
+  add_tool(i18n::tr_later("Collision"), "collision", false);
+  add_tool(i18n::tr_later("Axes"), "axes", true);
+  add_tool(i18n::tr_later("Joint Axes"), "joint_axes", false);
+  add_tool(i18n::tr_later("Grid"), "grid", true);
+  add_tool(i18n::tr_later("Scan"), "scan", true);
   fps_clock_.start();
   reset_camera();
 }
@@ -168,9 +169,7 @@ void SceneView::fixed_frame_changed() {
 }
 
 QString SceneView::help_text() const {
-  return QStringLiteral(
-      "F: follow   C: overview   Backspace: 마지막 waypoint   "
-      "drag: orbit   right drag: pan   wheel: zoom");
+  return QObject::tr("F: follow   C: overview   Backspace: remove the last waypoint   drag: orbit   right drag: pan   wheel: zoom");
 }
 
 void SceneView::update_camera() {
@@ -895,10 +894,10 @@ void SceneView::draw_hud(QPainter& painter) const {
       }
     }
   }
-  QString pose_text = "robot: TF 없음";
+  QString pose_text = QObject::tr("robot: no TF");
   if (pose) {
     const auto yaw = srf_engine::math::to_rpy(pose->pose.orientation).yaw;
-    pose_text = QString("pose: x=%1 y=%2 z=%3 yaw=%4°")
+    pose_text = QObject::tr("pose: x=%1 y=%2 z=%3 yaw=%4°")
                     .arg(pose->pose.position.x, 0, 'f', 2)
                     .arg(pose->pose.position.y, 0, 'f', 2)
                     .arg((model_.pose_in_fixed("base_link").value_or(*pose)).pose.position.z, 0, 'f', 2)  // 높이는 몸 (base_link) — base_footprint 는 바닥이다
@@ -906,17 +905,17 @@ void SceneView::draw_hud(QPainter& painter) const {
   }
   QStringList lines;
   lines << "srf viz";
-  lines << QString("fixed: %1   follow: %2   fps: %3")
+  lines << QObject::tr("fixed: %1   follow: %2   fps: %3")
                .arg(QString::fromStdString(model_.fixed_frame()))
-               .arg(follow_ ? "on" : "off")
+               .arg(follow_ ? QObject::tr("on") : QObject::tr("off"))
                .arg(fps_, 0, 'f', 1);
   lines << pose_text;
-  lines << QString("nearest scan: %1 m")
+  lines << QObject::tr("nearest scan: %1 m")
                .arg(std::isfinite(nearest) ? QString::number(nearest, 'f', 2) : QString("-"));
   if (const auto map = model_.map()) {
-    lines << QString("map: %1 x %2").arg(map->info.width).arg(map->info.height);
+    lines << QObject::tr("map: %1 x %2").arg(map->info.width).arg(map->info.height);
   } else {
-    lines << "map: -";
+    lines << QObject::tr("map: -");
   }
   QFont font("Menlo");
   font.setStyleHint(QFont::Monospace);
@@ -1067,7 +1066,7 @@ void SceneView::draw_goal(QPainter& painter) const {
     painter.drawEllipse(dot.point, goal_->draft ? 6.0 : 4.0, goal_->draft ? 6.0 : 4.0);
     painter.setBrush(Qt::NoBrush);
   }
-  draw_label(painter, top, QString("%1 m%2").arg(goal_->z, 0, 'f', 2).arg(goal_->draft ? QString::fromUtf8(" · [이동] = 보내기") : QString()),
+  draw_label(painter, top, QString("%1 m%2").arg(goal_->z, 0, 'f', 2).arg(goal_->draft ? " · " + QObject::tr("[Go] sends it") : QString()),
              QColor(201, 212, 227));
 }
 

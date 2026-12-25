@@ -15,7 +15,7 @@ const ten = (v) => Math.round(clamp(v, 0, 1) * 1023);
 
 export function packSplats({ degree, positions, scales, rotations, opacities, harmonics }) {
   const count = opacities.length, rest = restOf(degree), each = rest + 3, stride = strideOf(degree), words = new Uint32Array(count * stride), floats = new Float32Array(words.buffer), bytes = new Uint8Array(words.buffer);
-  if (positions.length !== count * 3 || scales.length !== count * 3 || rotations.length !== count * 4 || harmonics.length !== count * each) throw new Error('스플랫 배열의 길이가 안 맞는다');
+  if (positions.length !== count * 3 || scales.length !== count * 3 || rotations.length !== count * 4 || harmonics.length !== count * each) throw new Error('splats: the array lengths do not match');
   let scaleHigh = SCALE_LOW + 1, restMost = 1e-6;
   for (const v of scales) if (v > scaleHigh && v < 20) scaleHigh = v;
   for (let i = 0; i < harmonics.length; ++i) if (i % each > 2 && Math.abs(harmonics[i]) > restMost) restMost = Math.min(Math.abs(harmonics[i]), 8);
@@ -165,7 +165,7 @@ export function splatView(canvas, redraw) {
   };
   const upload = () => {
     const texels = data.words.length / 4, height = Math.max(1, Math.ceil(texels / WIDTH)), whole = Math.floor(texels / WIDTH), left = texels - whole * WIDTH;
-    if (height > gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw new Error('스플랫이 너무 많다: ' + data.count);
+    if (height > gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw new Error('too many splats: ' + data.count);
     gl.deleteTexture(texture);
     gl.bindTexture(gl.TEXTURE_2D, (texture = gl.createTexture()));
     for (const name of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, name, gl.NEAREST);
@@ -243,10 +243,10 @@ export function splatView(canvas, redraw) {
 // PointCloud2 → packSplats 에 넣을 배열들. 칸은 이름으로 찾는다. 스플랫이 아니면 던진다
 export function decodeSplats(cloud) {
   const { fields, point_step: step } = cloud, count = cloud.width * cloud.height, end = count * step;
-  if (cloud.is_bigendian || cloud.data.length < end) throw new Error('스플랫의 모양이 다르다');
-  const at = (name) => { const field = fields.find((f) => f.name === name && f.datatype === 7); if (!field) throw new Error('스플랫의 칸이 없다: ' + name); return field.offset; };
+  if (cloud.is_bigendian || cloud.data.length < end) throw new Error('splats: unexpected layout');
+  const at = (name) => { const field = fields.find((f) => f.name === name && f.datatype === 7); if (!field) throw new Error('splats: missing field ' + name); return field.offset; };
   const rest = fields.filter((f) => f.name.startsWith('f_rest_')).length, degree = Math.sqrt(rest / 3 + 1) - 1;
-  if (![0, 1, 2, 3].includes(degree)) throw new Error('색 계수의 수가 이상하다: ' + rest);
+  if (![0, 1, 2, 3].includes(degree)) throw new Error('splats: unexpected number of color coefficients: ' + rest);
   const names = (name, n) => Array.from({ length: n }, (_, k) => at(name + k));
   const columns = { positions: ['x', 'y', 'z'].map(at), scales: names('scale_', 3), rotations: names('rot_', 4), opacities: [at('opacity')], harmonics: [...names('f_dc_', 3), ...names('f_rest_', rest)] };
   const view = new DataView(cloud.data.buffer, cloud.data.byteOffset, cloud.data.byteLength), out = { degree };

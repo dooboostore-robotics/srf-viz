@@ -7,13 +7,14 @@
 
 #include "srf_viz/core/map/map_scene.hpp"
 #include "srf_viz/core/map/tools/tool_support.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
 PoseTool::PoseTool(std::string title, Color color, Callback on_pose, bool one_shot)
     : title_(std::move(title)), color_(color), on_pose_(std::move(on_pose)), one_shot_(one_shot) {}
 
-std::string PoseTool::hints() const { return std::string("Enter 찍기 · ") + kTurnHints; }
+std::string PoseTool::hints() const { return std::string(tr("Enter set · ")) + kTurnHints; }
 
 void PoseTool::commit(Pose2 pose) {
   if (on_pose_) on_pose_(pose);

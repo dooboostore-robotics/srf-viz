@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "srf_engine/util/strings.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -12,9 +13,9 @@ constexpr double kMax = 10.0;  // m
 
 std::optional<std::string> fill_diameter(const std::string& text, std::string& error) {
   const auto number = srf_engine::strings::to_double(text);
-  if (!number) error = "지름을 숫자로 적는다 (m, 예: 0.15)";
-  else if (*number <= 0.0) error = "지름은 0 보다 커야 한다 — 안 채우려면 \"없음\"";
-  else if (*number > kMax) error = "지름은 10 m 까지 적는다";
+  if (!number) error = tr("Enter the diameter as a number (m, for example 0.15)");
+  else if (*number <= 0.0) error = tr("The diameter must be above 0. To fill nothing, choose \"None\"");
+  else if (*number > kMax) error = i18n::text("The diameter may be at most %s m", "10");
   else {
     char out[32];
     std::snprintf(out, sizeof(out), "%g", *number);
@@ -41,10 +42,10 @@ std::string FillChoice::diameter() const {
 }
 
 std::vector<std::pair<std::string, std::string>> FillChoice::choices() const {
-  std::vector<std::pair<std::string, std::string>> out{{"none", "없음"}, {"small", full ? "작은 구멍만" : "지름"}};
-  if (full) out.emplace_back("full", "전부");
+  std::vector<std::pair<std::string, std::string>> out{{"none", tr("None")}, {"small", full ? tr("Small holes only") : tr("Diameter")}};
+  if (full) out.emplace_back("full", tr("All of it"));
   for (auto& [name, text] : out)
-    if (!initial.empty() && name == key(initial)) text += " (설정 파일 값" + (name == "small" ? " " + initial + " m" : "") + ")";
+    if (!initial.empty() && name == key(initial)) text = i18n::text("%s (from the settings file)", (name == "small" ? text + " " + initial + " m" : text).c_str());
   return out;
 }
 

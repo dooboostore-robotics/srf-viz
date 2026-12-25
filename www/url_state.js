@@ -20,7 +20,7 @@ export class UrlState {
   }
   #know(name) {
     const root = name.split('.')[0];
-    if (SECRET.test(root)) throw new Error(`url_state: 비밀값은 주소에 적지 않는다 (${root})`);
+    if (SECRET.test(root)) throw new Error(`url_state: secrets do not go into the address (${root})`);
     this.#known.add(root);
   }
   get(name) { this.#know(name); return this.#values.get(name)?.[0] ?? null; }  // 없으면 null = 기본값

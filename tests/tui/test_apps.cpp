@@ -44,8 +44,8 @@ TEST(tui_apps_lists_apps_cards_and_detail_with_overlap) {
   tui::TuiDriver drive(app, 130, 34);
   CHECK(drive.shows(" a Apps"));
   drive.press("a");  // 탭 글자 = 바로 그 탭
-  CHECK(drive.shows("메인 › Apps"));
-  CHECK(drive.shows("srf/apps 를 아직 못 들었다"));
+  CHECK(drive.shows("Main › Apps"));
+  CHECK(drive.shows("Nothing on srf/apps yet"));
 
   srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
   auto s1 = robot.create_service<msgs::Empty, msgs::String>(std::string("srf/apps/") + kPak, [](const msgs::Empty&) {
@@ -56,33 +56,33 @@ TEST(tui_apps_lists_apps_cards_and_detail_with_overlap) {
   });
   robot.publish("srf/apps", msgs::String{report("pak", kPak, "pa23", kPa23, "out", 12.0)});
   robot.publish("srf/apps", msgs::String{report("pa23", kPa23, "pak", kPak, "in", 150.0)});
-  CHECK(wait_shows(drive, "App 2개 · 대상 ★ "));  // srf/apps 로 알린 App 도 대상이 된다 (구분 없음 — 첫 App 이 ★)
-  CHECK(drive.shows("1) ● pa23#bbbbbb · 방금"));
-  CHECK(drive.shows("● pak#aaaaaa · 방금"));  // 왼쪽 칸 Apps 묶음
+  CHECK(wait_shows(drive, "Apps: 2 · targets: ★ "));  // srf/apps 로 알린 App 도 대상이 된다 (구분 없음 — 첫 App 이 ★)
+  CHECK(drive.shows("1) ● pa23#bbbbbb · just now"));
+  CHECK(drive.shows("● pak#aaaaaa · just now"));  // 왼쪽 칸 Apps 묶음
   CHECK(drive.shows("▾ Apps"));
-  CHECK(drive.shows("2) ● pak#aaaaaa · 방금"));
-  CHECK(drive.shows("← pak#aaaaaa  ") && drive.shows("  150ms  왕복"));  // 고른 카드 (pa23) 의 연결
-  CHECK(drive.shows("받음 :7400 · 누구나 · v3"));
+  CHECK(drive.shows("2) ● pak#aaaaaa · just now"));
+  CHECK(drive.shows("← pak#aaaaaa  ") && drive.shows("  150ms  round trip"));  // 고른 카드 (pa23) 의 연결
+  CHECK(drive.shows("listens on :7400 · open to anyone · v3"));
   drive.press("2");
-  CHECK(drive.shows("→ pa23#bbbbbb  ") && drive.shows("  12ms  왕복"));
+  CHECK(drive.shows("→ pa23#bbbbbb  ") && drive.shows("  12ms  round trip"));
   CHECK(drive.shows("↑2.0K/s ↓1.0K/s"));
 
   app.robots().set_focus("pak");  // ★ 기준 (대상에도)
-  CHECK(wait_shows(drive, "pak#aaaaaa · 방금 ◀ 대상"));
-  CHECK(drive.shows("pak#aaaaaa  ◀ 대상"));
-  CHECK(drive.shows("대상 ★ pak#aaaaaa"));
+  CHECK(wait_shows(drive, "pak#aaaaaa · just now ◀ target"));
+  CHECK(drive.shows("pak#aaaaaa  ◀ target"));
+  CHECK(drive.shows("Targets ★ pak#aaaaaa"));
 
   drive.press("enter");  // 모든 App: 고르기 창 (★ 기준 · 지도 · 상세)
-  CHECK(drive.shows("★ 기준으로 (대상에도 넣는다)"));
+  CHECK(drive.shows("★ Make reference (also a target)"));
   drive.press("down").press("down").press("enter");  // 상세 — 화면 스레드를 막지 않고 불러온다
-  CHECK(drive.shows("메인 › Apps › App · pak#aaaaaa"));
-  CHECK(wait_shows(drive, "! cmd_vel — pa23#bbbbbb 도"));
-  CHECK(drive.shows("다른 App 과 겹침 1"));
+  CHECK(drive.shows("Main › Apps › App · pak#aaaaaa"));
+  CHECK(wait_shows(drive, "! cmd_vel (also pa23#bbbbbb)"));
+  CHECK(drive.shows("Also in other apps: 1"));
   CHECK(drive.shows("  odom"));
-  CHECK(drive.shows("구독 (1)"));
+  CHECK(drive.shows("Subscribes (1)"));
   CHECK(drive.shows("  map_save"));
   drive.press("esc");
-  CHECK(drive.shows("메인 › Apps"));
+  CHECK(drive.shows("Main › Apps"));
   CHECK(!drive.shows("App · pak#aaaaaa"));
 }
 
@@ -96,16 +96,16 @@ TEST(tui_apps_robot_target_from_select) {
   app.robots().seen("pa23");
   robot.publish("srf/apps", msgs::String{report("pak", kPak, "pa23", kPa23, "out", 12.0)});
   robot.publish("srf/apps", msgs::String{report("pa23", kPa23, "pak", kPak, "in", 15.0)});
-  CHECK(wait_shows(drive, "대상 ★ pak#aaaaaa"));  // 머리 줄: 처음 들은 App = 대상 + ★
+  CHECK(wait_shows(drive, "Targets ★ pak#aaaaaa"));  // 머리 줄: 처음 들은 App = 대상 + ★
   drive.press("a");  // a = Apps 탭
-  CHECK(drive.shows("메인 › Apps"));
-  CHECK(wait_shows(drive, "1) ● pa23#bbbbbb · 방금"));
+  CHECK(drive.shows("Main › Apps"));
+  CHECK(wait_shows(drive, "1) ● pa23#bbbbbb · just now"));
   drive.press("1").press("enter");
-  CHECK(drive.shows("★ 기준으로 (대상에도 넣는다)"));
+  CHECK(drive.shows("★ Make reference (also a target)"));
   drive.press("enter");  // ★ 기준으로
   CHECK(app.robots().focus() == "pa23");
-  CHECK(wait_shows(drive, "대상 ★ pa23#bbbbbb +1"));
-  CHECK(drive.shows("pa23#bbbbbb · 방금 ◀ 대상"));
+  CHECK(wait_shows(drive, "Targets ★ pa23#bbbbbb +1"));
+  CHECK(drive.shows("pa23#bbbbbb · just now ◀ target"));
 }
 
 namespace {
@@ -139,7 +139,7 @@ TEST(tui_apps_warns_about_a_clock_that_is_off) {
   drive.press("a");
   bool warned = false;
   for (int i = 0; i < 800 && !warned; ++i) {
-    const bool told = drive.shows("시계가 어긋났다 — chrony 로 맞춘다");
+    const bool told = drive.shows("The clock is off. Set it with chrony.");
     const double shown = srf_viz::testing::shown_clock(drive.last());
     warned = told && shown > 1.0 && shown < 1.4;
     if (!warned) std::this_thread::sleep_for(10ms);

@@ -9,6 +9,7 @@
 #include "srf_viz/core/fill_choice.hpp"
 #include "srf_viz/core/ui_spec.hpp"
 #include "srf_viz/tui/ui.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
@@ -25,8 +26,8 @@ inline void ask_fill(Ui& ui, const std::string& title, const core::FillChoice& f
     if (choices[*picked].first != "small") return pick(choices[*picked].first);
     core::InputSpec spec;
     spec.title = title;
-    spec.body = {"이 지름까지의 구멍만 채웁니다."};
-    spec.prompt = "지름 (m)";
+    spec.body = {tr("Fills only holes up to this diameter.")};
+    spec.prompt = tr("Diameter (m)");
     spec.initial = diameter;
     spec.validate = [](const std::string& text) {
       std::string error;
@@ -42,7 +43,7 @@ inline void ask_fill(Ui& ui, const std::string& title, const core::FillChoice& f
 
 // 값의 짧은 글 (칸이 좁다): "0.3 m 까지" · "없음" · "전부"
 inline std::string fill_label(const std::string& value) {
-  return core::FillChoice::key(value) == "small" ? value + " m 까지" : value == "none" ? "없음" : value == "full" ? "전부" : value;
+  return core::FillChoice::key(value) == "small" ? i18n::text("up to %s m", value.c_str()) : value == "none" ? tr("None") : value == "full" ? tr("All of it") : value;
 }
 
 }  // namespace srf_viz::tui

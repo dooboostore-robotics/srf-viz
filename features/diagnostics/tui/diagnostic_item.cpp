@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "srf_viz/tui/ui.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::features {
 
@@ -18,7 +19,7 @@ std::string DiagnosticItem::label() const {
 void DiagnosticItem::activate() {
   std::string text;
   for (const auto& line : detail_lines()) text += line.text + "\n";
-  ui_.pager("진단 · " + row_.name, std::move(text));
+  ui_.pager(std::string(tr("Diagnostics")) + " · " + row_.name, std::move(text));
 }
 
 ftxui::Element DiagnosticItem::render(const tui::RenderContext& context) {
@@ -30,12 +31,12 @@ ftxui::Element DiagnosticItem::render(const tui::RenderContext& context) {
 tui::Lines DiagnosticItem::detail_lines() const {
   const core::Tone tone = DiagnosticsRow::level_tone(row_.level);
   tui::Lines lines = {{row_.name, core::Tone::Accent, true},
-                      {std::string("상태 ") + DiagnosticsRow::level_name(row_.level), tone, true},
-                      {"메시지 " + (row_.message.empty() ? std::string("-") : row_.message)},
+                      {i18n::text("State: %s", DiagnosticsRow::level_name(row_.level)), tone, true},
+                      {i18n::text("Message: %s", row_.message.empty() ? "-" : row_.message.c_str())},
                       {"hardware_id: " + (row_.hardware_id.empty() ? std::string("-") : row_.hardware_id), core::Tone::Dim},
-                      {"로봇: " + robot_label_, core::Tone::Dim},
+                      {std::string(tr("Robot")) + ": " + robot_label_, core::Tone::Dim},
                       {""}};
-  if (row_.values.empty()) lines.push_back({"값 없음", core::Tone::Dim});
+  if (row_.values.empty()) lines.push_back({tr("No values"), core::Tone::Dim});
   for (const auto& kv : row_.values) lines.push_back({kv.key + " = " + kv.value});
   return lines;
 }

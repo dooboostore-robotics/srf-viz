@@ -23,6 +23,7 @@
 #include "apps_view.hpp"
 #include "srf_viz/qt/robot_overlays.hpp"
 #include "srf_viz/qt/viz_model.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::qt {
 
@@ -70,12 +71,12 @@ void AppsPlugin::initialize(VizHost& host) {
   summary_->setStyleSheet("color: #8e9bb0;");
   // 로봇 찾기: 같은 네트워크의 비콘 중 이 viz 에 안 들리는 App (웹 Apps 탭의 로봇 찾기와 같다)
   auto* bar = new QHBoxLayout();
-  find_ = new QPushButton("로봇 찾기", page);
-  find_->setToolTip("같은 네트워크에서 알림 (UDP 비콘) 을 보내는 SRF App 을 찾는다 — 이 viz 에 안 붙은 로봇도 보인다");
+  find_ = new QPushButton(QObject::tr("Find apps"), page);
+  find_->setToolTip(QObject::tr("Looks for SRF apps that announce themselves on this network (UDP beacon), also those not connected to this viz"));
   connect(find_, &QPushButton::clicked, this, [this] {
     if (finding_.valid()) return;
     find_->setEnabled(false);
-    find_->setText("찾는 중…");
+    find_->setText(QObject::tr("Searching…"));
     finding_ = std::async(std::launch::async, [view = view_.get(), self = host_->model().node().context().name()] { return view->discover_missing(self); });
   });
   found_ = new QLabel(page);
@@ -87,11 +88,11 @@ void AppsPlugin::initialize(VizHost& host) {
   auto* splitter = new QSplitter(Qt::Horizontal, page);
   tree_ = new QTreeWidget(splitter);
   tree_->setColumnCount(kColumns);
-  tree_->setHeaderLabels({"App · 연결", "대상", "몸", "S", "P", "T", "마지막 수신 · 시계 · rtt", "↑ 보냄 ↓ 받음", "1 분 (rtt · 속도)", "큐", "버림"});
+  tree_->setHeaderLabels({QObject::tr("App · connection"), QObject::tr("Target"), QObject::tr("Body"), "S", "P", "T", QObject::tr("Last heard · clock · rtt"), QObject::tr("↑ sent ↓ received"), QObject::tr("1 min (rtt · rate)"), QObject::tr("Queue"), QObject::tr("Dropped")});
   tree_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
   for (int column = kTargetColumn; column < kInfo; ++column) {
-    tree_->headerItem()->setToolTip(column, QStringList{"대상 — 명령을 같이 받는 로봇 (헤더 대상 고르기와 같다 · ★ 기준은 오른쪽 클릭)", "몸 (로봇 모양 · 이름)", "Scan", "Plan (경로 · 목표)",
-                                                        "Trail (지나온 길)"}[column - kTargetColumn]);
+    tree_->headerItem()->setToolTip(column, QStringList{QObject::tr("Target: receives the commands (same as in the header; right click for the ★ reference)"),
+                                                        QObject::tr("Body (shape and name)"), "Scan", QObject::tr("Plan (path, goal)"), QObject::tr("Trail (where it has been)")}[column - kTargetColumn]);
   }
   tree_->setContextMenuPolicy(Qt::CustomContextMenu);
   tree_->setUniformRowHeights(true);
@@ -123,9 +124,9 @@ void AppsPlugin::initialize(VizHost& host) {
     const std::string robot = item == nullptr ? std::string() : item->data(0, Qt::UserRole + 1).toString().toStdString();
     if (robot.empty()) return;
     QMenu menu(tree_);
-    auto* target = menu.addAction("★ 기준으로");
-    auto* map = menu.addAction("2D 맵 (★ 기준으로)");
-    auto* scene = menu.addAction("3D 맵 (★ 기준으로)");
+    auto* target = menu.addAction(QObject::tr("★ Make reference"));
+    auto* map = menu.addAction(QObject::tr("2D map (★ make reference)"));
+    auto* scene = menu.addAction(QObject::tr("3D map (★ make reference)"));
     auto* chosen = menu.exec(tree_->viewport()->mapToGlobal(at));
     if (chosen == nullptr) return;
     host_->model().set_focus_robot(robot);
@@ -140,12 +141,12 @@ void AppsPlugin::initialize(VizHost& host) {
     selected_ = selected_ == id ? std::string() : id;  // 같은 App 을 다시 누르면 닫는다
     detail_->setVisible(!selected_.empty());
     if (!selected_.empty()) {
-      detail_->setHtml("<span style='color:#8e9bb0'>불러오는 중…</span>");
+      detail_->setHtml("<span style='color:#8e9bb0'>" + QObject::tr("Loading…") + "</span>");
       fetch_detail();
     }
     refresh();
   });
-  host.add_tab(page, "Apps");
+  host.add_tab(page, i18n::tr_later("Apps"));
 
   timer_ = new QTimer(this);
   connect(timer_, &QTimer::timeout, this, &AppsPlugin::refresh);
@@ -180,15 +181,13 @@ void AppsPlugin::refresh() {
   if (finding_.valid() && finding_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
     QStringList lines;
     for (const auto& peer : finding_.get()) {
-      lines << QString("○ %1 — 찾음 %2:%3 · 이 viz 에 안 붙었다 (그 App 의 붙는 곳%4)")
-                   .arg(q(peer.name).toHtmlEscaped(), q(peer.host).toHtmlEscaped())
-                   .arg(peer.port)
-                   .arg(peer.auth ? " · 목록 (network.clients) 의 App 만 받는다" : "");
+      lines << "○ " + q(peer.name).toHtmlEscaped() + ": " + q(i18n::text("found at %s:%d, not connected to this viz", peer.host.c_str(), static_cast<int>(peer.port))).toHtmlEscaped() +
+                   (peer.auth ? " · " + QObject::tr("only listed apps") : QString());
     }
-    found_->setText(lines.isEmpty() ? "네트워크에서 찾은 App 이 모두 붙어 있다" : lines.join("<br>"));
+    found_->setText(lines.isEmpty() ? QObject::tr("All apps found on the network are connected") : lines.join("<br>"));
     found_->show();
     find_->setEnabled(true);
-    find_->setText("로봇 찾기");
+    find_->setText(QObject::tr("Find apps"));
   }
 
   const auto cards = view_->snapshot();
@@ -201,11 +200,10 @@ void AppsPlugin::refresh() {
   for (const auto& card : cards) {
     stale += card.stale ? 1 : 0;
   }
-  summary_->setText(cards.empty() ? "srf/apps 를 아직 못 들었다 (2 초마다 온다)"
-                                  : QString("App %1개 · 대상 %2%3 · 누르면 토픽 · 서비스 · 대상 칸 · 오른쪽 클릭 (★ · 2D · 3D)")
-                                        .arg(cards.size())
-                                        .arg(focus.empty() ? QString("모두") : q(host_->model().targets_text()))
-                                        .arg(stale ? QString(" · 안 들림 %1").arg(stale) : QString()));
+  summary_->setText(cards.empty() ? QObject::tr("Nothing on srf/apps yet (it comes every 2 s)")
+                                  : q(i18n::text("Apps: %s · targets: %s", std::to_string(cards.size()).c_str(), focus.empty() ? srf_viz::tr("all") : host_->model().targets_text().c_str())) +
+                                        (stale ? " · " + q(i18n::text("silent: %s", std::to_string(stale).c_str())) : QString()) + " · " +
+                                        QObject::tr("click: topics and services · right click: ★, 2D, 3D"));
   const QSignalBlocker blocker(tree_);  // 다시 채우는 동안 itemChanged 를 내지 않는다
   const int scroll = tree_->verticalScrollBar()->value();  // 1 초마다 다시 그려도 보던 자리 그대로
   tree_->setUpdatesEnabled(false);
@@ -217,7 +215,7 @@ void AppsPlugin::refresh() {
     const bool robot = robots.count(card.app) != 0;
     const bool target = robot && targeted(card.app);
     item->setText(0, QString("%1 %2%3%4").arg(card.stale ? "○" : "●", q(app_label(card.app, card.id)), QString(),
-                                              robot && card.app == focus ? "  ★ 기준 · 대상" : target ? "  대상" : ""));
+                                              robot && card.app == focus ? "  " + QObject::tr("★ reference · target") : target ? "  " + QObject::tr("target") : QString()));
     if (robot) {  // 헤더 대상 고르기의 rtt 칸 (가장 짧은 링크)
       double rtt = -1.0;
       for (const auto& link : card.links) if (link.rtt_ms >= 0.0 && (rtt < 0.0 || link.rtt_ms < rtt)) rtt = link.rtt_ms;
@@ -232,12 +230,12 @@ void AppsPlugin::refresh() {
         item->setCheckState(column, (layers & (1U << (column - kLayerColumn))) != 0 ? Qt::Checked : Qt::Unchecked);
       }
     }
-    const QString heard = card.age_sec < 1.0 ? "방금" : QString("%1초 전").arg(card.age_sec, 0, 'f', card.age_sec < 10 ? 1 : 0);
+    const QString heard = card.age_sec < 1.0 ? QObject::tr("just now") : QObject::tr("%1 s ago").arg(card.age_sec, 0, 'f', card.age_sec < 10 ? 1 : 0);
     item->setText(kInfo, heard + " · " + q(card.clock.text));
     QStringList meta;
-    meta << (card.listen ? QString("받음 :%1").arg(card.listen) : QString("받지 않음"));
-    if (!card.servers.empty()) meta << "붙는 곳 " + join(card.servers);
-    meta << (card.authenticated ? "키 확인" : "누구나") << QString("v%1").arg(card.protocol) << q(card.relay);
+    meta << (card.listen ? q(i18n::text("listens on :%d", card.listen)) : QObject::tr("does not listen"));
+    if (!card.servers.empty()) meta << QObject::tr("connects to %s").replace("%s", join(card.servers));
+    meta << (card.authenticated ? QObject::tr("checks keys") : QObject::tr("open to anyone")) << QString("v%1").arg(card.protocol) << q(card.relay);
     item->setText(kInfo + 1, meta.join(" · "));
     item->setFirstColumnSpanned(false);
     QFont bold = item->font(0);
@@ -249,7 +247,7 @@ void AppsPlugin::refresh() {
     if (card.clock.off) {
       auto* reason = new QTreeWidgetItem(item);
       reason->setData(0, Qt::UserRole, q(card.id));
-      reason->setText(0, QString("   ! ") + core::AppClock::kOffReason);
+      reason->setText(0, QString("   ! ") + srf_viz::tr(core::AppClock::kOffReason));
       reason->setForeground(0, QBrush(faded(bad, card.fade)));
     }
     if (card.id == selected_) item->setSelected(true);
@@ -268,7 +266,7 @@ void AppsPlugin::refresh() {
     }
     if (card.links.empty()) {
       auto* none = new QTreeWidgetItem(item);
-      none->setText(0, "   연결 없음");
+      none->setText(0, "   " + QObject::tr("no connections"));
       none->setForeground(0, QBrush(faded(muted, card.fade)));
     }
     item->setExpanded(true);
@@ -291,7 +289,7 @@ void AppsPlugin::show_detail(const AppDetail& detail) {
       if (found == shared.end()) {
         html += q(name).toHtmlEscaped() + "<br>";
       } else {
-        html += QString("<span style='color:#ffb36b'>! %1 — %2 도</span><br>").arg(q(name).toHtmlEscaped(), join(found->second).toHtmlEscaped());
+        html += "<span style='color:#ffb36b'>" + QObject::tr("! %1 (also %2)").arg(q(name).toHtmlEscaped(), join(found->second).toHtmlEscaped()) + "</span><br>";
       }
     }
     html += "</div>";
@@ -299,22 +297,21 @@ void AppsPlugin::show_detail(const AppDetail& detail) {
   // 웹 상세처럼: 요약 줄 + 연결별 endpoint · rtt · 속도 · 누적 바이트 · 버림
   for (const auto& card : view_->snapshot()) {
     if (card.id != selected_) continue;
-    html += QString("<div style='color:#8e9bb0'>%1 · 프로토콜 %2 · 받는 App: %3%4</div>")
+    html += QString("<div style='color:#8e9bb0'>%1 · %2 · %3%4</div>")
                 .arg(q(app_label(card.app, card.id)).toHtmlEscaped())
-                .arg(card.protocol)
-                .arg(card.authenticated ? "목록의 App 만" : "누구나", card.servers.empty() ? QString() : " · 붙는 곳 " + join(card.servers).toHtmlEscaped());
-    html += QString("<h4 style='color:#8e9bb0'>연결 (%1)</h4><div style='font-family:monospace'>").arg(card.links.size());
+                .arg(q(i18n::text("protocol %s", std::to_string(card.protocol).c_str())))
+                .arg(card.authenticated ? QObject::tr("only listed apps") : QObject::tr("open to anyone"), card.servers.empty() ? QString() : " · " + QObject::tr("connects to %s").replace("%s", join(card.servers).toHtmlEscaped()));
+    html += QString("<h4 style='color:#8e9bb0'>%1</h4><div style='font-family:monospace'>").arg(q(i18n::text("Connections (%zu)", card.links.size())));
     for (const auto& link : card.links) {
-      html += QString("%1 %2  %3  %4  ↑%5/s ↓%6/s  누적 ↑%7 ↓%8  버림 %9<br>")
+      html += QString("%1 %2  %3  %4  ↑%5/s ↓%6/s  %7  %8<br>")
                   .arg(link.dir == "out" ? "→" : "←", q(app_label(link.app, link.id)).toHtmlEscaped(), q(link.endpoint).toHtmlEscaped(), q(rtt_text(link.rtt_ms)), q(human_bytes(link.tx_rate)),
-                       q(human_bytes(link.rx_rate)), q(human_bytes(link.tx_bytes)), q(human_bytes(link.rx_bytes)))
-                  .arg(link.dropped);
+                       q(human_bytes(link.rx_rate)), q(i18n::text("total ↑%s ↓%s", human_bytes(link.tx_bytes).c_str(), human_bytes(link.rx_bytes).c_str())), q(i18n::text("dropped %s", std::to_string(link.dropped).c_str())));
     }
     html += "</div>";
   }
-  section("내는 토픽", detail.publishes, detail.shared_topics);
-  section("구독", detail.subscribes, {});
-  section("서비스", detail.services, detail.shared_services);
+  section(QObject::tr("Publishes"), detail.publishes, detail.shared_topics);
+  section(QObject::tr("Subscribes"), detail.subscribes, {});
+  section(QObject::tr("Services"), detail.services, detail.shared_services);
   const int scroll = detail_->verticalScrollBar()->value();
   detail_->setHtml(html);
   detail_->verticalScrollBar()->setValue(scroll);  // 5 초마다 다시 그려도 읽던 자리 그대로

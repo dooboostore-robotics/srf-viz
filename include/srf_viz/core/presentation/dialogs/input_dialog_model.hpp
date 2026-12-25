@@ -6,6 +6,7 @@
 
 #include "srf_viz/core/presentation/dialogs/dialog_model.hpp"
 #include "srf_viz/core/ui_spec.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -23,7 +24,7 @@ class InputDialogModel final : public DialogModel {
   [[nodiscard]] const std::string& error() const { return error_; }
 
   Outcome on_key(const Key& key) override;
-  [[nodiscard]] std::string footer() const override { return "Enter 확인 · Esc 취소 · Ctrl+U 비우기"; }
+  [[nodiscard]] std::string footer() const override { return tr("Enter OK · Esc cancel · Ctrl+U clear"); }
 
  private:
   InputSpec spec_;

@@ -1,4 +1,5 @@
 #include "srf_viz/core/models/apps/apps_format.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 #include <cstdio>
 
@@ -24,8 +25,8 @@ std::string AppsFormat::rtt(double rtt_ms) {
 }
 
 std::string AppsFormat::age(double seconds) {
-  if (seconds < 1.5) return "방금";
-  return std::to_string(static_cast<long long>(seconds + 0.5)) + "초 전";
+  if (seconds < 1.5) return tr("just now");
+  return i18n::text("%lld s ago", static_cast<long long>(seconds + 0.5));
 }
 
 }  // namespace srf_viz::core

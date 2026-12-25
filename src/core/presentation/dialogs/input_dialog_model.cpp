@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "srf_viz/core/presentation/dialogs/line_editing.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -12,7 +13,7 @@ InputDialogModel::InputDialogModel(InputSpec spec, std::function<void(std::optio
 std::string InputDialogModel::shown_value() const { return spec_.secret ? std::string(value_.size(), '*') : value_; }
 
 std::string InputDialogModel::default_hint() const {
-  return value_.empty() && !spec_.initial.empty() ? "(빈칸 Enter = " + spec_.initial + ")" : std::string();
+  return value_.empty() && !spec_.initial.empty() ? i18n::text("(empty = %s)", spec_.initial.c_str()) : std::string();
 }
 
 DialogModel::Outcome InputDialogModel::on_key(const Key& key) {

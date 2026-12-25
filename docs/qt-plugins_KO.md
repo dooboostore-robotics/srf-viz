@@ -11,7 +11,7 @@ srf-viz에 들어 있는 것(`srf_viz::qt::register_qt_plugins(registry, {...})`
 - `resources` — 컴퓨터 상태(코어마다 CPU, RAM, 스왑, GPU, 온도): [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent)의 `viz/qt`로 옮겼다 (`srf_system_agent::viz::register_qt_plugins`, target `srf_system_agent::viz_qt`).
 - `teleop` — 방향 패드, 속도, W/A/S/D · U/O · I/K 키: [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop)의 `viz/qt`로 옮겼다 (`srf_teleop::viz::register_qt_plugins`, target `srf_teleop::viz_qt`).
 
-어떤 라이브러리의 타입이 필요한 패널은 그 라이브러리에 있고 같은 등록부로 더한다: `slam`(지도 목록 불러오기/저장/지우기/내리기, SLAM 시작/멈춤)과 `navigation`(Initialpose Estimate, 목표, 미리보기/출발/취소)은 [srf-nav](https://github.com/dooboostore-robotics/srf-nav/blob/main/README_KO.md#뷰어-플러그인)(`srf_nav::viz::register_qt_plugins`)에서, `moveit`(MoveIt 탭: TCP 목표를 끌고, 계획하고, 미리 보고, 실행)과 `manipulator`(관절 슬라이더, 그리퍼, 토크/로봇의 자세/E-STOP/Reset)는 [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation/blob/main/README_KO.md#뷰어-플러그인)(`srf_manipulation::viz::register_qt_plugins`)에서 온다. 프로젝트만의 패널(팔 움직임 계획, 학습한 controller 등)도 프로젝트가 같은 방법으로 더한다.
+어떤 라이브러리의 타입이 필요한 패널은 그 라이브러리에 있고 같은 등록부로 더한다: `slam`(지도 목록 불러오기/저장/지우기/내리기, SLAM 시작/멈춤)과 `navigation`(초기 위치 추정, 목표, 미리보기/출발/취소)은 [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins)(`srf_nav::viz::register_qt_plugins`)에서, `moveit`(MoveIt 탭: TCP 목표를 끌고, 계획하고, 미리 보고, 실행)과 `manipulator`(관절 슬라이더, 그리퍼, 토크/로봇의 자세/E-STOP/Reset)는 [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation#viewer-plugins)(`srf_manipulation::viz::register_qt_plugins`)에서 온다. 프로젝트만의 패널(팔 움직임 계획, 학습한 controller 등)도 프로젝트가 같은 방법으로 더한다.
 
 쓰는 법:
 

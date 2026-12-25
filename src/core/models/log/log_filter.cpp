@@ -1,4 +1,5 @@
 #include "srf_viz/core/models/log/log_filter.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 #include <array>
 
@@ -6,10 +7,10 @@ namespace srf_viz::core {
 
 namespace {
 constexpr std::array<LogFilter::Choice, 4> kChoices = {{
-    {"d", LogFilter::Level::All, "전부"},
-    {"i", LogFilter::Level::Info, "INFO 이상"},
-    {"w", LogFilter::Level::Warn, "WARN 이상"},
-    {"e", LogFilter::Level::Error, "ERROR 이상"},
+    {"d", LogFilter::Level::All, i18n::tr_later("All levels")},
+    {"i", LogFilter::Level::Info, i18n::tr_later("INFO and above")},
+    {"w", LogFilter::Level::Warn, i18n::tr_later("WARN and above")},
+    {"e", LogFilter::Level::Error, i18n::tr_later("ERROR and above")},
 }};
 }  // namespace
 
@@ -24,7 +25,7 @@ std::optional<LogFilter::Level> LogFilter::from_key(std::string_view key) {
 
 std::string_view LogFilter::label(Level level) {
   for (const auto& choice : kChoices) {
-    if (choice.level == level) return choice.label;
+    if (choice.level == level) return tr(choice.label);
   }
   return {};
 }

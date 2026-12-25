@@ -105,6 +105,7 @@ add_library(srf_viz_core STATIC
   src/core/presentation/menus/section_cursor.cpp
   ${SRF_VIZ_CORE_FEATURE_SOURCES})
 add_library(srf_viz::core ALIAS srf_viz_core)
+srf_engine_translations(srf_viz_core)  # lang/ko.json: Qt · TUI · 웹이 같이 쓴다
 target_include_directories(srf_viz_core PUBLIC ${SRF_VIZ_INCLUDE})
 find_package(Threads REQUIRED)
 target_link_libraries(srf_viz_core PUBLIC srf_engine::srf_engine srf_tf::srf_tf Threads::Threads)
@@ -116,10 +117,12 @@ if(SRF_BUILD_TESTS)
   target_include_directories(srf_viz_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
   target_link_libraries(srf_viz_core_tests PRIVATE srf_viz::core)
   add_test(NAME srf_viz_core_tests COMMAND srf_viz_core_tests)
+  add_test(NAME srf_viz_translations COMMAND python3 ${srf_engine_SOURCE_DIR}/tools/check_translations.py ${CMAKE_CURRENT_SOURCE_DIR})
   find_program(NODE_EXECUTABLE node)  # 웹의 상자 셈 (www/point_boxes.js) 도 같은 답인지. node 가 없으면 건너뛴다
   if(NODE_EXECUTABLE)
     add_test(NAME srf_viz_point_boxes_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_point_boxes.mjs)
     add_test(NAME srf_viz_fill_choice_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_fill_choice.mjs)
+    add_test(NAME srf_viz_i18n_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_i18n.mjs)
     add_test(NAME srf_viz_url_state_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_url_state.mjs)
     add_test(NAME srf_viz_time_chart_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_time_chart.mjs)
     add_test(NAME srf_viz_hole_fill_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_hole_fill.mjs)

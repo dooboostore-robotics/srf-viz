@@ -6,6 +6,7 @@
 #include "srf_engine/context.hpp"
 #include "srf_engine/net/origin.hpp"
 #include "srf_engine/net/topic_codec.hpp"
+#include "srf_engine/util/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -27,7 +28,7 @@ std::shared_ptr<TopicProbe> TopicProbe::open(srf_engine::Context& context, Dispa
         },
         srf_engine::QOS_DEFAULT);
   } catch (const std::exception& e) {
-    probe->error_ = e.what();
+    probe->error_ = srf_engine::i18n::local_message(e);
   }
   return probe;
 }

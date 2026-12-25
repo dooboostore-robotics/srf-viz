@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "srf_viz/core/map/tools.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -136,8 +137,8 @@ void MapScene::fit() {
 }
 
 std::string MapScene::hints() const {
-  std::string text = "↑↓←→ 이동 · +/- 확대 · f 전체 · r 따라가기";
-  if (const auto extra = tool_->hints(); !extra.empty()) text += " · " + tool_->title() + ": " + extra + " · Esc 도구 끝";
+  std::string text = tr("↑↓←→ move · +/- zoom · f fit · r follow");
+  if (const auto extra = tool_->hints(); !extra.empty()) text += " · " + tool_->title() + ": " + extra + " · " + tr("Esc end the tool");
   return text;
 }
 

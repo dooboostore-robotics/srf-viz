@@ -1,4 +1,5 @@
 #include "srf_viz/core/presentation/dialogs/pager_dialog_model.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 #include <algorithm>
 #include <sstream>
@@ -9,7 +10,7 @@ namespace srf_viz::core {
 PagerDialogModel::PagerDialogModel(std::string title, const std::string& text) : DialogModel(std::move(title)) {
   std::istringstream in(text);
   for (std::string line; std::getline(in, line);) lines_.push_back(line);
-  if (lines_.empty()) lines_.push_back("(출력 없음)");
+  if (lines_.empty()) lines_.push_back(tr("(no output)"));
 }
 
 int PagerDialogModel::last() const { return std::min(total(), scroll_ + kVisible); }

@@ -1,5 +1,6 @@
 #include "srf_viz/qt/robot_model.hpp"
 
+#include <QObject>
 #include <QPainter>
 #include <QPolygonF>
 
@@ -18,6 +19,7 @@
 #include "srf_engine/math.hpp"
 #include "srf_tf/buffer.hpp"
 #include "srf_viz/qt/viz_model.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::qt {
 
@@ -112,11 +114,11 @@ msgs::Transform placed(const msgs::Transform& link, const srf_engine::UrdfVisual
 
 std::pair<RobotModel::Triangles, RobotModel::Triangles> load_stl(const std::string& path, const std::array<double, 3>& scale) {
   std::ifstream file(path, std::ios::binary);
-  if (!file) throw std::runtime_error("파일을 못 연다");
+  if (!file) throw i18n::Error("cannot open the file");
   const std::vector<char> data((std::istreambuf_iterator<char>(file)), {});
   std::uint32_t count = 0;
   if (data.size() >= 84) std::memcpy(&count, data.data() + 80, 4);
-  if (count == 0 || count > 500000 || 84 + static_cast<std::size_t>(count) * 50 > data.size()) throw std::runtime_error("이진 STL 이 아니다");
+  if (count == 0 || count > 500000 || 84 + static_cast<std::size_t>(count) * 50 > data.size()) throw i18n::Error("not a binary STL");
   RobotModel::Triangles raw(count);
   for (std::size_t i = 0; i < count; ++i) {
     std::array<float, 9> v{};
@@ -149,7 +151,7 @@ void RobotModel::refresh() {
     robot_ = srf_engine::parse_urdf(description->data);
   } catch (const srf_engine::UrdfError& error) {
     robot_.reset();
-    errors_["robot_description"] = error.what();
+    errors_["robot_description"] = srf_viz::i18n::local_message(error);
   }
 }
 
@@ -162,14 +164,14 @@ const RobotModel::Shape& RobotModel::load(const srf_engine::UrdfGeometry& g) {
   try {
     if (g.type == Type::Mesh) {
       const auto path = srf_engine::resolve_package_uri(model_.packages(), g.filename);
-      if (!path) throw std::runtime_error("viz 의 app.yaml packages 에 그 패키지가 없다");
-      if (!std::filesystem::is_regular_file(*path)) throw std::runtime_error("파일이 없다: " + *path);
+      if (!path) throw i18n::Error("the package is not in packages of the app.yaml of viz");
+      if (!std::filesystem::is_regular_file(*path)) throw i18n::Error("no such file: %s", path->c_str());
       made = load_stl(*path, g.scale);
     } else {
       made.first = made.second = shape_triangles(g);
     }
   } catch (const std::exception& error) {
-    errors_[g.filename] = error.what();
+    errors_[g.filename] = srf_viz::i18n::local_message(error);
   }
   shape = {std::make_shared<const Triangles>(std::move(made.first)), solid_of(made.second)};
   return shape;
@@ -329,7 +331,7 @@ void RobotModel::draw_from_above(QPainter& painter, std::vector<Part> parts, con
 void RobotModel::draw_note(QPainter& painter, const QRect& area) const {
   if (errors_.empty()) return;
   const auto& [name, why] = *errors_.begin();
-  QString text = QString("로봇 메시 %1 개를 못 읽어 상자로 그린다 — %2: %3").arg(errors_.size()).arg(QString::fromStdString(name), QString::fromStdString(why));
+  QString text = QObject::tr("Robot meshes not loaded, drawn as boxes: %1. %2: %3").arg(errors_.size()).arg(QString::fromStdString(name), QString::fromStdString(why));
   painter.save();
   const QRect line(area.left() + 8, area.bottom() - 30, area.width() - 16, 22);
   text = painter.fontMetrics().elidedText(text, Qt::ElideMiddle, line.width() - 16);

@@ -7,6 +7,7 @@
 #include "srf_engine/net/keys.hpp"
 #include "srf_engine/util/args.hpp"
 #include "srf_engine/util/strings.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::qt {
 
@@ -34,10 +35,10 @@ void print_usage(const std::string& program, const VizCliDefaults& defaults) {
   std::printf(
       "usage: %s [--server HOST[:PORT]] [--key-file FILE] [--server-key KEY] [--security on|off] [--fixed-frame FRAME] [--tab 3d|map|moveit]\n"
       "       [--plugins a,b,...] [--manual|--teleop|--manipulator|--no-manual] [--no-plugins]\n"
-      "       [--distance M] [--screenshot PATH] [--duration SEC] [--peer-port PORT] [--config APP_YAML]%s\n"
-      "  --server  붙을 App. 포트를 안 적으면 9000 (예: --server pak.local:9000). 안 주면 --config 의 network.servers, 그것도 없으면 아무 데도 붙지 않는다\n",
+      "       [--distance M] [--screenshot PATH] [--duration SEC] [--peer-port PORT] [--config APP_YAML] [--lang en|ko]%s\n  %s\n",
       program.c_str(),
-      defaults.usage_extra.empty() ? "" : ("\n       " + defaults.usage_extra).c_str());
+      defaults.usage_extra.empty() ? "" : ("\n       " + defaults.usage_extra).c_str(),
+      i18n::tr("--server  App to connect to, port 9000 when left out (as in --server pak.local:9000). Without it: network.servers of --config, else none"));
 }
 
 }  // namespace
@@ -63,6 +64,7 @@ bool parse_viz_options(int argc, char** argv, const VizCliDefaults& defaults, Vi
   // 앱 전용 플래그는 각 앱이 따로 처리하므로 모르는 인자는 무시한다.
   try {
     const srf_engine::Args args(argc, argv);
+    i18n::set_language(i18n::choose_language(args.get("--lang", std::string())));
     if (args.flag("--help")) {
       print_usage(program, defaults);
       help = true;
@@ -81,7 +83,7 @@ bool parse_viz_options(int argc, char** argv, const VizCliDefaults& defaults, Vi
     options.distance = args.get("--distance", options.distance);
     const int peer_port = args.get("--peer-port", 0);
     if (peer_port < 0 || peer_port > 65535) {
-      error = "--peer-port 가 잘못됐다: " + std::to_string(peer_port);
+      error = i18n::text("--peer-port takes a port (0 to 65535), got %d", peer_port);
       return false;
     }
     options.peer_port = static_cast<std::uint16_t>(peer_port);
@@ -91,7 +93,7 @@ bool parse_viz_options(int argc, char** argv, const VizCliDefaults& defaults, Vi
     no_manual = args.flag("--no-manual");
     if (args.flag("--no-plugins")) plugins_text.clear();
   } catch (const std::exception& exception) {  // 틀린 숫자 · 못 읽는 열쇠 파일 · 없앤 옵션
-    error = exception.what();
+    error = srf_viz::i18n::local_message(exception);
     return false;
   }
 

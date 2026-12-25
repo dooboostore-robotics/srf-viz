@@ -6,13 +6,15 @@
 #include <string>
 #include <vector>
 
+#include "srf_viz/core/i18n.hpp"
+
 namespace srf_viz::core {
 
 // 값 검사: 비면 통과, 아니면 거부 사유 (창이 닫히지 않고 사유를 보인다)
 using Validator = std::function<std::string(const std::string&)>;
 
 struct ConfirmSpec {
-  std::string title = "확인";
+  std::string title = tr("Confirm");
   std::vector<std::string> body;  // 결정 전에 알아야 할 것 (경고 · 현재값)
   std::string question;
   bool default_yes = false;
@@ -22,7 +24,7 @@ struct ConfirmSpec {
 struct InputSpec {
   std::string title;
   std::vector<std::string> body;
-  std::string prompt = "값";
+  std::string prompt = tr("Value");
   std::string initial;
   Validator validate;
   bool secret = false;
@@ -45,7 +47,7 @@ struct FormSpec {
   std::string title;
   std::vector<std::string> body;
   std::vector<FormField> fields;
-  std::string submit = "확인";
+  std::string submit = tr("OK");
 };
 
 // 숫자 검사 (Number 칸과 입력창이 같이 쓴다)
@@ -54,17 +56,17 @@ struct FormSpec {
     try {
       std::size_t used = 0;
       const double v = std::stod(text, &used);
-      if (used != text.size()) return "숫자만 넣으세요";
-      if (v < low || v > high) return "범위 밖: " + std::to_string(low) + " ~ " + std::to_string(high);
+      if (used != text.size()) return tr("Numbers only");
+      if (v < low || v > high) return i18n::text("Out of range: %g to %g", low, high);
       return {};
     } catch (const std::exception&) {
-      return "숫자가 아닙니다";
+      return tr("Not a number");
     }
   };
 }
 
-[[nodiscard]] inline Validator not_empty(std::string what = "값") {
-  return [what = std::move(what)](const std::string& text) -> std::string { return text.empty() ? what + "을(를) 넣으세요" : std::string(); };
+[[nodiscard]] inline Validator not_empty(std::string what = tr("Value")) {
+  return [what = std::move(what)](const std::string& text) -> std::string { return text.empty() ? i18n::text("Missing: %s", what.c_str()) : std::string(); };
 }
 
 }  // namespace srf_viz::core

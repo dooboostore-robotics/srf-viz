@@ -6,6 +6,7 @@
 
 #include "srf_viz/tui/style.hpp"
 #include "srf_viz/tui/views/view.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
@@ -16,7 +17,7 @@ class TailView final : public View {
 
   [[nodiscard]] bool following() const { return follow_; }
   [[nodiscard]] bool focusable() const override { return overflow_; }
-  [[nodiscard]] std::string hints() const override { return "↑↓ PgUp PgDn Home 넘기기 · End 끝 따라가기"; }
+  [[nodiscard]] std::string hints() const override { return tr("↑↓ PgUp PgDn Home scroll · End follow the end"); }
   bool on_key(const core::Key& key) override;
   [[nodiscard]] ftxui::Element render(const RenderContext& context) override;
 

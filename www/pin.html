@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -24,27 +24,46 @@
     button { margin-top: 10px; min-height: 44px; font-size: 15px; background: #1f6b43; border-color: #2f8a59; cursor: pointer; }
     button:disabled { opacity: .5; cursor: default; }
     input:focus-visible, button:focus-visible { outline: 2px solid #54d18c; outline-offset: 1px; }
+    .language { display: flex; margin-left: auto; }
+    .language button { width: auto; min-height: 0; margin: 0; padding: 3px 9px; border: 1px solid #2a3850; border-radius: 5px 0 0 5px; background: #1a2230; color: #7f8ea3; font-size: 13px; }
+    .language button:last-child { border-radius: 0 5px 5px 0; margin-left: -1px; }
+    .language button[aria-pressed="true"] { background: #1f6b43; border-color: #2f8a59; color: inherit; }
     #message { min-height: 1.4em; margin: 10px 0 0; color: #ff6b6b; }
   </style>
 </head>
 <body>
-  <header>srf <span>web</span></header>
+  <header>srf <span>web</span><div class="language" role="group" aria-label="Language"><button type="button" lang="en" title="English">EN</button><button type="button" lang="ko" title="한국어">KO</button></div></header>
   <main>
     <form id="form">
       <label for="pin">PIN</label>
-      <p>viz 를 켠 터미널에 나온 숫자 6 자리</p>
+      <p id="what">The 6 digits shown in the terminal that runs the viz</p>
       <input id="pin" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus aria-describedby="message">
-      <button id="enter">들어가기</button>
+      <button id="enter">Enter</button>
       <p id="message" role="alert"></p>
     </form>
   </main>
   <script>
     const [form, pin, enter, message] = ['form', 'pin', 'enter', 'message'].map((id) => document.getElementById(id));
+    // 번역표는 PIN 뒤에 있어서, 이 화면의 글만 여기에 둘 다 적는다
+    let view = location.search;
+    try { if (view.length < 2) view = localStorage.getItem('srf.view') ?? ''; } catch { /* 주소만 */ }  // url_state.js 처럼: 주소가 비면 마지막에 쓰던 주소
+    const query = new URLSearchParams(view), chosen = query.get('lang');
+    const korean = ['en', 'ko'].includes(chosen) ? chosen === 'ko' : navigator.language.toLowerCase().startsWith('ko');
+    const say = (english, text) => (korean ? text : english);
+    if (korean) {
+      document.documentElement.lang = 'ko';
+      document.getElementById('what').textContent = 'viz를 켠 터미널에 나온 숫자 6자리를 넣으세요';
+      enter.textContent = '들어가기';
+    }
+    for (const button of document.querySelectorAll('.language button')) {
+      button.setAttribute('aria-pressed', String((button.lang === 'ko') === korean));
+      button.addEventListener('click', () => { query.set('lang', button.lang); location.search = query; });
+    }
     let busy = false;
     function wait(seconds, why) {
       busy = seconds > 0;
       enter.disabled = busy;
-      message.textContent = busy ? `${why} ${seconds} 초 뒤에 다시 넣을 수 있습니다.` : why;
+      message.textContent = busy ? `${why} ${say(`Try again in ${seconds} s.`, `${seconds}초 뒤에 다시 넣으세요.`)}` : why;
       if (busy) setTimeout(() => wait(seconds - 1, why), 1000);
     }
     form.addEventListener('submit', async (event) => {
@@ -56,9 +75,9 @@
         if (response.ok) { location.reload(); return; }
         pin.value = '';
         pin.focus();
-        wait(Number(response.headers.get('Retry-After')), response.status === 429 ? '틀린 PIN 이 여러 번 들어왔습니다.' : 'PIN 이 다릅니다.');
+        wait(Number(response.headers.get('Retry-After')), response.status === 429 ? say('Too many wrong PINs.', '틀린 PIN이 여러 번 들어왔다.') : say('Wrong PIN.', 'PIN이 다르다.'));
       } catch {
-        wait(0, 'viz 에 연결할 수 없습니다.');
+        wait(0, say('Cannot reach the viz.', 'viz에 연결할 수 없다.'));
       }
     });
     pin.addEventListener('input', () => {

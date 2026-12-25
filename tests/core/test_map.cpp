@@ -96,7 +96,7 @@ TEST(pose_tool_by_keys_commits_once_and_returns_to_view) {
   CHECK(scene.on_key(Key("[")));
   CHECK(scene.on_key(Key("enter")));
   CHECK(got && std::abs(got->x - 1.0) < 1e-9 && std::abs(got->yaw - std::numbers::pi / 12) < 1e-9);
-  CHECK(scene.tool().title() == "보기");  // 한 번 찍으면 끝
+  CHECK(scene.tool().title() == "View");  // 한 번 찍으면 끝
 }
 
 TEST(pose_tool_by_pointer_drag_sets_heading) {
@@ -132,7 +132,7 @@ TEST(scene_keys_pan_stops_following_and_esc_cancels_tool) {
   CHECK(scene.on_key(Key("r")) && scene.following());
   scene.set_tool(std::make_unique<PointTool>("마커", palette::kMarker, [](Point2) {}));
   CHECK(scene.on_key(Key("esc")));
-  CHECK(scene.tool().title() == "보기");
+  CHECK(scene.tool().title() == "View");
   CHECK(!scene.on_key(Key("esc")));  // 보기 도구에서 Esc 는 지도가 안 먹는다 (Window 가 메뉴로)
 }
 

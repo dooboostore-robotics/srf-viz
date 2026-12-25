@@ -62,34 +62,34 @@ TEST(tui_log_alert_cell_opens_log_and_filters) {
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::LogTuiPlugin>("l"));
   tui::TuiDriver drive(app, 120, 30);
-  CHECK(drive.shows(" l 로그"));
-  CHECK(!drive.shows("경고"));
+  CHECK(drive.shows(" l Log"));
+  CHECK(!drive.shows("warnings"));
   say(robot, 20, "planner up");
   say(robot, 40, "local boom");
   {
     AsRobot pak(9301, "pak");
     say(robot, 30, "pak slow");
   }
-  CHECK(draw_until(drive, [&] { return on_screen(drive, "✗ 오류 1 · ⚠ 경고 1 (pak)"); }));
+  CHECK(draw_until(drive, [&] { return on_screen(drive, "✗ 1 errors · ⚠ 1 warnings (pak)"); }));
   app.robots().set_focus("");  // pak 이 붙으며 ★ 이 됐다 — ★ 없음 = 모든 App
   // Tab 으로 상태바 → → 로 경고 칸 → Enter
   for (int i = 0; i < 3 && app.window().focus() != tui::Window::Focus::States; ++i) drive.press("tab");
   CHECK(app.window().focus() == tui::Window::Focus::States);
   drive.press("right").press("enter");  // 칸 순서: 보는 로봇 (줄 0) → 경고 (줄 1)
-  CHECK(drive.shows("메인 › 로그 (전부 · 모든 로봇)"));
-  CHECK(drive.shows("INFO  [이 App] nav: planner up  planner.cpp:42"));
+  CHECK(drive.shows("Main › Log (All levels · all robots)"));
+  CHECK(drive.shows("INFO  [this app] nav: planner up  planner.cpp:42"));
   CHECK(drive.shows("WARN  [pak] nav: pak slow"));
-  CHECK(!drive.shows("✗ 오류 1"));  // 봤다 — 칸이 꺼진다
+  CHECK(!drive.shows("✗ 1 errors"));  // 봤다 — 칸이 꺼진다
   drive.press("w");  // 항목 키 = 바로 실행
-  CHECK(drive.shows("메인 › 로그 (WARN 이상 · 모든 로봇)"));
+  CHECK(drive.shows("Main › Log (WARN and above · all robots)"));
   CHECK(!drive.shows("planner up"));
   CHECK(drive.shows("local boom"));
   app.robots().set_focus("pak");
-  CHECK(drive.shows("메인 › 로그 (WARN 이상 · pak)"));
+  CHECK(drive.shows("Main › Log (WARN and above · pak)"));
   CHECK(!drive.shows("local boom"));
   CHECK(drive.shows("pak slow"));
   drive.press("e");
-  CHECK(drive.shows("거른 결과가 없습니다"));
+  CHECK(drive.shows("Nothing passes the filter"));
 }
 
 TEST(tui_log_follows_tail_until_scrolled) {
@@ -105,11 +105,11 @@ TEST(tui_log_follows_tail_until_scrolled) {
   drive.press("shift+tab");  // 오른쪽 → 가운데 (로그 보기)
   CHECK(app.window().focus() == tui::Window::Focus::Main);
   drive.press("pgup");
-  CHECK(drive.shows("멈춤"));
+  CHECK(drive.shows("paused"));
   say(robot, 20, "line 60 end");
   std::this_thread::sleep_for(30ms);
   CHECK(!drive.shows("line 60 end"));  // 멈춘 동안 따라가지 않는다
   drive.press("end");
   CHECK(drive.shows("line 60 end"));
-  CHECK(!drive.shows("멈춤"));
+  CHECK(!drive.shows("paused"));
 }

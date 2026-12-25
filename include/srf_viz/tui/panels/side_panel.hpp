@@ -9,6 +9,7 @@
 #include "srf_viz/core/presentation/menus/section_cursor.hpp"
 #include "srf_viz/tui/component.hpp"
 #include "srf_viz/tui/panels/section.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
@@ -25,7 +26,7 @@ class SidePanel final : public Component {
   void add(int order, std::unique_ptr<Section> section);
 
   [[nodiscard]] bool focusable() const override { return !sections_.empty(); }
-  [[nodiscard]] std::string hints() const override { return "↑↓ 이동 · Enter 열기 · Space 켜고 끄기 · 머리에서 Enter/Space 접고 펴기 · Esc 오른쪽으로"; }
+  [[nodiscard]] std::string hints() const override { return tr("↑↓ move · Enter open · Space on/off · on a heading Enter/Space fold · Esc to the right"); }
   bool on_key(const core::Key& key) override;
   [[nodiscard]] ftxui::Element render(const RenderContext& context) override;
   void tick();

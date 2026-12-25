@@ -6,6 +6,7 @@
 #include <string>
 
 #include "srf_viz/tui/plugin.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 class LogModel;
@@ -17,7 +18,7 @@ class LogTuiPlugin final : public tui::Plugin {
  public:
   explicit LogTuiPlugin(std::string menu_key = "l");
   ~LogTuiPlugin() override;
-  [[nodiscard]] tui::PluginInfo info() const override { return {"log", "로그"}; }
+  [[nodiscard]] tui::PluginInfo info() const override { return {"log", tr("Log")}; }
   void install(tui::App& app) override;
 
  private:

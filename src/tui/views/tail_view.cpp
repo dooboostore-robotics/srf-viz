@@ -1,4 +1,5 @@
 #include "srf_viz/tui/views/tail_view.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 #include <algorithm>
 
@@ -37,7 +38,7 @@ Element TailView::render(const RenderContext& context) {
   for (int i = top_; i < lines_ && static_cast<int>(rows.size()) < shown; ++i) rows.push_back(render_line(lines[static_cast<std::size_t>(i)]));
   if (!follow_) {
     const int below = lines_ - top_ - shown;
-    rows.push_back(text("  ⏸ 멈춤 · 아래 " + std::to_string(std::max(0, below)) + "줄 · End 끝 따라가기") | dim);
+    rows.push_back(text("  ⏸ " + i18n::text("paused · %d lines below · End follow the end", std::max(0, below))) | dim);
   }
   return vbox(std::move(rows));
 }

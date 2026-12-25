@@ -8,6 +8,7 @@
 #include "srf_viz/core/bus.hpp"
 #include "srf_viz/core/robots.hpp"
 #include "srf_viz/core/store.hpp"
+#include "srf_engine/util/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -83,7 +84,7 @@ Task<AppDetail> AppsModel::detail(const std::string& id) {
             std::string(kDetailService) + app_id, srf_engine::msgs::Empty{});
         if (auto parsed = AppInterfaces::parse(app_id, reply.data)) replies.emplace(app_id, std::move(*parsed));
       } catch (const std::exception& e) {
-        if (app_id == id) error = e.what();
+        if (app_id == id) error = srf_engine::i18n::local_message(e);
       }
     }
     return AppDetail::compose(id, replies, error);

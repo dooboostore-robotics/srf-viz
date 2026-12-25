@@ -18,6 +18,7 @@
 
 #include "srf_engine/net/topic_codec.hpp"
 #include "srf_viz/qt/topic_echo.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::qt {
 
@@ -42,7 +43,7 @@ TopicDialog::TopicDialog(VizModel& model, std::string topic, QWidget* parent)
   info_ = new QLabel(this);
   info_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   layout->addWidget(info_);
-  subscribed_ = new QCheckBox("subscribed", this);
+  subscribed_ = new QCheckBox(QObject::tr("subscribed"), this);
   layout->addWidget(subscribed_);
   connect(subscribed_, &QCheckBox::toggled, this, [this](bool on) {
     model_.set_topic_subscribed(topic_, on);
@@ -55,11 +56,11 @@ TopicDialog::TopicDialog(VizModel& model, std::string topic, QWidget* parent)
   layout->addWidget(endpoints_, 1);
 
   auto* head = new QHBoxLayout();
-  head->addWidget(new QLabel("마지막 메시지 · ", this));
-  pause_ = new QCheckBox("멈춤", this);
+  head->addWidget(new QLabel(QObject::tr("Last message") + " · ", this));
+  pause_ = new QCheckBox(QObject::tr("Pause"), this);
   head->addWidget(pause_);
-  auto* copy = new QPushButton("복사", this);
-  copy->setToolTip("마지막 메시지 전체를 복사 (화면에서 잘린 뒷부분까지)");
+  auto* copy = new QPushButton(QObject::tr("Copy"), this);
+  copy->setToolTip(QObject::tr("Copy the whole last message, also the part cut off here"));
   head->addWidget(copy);
   head->addStretch(1);
   layout->addLayout(head);
@@ -70,7 +71,7 @@ TopicDialog::TopicDialog(VizModel& model, std::string topic, QWidget* parent)
       json = latest_->json;
     }
     QApplication::clipboard()->setText(QString::fromStdString(echo_text(json, decodable_, kEchoNoLimit)));
-    emit message(QString("%1 메시지를 복사했다").arg(QString::fromStdString(topic_)));
+    emit message(QObject::tr("Message copied: %1").arg(QString::fromStdString(topic_)));
   });
 
   echo_ = new QPlainTextEdit(this);
@@ -146,11 +147,11 @@ void TopicDialog::show_endpoints() {
   }
   QString html;
   if (!detail) {
-    html = "<span style='color:#8e9bb0'>발행자 · 구독자를 묻는 중…</span>";
+    html = "<span style='color:#8e9bb0'>" + QObject::tr("Asking for publishers and subscribers…") + "</span>";
   } else {
     const auto text = [](const std::string& value) { return QString::fromStdString(value).toHtmlEscaped(); };
     const auto add = [&](const QString& title, const std::vector<core::TopicDetail::Endpoint>& endpoints) {
-      html += QString("<div style='color:#8e9bb0; margin-top:6px'><b>%1 (%2)</b> app · node · class</div>").arg(title).arg(endpoints.size());
+      html += QString("<div style='color:#8e9bb0; margin-top:6px'><b>%1 (%2)</b> %3</div>").arg(title).arg(endpoints.size()).arg(QObject::tr("app · node · class"));
       for (const auto& endpoint : endpoints) {
         html += QString("<table width='98%'><tr><td width='25%'>%1</td><td width='25%'>%2</td><td>%3</td></tr></table><div style='color:#8e9bb0; margin-left:12px'>%4</div>")
                     .arg(text(endpoint.app), text(endpoint.node), text(endpoint.node_class), text(endpoint.qos));
@@ -159,9 +160,9 @@ void TopicDialog::show_endpoints() {
         }
       }
     };
-    add("발행자", detail->publishers);
-    add("구독자", detail->subscriptions);
-    for (const auto& app : detail->unknown) html += QString("<div style='color:#ffb36b'>? %1 이 답하지 않았다 — 그 App 의 것은 모른다</div>").arg(text(app));
+    add(QObject::tr("Publishers"), detail->publishers);
+    add(QObject::tr("Subscribers"), detail->subscriptions);
+    for (const auto& app : detail->unknown) html += "<div style='color:#ffb36b'>" + QObject::tr("? no answer from %1: its publishers and subscribers are unknown").arg(text(app)) + "</div>";
   }
   if (html == endpoints_->property("shown").toString()) return;  // 고른 글자 · 보던 자리 그대로
   endpoints_->setProperty("shown", html);
@@ -181,9 +182,9 @@ void TopicDialog::refresh() {
     const QSignalBlocker blocker(subscribed_);
     subscribed_->setChecked(current->subscribed);
   }
-  info_->setText(QString("kind\t%1\nsource\t%2\nviz qos\t%3\nsubscribed\t%4\nrate\t%5\nreceived\t%6\nqueue\t%7")
-                     .arg(QString::fromStdString(current->type), current->core ? "core" : "App (붙은 App 이 낸다)",
-                          current->latched ? "latched" : "default", current->subscribed ? "on" : "off",
+  info_->setText(QObject::tr("kind\t%1\nsource\t%2\nviz qos\t%3\nsubscribed\t%4\nrate\t%5\nreceived\t%6\nqueue\t%7")
+                     .arg(QString::fromStdString(current->type), current->core ? "core" : "app",
+                          current->latched ? "latched" : "default", current->subscribed ? QObject::tr("on") : QObject::tr("off"),
                           current->count > 1 && current->hz > 0.0 ? QString("%1 Hz").arg(current->hz, 0, 'f', 1) : "-")
                      .arg(current->count)
                      .arg(QString::fromStdString(srf_engine::to_string(current->stats))));

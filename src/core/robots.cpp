@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "srf_engine/net/net_peer.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -166,7 +167,7 @@ void Robots::prefer(std::vector<std::string> targets, const std::string& referen
 }
 
 std::string Robots::label(const std::string& name) const {
-  if (name.empty()) return "이 App";
+  if (name.empty()) return tr("this app");
   std::lock_guard<std::mutex> lock(mutex_);
   const auto found = ids_.find(name);
   return app_label(name, found == ids_.end() ? std::string() : found->second);

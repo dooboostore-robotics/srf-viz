@@ -8,6 +8,7 @@
 #include "srf_viz/tui/bars/bar.hpp"
 #include "srf_viz/tui/bars/state/state.hpp"
 #include "srf_viz/tui/style.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
@@ -23,7 +24,7 @@ class StateBar : public Bar {
   void add(std::size_t row, std::unique_ptr<State> state);
 
   [[nodiscard]] bool focusable() const override;
-  [[nodiscard]] std::string hints() const override { return "←→ 칸 · Enter 열기 · Esc 메뉴로"; }
+  [[nodiscard]] std::string hints() const override { return tr("←→ field · Enter open · Esc to the menu"); }
   bool on_key(const core::Key& key) override;
   void activate() override;
   [[nodiscard]] ftxui::Element render(const RenderContext& context) override;

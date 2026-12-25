@@ -1,4 +1,5 @@
 #include "srf_viz/core/presentation/dialogs/confirm_dialog_model.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 #include <utility>
 
@@ -8,7 +9,7 @@ ConfirmDialogModel::ConfirmDialogModel(ConfirmSpec spec, std::function<void(bool
     : DialogModel(spec.title, spec.body), spec_(std::move(spec)), done_(std::move(done)) {}
 
 std::string ConfirmDialogModel::footer() const {
-  return std::string(spec_.default_yes ? "[Y/n]" : "[y/N]") + "  y 예 · n/Esc 아니오 · Enter 기본";
+  return std::string(spec_.default_yes ? "[Y/n]" : "[y/N]") + "  " + tr("y yes · n/Esc no · Enter default");
 }
 
 DialogModel::Outcome ConfirmDialogModel::finish(bool yes) {

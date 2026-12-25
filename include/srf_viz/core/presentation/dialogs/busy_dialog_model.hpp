@@ -4,14 +4,15 @@
 #include <utility>
 
 #include "srf_viz/core/presentation/dialogs/dialog_model.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
 class BusyDialogModel final : public DialogModel {
  public:
-  static constexpr const char* kNote = "요청을 보냈습니다. 결과가 나오면 창이 바뀝니다.";
+  static constexpr const char* kNote = i18n::tr_later("Request sent. The result will appear here.");
 
-  explicit BusyDialogModel(std::string label) : DialogModel("처리 중"), label_(std::move(label)) {}
+  explicit BusyDialogModel(std::string label) : DialogModel(tr("Working")), label_(std::move(label)) {}
 
   [[nodiscard]] const std::string& label() const { return label_; }
   [[nodiscard]] const std::string& progress() const { return progress_; }

@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 import { element } from './util.js';
 import { axisLines } from './time_chart.js';
 
@@ -21,7 +22,7 @@ export function attitude(parent, box) {
   const canvas = element('canvas');
   canvas.style.cssText = 'display:block; width:100%; height:100%;';
   canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', '장치의 지금 자세');
+  canvas.setAttribute('aria-label', tr('Attitude of the device'));
   parent.append(canvas);
   let latest = null, dirty = true;
   const draw = () => {
@@ -42,7 +43,7 @@ export function attitude(parent, box) {
     c.textBaseline = 'middle';
     if (!latest) {
       c.fillStyle = '#667286';
-      c.fillText('방향 값 없음', width / 2, height / 2);
+      c.fillText(tr('no orientation'), width / 2, height / 2);
       return;
     }
     const axes = axesOf(latest);
@@ -80,7 +81,7 @@ export function attitude(parent, box) {
       c.save();
       c.transform(dot(right, RIGHT), -dot(right, UP), -dot(up, RIGHT), dot(up, UP), x, y);  // 글을 면 위에 눕힌다
       c.fillStyle = '#cdd6e4';
-      c.fillText(side === 1 ? 'front' : 'back', 0, 0);
+      c.fillText(side === 1 ? tr('front') : tr('back'), 0, 0);
       c.restore();
     }
     for (let i = 0; i < 3; ++i) (dot(axes[i], BACK) >= 0 ? drawAxis : drawOther)(i);

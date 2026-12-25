@@ -1,0 +1,49 @@
+// 화면의 글: 소스는 영어, 한국어는 게이트웨이가 주는 표 (저장소마다의 lang/ko.json 을 모은 것)
+//   ?lang=ko|en 이 먼저, 없으면 브라우저의 언어 (한국어면 한국어, 나머지는 영어)
+import { urlState } from './url_state.js';
+
+const NAMES = { en: 'English', ko: '한국어' };
+export const pickLanguage = (chosen, browser) => (Object.hasOwn(NAMES, chosen) ? chosen : browser.toLowerCase().startsWith('ko') ? 'ko' : 'en');
+const browser = pickLanguage('', globalThis.location ? navigator.language ?? '' : '');  // node 의 시험은 늘 영어
+export const language = globalThis.location ? pickLanguage(urlState.get('lang') ?? '', browser) : 'en';
+
+let table = {};
+if (language === 'ko') {
+  try { table = await (await fetch('/lang/ko.json')).json(); } catch (error) { console.warn('no Korean table, showing English', error); }
+}
+
+// 번역의 %s 에 값을 차례로 넣는다. %2$s = 둘째 값
+export function fill(text, values) {
+  let next = 0;
+  return text.replace(/%(?:(\d+)\$)?([sd%])/g, (all, index, kind) => (kind === '%' ? '%' : String(values[index ? index - 1 : next++])));
+}
+export const tr = (text, ...values) => (values.length ? fill(table[text] ?? text, values) : table[text] ?? text);
+
+// HTML 에 적힌 글: data-t 가 붙은 것의 첫 글 · title · aria-label
+export function translatePage() {
+  document.documentElement.lang = language;
+  for (const node of document.querySelectorAll('[data-t]')) {
+    for (const name of ['title', 'aria-label']) if (node.hasAttribute(name)) node.setAttribute(name, tr(node.getAttribute(name)));
+    const text = node.firstChild;
+    if (text?.nodeType === Node.TEXT_NODE && text.data.trim()) text.data = text.data.replace(text.data.trim(), () => tr(text.data.trim()));
+  }
+}
+
+// 머리줄의 EN | KO: 누르면 주소의 lang 에 남고 (브라우저의 언어면 뺀다) 다시 연다
+export function languageButtons(parent) {
+  for (const code of Object.keys(NAMES)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = code.toUpperCase();
+    button.title = NAMES[code];
+    button.lang = code;
+    button.setAttribute('aria-pressed', String(code === language));
+    button.addEventListener('click', () => {
+      if (code === language) return;
+      urlState.set('lang', code === browser ? null : code);
+      urlState.flush();
+      location.reload();
+    });
+    parent.append(button);
+  }
+}

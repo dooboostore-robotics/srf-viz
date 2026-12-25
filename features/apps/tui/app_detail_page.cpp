@@ -5,6 +5,7 @@
 
 #include "srf_viz/core/models/apps/apps_model.hpp"
 #include "srf_viz/tui/menus/action_item.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::features {
 
@@ -20,15 +21,15 @@ void add_list(tui::Lines& lines, const std::string& title, const std::vector<std
     }
     std::string others;
     for (const auto& other : found->second) others += (others.empty() ? "" : ", ") + other;
-    lines.push_back({"! " + name + " — " + others + " 도", core::Tone::Warn});
+    lines.push_back({"! " + name + " (" + i18n::text("also %s", others.c_str()) + ")", core::Tone::Warn});
   }
   lines.push_back({""});
 }
 }  // namespace
 
 AppDetailPage::AppDetailPage(core::AppsModel& model, std::string id, std::string label)
-    : Menu("App · " + label, Place::Main), model_(model), id_(std::move(id)) {
-  add<tui::ActionItem>("1", [this] { return std::string(loading_ ? "불러오는 중…" : "지금 다시 받기"); }, [this] { request(); },
+    : Menu(std::string(tr("App")) + " · " + label, Place::Main), model_(model), id_(std::move(id)) {
+  add<tui::ActionItem>("1", [this] { return std::string(loading_ ? tr("Loading…") : tr("Ask again now")); }, [this] { request(); },
                        [this] { return !loading_; });
 }
 
@@ -56,7 +57,7 @@ void AppDetailPage::request() {
 tui::Lines AppDetailPage::center_lines() {
   tui::Lines lines;
   if (!detail_) {
-    lines.push_back({.text = "불러오는 중", .figure = core::Flow{}});
+    lines.push_back({.text = tr("Loading…"), .figure = core::Flow{}});
     return lines;
   }
   if (!detail_->error.empty()) {
@@ -64,13 +65,14 @@ tui::Lines AppDetailPage::center_lines() {
     return lines;
   }
   const std::size_t shared = detail_->shared_topics.size() + detail_->shared_services.size();
-  lines.push_back({shared == 0 ? "겹치는 토픽 · 서비스 없음" : "다른 App 과 겹침 " + std::to_string(shared) + " (! — 같은 이름을 둘이 내면 섞인다)",
+  lines.push_back({shared == 0 ? std::string(tr("No topics or services shared with other apps"))
+                                 : i18n::text("Also in other apps: %zu (!: two publishers of one name get mixed)", shared),
                    shared == 0 ? core::Tone::Good : core::Tone::Warn, true});
-  lines.push_back({std::string(loading_ ? "다시 받는 중…" : "5 초마다 다시 받는다"), core::Tone::Dim});
+  lines.push_back({std::string(loading_ ? tr("Loading…") : tr("asked again every 5 s")), core::Tone::Dim});
   lines.push_back({""});
-  add_list(lines, "내는 토픽", detail_->publishes, detail_->shared_topics);
-  add_list(lines, "구독", detail_->subscribes, {});
-  add_list(lines, "서비스", detail_->services, detail_->shared_services);
+  add_list(lines, tr("Publishes"), detail_->publishes, detail_->shared_topics);
+  add_list(lines, tr("Subscribes"), detail_->subscribes, {});
+  add_list(lines, tr("Services"), detail_->services, detail_->shared_services);
   return lines;
 }
 

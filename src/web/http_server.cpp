@@ -29,6 +29,7 @@
 
 #include "srf_engine/net/net_protocol.hpp"
 #include "srf_viz/web/websocket.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
@@ -382,7 +383,7 @@ HttpServer::~HttpServer() {
 void HttpServer::start() {
   const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
   if (fd < 0) {
-    throw std::runtime_error("web: socket 생성 실패");
+    throw i18n::Error("web: cannot create a socket");
   }
   int enabled = 1;
   (void)::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &enabled, sizeof(enabled));
@@ -391,15 +392,15 @@ void HttpServer::start() {
   address.sin_port = htons(port_);
   if (::inet_pton(AF_INET, bind_address_.c_str(), &address.sin_addr) != 1) {
     ::close(fd);
-    throw std::runtime_error("web: --bind 는 IPv4 주소다 (127.0.0.1 · 0.0.0.0 …): " + bind_address_);
+    throw i18n::Error("web: --bind takes an IPv4 address (127.0.0.1, 0.0.0.0 …), got %s", bind_address_.c_str());
   }
   if (::bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
     ::close(fd);
-    throw std::runtime_error("web: bind 실패");
+    throw i18n::Error("web: cannot use this address and port (another program has it?): %s:%d", bind_address_.c_str(), static_cast<int>(port_));
   }
   if (::listen(fd, 16) != 0) {
     ::close(fd);
-    throw std::runtime_error("web: listen 실패");
+    throw i18n::Error("web: cannot listen");
   }
   sockaddr_in bound{};
   socklen_t length = sizeof(bound);
@@ -464,7 +465,7 @@ bool HttpServer::admit(int fd, const std::string& peer, const std::string& metho
     return found == headers.end() ? std::string{} : found->second;
   };
   if (!own_page_request(headers)) {
-    send_response(fd, 403, "Forbidden", "이 주소로는 열 수 없다: localhost 나 이 PC 의 IP 주소로 연다", "text/plain; charset=utf-8");
+    send_response(fd, 403, "Forbidden", tr("Not at this address. Open it with localhost or the IP address of this PC."), "text/plain; charset=utf-8");
     return false;
   }
   const std::string cookie = "srf_viz_" + std::to_string(bound_port_) + "=";  // 쿠키는 포트를 가리지 않는다: 한 PC 의 viz 둘이 서로 덮지 않게
@@ -475,7 +476,7 @@ bool HttpServer::admit(int fd, const std::string& peer, const std::string& metho
       return false;
     }
     if (result.checked && result.wait_s > 0) {
-      std::printf("[viz-web] PIN 이 여러 번 틀렸다: %s (%d 초 막음)\n", peer.c_str(), result.wait_s);
+      std::printf(tr("[viz-web] Several wrong PINs from %s (blocked for %d s)\n"), peer.c_str(), result.wait_s);
       std::fflush(stdout);
     }
     send_response(fd, result.checked ? 403 : 429, result.checked ? "Forbidden" : "Too Many Requests", "", "text/plain",
@@ -645,6 +646,9 @@ void HttpServer::handle_client(int fd, const std::string& peer) {
 bool HttpServer::serve_static(int fd, const std::string& target) {
   if (target == "/builtin_views.json") {
     return send_response(fd, 200, "OK", builtin_views_, "application/json; charset=utf-8");
+  }
+  if (target == "/lang/ko.json") {
+    return send_response(fd, 200, "OK", i18n::table_json(i18n::Language::Korean), "application/json; charset=utf-8");
   }
   if (target == "/plugins.json" && manifest_) {
     return send_response(fd, 200, "OK", manifest_(), "application/json; charset=utf-8");

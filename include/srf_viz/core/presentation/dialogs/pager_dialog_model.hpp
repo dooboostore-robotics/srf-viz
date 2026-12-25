@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "srf_viz/core/presentation/dialogs/dialog_model.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -27,7 +28,7 @@ class PagerDialogModel final : public DialogModel {
   [[nodiscard]] std::string position_text() const;
 
   Outcome on_key(const Key& key) override;
-  [[nodiscard]] std::string footer() const override { return "↑↓ PgUp PgDn 스크롤 · Enter/Esc 닫기"; }
+  [[nodiscard]] std::string footer() const override { return tr("↑↓ PgUp PgDn scroll · Enter/Esc close"); }
   [[nodiscard]] int preferred_width() const override { return 90; }
 
  private:

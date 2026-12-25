@@ -53,7 +53,7 @@ void main() {
 export function decodeMesh(reader) {
   const header = { stamp: reader.f64(), frame: reader.str() }, seq = reader.u32(), blockSize = reader.f32(), clear = reader.u8() !== 0, wide = reader.u8() === 4;
   const count = reader.u32();
-  if (count * 45 > reader.remaining()) throw new RangeError('mesh: 블록 수가 본문보다 많다');
+  if (count * 45 > reader.remaining()) throw new RangeError('mesh: more blocks than the body holds');
   const heads = [];
   let vertices = 0, normals = 0, colors = 0, indices = 0;
   for (let b = 0; b < count; ++b) {
@@ -64,7 +64,7 @@ export function decodeMesh(reader) {
     if (has & 1) normals += n;
     if (has & 2) colors += n;
   }
-  if (vertices * 6 + normals * 3 + colors * 4 + indices * (wide ? 4 : 2) !== reader.remaining()) throw new RangeError('mesh: 본문 길이가 맞지 않는다');
+  if (vertices * 6 + normals * 3 + colors * 4 + indices * (wide ? 4 : 2) !== reader.remaining()) throw new RangeError('mesh: wrong body length');
   const p = reader.bytes(vertices * 6), q = reader.bytes(normals * 3), c = reader.bytes(colors * 4), s = reader.bytes(indices * (wide ? 4 : 2));
   let v = 0, nv = 0, cv = 0, iv = 0;
   const blocks = heads.map(({ index, n, t, has, low, size }) => {
@@ -153,7 +153,7 @@ export class BlockMesh {
       v += block.position.length / 3;
     }
     const worker = this.#worker = new Worker(new URL('./hole_fill.js', import.meta.url), { type: 'module' });
-    worker.onerror = (event) => console.warn('3D 메시: 구멍을 못 메웠다', event.message);
+    worker.onerror = (event) => console.warn('3D mesh: the holes were not filled', event.message);
     worker.onmessage = ({ data }) => {
       worker.terminate();
       if (worker !== this.#worker) return;
@@ -222,7 +222,7 @@ function createRenderer() {
   if (!gl) return null;
   let era = 0, program, at, u;  // era: 컨텍스트를 잃었다 되찾을 때마다 는다 — 그 앞의 버퍼는 없는 것이다
   const start = () => {
-    if (!gl.getExtension('OES_element_index_uint')) throw new Error('OES_element_index_uint 이 없다');  // 되찾은 컨텍스트에서도 다시 켠다
+    if (!gl.getExtension('OES_element_index_uint')) throw new Error('no OES_element_index_uint');  // 되찾은 컨텍스트에서도 다시 켠다
     program = gl.createProgram();
     for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
       const shader = gl.createShader(type);
@@ -238,7 +238,7 @@ function createRenderer() {
     ++era;
   };
   try { start(); } catch (error) {
-    console.warn('3D 메시: WebGL 셰이더를 못 만들었다', error);
+    console.warn('3D mesh: no WebGL shader', error);
     return null;
   }
   canvas.addEventListener('webglcontextlost', (event) => event.preventDefault());

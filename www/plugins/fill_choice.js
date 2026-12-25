@@ -2,6 +2,7 @@
 //   규칙은 C++ core/fill_choice.hpp (Qt · 터미널) 와 같다 (시험: tests/test_fill_choice.mjs)
 //   노드의 칸: 칸 = 노드의 값. 여기서 고른 값은 노드가 다시 뜰 때 한 번 노드에 보낸다 (말없이 뒤집히지 않게). 다른 곳에서 노드 값을 바꾸면 그 값을 따른다.
 //   불러온 지도의 칸 (full = false): 노드가 없다. value 는 이 화면이 갖는다.
+import { tr } from '../i18n.js';
 import { element, select } from './util.js';
 
 const MAX = 10;  // m
@@ -11,9 +12,9 @@ const keyOf = (value) => (numeric(value) ? 'small' : value);
 // 사람이 적은 지름 → { value } | { error }
 export function diameterOf(text) {
   const number = text.trim() ? Number(text) : NaN;
-  if (!Number.isFinite(number)) return { error: '지름을 숫자로 적는다 (m, 예: 0.15)' };
-  if (number <= 0) return { error: '지름은 0 보다 커야 한다 — 안 채우려면 "없음"' };
-  if (number > MAX) return { error: `지름은 ${MAX} m 까지 적는다` };
+  if (!Number.isFinite(number)) return { error: tr('Enter the diameter as a number (m, for example 0.15)') };
+  if (number <= 0) return { error: tr('The diameter must be above 0. To fill nothing, choose "None"') };
+  if (number > MAX) return { error: tr('The diameter may be at most %s m', MAX) };
   return { value: String(number) };
 }
 
@@ -35,8 +36,8 @@ export class FillChoice {
   diameter() { return [this.value, this.initial].find(numeric) ?? '0.15'; }
   // [고를 것 (none · small · full), 글]. 노드가 켜질 때의 값에는 그렇다고 적는다
   choices() {
-    const list = [['none', '없음'], ['small', this.full ? '작은 구멍만' : '지름'], ...(this.full ? [['full', '전부']] : [])];
-    return list.map(([key, label]) => [key, this.initial && key === keyOf(this.initial) ? `${label} (설정 파일 값${key === 'small' ? ` ${this.initial} m` : ''})` : label]);
+    const list = [['none', tr('None')], ['small', this.full ? tr('Small holes only') : tr('Diameter')], ...(this.full ? [['full', tr('All of it')]] : [])];
+    return list.map(([key, label]) => [key, this.initial && key === keyOf(this.initial) ? tr('%s (from the settings file)', key === 'small' ? `${label} ${this.initial} m` : label) : label]);
   }
 }
 
@@ -47,7 +48,7 @@ export function fillControl(parent, label, title, pick) {
   size.type = 'text';
   size.inputMode = 'decimal';
   size.style.cssText = 'width:52px;margin:0 3px 0 6px';
-  size.setAttribute('aria-label', '구멍의 지름 (m)');
+  size.setAttribute('aria-label', tr('Diameter of the holes (m)'));
   metres.append(size, 'm');
   note.style.cssText = 'display:inline-block;max-width:220px;vertical-align:middle;margin-left:6px';
   line.append(metres, note);

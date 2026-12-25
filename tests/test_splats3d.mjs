@@ -11,8 +11,8 @@ assert.equal(all.degree, 1);
 assert.deepEqual([...all.positions], [0, 1, 2, 100, 101, 102, 200, 201, 202]);
 assert.deepEqual([...all.harmonics.slice(12, 24)], Array.from({ length: 12 }, (_, k) => 104 + k));
 assert.deepEqual([...all.rotations.slice(8)], [220, 221, 222, 223]);
-assert.throws(() => decodeSplats({ ...part([row(0)]), fields: [] }), /칸이 없다/);
-assert.throws(() => decodeSplats({ ...part([row(0)]), data: new Uint8Array(8) }), /모양/);
+assert.throws(() => decodeSplats({ ...part([row(0)]), fields: [] }), /missing field/);
+assert.throws(() => decodeSplats({ ...part([row(0)]), data: new Uint8Array(8) }), /layout/);
 
 // 묶기: 자리는 그대로, 크기 · 불투명도는 칸 안에서
 const packed = packSplats({ degree: 0, positions: new Float32Array([1, 2, 3]), scales: new Float32Array([-4, -5, -6]), rotations: new Float32Array([2, 0, 0, 0]), opacities: new Float32Array([0]), harmonics: new Float32Array([0, 1, -1]) });
@@ -20,7 +20,7 @@ assert.equal(packed.words.length, strideOf(0));
 assert.deepEqual([...new Float32Array(packed.words.buffer, 0, 3)], [1, 2, 3]);
 assert.equal(packed.words[6], 128);
 assert.ok(Math.abs((packed.words[4] & 1023) / 1023 * (packed.scaleHigh + 9) - 9 + 4) < (packed.scaleHigh + 9) / 1023);
-assert.throws(() => packSplats({ degree: 1, positions: new Float32Array(3), scales: new Float32Array(3), rotations: new Float32Array(4), opacities: new Float32Array(1), harmonics: new Float32Array(3) }), /길이/);
+assert.throws(() => packSplats({ degree: 1, positions: new Float32Array(3), scales: new Float32Array(3), rotations: new Float32Array(4), opacities: new Float32Array(1), harmonics: new Float32Array(3) }), /lengths/);
 
 // 뒤에서 앞으로, 카메라 뒤 · NaN 은 뺀다
 const order = new Uint32Array(5);

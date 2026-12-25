@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "srf_viz/core/topic_slot.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
@@ -11,7 +12,7 @@ std::string TopicRateState::text() const {
   const auto age = slot_.age();
   if (!age) return label_ + " ✗";
   if (*age > kStaleSec) {
-    std::snprintf(buffer, sizeof(buffer), "%s %.0fs 끊김", label_.c_str(), *age);
+    std::snprintf(buffer, sizeof(buffer), tr("%s silent %.0f s"), label_.c_str(), *age);
     return buffer;
   }
   std::snprintf(buffer, sizeof(buffer), "%s %.0fHz", label_.c_str(), slot_.hz());

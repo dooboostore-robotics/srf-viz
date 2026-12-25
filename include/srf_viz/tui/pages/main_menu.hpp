@@ -8,6 +8,7 @@
 
 #include "srf_viz/core/presentation/pages/main_menu_model.hpp"
 #include "srf_viz/tui/menus/menu.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
@@ -15,7 +16,7 @@ class MainMenu final : public Menu {
  public:
   // summary = 요약 줄 (보통 상태바 칸들)
   MainMenu(srf_engine::Context& context, core::Robots& robots, std::function<Lines()> summary)
-      : Menu("메인"), model_(context, robots), summary_(std::move(summary)) {
+      : Menu(tr("Main")), model_(context, robots), summary_(std::move(summary)) {
     tick();
   }
   [[nodiscard]] Lines center_lines() override { return model_.center_lines(summary_ ? summary_() : Lines{}); }

@@ -9,6 +9,7 @@
 #include "srf_viz/qt/plugins/registry.hpp"
 #include "srf_viz/qt/viz.hpp"
 #include "srf_viz/qt/viz_cli.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 int main(int argc, char** argv) {
   QApplication application(argc, argv);
@@ -37,7 +38,7 @@ int main(int argc, char** argv) {
   try {
     (options.config.empty() ? srf_engine::AppConfig() : srf_engine::AppConfig::load(options.config)).add_tool_network(network, options.peer_port != 0, options.security);  // security · key_file · clients · servers · apps
   } catch (const std::exception& exception) {
-    std::fprintf(stderr, "[viz] %s\n", exception.what());
+    std::fprintf(stderr, "[viz] %s\n", srf_viz::i18n::local_message(exception).c_str());
     return 1;
   }
   srf_engine::App app(nullptr, network);

@@ -168,7 +168,7 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 
 - **`srf-viz: Qt6 not found — skipping the Qt viewer`** — Qt 를 설치하고(`brew install qt` / `sudo apt install qt6-base-dev`) 다시 configure 한다. Homebrew 가 아닌 CMake 를 쓰면 Qt 위치를 알려 준다: `-DCMAKE_PREFIX_PATH="$(brew --prefix qt)"`.
 - **첫 configure 가 `srf_engine` 이나 `ftxui` 에서 멈추거나 실패한다** — GitHub 에서 clone 하는 중이다. 네트워크/proxy 를 확인하거나, srf-engine checkout 을 이 repo 옆에 둔다(`git clone https://github.com/dooboostore-robotics/srf-engine.git ../srf-engine`).
-- **`web: bind 실패` 로 종료된다** — 8080 포트를 이미 누가 쓰고 있다. `--port 8081` 을 쓴다.
+- **`web: cannot use this address and port (another program has it?): 127.0.0.1:8080` (주소와 포트를 쓸 수 없다) 로 종료된다** — 8080 포트를 이미 누가 쓰고 있다. `--port 8081` 을 쓴다.
 - **`--server` 를 줬는데 페이지가 뜨고 계속 비어 있다** — App 이 그 주소에서 listen 하고 있지 않거나(서버 포트가 필요하다, 예: 시뮬레이터의 `--port 9000`), 목록에 있는 App 만 받는다(`--key-file`, `--server-key`. 어느 키를 거절했는지는 로봇의 로그에 있다).
 - **`CMake 3.25 or higher is required`** — [Kitware 의 APT 저장소](https://apt.kitware.com/)나 `pip install cmake` 로 더 새 CMake 를 설치한다.
 - **빌드 중에 머신이 극도로 느려지거나 컴파일러가 kill 된다** — 기본 Makefile generator 에서 숫자 없는 `-j` 는 모든 컴파일 작업을 한꺼번에 시작한다. 그래서 여기 빌드 명령은 `-j 4` 로 적었다. 코어와 RAM 이 더 있으면 숫자를 올리거나(작업당 약 1 GB), 알아서 적당한 수를 고르는 `-G Ninja` 로 configure 한다.
@@ -181,7 +181,7 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 ./build/qt/srf_viz_app --server 127.0.0.1:9000     # attach to an App; --plugins a,b,… · --tab 3d|map|moveit
 ```
 
-그 밖에: `--fixed-frame F`(`odom`), `--no-plugins`, `--distance M`(3D 카메라), `--screenshot FILE` 과 `--duration SECONDS`(그 시간 뒤에 창을 저장하고 끝낸다), `--peer-port PORT`. 모르는 옵션은 무시한다.
+그 밖에: `--lang en|ko`(없으면 시스템 언어), `--fixed-frame F`(`odom`), `--no-plugins`, `--distance M`(3D 카메라), `--screenshot FILE` 과 `--duration SECONDS`(그 시간 뒤에 창을 저장하고 끝낸다), `--peer-port PORT`. 모르는 옵션은 무시한다.
 
 | 입력 | 동작 |
 |---|---|
@@ -212,7 +212,7 @@ costmap 표시를 켜면 `<global|local>_costmap/costmap_voxels`(`PointCloud2`)�
 
 ![웹 뷰어 3D: 같은 로봇의 URDF mesh, TF, 지도 점](docs/images/web-3d.jpg)
 
-**로봇 여러 대를 한 뷰어에서**: `이름#id` 꼬리표가 붙은 로봇마다 상태를 따로 들고, 패널은 고른 로봇을 따라가며, **2D 맵 / 3D 맵** 화면은 모든 로봇을 지도 하나 위에 그린다. 왼쪽 아래 로봇 표에서 로봇마다 TF · Scan · Points · 모델 · Plan · Local · Trail · 마커를 따로 켜고 끈다 — [docs/web.md](docs/web_KO.md#로봇-여러-대-2d-맵--3d-맵), [multi-control-ws](https://github.com/dooboostore-robotics/srf-examples/tree/main/examples/multi-control-ws).
+**로봇 여러 대를 한 뷰어에서**: `이름#id` 꼬리표가 붙은 로봇마다 상태를 따로 들고, 패널은 고른 로봇을 따라가며, **2D 지도 / 3D 지도** 화면은 모든 로봇을 지도 하나 위에 그린다. 왼쪽 아래 로봇 표에서 로봇마다 TF · Scan · Points · 모델 · Plan · Local · Trail · 마커를 따로 켜고 끈다 — [docs/web.md](docs/web_KO.md#로봇-여러-대-2d-지도--3d-지도), [multi-control-ws](https://github.com/dooboostore-robotics/srf-examples/tree/main/examples/multi-control-ws).
 
 ![웹 뷰어: 지도 하나 위의 두 로봇과 로봇별 표시 표](docs/images/multi-robot-2d.png)
 

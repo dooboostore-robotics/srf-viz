@@ -25,6 +25,7 @@
 #include "srf_engine/net/origin.hpp"
 #include "srf_engine/util/json.hpp"
 #include "srf_viz/web/http_server.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::web {
 
@@ -81,7 +82,7 @@ bool VizWeb::initialize(std::string& error) {
     return true;
   }
   if (context_ == nullptr) {
-    error = "Context가 없다";
+    error = "no Context";
     return false;
   }
   // 플러그인을 만들고 configure() — 토픽·RPC·www 폴더가 서비스 시작 전에 자리 잡는다.
@@ -179,13 +180,13 @@ bool VizWeb::initialize(std::string& error) {
                   static_cast<unsigned>(topic.kind), source.c_str());
       std::string topic_error;
       if (!register_topic(topic, source, true, topic_error)) {
-        std::fprintf(stderr, "[viz-web] subscribe %s 실패: %s\n", topic.name.c_str(),
+        std::fprintf(stderr, tr("[viz-web] cannot subscribe to %s: %s\n"), topic.name.c_str(),
                      topic_error.c_str());
       }
     }
     link_->start();
   } catch (const std::exception& exception) {
-    error = exception.what();
+    error = srf_viz::i18n::local_message(exception);
     link_->shutdown();
     server_.reset();
     link_.reset();
@@ -225,14 +226,14 @@ void VizWeb::register_topic_rpc() {
     srf_engine::Json out = srf_engine::Json::object();
     try {
       const auto app = srf_engine::net::parse_app(tag);
-      if (app.entries().front().id_digits != 16) throw std::invalid_argument("app 은 이름#id (id 16 자리 전부)");
+      if (app.entries().front().id_digits != 16) throw std::invalid_argument("app takes name#id (all 16 digits)");
       const std::string hex = tag.substr(tag.find('#') + 1);
       const auto reply = context_->services().call<srf_engine::msgs::Empty, srf_engine::msgs::String>("srf/apps/" + hex, srf_engine::msgs::Empty{},
                                                                                                       app);
       if (const auto parsed = srf_engine::Json::parse(reply.data)) return *parsed;
-      out["error"] = "응답이 JSON 이 아니다";
+      out["error"] = "the answer is not JSON";
     } catch (const std::exception& error) {
-      out["error"] = error.what();
+      out["error"] = srf_viz::i18n::local_message(error);
     }
     return out;
   });
@@ -297,12 +298,12 @@ void VizWeb::register_topic_rpc() {
 bool VizWeb::register_topic(const ContextLink::TopicSpec& spec, const std::string& source,
                             bool subscribe, std::string& error) {
   if (spec.name.empty()) {
-    error = "topic 이름이 비었다";
+    error = "the topic name is empty";
     return false;
   }
   std::lock_guard<std::mutex> lock(topics_mutex_);
   if (!link_) {
-    error = "VizWeb가 초기화되지 않았다";
+    error = "VizWeb is not initialized";
     return false;
   }
   auto found = topics_.find(spec.name);
@@ -313,7 +314,7 @@ bool VizWeb::register_topic(const ContextLink::TopicSpec& spec, const std::strin
     found = topics_.emplace(spec.name, std::move(entry)).first;
   } else {
     if (found->second.subscribed && found->second.spec.kind != spec.kind) {
-      error = "이미 다른 kind로 구독 중이다";
+      error = tr("already subscribed with another kind");
       return false;
     }
     if (!found->second.subscribed) {
@@ -327,7 +328,7 @@ bool VizWeb::register_topic(const ContextLink::TopicSpec& spec, const std::strin
   if (subscribe && !found->second.subscribed) {
     try {
       if (!link_->subscribe(found->second.spec)) {
-        error = "지원하지 않는 메시지 kind이거나 이미 구독 중이다";
+        error = tr("this kind of message is not supported, or it is already subscribed");
         return false;
       }
       found->second.subscribed = true;
@@ -335,7 +336,7 @@ bool VizWeb::register_topic(const ContextLink::TopicSpec& spec, const std::strin
       server_->set_latched(spec.name, found->second.spec.qos.durability == srf_engine::Durability::TransientLocal);
       server_->set_keep_all(spec.name, !found->second.spec.qos.depth);
     } catch (const std::exception& exception) {
-      error = exception.what();
+      error = srf_viz::i18n::local_message(exception);
       return false;
     }
   }
@@ -346,12 +347,12 @@ bool VizWeb::set_topic_subscription(const std::string& name, bool subscribe,
                                     std::string& error) {
   std::lock_guard<std::mutex> lock(topics_mutex_);
   if (!link_) {
-    error = "VizWeb가 초기화되지 않았다";
+    error = "VizWeb is not initialized";
     return false;
   }
   auto found = topics_.find(name);
   if (found == topics_.end()) {
-    error = "등록되지 않은 토픽이다";
+    error = tr("topic not registered");
     return false;
   }
   if (found->second.subscribed == subscribe) {
@@ -360,16 +361,16 @@ bool VizWeb::set_topic_subscription(const std::string& name, bool subscribe,
   try {
     if (subscribe) {
       if (!link_->subscribe(found->second.spec)) {
-        error = "구독에 실패했다";
+        error = tr("Subscribing failed");
         return false;
       }
     } else if (!link_->unsubscribe(name)) {
-      error = "구독 해제에 실패했다";
+      error = tr("Unsubscribing failed");
       return false;
     }
     if (!subscribe && server_) server_->forget(name);
   } catch (const std::exception& exception) {
-    error = exception.what();
+    error = srf_viz::i18n::local_message(exception);
     return false;
   }
   found->second.subscribed = subscribe;
@@ -431,15 +432,15 @@ int VizWeb::run() {
 void VizWeb::show_pin() const {
   const int terminal = ::open("/dev/tty", O_WRONLY | O_NOCTTY | O_CLOEXEC);
   if (terminal < 0) {
-    std::printf("[viz-web] 터미널 없이 켜서 PIN 을 보일 곳이 없다 — 이 PC 에서만 볼 수 있다 (다른 기기에서 보려면 터미널에서 켠다)\n");
+    std::printf(tr("[viz-web] Started without a terminal, so the PIN cannot be shown and only this PC can open it. For other devices, start it in a terminal.\n"));
     std::fflush(stdout);
     return;
   }
   std::string text = "\n  \033[1;7m PIN " + server_->pin() + " \033[0m  ";
   if (options_.bind_address.rfind("127.", 0) == 0) {
-    text += "지금은 이 PC 에서만 열린다. 다른 기기에서 보려면 --bind 0.0.0.0\n";
+    text += tr("Open on this PC only. For other devices: --bind 0.0.0.0\n");
   } else {
-    text += "다른 기기에서 열 때 넣는 숫자 (켤 때마다 바뀐다)\n";
+    text += tr("Enter it on other devices (it changes at every start)\n");
     std::vector<std::string> addresses{options_.bind_address};
     if (ifaddrs* interfaces = nullptr; options_.bind_address == "0.0.0.0" && ::getifaddrs(&interfaces) == 0) {
       addresses.clear();
@@ -454,7 +455,7 @@ void VizWeb::show_pin() const {
     for (const auto& address : addresses) text += "    http://" + address + ":" + std::to_string(server_->port()) + "/\n";
   }
   text += "\n";
-  if (::write(terminal, text.data(), text.size()) < 0) std::printf("[viz-web] PIN 을 터미널에 쓰지 못했다\n");
+  if (::write(terminal, text.data(), text.size()) < 0) std::printf(tr("[viz-web] Cannot write the PIN to the terminal\n"));
   ::close(terminal);
 }
 

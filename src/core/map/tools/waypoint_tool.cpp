@@ -7,6 +7,7 @@
 
 #include "srf_viz/core/map/map_scene.hpp"
 #include "srf_viz/core/map/tools/tool_support.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -14,8 +15,8 @@ WaypointTool::WaypointTool(std::vector<Pose2> initial, Callback on_commit, Snap 
     : points_(std::move(initial)), on_commit_(std::move(on_commit)), snap_(std::move(snap)) {}
 
 std::string WaypointTool::hints() const {
-  std::string out = "Enter 더하기 · Backspace 지우기 · c 비우기 · g 보내기 · ";
-  if (snap_) out += snapping_ ? "a 가운데로 옮기기 켜짐 · " : "a 가운데로 옮기기 꺼짐 · ";
+  std::string out = tr("Enter add · Backspace remove · c clear · g send · ");
+  if (snap_) out += snapping_ ? tr("a snap to the middle: on · ") : tr("a snap to the middle: off · ");
   return out + kTurnHints;
 }
 

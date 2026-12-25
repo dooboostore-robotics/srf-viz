@@ -65,7 +65,7 @@ TEST(log_buffer_drops_oldest_when_full) {
 TEST(log_filter_level_keys_and_robot) {
   CHECK(LogFilter::from_key("w") == LogFilter::Level::Warn);
   CHECK(!LogFilter::from_key("x"));
-  CHECK(LogFilter::label(LogFilter::Level::Error) == "ERROR 이상");
+  CHECK(LogFilter::label(LogFilter::Level::Error) == "ERROR and above");
   CHECK(LogFilter::choices().size() == 4);
   LogFilter filter;
   CHECK(filter.accepts(entry(10, "pak"), ""));

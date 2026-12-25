@@ -15,6 +15,7 @@
 #include "srf_viz/core/models/apps/app_card.hpp"
 #include "srf_viz/core/robots.hpp"
 #include "srf_viz/qt/robot_model.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::qt {
 
@@ -470,7 +471,7 @@ bool VizModel::set_parameters(const std::string& node_name,
     }
     return true;
   } catch (const std::exception& exception) {
-    error = exception.what();
+    error = srf_viz::i18n::local_message(exception);
     return false;
   }
 }
@@ -509,7 +510,7 @@ bool VizModel::switch_controller(const std::vector<std::string>& start,
     error = response.message;
     return response.ok;
   } catch (const std::exception& exception) {
-    error = exception.what();
+    error = srf_viz::i18n::local_message(exception);
     return false;
   }
 }
@@ -521,7 +522,7 @@ bool VizModel::trigger(const std::string& service, std::string& message) {
     message = response.message;
     return response.success;
   } catch (const std::exception& exception) {
-    message = exception.what();
+    message = srf_viz::i18n::local_message(exception);
     return false;
   }
 }
@@ -571,7 +572,7 @@ void VizModel::store_tf(const srf_engine::msgs::TFMessage& message, bool is_stat
     try {
       buffer_.set_transform(stamped, is_static);
     } catch (const std::exception& error) {  // 잘못된 변환 하나가 나머지를 막으면 안 된다
-      node_.logger().warn("TF를 버퍼에 넣지 못했다 (%s -> %s): %s", stamped.header.frame_id.c_str(),
+      node_.logger().warn("TF not stored (%s -> %s): %s", stamped.header.frame_id.c_str(),
                           stamped.child_frame_id.c_str(), error.what());
     }
   }

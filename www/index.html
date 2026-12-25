@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,37 +9,38 @@
 </head>
 <body>
   <header>
-    <button id="toggle-left" class="pane-toggle" type="button" title="왼쪽 메뉴 접기 · 펼치기" aria-label="왼쪽 메뉴 접기 · 펼치기" aria-pressed="true">◧</button>
+    <button id="toggle-left" class="pane-toggle" type="button" data-t title="Fold the left side" aria-label="Fold the left side" aria-pressed="true">◧</button>
     <div class="brand">srf <span>web</span></div>
     <div class="status"><span id="ws-dot" class="dot"></span><span id="ws-text">websocket</span></div>
     <div id="robot-status" class="status"><span id="robot-dot" class="dot"></span><span id="robot-text">robot</span></div>
     <div class="spacer"></div>
     <div id="target-picker" class="target-picker" hidden>
-      <button id="target-button" type="button" aria-haspopup="listbox" aria-expanded="false" title="대상 (명령을 같이 받는 로봇) · 기준 ★ (화면 · 목표 · initialpose)">대상 <span id="target-text" class="target-text"></span> ▾</button>
+      <button id="target-button" type="button" aria-haspopup="listbox" aria-expanded="false" data-t title="Targets: robots that receive the commands · reference ★: view, goals, initialpose">Targets <span id="target-text" class="target-text"></span> ▾</button>
     </div>
-    <button id="toggle-right" class="pane-toggle" type="button" title="오른쪽 메뉴 접기 · 펼치기" aria-label="오른쪽 메뉴 접기 · 펼치기" aria-pressed="true">◨</button>
+    <div id="language" class="language" role="group" aria-label="Language"></div>
+    <button id="toggle-right" class="pane-toggle" type="button" data-t title="Fold the right side" aria-label="Fold the right side" aria-pressed="true">◨</button>
   </header>
   <main>
-    <div id="left-resizer" class="resizer" role="separator" aria-label="왼쪽 패널 크기 조절"></div>
-    <div id="right-resizer" class="resizer" role="separator" aria-label="오른쪽 패널 크기 조절"></div>
+    <div id="left-resizer" class="resizer" role="separator" data-t aria-label="Width of the left side"></div>
+    <div id="right-resizer" class="resizer" role="separator" data-t aria-label="Width of the right side"></div>
     <aside id="left">
       <section class="panel">
-        <h2>Displays</h2>
+        <h2 data-t>Displays</h2>
         <div id="displays" class="displays"></div>
       </section>
       <section class="panel" hidden>
-        <h2>App Topics</h2>
+        <h2 data-t>App topics</h2>
         <div id="robot-panels"></div>
       </section>
       <section id="topics-section" class="panel grow">
-        <h2>Topics</h2>
+        <h2 data-t>Topics</h2>
         <div id="topics" class="topics"></div>
       </section>
     </aside>
     <section id="stage">
       <div id="view-panel">
-        <div id="view-tabs"><div id="view-tab-list"></div><button id="view-add" class="view-add" type="button" title="뷰 열기 (닫은 뷰 · 로봇별 뷰)" aria-haspopup="menu">+ ▾</button></div>
-        <div id="view-tools"><div class="view-tool-group" data-group="scene" hidden><button id="fit" class="view-tool" type="button" title="화면 맞춤">Fit</button><label class="view-tool view-follow" title="기준 ★ 로봇 따라가기 — F 키 (Q/Z: 주행 속도)"><input id="follow" type="checkbox" checked> follow (F)</label></div></div>
+        <div id="view-tabs"><div id="view-tab-list"></div><button id="view-add" class="view-add" type="button" data-t title="Open a view (closed ones, one robot)" aria-haspopup="menu">+ ▾</button></div>
+        <div id="view-tools"><div class="view-tool-group" data-group="scene" hidden><button id="fit" class="view-tool" type="button" data-t title="Fit all into the view">Fit</button><label class="view-tool view-follow" data-t title="Follow the reference robot ★ (F key; Q/Z: drive speed)"><input id="follow" type="checkbox" checked> <span data-t>follow (F)</span></label></div></div>
         <div id="view-body">
           <div id="view-robots" hidden></div>
           <div id="view-map" hidden></div>
@@ -49,11 +50,11 @@
       </div>
       <div id="offline-overlay" class="offline-overlay" hidden>
         <div class="offline-card">
-          <strong>로봇 연결 끊김</strong>
-          <span>마지막 데이터를 지웠습니다. 연결을 기다리는 중…</span>
+          <strong data-t>Robot not connected</strong>
+          <span data-t>The last data was cleared. Waiting for a connection…</span>
         </div>
       </div>
-      <div id="hint">drag pan · wheel zoom · click 2D goal</div>
+      <div id="hint" data-t>drag pan · wheel zoom · click 2D goal</div>
     </section>
     <aside id="right">
       <div id="control-panel">
@@ -67,7 +68,7 @@
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="topic-modal-title">
       <div class="modal-head">
         <div id="topic-modal-title" class="title">Topic</div>
-        <button id="topic-modal-close" class="modal-close" type="button" aria-label="닫기">×</button>
+        <button id="topic-modal-close" class="modal-close" type="button" data-t aria-label="Close">×</button>
       </div>
       <div id="topic-modal-body" class="modal-body"></div>
     </div>

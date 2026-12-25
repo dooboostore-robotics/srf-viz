@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 import { urlState } from '../url_state.js';
 import { element, select } from './util.js';
 
@@ -21,8 +22,8 @@ export function topicPicker(parent, host, { label, type, kind, topic: standard, 
   line.append(element('label', '', label), side);
   const list = select(side);
   list.style.minWidth = '0';
-  list.setAttribute('aria-label', `${label} 토픽`);
-  list.title = `${type} 을(를) 내는 토픽. 목록은 기준 ★ 로봇의 것`;
+  list.setAttribute('aria-label', tr('Topic: %s', label));
+  list.title = tr('Topics with the type %s, from the reference robot ★', type);
   side.append(note);
   parent.append(line);
 
@@ -31,10 +32,10 @@ export function topicPicker(parent, host, { label, type, kind, topic: standard, 
   let found = [], stop = null, added = '';
   const show = () => {
     const names = [...new Set([...found, standard, picker.topic])].sort();  // 기본 이름 · 고른 이름은 지금 없어도 있다
-    list.replaceChildren(...names.map((name) => new Option(name === standard ? `${name} (기본)` : name, name)), new Option('직접 적기…', ''));
+    list.replaceChildren(...names.map((name) => new Option(name === standard ? tr('%s (default)', name) : name, name)), new Option(tr('Type a name…'), ''));
     list.value = picker.topic;
   };
-  const tell = () => { note.textContent = '지금 없다'; note.hidden = picker.available !== false; };
+  const tell = () => { note.textContent = tr('not there now'); note.hidden = picker.available !== false; };
   let turn = Promise.resolve();  // 게이트웨이에 켜고 끄기는 차례로 (빨리 되돌아와도 끄기가 켜기를 앞지르지 않게)
   function listen() {
     stop?.();
@@ -70,7 +71,7 @@ export function topicPicker(parent, host, { label, type, kind, topic: standard, 
   list.addEventListener('change', () => {
     const picked = list.value;
     list.value = picker.topic;
-    const name = picked || window.prompt(`${label}: 토픽 이름 (${type})`, picker.topic)?.trim();
+    const name = picked || window.prompt(tr('%s: topic name (%s)', label, type), picker.topic)?.trim();
     if (name) choose(name);
   });
   async function refresh() {

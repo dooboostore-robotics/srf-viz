@@ -16,6 +16,8 @@
 #include <thread>
 #include <utility>
 
+#include "srf_viz/core/i18n.hpp"
+
 namespace srf_viz::qt {
 
 template <class Work, class Done>
@@ -28,8 +30,8 @@ void run_in_background(QObject* owner, Work work, Done done) {
     try {
       result = work();
     } catch (const std::exception& e) {
-      error = e.what();
-      if (error.empty()) error = "실패";
+      error = srf_engine::i18n::local_message(e);
+      if (error.empty()) error = i18n::tr("failed");
     }
     QMetaObject::invokeMethod(
         QCoreApplication::instance(),

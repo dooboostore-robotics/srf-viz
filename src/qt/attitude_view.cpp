@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "srf_viz/core/time_chart.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::qt {
 
@@ -29,7 +30,7 @@ std::array<Vec, 3> axes_of(const srf_engine::msgs::Quaternion& q) {
 
 }  // namespace
 
-AttitudeView::AttitudeView(std::array<double, 3> box, QWidget* parent) : QWidget(parent), box_(box) { setAccessibleName("장치의 지금 자세"); }
+AttitudeView::AttitudeView(std::array<double, 3> box, QWidget* parent) : QWidget(parent), box_(box) { setAccessibleName(QObject::tr("Attitude of the device")); }
 
 void AttitudeView::set(std::optional<srf_engine::msgs::Quaternion> orientation) {
   if (!orientation && !orientation_) return;
@@ -57,7 +58,7 @@ void AttitudeView::paintEvent(QPaintEvent*) {
   painter.drawPolygon(floor);
   if (!orientation_) {
     painter.setPen(QColor("#667286"));
-    painter.drawText(rect(), Qt::AlignCenter, "방향 값 없음");
+    painter.drawText(rect(), Qt::AlignCenter, QObject::tr("no orientation"));
     return;
   }
 

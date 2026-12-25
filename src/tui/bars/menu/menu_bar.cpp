@@ -5,6 +5,7 @@
 #include <ftxui/screen/string.hpp>
 
 #include "srf_viz/tui/pages/page.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
@@ -21,7 +22,7 @@ void MenuBar::activate() {
   if (MenuItem* item = focused()) item->activate();
 }
 
-std::string MenuBar::hints() const { return "↑↓ 이동 · Enter 실행 · 항목 키 · Esc 뒤로 · m 메인 · ? 도움말 · q 끝"; }
+std::string MenuBar::hints() const { return tr("↑↓ move · Enter run · key of the item · Esc back · m main · ? help · q quit"); }
 
 bool MenuBar::on_key(const core::Key& key) {
   std::vector<std::string> keys;

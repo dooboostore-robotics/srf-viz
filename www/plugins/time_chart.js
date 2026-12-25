@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 import { button, element } from './util.js';
 
 // 시간 축 하나를 같이 쓰는 선 그래프 여러 칸. 계산은 include/srf_viz/core/time_chart.hpp 와 같은 규칙 (Qt 는 그것을 그린다): 한쪽을 고치면
@@ -164,7 +165,7 @@ export function timeChart(parent) {
   const model = new TimeChartModel();
   const root = element('div', 'tc');
   root.tabIndex = 0;
-  root.setAttribute('aria-label', '시간 그래프: ← → 로 그 자리의 값을 읽는다');
+  root.setAttribute('aria-label', tr('Chart over time: ← → read the values at a point'));
   const foot = element('div', 'tc-foot');
   const notice = element('div', 'tc-notice');
   notice.hidden = true;
@@ -175,9 +176,9 @@ export function timeChart(parent) {
   let dirty = true;
 
   const controls = element('div', 'tc-controls');
-  const spans = SPANS.map((span) => button(controls, `${span} 초`, () => { model.span = span; press(); }));
-  const pause = button(controls, '멈춤', () => { model.pause(!model.frozen, performance.now() / 1000); press(); });
-  pause.title = '그래프를 세우고 살펴본다 (그동안 온 값은 계속 쌓인다)';
+  const spans = SPANS.map((span) => button(controls, tr('%s s', span), () => { model.span = span; press(); }));
+  const pause = button(controls, tr('Pause'), () => { model.pause(!model.frozen, performance.now() / 1000); press(); });
+  pause.title = tr('Holds the chart still. Values keep coming in meanwhile');
   const here = element('span', 'here');
   const marks = [0, 1, 2, 3, 4, 5].map((part) => {
     const mark = element('span', part === 5 ? 'end' : '');
@@ -189,8 +190,8 @@ export function timeChart(parent) {
   function press() {
     spans.forEach((b, i) => b.setAttribute('aria-pressed', String(SPANS[i] === model.span)));
     pause.setAttribute('aria-pressed', String(!!model.frozen));
-    pause.textContent = model.frozen ? '계속' : '멈춤';
-    marks.forEach((mark, part) => { mark.textContent = part === 5 ? (model.frozen ? '멈춘 때' : '지금') : `-${model.span * (5 - part) / 5} 초`; });
+    pause.textContent = model.frozen ? tr('Resume') : tr('Pause');
+    marks.forEach((mark, part) => { mark.textContent = part === 5 ? (model.frozen ? tr('paused') : tr('now')) : tr('%s s', -model.span * (5 - part) / 5); });
     dirty = true;
   }
   press();
@@ -264,7 +265,7 @@ export function timeChart(parent) {
     });
     here.hidden = cursor === null;
     if (cursor !== null) {
-      here.textContent = `-${((1 - cursor) * model.span).toFixed(1)} 초`;
+      here.textContent = `-${tr('%s s', ((1 - cursor) * model.span).toFixed(1))}`;
       here.style.left = `${Math.max(LEFT, Math.min(width - 36, LEFT + cursor * plot))}px`;
     }
   }

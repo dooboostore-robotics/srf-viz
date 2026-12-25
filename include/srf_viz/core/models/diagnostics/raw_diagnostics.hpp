@@ -7,6 +7,7 @@
 
 #include "srf_engine/msgs.hpp"
 #include "srf_viz/core/models/diagnostics/diagnostics_source.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -17,7 +18,7 @@ class RawDiagnostics final : public DiagnosticsSource {
   void add(const srf_engine::msgs::DiagnosticArray& array, Clock::time_point now);
   [[nodiscard]] bool fresh(Clock::time_point) const override { return !statuses_.empty(); }
   [[nodiscard]] std::vector<DiagnosticsRow> rows(const std::string& robot, Clock::time_point now) const override;
-  [[nodiscard]] std::string label() const override { return "직접 모음"; }
+  [[nodiscard]] std::string label() const override { return tr("collected here"); }
 
  private:
   struct Heard {

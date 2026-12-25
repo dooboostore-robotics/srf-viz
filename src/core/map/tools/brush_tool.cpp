@@ -7,12 +7,13 @@
 
 #include "srf_viz/core/map/map_scene.hpp"
 #include "srf_viz/core/map/tools/tool_support.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
 BrushTool::BrushTool(Callback on_paint, double radius) : on_paint_(std::move(on_paint)), radius_(radius) {}
 
-std::string BrushTool::hints() const { return "Space 칠하기 · 1 빈 곳 · 2 벽 · 3 모름 · , . 붓 크기"; }
+std::string BrushTool::hints() const { return tr("Space paint · 1 free · 2 wall · 3 unknown · , . brush size"); }
 
 bool BrushTool::on_key(const Key& key, MapScene& scene) {
   if (key == "space") {

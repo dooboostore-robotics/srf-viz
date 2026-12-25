@@ -1,4 +1,5 @@
 #include "srf_viz/tui/dialog/select_dialog.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
@@ -11,7 +12,7 @@ std::vector<Element> SelectDialog::content(int) {
     Element row = text(std::string(on ? "❯ " : "  ") + model_.row_text(i));
     rows.push_back(on ? row | inverted | color(Color::Cyan) | bold : row);
   }
-  if (rows.empty()) rows.push_back(text(core::SelectDialogModel::kEmpty) | dim);
+  if (rows.empty()) rows.push_back(text(tr(core::SelectDialogModel::kEmpty)) | dim);
   return rows;
 }
 

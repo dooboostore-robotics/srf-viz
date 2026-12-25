@@ -42,31 +42,31 @@ TEST(tui_diagnostics_state_cell_opens_page_with_detail) {
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::DiagnosticsTuiPlugin>());
   tui::TuiDriver drive(app, 120, 34);
-  CHECK(drive.shows(" h 진단"));
-  CHECK(drive.shows("진단 -"));
+  CHECK(drive.shows(" h Diagnostics"));
+  CHECK(drive.shows("Diagnostics -"));
 
   srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
   msgs::DiagnosticArray array;
   array.status = {status("battery", 0, "충분", {"voltage", "12.1"}), status("lidar", 1, "느림", {"hz", "4.0"})};
   robot.publish(srf_engine::DIAGNOSTICS_TOPIC_NAME, array);
-  CHECK(wait_shows(drive, "진단 주의 1"));
+  CHECK(wait_shows(drive, "Diagnostics: 1 warnings"));
 
   drive.press("tab");  // 상태바 → 진단 칸 → Enter
   CHECK(app.window().focus() == tui::Window::Focus::States);
   drive.press("enter");
-  CHECK(drive.shows("메인 › 진단"));
+  CHECK(drive.shows("Main › Diagnostics"));
   CHECK(drive.shows("OK    battery — 충분"));
   CHECK(drive.shows("WARN  lidar — 느림"));
-  CHECK(drive.shows("전체 상태 대기"));
+  CHECK(drive.shows("no overall state"));
   CHECK(drive.shows("voltage = 12.1"));  // 첫 줄 상세
   CHECK(drive.shows("hardware_id: hw-battery"));
   drive.press("down");
   CHECK(drive.shows("hz = 4.0"));
   CHECK(!drive.shows("voltage = 12.1"));
   drive.press("enter");  // 상세 결과창
-  CHECK(drive.shows("진단 · lidar"));
+  CHECK(drive.shows("Diagnostics · lidar"));
   drive.press("esc");
-  CHECK(!drive.shows("진단 · lidar"));
+  CHECK(!drive.shows("Diagnostics · lidar"));
   CHECK(drive.shows("hz = 4.0"));  // 다시 만들어도 고른 줄을 지킨다
 
   // 노드가 하나 더 (같은 App) — 놓치지 않고 합쳐진다
@@ -75,7 +75,7 @@ TEST(tui_diagnostics_state_cell_opens_page_with_detail) {
   more.status = {status("motor", 2, "과열", {"temp", "91"})};
   second.publish(srf_engine::DIAGNOSTICS_TOPIC_NAME, more);
   CHECK(wait_shows(drive, "ERROR motor — 과열"));
-  CHECK(drive.shows("진단 오류 1 · 주의 1"));
+  CHECK(drive.shows("Diagnostics: 1 errors · 1 warnings"));
   CHECK(drive.shows("hz = 4.0"));
 }
 
@@ -102,14 +102,14 @@ TEST(tui_diagnostics_groups_by_robot_and_follows_focus) {
   CHECK(drive.shows("ERROR motor — pa23 모터"));
   CHECK(drive.shows("OK    Base"));
   CHECK(drive.shows("  OK    motor — pak 모터"));  // agg 그룹 안 = 들여쓰기
-  CHECK(drive.shows("pak: 전체 OK · agg"));
-  CHECK(drive.shows("pa23: 전체 상태 대기 (diagnostic_aggregator 없음) · 직접 모음"));
-  CHECK(drive.shows("진단 오류 1"));
+  CHECK(drive.shows("pak: Overall OK · agg"));
+  CHECK(drive.shows("pa23: no overall state (no diagnostic_aggregator) · collected here"));
+  CHECK(drive.shows("Diagnostics: 1 errors"));
 
   app.robots().set_focus("pak");  // 대상 → 그 로봇 것만
   CHECK(!drive.shows("pa23 모터"));
   CHECK(drive.shows("── pak ──"));
-  CHECK(drive.shows("진단 OK(1)"));  // pak 은 agg — 그룹 요약 줄은 세지 않는다
+  CHECK(drive.shows("Diagnostics OK(1)"));  // pak 은 agg — 그룹 요약 줄은 세지 않는다
   app.robots().identify("pak", "00f7d6c3aaaaaaaa");  // "이름#id"
   CHECK(wait_shows(drive, "── pak#00f7d6 ──"));
 }

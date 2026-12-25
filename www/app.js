@@ -1,6 +1,7 @@
 import { decodeMesh, drawParts } from './mesh3d.js';
 import { drawPoints } from './points3d.js';
 import { urlState } from './url_state.js';
+import { language, languageButtons, tr, translatePage } from './i18n.js';
 import { parseStl, shapeTriangles, visualColor } from './urdf_mesh.js';
 
 const $ = (id) => document.getElementById(id);
@@ -787,9 +788,9 @@ function loadStlMesh(item) {
     entry = { filename: item.filename, triangles: [], error: '' };
     stlCache.set(key, entry);
     (async () => {
-      if (!url) throw new Error('package://<패키지>/<경로> 가 아니다');
+      if (!url) throw new Error('not package://<package>/<path>');
       const response = await fetch(url);
-      if (!response.ok) throw new Error(`${response.status} — viz 의 app.yaml packages 에 그 패키지가 있나, 파일이 있나`);
+      if (!response.ok) throw new Error(tr('%s: check that the package is in packages of the app.yaml of viz and that the file exists', response.status));
       entry.triangles = parseStl(await response.arrayBuffer(), item.scale);
     })().catch((error) => { entry.error = error.message; }).then(noteMeshErrors);
   }
@@ -803,7 +804,7 @@ function noteMeshErrors() {
   note.hidden = failed.length === 0;
   if (failed.length === 0) return;
   const lines = failed.map(([, entry]) => `${entry.filename}: ${entry.error}`);
-  note.textContent = `로봇 메시 ${failed.length} 개를 못 읽어 상자로 그린다 — ${lines[0]}${failed.length > 1 ? ` (그 밖에 ${failed.length - 1})` : ''} · 눌러서 다시`;
+  note.textContent = tr('Robot meshes not loaded, drawn as boxes: %s. %s · click to retry', failed.length, lines[0]);
   note.title = lines.join('\n');
   note.onclick = () => { for (const [key] of failed) stlCache.delete(key); note.hidden = true; };
 }
@@ -1033,7 +1034,7 @@ function sendBinary(topicName, kind, payload) {
       if (sendOutbox.length > 100) sendOutbox.shift();
       return true;
     }
-    toast('연결 대기 중… 잠시 후 다시 시도');
+    toast(tr('Not connected yet. Try again in a moment.'));
     return false;
   }
   state.ws.send(bytes);
@@ -1073,7 +1074,7 @@ function rpc(method, params = {}, timeoutMs = 10000, app = undefined) {
     // app: 보는 로봇 — 게이트웨이가 처리기의 서비스 · 액션 · 발행을 그 로봇에게만 보낸다
     // app 을 주면 그 로봇에게 (예: 다른 로봇의 저장된 지도 읽기)
     const target = app ?? state.focus;
-    if (!sendText(JSON.stringify(target ? { id, method, params, app: target } : { id, method, params }))) {
+    if (!sendText(JSON.stringify({ id, method, params, lang: language, app: target || undefined }))) {
       clearTimeout(timer);
       rpcPending.delete(id);
       reject(new Error('websocket not connected'));
@@ -1139,9 +1140,9 @@ function joinPart(buffer) {  // 다 모이면 메시지를, 아니면 null
 // 그 토픽의 큰 메시지가 얼마나 왔나: '로봇에서 40 %' · '화면으로 40 %' ('' = 오는 중이 아니다)
 function receivingText(topicName, origin = '') {
   const same = (item) => item.topic === topicName && (!origin || !item.origin || item.origin === origin), percent = (part) => `${Math.min(99, Math.floor(100 * part))} %`;
-  if (joining && same(joining)) return '화면으로 ' + percent(joining.got / joining.body.length);
+  if (joining && same(joining)) return tr('to the screen: %s', percent(joining.got / joining.body.length));
   const item = incoming.find(same);
-  return item ? '로봇에서 ' + percent(item.part) : '';
+  return item ? tr('from the robot: %s', percent(item.part)) : '';
 }
 // 고른 동안만 듣는 토픽 (onTopic 의 onDemand — 수십 MB 인 latched): 듣는 것의 목록을 알리면 게이트웨이가 마지막 것부터 준다
 const onDemand = new Map();  // 토픽 → 듣는 부품 수
@@ -1315,13 +1316,13 @@ function renderViewRobots() {
   box.replaceChildren();
   const title = document.createElement('div');
   title.className = 'view-robots-title';
-  title.textContent = 'App — 칸: 그리기 · ★ 기준';
+  title.textContent = tr('Apps: what to draw · ★ reference');
   box.append(title);
   const nameButton = (robot) => {
     const name = document.createElement('span');
     name.className = 'view-robot-name';
     name.textContent = (robot.origin === state.focus ? '★ ' : '') + robotLabel(robot.origin);
-    name.title = robot.origin === state.focus ? '기준 ★ — 따라가기 · 정보 줄 · 목표 · initialpose (헤더에서 바꾼다)' : robot.origin;
+    name.title = robot.origin === state.focus ? tr('Reference ★: follow, info line, goals and initialpose (change it in the header)') : robot.origin;
     return name;
   };
   const dotOf = (robot) => {
@@ -1334,7 +1335,7 @@ function renderViewRobots() {
   const table = document.createElement('table');
   table.className = 'view-robot-table';
   const head = table.createTHead().insertRow();
-  for (const text of ['전체', '로봇', ...columns.map((column) => column.label)]) {
+  for (const text of [tr('All'), tr('Robot'), ...columns.map((column) => column.label)]) {
     const th = document.createElement('th');
     th.textContent = text;
     head.append(th);
@@ -1353,15 +1354,15 @@ function renderViewRobots() {
     th.append(box);
     allRow.append(th);
   };
-  allCheck(list.every((robot) => !selection || selection.has(robot.origin)), '모든 App 켜기 · 끄기', (on) => {
+  allCheck(list.every((robot) => !selection || selection.has(robot.origin)), tr('Show or hide all apps'), (on) => {
     saveViewRobotsOff(activeView, on ? new Set() : new Set(list.map((robot) => robot.name)));
     viewRobotSelection.delete(activeView);
     renderViewRobots();
   });
-  { const th = document.createElement('th'); th.textContent = '모두'; th.className = 'view-robot-all-label'; allRow.append(th); }
+  { const th = document.createElement('th'); th.textContent = tr('All'); th.className = 'view-robot-all-label'; allRow.append(th); }
   for (const column of columns) {
     const globallyOff = column.keys.every((key) => !baseSettings[key]);
-    allCheck(!globallyOff && list.every((robot) => column.keys.some((key) => robot.settings[key] !== false)), `모든 App 의 ${column.label} 켜기 · 끄기`, (on) => {
+    allCheck(!globallyOff && list.every((robot) => column.keys.some((key) => robot.settings[key] !== false)), tr('Show or hide for all apps: %s', column.label), (on) => {
       if (on && globallyOff) for (const key of column.keys) applyViewSetting(key, true);
       for (const robot of list) {
         for (const key of column.keys) robot.settings[key] = on;
@@ -1380,7 +1381,7 @@ function renderViewRobots() {
     const check = document.createElement('input');
     check.type = 'checkbox';
     check.checked = !selection || selection.has(robot.origin);
-    check.title = '이 로봇 전체 켜기·끄기 (끄면 이 화면에서 이 로봇은 아무것도 안 그린다)';
+    check.title = tr('Show or hide this robot (hidden: nothing of it is drawn here)');
     check.addEventListener('change', () => {
         const off = viewRobotsOff(activeView);
       if (check.checked) off.delete(robot.name); else off.add(robot.name);
@@ -1406,7 +1407,7 @@ function renderViewRobots() {
       const globallyOff = column.keys.every((key) => !baseSettings[key]);
       box.checked = column.keys.some((key) => robot.settings[key] !== false) && !globallyOff;
       box.classList.toggle('globally-off', globallyOff);  // 위 도구 줄에서 꺼져 있다 — 체크하면 그것도 켠다
-      box.title = globallyOff ? `위 도구 줄에서 꺼져 있다 (${column.keys.join(', ')}) — 체크하면 켠다` : `${robotLabel(robot.origin)} 의 ${column.label} (${column.keys.join(', ')})`;
+      box.title = globallyOff ? tr('Off in the tool bar above (%s). Checking it turns it on.', column.keys.join(', ')) : `${robotLabel(robot.origin)}: ${column.label} (${column.keys.join(', ')})`;
       box.addEventListener('change', () => {
         if (box.checked && globallyOff) for (const key of column.keys) applyViewSetting(key, true);
         for (const key of column.keys) robot.settings[key] = box.checked;
@@ -1425,13 +1426,13 @@ function viewRobotColumns() {
   const have = new Set(displayList.map((item) => item.key));
   const columns = [
     { label: 'TF', keys: ['tf', 'axes'] },
-    { label: 'Scan', keys: ['scan'] },
-    { label: 'Points', keys: [...have].filter((key) => /points/.test(key) && !key.startsWith('map')) },
-    { label: '모델', keys: ['robot', 'urdf_visual'] },
-    { label: 'Plan', keys: ['path'] },
-    { label: 'Local', keys: ['local_plan'] },
-    { label: 'Trail', keys: ['trail'] },
-    { label: '마커', keys: ['map_markers', 'map_zones'] },  // srf-map markers 플러그인이 있을 때만
+    { label: tr('Scan'), keys: ['scan'] },
+    { label: tr('Points'), keys: [...have].filter((key) => /points/.test(key) && !key.startsWith('map')) },
+    { label: tr('Model'), keys: ['robot', 'urdf_visual'] },
+    { label: tr('Plan'), keys: ['path'] },
+    { label: tr('Local plan'), keys: ['local_plan'] },
+    { label: tr('Trail'), keys: ['trail'] },
+    { label: tr('Markers'), keys: ['map_markers', 'map_zones'] },  // srf-map markers 플러그인이 있을 때만
   ];
   return columns.map((column) => ({ ...column, keys: column.keys.filter((key) => have.has(key)) })).filter((column) => column.keys.length);
 }
@@ -1546,7 +1547,7 @@ function setTargeted(origin, on) {
   if (on) targetNames.add(name);
   else {
     if (!targetNames.has(name)) return;
-    if (targetOrigins().length <= 1) { toast('대상은 1 대 이상 — 다른 로봇을 먼저 고른다'); return; }
+    if (targetOrigins().length <= 1) { toast(tr('At least one target is needed. Choose another robot first.')); return; }
     targetNames.delete(name);
     sendTwist('cmd_vel_teleop', 0, 0, 0, 0, [origin]);  // 빠지는 로봇은 세운다
     if (originName(state.focus) === name) setFocusRobot(targetOrigins()[0]);
@@ -1573,13 +1574,13 @@ function selectNoTargets() {
 // 대상 모두에게 같은 rpc (차례 없이 동시에). [{ origin, value } | { origin, error }] — 로봇이 없으면 꼬리표 '' 하나 (모두)
 function rpcTargets(method, params = {}, timeoutMs = 10000) {
   const list = targetOrigins();
-  if (!list.length && allApps().length) return Promise.resolve([{ origin: '', error: new Error('대상이 아직 없다 — 잠시 후 다시') }]);
+  if (!list.length && allApps().length) return Promise.resolve([{ origin: '', error: new Error(tr('No target yet. Try again in a moment.')) }]);
   const one = (origin) => rpc(method, params, timeoutMs, origin || undefined).then((value) => ({ origin, value }), (error) => ({ origin, error }));
   return Promise.all(list.length ? list.map(one) : [one('')]);
 }
 // 기준에게만 가는 명령을 보낼 때: 대상이 여럿이면 알린다
 function noteReferenceOnly(what) {
-  if (targetOrigins().length > 1) toast(`${what} → ${robotLabel(state.focus)} 에게만 (기준 ★)`);
+  if (targetOrigins().length > 1) toast(tr('%s → only %s (reference ★)', what, robotLabel(state.focus)));
 }
 
 // 헤더 오른쪽 대상 고르기: 단추 "대상 ★ robot1#9b9993 +1 ▾" → 떠 있는 층 (붙은 App 모두 — 구분 없이 이름순: ☑ 대상 · ★ 기준 · ● 연결 · 이름#id · rtt · 마지막 수신)
@@ -1604,27 +1605,27 @@ function openTargetMenu() {
   menu.className = 'target-menu';
   menu.setAttribute('role', 'listbox');
   menu.setAttribute('aria-multiselectable', 'true');
-  menu.setAttribute('aria-label', '대상 로봇');
+  menu.setAttribute('aria-label', tr('Target robots'));
   menu.tabIndex = -1;
   const head = document.createElement('div');
   head.className = 'target-menu-head';
-  head.textContent = '☑ 대상 = 명령을 같이 받음 · ★ 기준 = 화면 · 목표 · initialpose';
+  head.textContent = tr('☑ target: receives the commands · ★ reference: view, goals, initialpose');
   const list = document.createElement('div');
   list.className = 'target-menu-list';
   const foot = document.createElement('div');
   foot.className = 'target-menu-foot';
   const all = document.createElement('button');
   all.type = 'button';
-  all.textContent = '모두 선택';
+  all.textContent = tr('Select all');
   all.addEventListener('click', selectAllTargets);
   const none = document.createElement('button');
   none.type = 'button';
-  none.textContent = '모두 해제';
-  none.title = '기준 ★ 만 남긴다';
+  none.textContent = tr('Select none');
+  none.title = tr('Keeps only the reference ★');
   none.addEventListener('click', selectNoTargets);
   const keys = document.createElement('span');
   keys.className = 'muted';
-  keys.textContent = '↑↓ · Space 대상 · * / Enter 기준 · Esc';
+  keys.textContent = tr('↑↓ · Space target · * / Enter reference · Esc');
   foot.append(all, none, keys);
   menu.append(head, list, foot);
   const rect = button.getBoundingClientRect();
@@ -1688,13 +1689,13 @@ function renderTargetMenu() {
       const check = document.createElement('input');
       check.type = 'checkbox';
       check.tabIndex = -1;
-      check.title = '대상 (명령을 같이 받는다) — Space';
+      check.title = tr('Target: receives the commands (Space)');
       check.addEventListener('change', () => setTargeted(robot.origin, check.checked));
       const star = document.createElement('button');
       star.type = 'button';
       star.className = 'target-star';
       star.tabIndex = -1;
-      star.title = '기준 ★ (화면 · 따라가기 · 목표 · initialpose) — * 또는 Enter';
+      star.title = tr('Reference ★: view, follow, goals, initialpose (* or Enter)');
       star.addEventListener('click', () => setFocusRobot(robot.origin));
       const dot = document.createElement('span');
       const name = document.createElement('span');
@@ -1722,13 +1723,13 @@ function renderTargetMenu() {
     star.setAttribute('aria-pressed', String(reference));
     const live = liveRobot(robot);
     dot.className = `target-dot ${live ? 'on' : 'off'}`;
-    dot.title = live ? '연결됨' : '끊김 (5 초 넘게 못 들음)';
+    dot.title = live ? tr('Connected') : tr('Lost (nothing heard for over 5 s)');
     dot.textContent = live ? '●' : '○';
     name.textContent = robotLabel(robot.origin);
     const link = robotLinks.get(robot.origin);
     rtt.textContent = live && Number.isFinite(link?.rtt_ms) ? `${link.rtt_ms.toFixed(0)} ms` : '';
     const seconds = robot.at ? (now - robot.at) / 1000 : Infinity;
-    age.textContent = !Number.isFinite(seconds) ? '못 들음' : seconds < 1 ? '방금' : `${seconds.toFixed(seconds < 10 ? 1 : 0)}초 전`;
+    age.textContent = !Number.isFinite(seconds) ? tr('not heard') : seconds < 1 ? tr('just now') : tr('%s s ago', seconds.toFixed(seconds < 10 ? 1 : 0));
   }
 }
 $('target-button')?.addEventListener('click', openTargetMenu);
@@ -1742,8 +1743,8 @@ function addRouteLine(parent, all, note = '') {
     line.hidden = !state.focus;
     if (line.hidden) return;
     line.textContent = all
-      ? `→ ${targetsText()}${count > 1 ? ' (대상 모두)' : ''}${note ? ` · ${note}` : ''}`
-      : `→ ★ ${robotLabel(state.focus)}${count > 1 ? ' 에게만 (기준)' : ''}`;
+      ? `→ ${targetsText()}${count > 1 ? ' ' + tr('(all targets)') : ''}${note ? ` · ${note}` : ''}`
+      : `→ ★ ${robotLabel(state.focus)}${count > 1 ? ' ' + tr('(reference only)') : ''}`;
     line.title = targetOrigins().map(robotLabel).join(', ');
   };
   window.addEventListener('robot-targets', refresh);
@@ -1774,7 +1775,7 @@ function renderRobotPanels() {
       const visible = document.createElement('input');
       visible.type = 'checkbox';
       visible.checked = robot.visible;
-      visible.title = '이 로봇을 2D · 3D 에 그린다 (모든 로봇을 보는 화면)';
+      visible.title = tr('Draw this robot in 2D and 3D (views that show all robots)');
       visible.addEventListener('click', (event) => event.stopPropagation());
       visible.addEventListener('change', () => { robot.visible = visible.checked; saveRobotDisplays(robot); });
       const dot = document.createElement('span');
@@ -1827,20 +1828,20 @@ function renderRobotPanels() {
       const subscribed = known && info.subscribed !== false && !(info.muted || []).includes(robot.name);  // App 단위 구독
       const row = document.createElement('div');
       row.className = `topic robot-topic${subscribed ? '' : ' off'}`;
-      if (!known) row.title = `${topicName} — viz 에 등록되지 않은 토픽 (종류를 몰라 받을 수 없다. 플러그인이 등록하면 토글이 생긴다)`;
-      if (onlySubscribed) row.title = `${topicName} — ${robotLabel(robot.origin)} 가 받으려고 구독한 토픽. 붙은 App 중 내는 App 이 없다 (그 노드가 없는 로봇)`;
+      if (!known) row.title = tr('%s: not registered in viz, so it cannot be received. It can be switched on once a plugin registers it.', topicName);
+      if (onlySubscribed) row.title = tr('%s: subscribed to by %s, but no connected app publishes it (a robot without that node)', topicName, robotLabel(robot.origin));
       const main = document.createElement('div');
       main.className = 'topic-main';
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
       checkbox.checked = subscribed;
       checkbox.disabled = !known;
-      checkbox.title = `구독 — ${robotLabel(robot.origin)} 의 이 토픽을 받는다 (게이트웨이가 이 App 것만 넘기거나 막는다)`;
+      checkbox.title = tr('Subscribe: receive this topic from %s (only from this app)', robotLabel(robot.origin));
       checkbox.addEventListener('click', (event) => event.stopPropagation());
       checkbox.addEventListener('change', () => {
         const on = checkbox.checked;
         rpc(on ? 'topic/subscribe' : 'topic/unsubscribe', onlySubscribed ? { name: topicName } : { name: topicName, app: robot.name }).then((reply) => {
-          if (!reply?.ok) throw new Error(reply?.error || '구독 실패');
+          if (!reply?.ok) throw new Error(tr(reply?.error || 'Subscribing failed'));
           refreshTopics();
         }).catch((error) => {
           checkbox.checked = !on;
@@ -1857,7 +1858,7 @@ function renderRobotPanels() {
       meta.className = 'meta';
       meta.classList.toggle('attention', Boolean(info.attention));
       meta.title = info.stats || '';  // 이 viz 가 받은 수 · 버린 수 · 나이 · deadline (모든 App 의 같은 이름을 더한 것)
-      meta.textContent = (info.kind !== undefined ? topicMetaText(info) : '') + (onlySubscribed ? ' · 받기만 (내는 App 없음)' : '');
+      meta.textContent = (info.kind !== undefined ? topicMetaText(info) : '') + (onlySubscribed ? ' · ' + tr('nobody publishes it') : '');
       main.append(checkbox, nameNode, hz, meta);
       main.addEventListener('click', () => openTopicModal(info));
       row.append(main);
@@ -1865,7 +1866,7 @@ function renderRobotPanels() {
     });
     const legend = document.createElement('div');  // 머리줄: 토픽 줄과 같은 칸
     legend.className = 'robot-topic-legend';
-    for (const [text, title] of [['구독', '이 App 의 이 토픽을 받는다 (안 받으면 안 그린다)'], ['토픽', '이 App 이 내는 토픽'], ['Hz', '이 App 에서 받는 빠르기']]) {
+    for (const [text, title] of [[tr('Sub'), tr('Receive this topic from this app (not received: not drawn)')], [tr('Topic'), tr('Topics this app publishes')], ['Hz', tr('Rate received from this app')]]) {
       const cell = document.createElement('span');
       cell.textContent = text;
       cell.title = title;
@@ -1890,8 +1891,8 @@ function renderRobotPanels() {
   const topicsSection = document.getElementById('topics-section');
   if (topicsSection) {
     topicsSection.style.display = robots.size > 0 && left === 0 ? 'none' : '';  // (섹션 CSS 가 display 를 정해 hidden 속성이 안 먹는다)
-    topicsSection.querySelector('h2').textContent = robots.size > 0 ? 'Topics (내는 App 없음)' : 'Topics';
-    topicsSection.title = robots.size > 0 ? 'viz 플러그인이 받으려고 걸어 둔 토픽인데 붙은 App 중 어느 것도 내지 않는다 (그 노드가 없는 로봇)' : '';
+    topicsSection.querySelector('h2').textContent = robots.size > 0 ? tr('Topics (nobody publishes them)') : tr('Topics');
+    topicsSection.title = robots.size > 0 ? tr('Topics the viz plugins wait for, but no connected app publishes them (a robot without that node)') : '';
   }
 }
 setInterval(renderRobotPanels, 1000);
@@ -1957,7 +1958,7 @@ function toggleViewMenu() {
   if (!closed.length) {
     const empty = document.createElement('div');
     empty.className = 'muted';
-    empty.textContent = '모든 뷰가 열려 있다';
+    empty.textContent = tr('All views are open');
     menu.append(empty);
   }
   const rect = button.getBoundingClientRect();
@@ -1986,9 +1987,9 @@ const pluginHints = [];  // host.addHint — 2D · 3D 화면의 안내 줄 끝�
 function renderHint() {
   const mode = viewMode();
   $('hint').textContent = mode === '3d'
-    ? ['left drag orbit', 'right/shift drag pan', 'wheel zoom', ...pluginHints].join(' · ')
+    ? [tr('left drag orbit · right/shift drag pan · wheel zoom'), ...pluginHints].join(' · ')
     : mode === 'map'
-      ? ['drag pan', 'wheel zoom', 'click 2D goal', ...pluginHints].join(' · ')
+      ? [tr('drag pan · wheel zoom · click 2D goal'), ...pluginHints].join(' · ')
       : '';  // 플러그인의 탭은 자기 자리에 설명을 둔다 (화면 위에 떠서 겹치지 않게)
 }
 
@@ -2015,7 +2016,7 @@ function activateView(id) {
 }
 
 const viewToolDefs = [
-  ['Grid', 'grid'],
+  [tr('Grid'), 'grid'],
 ];  // 나머지 (Visual · Collision · Axes · Scan …) 는 플러그인이 addOverlay 의 tool 로 더한다
 
 function syncViewTools() {
@@ -2119,12 +2120,12 @@ function showTopicDetail() {
     return node;
   };
   if (!openTopicDetail) {
-    holder.replaceChildren(line('endpoint-note', '발행자 · 구독자를 묻는 중…'));
+    holder.replaceChildren(line('endpoint-note', tr('Asking for publishers and subscribers…')));
     return;
   }
   const rows = [line('endpoint-note', `type ${openTopicDetail.type || '?'}`)];
-  for (const [title, list] of [['발행자', openTopicDetail.publishers], ['구독자', openTopicDetail.subscriptions]]) {
-    rows.push(line('endpoint-title', `${title} (${list.length}) app · node · class`));
+  for (const [title, list] of [[tr('Publishers'), openTopicDetail.publishers], [tr('Subscribers'), openTopicDetail.subscriptions]]) {
+    rows.push(line('endpoint-title', `${title} (${list.length}) ${tr('app · node · class')}`));
     for (const endpoint of list) {
       const who = line('endpoint-who', '');
       who.append(line('', endpoint.app), line('', endpoint.node), line('', endpoint.node_class));
@@ -2132,7 +2133,7 @@ function showTopicDetail() {
       if (endpoint.stats) rows.push(line(endpoint.attention ? 'endpoint-note attention' : 'endpoint-note', endpoint.stats));
     }
   }
-  for (const app of openTopicDetail.unknown) rows.push(line('endpoint-note attention', `? ${app} 이 답하지 않았다 — 그 App 의 것은 모른다`));
+  for (const app of openTopicDetail.unknown) rows.push(line('endpoint-note attention', tr('? no answer from %s: its publishers and subscribers are unknown', app)));
   holder.replaceChildren(...rows);
 }
 
@@ -2156,14 +2157,14 @@ function renderTopicModal(info) {
   body.append(full);
   const stats = state.stats.get(info.name);
   const known = topicCatalog.has(info.name);  // viz 에 등록되지 않은 토픽은 받을 수 없다: 발행자 · 구독자만 보인다
-  const values = !known ? [['viz', '등록되지 않은 토픽 (받지 않는다)']] : [
-    ['kind', `${KIND_NAMES[info.kind] ?? info.kind} (${info.kind})`],
-    ['source', info.source || 'core'],
+  const values = !known ? [['viz', tr('not registered, not received')]] : [
+    [tr('kind'), `${KIND_NAMES[info.kind] ?? info.kind} (${info.kind})`],
+    [tr('source'), info.source || 'core'],
     ['viz qos', info.qos || 'default'],
-    ['subscribed', info.subscribed ? 'on' : 'off'],
-    ['rate', stats && stats.hz ? `${stats.hz.toFixed(1)} Hz` : '-'],
-    ['received', stats ? String(stats.count) : '0'],
-    ['queue', info.stats || '-'],
+    [tr('subscribed'), info.subscribed ? tr('on') : tr('off')],
+    [tr('rate'), stats && stats.hz ? `${stats.hz.toFixed(1)} Hz` : '-'],
+    [tr('received'), stats ? String(stats.count) : '0'],
+    [tr('queue'), info.stats || '-'],
   ];
   for (const [key, value] of values) {
     const row = document.createElement('div');
@@ -2193,7 +2194,7 @@ function renderTopicModal(info) {
       if (latest) renderTopicModal(latest);
     }
   });
-  toggle.append(checkbox, document.createTextNode(' subscribed'));
+  toggle.append(checkbox, document.createTextNode(` ${tr('subscribed')}`));
   if (known) body.append(toggle);
 
   const endpoints = document.createElement('div');
@@ -2213,14 +2214,14 @@ function renderTopicModal(info) {
   const copy = document.createElement('button');
   copy.type = 'button';
   copy.className = 'topic-modal-copy';
-  copy.textContent = '복사';
-  copy.title = '마지막 메시지 전체를 복사 (화면에서 잘린 뒷부분까지)';
+  copy.textContent = tr('Copy');
+  copy.title = tr('Copy the whole last message, also the part cut off here');
   copy.addEventListener('click', async (event) => {
     event.preventDefault();  // label 안이라 멈춤 체크박스가 같이 눌리지 않게
     const ok = await copyText(topicEchoText(state.latest.get(info.name), Infinity));
-    toast(ok ? `${info.name} 메시지를 복사했다` : '복사하지 못했다');
+    toast(ok ? tr('Message copied: %s', info.name) : tr('Copying failed'));
   });
-  echoHead.append(document.createTextNode('마지막 메시지 · '), pause, document.createTextNode(' 멈춤'), copy);
+  echoHead.append(document.createTextNode(tr('Last message') + ' · '), pause, document.createTextNode(' ' + tr('Pause')), copy);
   const echo = document.createElement('pre');
   echo.id = 'topic-modal-echo';
   echo.className = 'topic-modal-echo';
@@ -2249,19 +2250,19 @@ async function copyText(text) {
 
 // limit = Infinity (복사): 배열 · 소수를 줄이지 않고 전부. 바이트 배열 (영상 · 클라우드) 만 크기로
 function topicEchoText(value, limit = 40000) {
-  if (value === undefined) return '(아직 받은 메시지 없음 — subscribed 를 켜야 온다)';
-  if (value === null) return '(이 종류는 브라우저가 풀지 못한다)';
+  if (value === undefined) return tr('(no message yet: they arrive while subscribed is on)');
+  if (value === null) return tr('(the browser cannot decode this type)');
   // String 토픽의 JSON 은 풀어서 보여 준다 (diagnostics 상태 · 노드 상태 JSON 등)
   if (typeof value.data === 'string' && Object.keys(value).length === 1) {
     try { value = { data: JSON.parse(value.data) }; } catch { /* 글자 그대로 */ }
   }
   const text = JSON.stringify(value, (key, v) => {
     if (ArrayBuffer.isView(v)) return `<${v.length} bytes>`;  // to_json (json_bytes) 과 같은 꼴
-    if (limit !== Infinity && Array.isArray(v) && v.length > 32) return [...v.slice(0, 32), `… 모두 ${v.length.toLocaleString()} 개`];
+    if (limit !== Infinity && Array.isArray(v) && v.length > 32) return [...v.slice(0, 32), tr('… %s in total', v.length.toLocaleString())];
     if (limit !== Infinity && typeof v === 'number' && !Number.isInteger(v)) return Number(v.toPrecision(6));
     return v;
   }, 2);
-  return text.length > limit ? `${text.slice(0, limit)}\n… (${text.length.toLocaleString()} 자 중 앞부분)` : text;
+  return text.length > limit ? `${text.slice(0, limit)}\n… ${tr('(only the start of %s characters)', text.length.toLocaleString())}` : text;
 }
 
 function updateTopicEcho(force = false) {
@@ -2299,7 +2300,7 @@ function createTopicEntry(info) {
   const checkbox = document.createElement('input');
   checkbox.type = 'checkbox';
   checkbox.checked = Boolean(info.subscribed);
-  checkbox.title = '구독 on/off';
+  checkbox.title = tr('Subscribe on or off');
   const name = document.createElement('span');
   name.className = 'name';
   const hz = document.createElement('span');
@@ -2403,13 +2404,13 @@ async function refreshTopics() {
 }
 
 async function registerTopic({ name, kind, qos = 'default', source, subscribe = true, onDemand: demand = false }) {
-  if (!name) throw new Error('topic 이름이 필요하다');
-  if (!Number.isInteger(kind)) throw new Error('topic kind가 필요하다');
+  if (!name) throw new Error('a topic name is needed');
+  if (!Number.isInteger(kind)) throw new Error('a topic kind is needed');
   const owner = source || currentPluginEntry?.title || currentPluginEntry?.name || 'plugin';
   const params = { name, kind, qos, source: owner, subscribe, on_demand: demand };
   registeredTopics.set(`${owner}:${name}`, params);  // 재연결 때 다시 등록
   const response = await rpc('topic/register', params);
-  if (!response.ok) throw new Error(response.error || 'topic register 실패');
+  if (!response.ok) throw new Error(response.error || 'topic register failed');
   await refreshTopics();
   return response;
 }
@@ -2417,7 +2418,7 @@ async function registerTopic({ name, kind, qos = 'default', source, subscribe = 
 async function setTopicSubscribed(name, subscribed) {
   rememberTopicOff(name, !subscribed);  // 일부러 켠 · 끈 것이다: 켰는데 "꺼 둔 topic" 기억이 5 초 뒤 다시 끄지 않게
   const response = await rpc(subscribed ? 'topic/subscribe' : 'topic/unsubscribe', { name });
-  if (!response.ok) throw new Error(response.error || 'topic subscription 실패');
+  if (!response.ok) throw new Error(response.error || 'topic subscription failed');
   await refreshTopics();
   return response;
 }
@@ -2600,7 +2601,7 @@ const host = {
   addView({ id, title, robots: robotsMode, closable = true, open = true, tools = (id || title) === 'moveit', key }) {
     const viewId = id || title;
     if (!viewId) {
-      throw new Error('addView: id가 필요하다');
+      throw new Error('addView: an id is needed');
     }
     if (viewRegistry.has(viewId)) {
       return viewRegistry.get(viewId);
@@ -2630,7 +2631,7 @@ const host = {
       open(activate = true) { setViewClosed(view, false); if (activate) activateView(viewId); },
       close() {
         if (!closable) return;
-        if (![...viewRegistry.values()].some((other) => other !== view && !other.closed)) { toast('마지막 보기는 닫지 않는다 — + ▾ 에서 다른 보기를 먼저 연다'); return; }
+        if (![...viewRegistry.values()].some((other) => other !== view && !other.closed)) { toast(tr('The last view stays open. Open another one with + ▾ first.')); return; }
         setViewClosed(view, true);
       },
       setTitle(text) { view.title = text; tab.firstChild.nodeValue = text; },
@@ -2640,7 +2641,7 @@ const host = {
       const close = document.createElement('span');
       close.className = 'view-tab-close';
       close.textContent = '×';
-      close.title = '이 뷰 닫기 (+ ▾ 에서 다시 연다)';
+      close.title = tr('Close this view (open it again with + ▾)');
       close.addEventListener('click', (event) => { event.stopPropagation(); view.close(); });
       tab.append(close);
     }
@@ -2655,7 +2656,7 @@ const host = {
     const id = `${mode}@*`;
     if (viewRegistry.has(id)) return viewRegistry.get(id);
     sceneViews.set(id, mode);
-    return host.addView({ id, title: title || (mode === '3d' ? '3D 맵' : '2D 맵'), closable, open, tools: true });
+    return host.addView({ id, title: title || (mode === '3d' ? tr('3D map') : tr('2D map')), closable, open, tools: true });
   },
   removeView(id) {
     const view = viewRegistry.get(id);
@@ -2695,7 +2696,7 @@ const host = {
   async requirePlugin(name, why = '') {
     await pluginsReady;
     const found = pluginRegistry.get(name);
-    if (!found) toast(`'${name}' 플러그인이 필요합니다${why ? ` (${why})` : ''} — 플러그인을 추가해 주세요`);
+    if (!found) toast(tr('This needs a plugin: %s. Add it to the viz.', why ? `${name} (${why})` : name));
     return found || null;
   },
   //   view(id): 가운데 화면 탭 { id, tab, panel, activate() } — 코어 2D 는 'map', 3D 는 '3d', 로봇 뷰는 'map@이름#id' · '3d@…'
@@ -2752,7 +2753,7 @@ if (urlState.get('follow') === '0' && $('follow')) $('follow').checked = false;
 
 // [key, 이름, 범례 색 (CSS background)] — 코어는 격자만. 나머지는 플러그인 (host.addOverlay)
 const displays = [
-  ['grid', 'Grid', '#3a4352'],
+  ['grid', tr('Grid'), '#3a4352'],
 ];
 
 // 3D 점 크기 배수 (3D 화면의 슬라이더, 주소의 dots). shortcut: WebGL 이 없을 때의 CPU 그리기는 안 따른다
@@ -2897,13 +2898,13 @@ function clearRobotData() {
 function updateRobotStatus() {
   const connected = state.robotConnected;
   $('robot-dot').className = `dot ${connected ? 'on' : 'off'}`;
-  $('robot-text').textContent = connected ? 'robot connected' : 'robot offline';
+  $('robot-text').textContent = connected ? tr('robot connected') : tr('robot not connected');
   const overlay = $('offline-overlay');
   if (overlay) overlay.hidden = connected;
 }
 function updateWsStatus() {
   $('ws-dot').className = `dot ${state.wsOpen ? 'on' : 'off'}`;
-  $('ws-text').textContent = state.wsOpen ? 'websocket' : 'websocket offline';
+  $('ws-text').textContent = state.wsOpen ? tr('viz connected') : tr('viz not connected');
 }
 
 let connectedBefore = false, robotWasAway = false;
@@ -3026,7 +3027,7 @@ new ResizeObserver(() => renderViewRobots()).observe(controls3d);  // 줄이 커
     value.textContent = pointScale + '×';
     urlState.set('dots', pointScale === 1 ? null : pointScale);
   });
-  wrapper.append(document.createTextNode('점 크기'), slider, value);
+  wrapper.append(document.createTextNode(tr('Point size')), slider, value);
   controls3d.append(wrapper);
 }
 
@@ -3392,8 +3393,8 @@ function drawRobotReadout(ctx, cursor = null) {
   const inMap = lookup('map', 'base_link');  // map → odom 이 없으면 (SLAM idle) odom 자리로, 그렇다고 적는다
   const pose = inMap || lookup('odom', 'base_link') || robotPose();
   const parts = [];
-  if (pose) parts.push(`${state.focus ? `★ ${robotLabel(state.focus)}` : 'robot'}${inMap ? '' : ' (odom)'}  x ${pose.x.toFixed(2)}  y ${pose.y.toFixed(2)}  z ${(pose.z || 0).toFixed(2)} m  yaw ${(pose.yaw * 180 / Math.PI).toFixed(0)}°`);
-  if (cursor) parts.push(`cursor ${cursor.x.toFixed(2)}, ${cursor.y.toFixed(2)}`);
+  if (pose) parts.push(`${state.focus ? `★ ${robotLabel(state.focus)}` : tr('robot')}${inMap ? '' : ' (odom)'}  x ${pose.x.toFixed(2)}  y ${pose.y.toFixed(2)}  z ${(pose.z || 0).toFixed(2)} m  yaw ${(pose.yaw * 180 / Math.PI).toFixed(0)}°`);
+  if (cursor) parts.push(tr('cursor %s, %s', cursor.x.toFixed(2), cursor.y.toFixed(2)));
   if (!parts.length) return;
   const text = parts.join('   ·   ');
   ctx.font = '12px ui-monospace, monospace';
@@ -3987,7 +3988,7 @@ async function loadPlugins() {
   };
 
   for (const entry of manifest) {
-    const label = entry.title || entry.name;
+    const label = tr(entry.title || entry.name);
     const tab = document.createElement('button');
     tab.type = 'button';
     tab.className = 'plugin-tab';
@@ -4133,6 +4134,8 @@ installSplitters();
     if (event.key === 'Escape' && openTopicName) closeTopicModal();
   });
 }
+translatePage();
+languageButtons($('language'));
 for (const section of document.querySelectorAll('#left > .panel')) {
   enhancePanel(section);
 }

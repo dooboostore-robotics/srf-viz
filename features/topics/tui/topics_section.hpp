@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "srf_viz/core/models/topics/topics_model.hpp"
+#include "srf_viz/core/i18n.hpp"
 #include "srf_viz/tui/panels/section.hpp"
 
 namespace srf_viz::tui {
@@ -16,7 +17,7 @@ namespace srf_viz::features {
 class TopicsSection final : public tui::Section {
  public:
   TopicsSection(std::shared_ptr<core::TopicsModel> model, tui::Window& window)
-      : Section("topics", "Topics"), model_(std::move(model)), window_(window) {}
+      : Section("topics", tr("Topics")), model_(std::move(model)), window_(window) {}
   [[nodiscard]] tui::Lines rows() override;
   void activate(std::size_t row) override;
   bool toggle(std::size_t row) override;

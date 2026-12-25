@@ -4,6 +4,7 @@
 #include "srf_viz/core/models/apps/apps_model.hpp"
 #include "srf_viz/core/robots.hpp"
 #include "srf_viz/tui/window.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::features {
 
@@ -11,7 +12,7 @@ tui::Lines AppsSection::rows() {
   shown_ = model_.cards();
   tui::Lines out;
   for (const auto& c : shown_) out.push_back({app_row(c, robots_.targeted(c.app)), c.stale ? core::Tone::Dim : core::Tone::Normal});
-  if (out.empty()) out.push_back({"srf/apps 를 아직 못 들었다", core::Tone::Dim});
+  if (out.empty()) out.push_back({tr("Nothing on srf/apps yet"), core::Tone::Dim});
   return out;
 }
 

@@ -59,9 +59,14 @@ cmake --build build --target srf_viz_web -j 4
 | `--bind ADDRESS` | `127.0.0.1` | 들을 IPv4 주소. 기본은 이 PC뿐이다. `0.0.0.0`이면 다른 기기에도 열리고, 그 기기는 PIN을 넣어야 한다 |
 | `--www DIR` | 소스 트리의 `www/` | 정적 파일 폴더 (설치했으면 `share/srf/viz-web`) |
 | `--peer-port PORT` | `0` (끔) | 다른 srf 앱(예: object-detector)이 이 게이트웨이를 거쳐 붙는 peer 포트. 로봇 연결을 하나 더 만들지 않고 로봇의 토픽, 서비스, 액션에 닿는다 |
+| `--lang en\|ko` | 시스템 언어 | 터미널에 찍는 글의 언어 (`LC_ALL`, `LC_MESSAGES`, `LANG`. 한국어가 아니면 영어) |
 | `-h`, `--help` | | 사용법 |
 
 모르는 인자는 오류다. `srf` 명령과 달리 환경 변수 `SRF_SERVER`을 읽지 않는다.
+
+### 언어
+
+화면은 영어나 한국어로 나온다. 주소의 `?lang=en` · `?lang=ko`가 먼저이고, 없으면 브라우저의 언어를 따른다. 오른쪽 위의 `EN | KO` 버튼으로 바꿀 수 있고 (PIN 화면에도 있다), 고른 것은 주소에 남는다. `--lang`은 게이트웨이의 터미널에만 쓴다. 브라우저 두 개가 서로 다른 언어로 볼 수 있다.
 
 ### 다른 기기에서 열기
 
@@ -82,7 +87,7 @@ cmake --build build --target srf_viz_web -j 4
 |---|---|
 | 위 줄 | WebSocket 상태 (붙은 로봇 App이 없으면 로봇 연결 상태), 그리고 오른쪽 끝 ◨ 옆의 **대상 고르기** "대상 [★ robot1#9b9993 +1 ▾]" (아래 *대상* 참고). `Fit`과 **따라가기 (F)** 는 2D · 3D 도구 줄에 있고, 커서 좌표는 "★ robot x y z yaw" 옆의 지도 정보 줄에 있다 |
 | 왼쪽: Displays | Grid (core) + 표시 플러그인이 더하는 것: Map (srf-map), Global/Local costmap · Plan · Local plan (srf-nav), Robot model · URDF visual/collision · TF axes · Axes · Joint axes (srf-tf), Odom · Odometry filtered · Robot trail (srf-localization), Laser scan (lds03-srf), Map zones / markers (srf-map) … 플러그인이 없으면 격자만 그린다. App의 토픽을 그리는 표시는 여기 나오지 않는다: 토픽을 구독하는 동안 그린다 |
-| 왼쪽: App Topics | 게이트웨이가 보는 App마다(viz 자신도) 한 묶음, 그 App을 2D · 3D에 그릴지 정하는 네모가 있다. App마다 아래에 그것이 내는 토픽: 구독 스위치(끄면 게이트웨이가 그 App의 토픽을 넘기지 않는다), 이름, Hz. 플러그인은 기다리는데 아무 App도 내지 않는 토픽은 viz 자신 아래에 `받기만`으로 나온다. 이름을 누르면 자세히 나온다 (아래 그림) |
+| 왼쪽: App Topics | 게이트웨이가 보는 App마다(viz 자신도) 한 묶음, 그 App을 2D · 3D에 그릴지 정하는 네모가 있다. App마다 아래에 그것이 내는 토픽: 구독 스위치(끄면 게이트웨이가 그 App의 토픽을 넘기지 않는다), 이름, Hz. 플러그인은 기다리는데 아무 App도 내지 않는 토픽은 viz 자신 아래에 `아무도 내지 않는다`으로 나온다. 이름을 누르면 자세히 나온다 (아래 그림) |
 | 왼쪽: Topics | 아는 App이 없을 때, 게이트웨이의 토픽과 kind, 출처(core / 플러그인 이름), 실시간 Hz, 구독 스위치. 비면 숨는다 |
 | 가운데 | `2D` / `3D` 탭 (플러그인이 탭을 더할 수 있다) |
 | 오른쪽 | 플러그인 탭 |
@@ -91,7 +96,7 @@ cmake --build build --target srf_viz_web -j 4
 |---|---|---|
 | 끌기 | 옮기기 | 왼쪽: 돌리기, 오른쪽/Shift: 옮기기 |
 | 휠 | 확대 / 축소 | 확대 / 축소 |
-| 누르기 | 켜져 있는 플러그인 지도 도구로 간다 (srf-nav: Navigation에서 모드를 골랐을 때 목표, Initialpose Estimate, 경유점) | — |
+| 누르기 | 켜져 있는 플러그인 지도 도구로 간다 (srf-nav: Navigation에서 모드를 골랐을 때 목표, 초기 위치 추정, 경유점) | — |
 | `F` | 로봇 따라가기 켜고 끄기 | 〃 |
 | `PageUp` / `PageDown`, `Shift`+휠 | — | 바라보는 점을 올리기 / 내리기 |
 
@@ -117,19 +122,19 @@ cmake --build build --target srf_viz_web -j 4
 
 `#id`는 시작할 때마다 바뀌므로 로봇은 이름으로 적는다. 이름이 같은 앱 둘은 항목 하나를 함께 쓴다. `fill.<robot>`은 이 화면에 그리는 것만 바꾸고 로봇이나 지도 파일은 건드리지 않는다. 아무도 읽지 않는 이름은 버리고, `token`, `pin`, `password` 같은 이름은 거절한다. 값은 링크를 만든 사람이 준 것이므로 확인해서 쓰고 절대 `innerHTML`에 넣지 않는다.
 
-### 로봇 여러 대 (2D 맵 / 3D 맵)
+### 로봇 여러 대 (2D 지도 / 3D 지도)
 
-로봇 여러 대가 한 게이트웨이에 붙으면(앱 하나가 로봇 하나, 표시는 `name#id`) 페이지는 로봇마다 따로 갖고 있다: 마지막 값, TF, 표시 스위치. 모든 App은 `name#id`로 보인다(`host.robotLabel`. 이름은 그 App의 네트워크 이름이고 절대 바꿔 부르지 않는다). 내장 **Apps** 탭에 모든 App이 나오고, 모든 App에(로봇 / 도구를 가르지 않는다 — viz 서버, probe, tui도 App이다) **대상으로** 네모와 **★ 기준** 버튼(머리 줄에서 고르는 것과 같은 상태), **2D** / **3D**(★로 만들고 지도 탭을 연다), 그리기 스위치가 있다. 다시 시작한 App의 옛 id는 새 id로 합친다. **App 찾기**는 알림은 오지만 붙어 있지 않은 App을 보여 준다(rpc `apps/discover`, 안내에 쓸 peer 포트도 알려 준다). ws에 내장 2D/3D 화면이 없으면(`builtin_views`가 빔, 예: multi-control-ws) Apps 플러그인이 **2D 맵** 하나와 **3D 맵** 하나를 등록한다(`host.addSceneView({mode})`) — 로봇마다의 화면은 없다: 지도는 머리 줄에서 대상으로 고른 로봇들을 그린다.
+로봇 여러 대가 한 게이트웨이에 붙으면(앱 하나가 로봇 하나, 표시는 `name#id`) 페이지는 로봇마다 따로 갖고 있다: 마지막 값, TF, 표시 스위치. 모든 App은 `name#id`로 보인다(`host.robotLabel`. 이름은 그 App의 네트워크 이름이고 절대 바꿔 부르지 않는다). 내장 **Apps** 탭에 모든 App이 나오고, 모든 App에(로봇 / 도구를 가르지 않는다 — viz 서버, probe, tui도 App이다) **대상** 네모와 **★ 기준** 버튼(머리 줄에서 고르는 것과 같은 상태), **2D** / **3D**(★로 만들고 지도 탭을 연다), 그리기 스위치가 있다. 다시 시작한 App의 옛 id는 새 id로 합친다. **앱 찾기**는 알림은 오지만 붙어 있지 않은 App을 보여 준다(rpc `apps/discover`, 안내에 쓸 peer 포트도 알려 준다). ws에 내장 2D/3D 화면이 없으면(`builtin_views`가 빔, 예: multi-control-ws) Apps 플러그인이 **2D 지도** 하나와 **3D 지도** 하나를 등록한다(`host.addSceneView({mode})`) — 로봇마다의 화면은 없다: 지도는 머리 줄에서 대상으로 고른 로봇들을 그린다.
 
 **대상과 기준 (★).** 머리 줄의 고르기(브라우저의 select가 아니라 따로 만든 창)는 붙어 있는 모든 App을 이름순으로 보여 준다(로봇을 가르지 않는다): ☑ 대상 · ★ 기준 · ● 살아 있음 / ○ 사라짐 · `name#id` · rtt · 마지막으로 본 때, 그리고 모두 선택 / 모두 해제. ↑↓ · Space (고르기) · `*` / Enter (★) · Esc. 첫 대상은 페이지가 스스로 고른다: 아무것도 받지 않는 App(router)은 고르지 않고, 다른 App이 있으면 이 뷰어 자신도 고르지 않는다. App이 붙어 있는 동안 대상은 적어도 하나, 기준은 정확히 하나이고, 기준은 늘 대상이다(고르지 않은 줄의 ★을 누르면 함께 골라진다). 고른 것은 주소에 App **이름**으로 남는다(`targets`). **모든 대상**에 가는 명령: teleop(WASD, 버튼 — `host.sendTwist`), 멈춤, 내비게이션 취소, SLAM 시작/멈춤, 지도 불러오기/내리기, 충돌 막기 켜고 끄기(`host.rpcTargets`). **기준에만** 가는 명령: 처음 자세, 목표, 경유점, 경로 미리보기, 지도 저장/지우기/복사, 장치 패널(`host.rpc` / `host.sendBinary`의 기본) — 대상이 여럿이면 "→ robot1(…) 에게만" 알림이 뜬다(`host.noteReferenceOnly`). 오른쪽 패널은 App을 고르는 칸 대신 "→ ★ robot1(…) +1" 한 줄로 시작한다. 지도는 기준을 따라가고, 기준의 이름표에는 ★, 다른 대상에는 굵은 테두리가 붙는다.
 
-![2D 맵: 로봇 표, 바닥 지도, 마커](images/multi-robot-2d.png)
+![2D 지도: 로봇 표, 바닥 지도, 마커](images/multi-robot-2d.png)
 
 | 왼쪽 아래: **로봇 표** | |
 |---|---|
-| 줄 | **대상** 로봇 하나 (머리 줄에서 고르지 않은 로봇은 표에도 없고 그리지도 않는다). 첫 네모 "전체"가 이 화면에서 그 로봇을 통째로 켜고 끈다. ★은 기준. 플러그인이 이름 아래에 메모를 달 수 있다 (`host.setViewRobotExtra` → `{note, tone}`) |
+| 줄 | **대상** 로봇 하나 (머리 줄에서 고르지 않은 로봇은 표에도 없고 그리지도 않는다). 첫 네모 "모두"가 이 화면에서 그 로봇을 통째로 켜고 끈다. ★은 기준. 플러그인이 이름 아래에 메모를 달 수 있다 (`host.setViewRobotExtra` → `{note, tone}`) |
 | 칸 | 로봇마다, 표시마다 네모 하나: TF (+ Axes) · Scan · Points · Model · Plan · Local · Trail · Markers (있는 표시만). 왼쪽의 App마다 스위치와 같은 값이다. 머리글 둘째 줄은 모든 로봇의 한 칸을 통째로 켜고 끈다 (`모두` = 모든 로봇) |
-| 남는 곳 | "전체" 네모(화면마다, 로봇 이름으로)와 칸 모두 주소에 남는다 (`hide.<view>`, `off.<robot>`). 기본은 모든 대상을 그린다 |
+| 남는 곳 | "모두" 네모(화면마다, 로봇 이름으로)와 칸 모두 주소에 남는다 (`hide.<view>`, `off.<robot>`). 기본은 모든 대상을 그린다 |
 
 | 오른쪽 아래: **바닥 지도** | |
 |---|---|
@@ -139,7 +144,7 @@ cmake --build build --target srf_viz_web -j 4
 
 로봇 하나만 보여 주는 화면(카메라 화면 등)은 고른 것이 없으면 첫 App을 쓴다.
 
-![3D 맵](images/multi-robot-3d.png)
+![3D 지도](images/multi-robot-3d.png)
 
 ## 핵심 플러그인
 
@@ -297,13 +302,13 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 | `view(id)` · `views()` · `removeView(id)` | id로 화면 하나(열렸든 닫혔든), 전부, 하나 없애기 |
 | `addOverlay({key, label, color, visible, tool, order, order3d, bounds(), draw2d(ctx, {worldToScreen, screenToWorld, scale, view, width, height}), draw3d(ctx, {project3d, camera, width, height})})` → 없애는 함수 | 2D와 3D 지도 위에 겹쳐 그린다. `key`는 Displays에 스위치를 더한다(`tool`: 지도 위 버튼도). 그리는 함수가 없는 key는 다른 것이 `settings`로 읽는 그냥 스위치다. `order`가 작을수록 먼저 그린다(지도 10, costmap 20, plan 30, scan 40, TF 45, odom 46, 목표 50, 기본 60, 로봇 80). `bounds()` → `{minX, minY, maxX, maxY}`가 `Fit`이 맞추는 범위다 |
 | `captureMapClick(cb)` | 2D 지도의 왼쪽 누르기를 `cb({x, y}, event)`로 받는다. `null`이면 놓는다 |
-| `addMapTool({active(), down(world, e), move(world, e), up(world, e), cancel()})` → 없애는 함수 | `active()`가 true인 동안 2D 지도에서 누르기 - 끌기 - 놓기 (srf-nav 목표 / Initialpose Estimate / 경유점) |
+| `addMapTool({active(), down(world, e), move(world, e), up(world, e), cancel()})` → 없애는 함수 | `active()`가 true인 동안 2D 지도에서 누르기 - 끌기 - 놓기 (srf-nav 목표 / 초기 위치 추정 / 경유점) |
 | `add3dTool({active(), down(pointer, e) → bool, move(pointer, e), up(pointer, e), cancel()})` → 없애는 함수 | 3D 화면에서 누르기 - 끌기 - 놓기: `down`이 true를 준 도구가 끌기를 가져간다(아니면 돌리기 / 옮기기). `pointer` = `{x, y, onPlane(z) → {x, y} \| null, heightAt(x, y) → z \| null}` (srf-nav 3D 목표) |
 | `onTopic(name, cb, {kind, qos, onDemand}?)` → 없애는 함수 | 토픽을 받는다. 마지막 값이 있으면 바로 한 번 부른다. `onDemand`: 이 콜백이 있는 동안만 (큰 latched 토픽) |
 | `urlState` | `get(name)` · `set(name, value)` (`null` = 기본값) · `list` · `setList` · `flag` · `setFlag` · `numbers`: 이 플러그인이 화면에서 고른 것을 주소에 (위 참고). 이름마다 `init`에서 한 번 읽지 않으면 버려진다 |
 | `latest(name)` | 토픽의 마지막 값 |
 | `registerTopic({name, kind, qos, source, subscribe, onDemand})`, `subscribeTopic(name)`, `unsubscribeTopic(name)`, `refreshTopics()` | 게이트웨이의 토픽 다루기 |
-| `receivingText(name, origin?)` | 그 토픽의 큰 메시지가 오는 동안 `로봇에서 40 %` 또는 `화면으로 40 %`, 아니면 `''` |
+| `receivingText(name, origin?)` | 그 토픽의 큰 메시지가 오는 동안 `로봇에서 오는 중: 40%` 또는 `화면으로 오는 중: 40%`, 아니면 `''` |
 | `rpc(method, params, timeoutMs=10000, app?)` → `Promise` | JSON RPC (실패하면 reject). `app` = 기준 로봇 대신 부를 로봇의 표시 `name#id` |
 | `robots()` · `robotLabel(origin)` · `setRobotVisible(origin, on)` · `focusRobot()` / `reference()` · `setFocusRobot(origin)` · `drawingRobot()` | 붙은 로봇들 `{origin, name, id, visible, label}`, 그 이름표 `name#id`, 그리기 스위치, 기준 ★(정하면 대상도 된다), 지금 겹쳐 그리는 로봇(`draw2d` / `draw3d` 안에서) |
 | `targets()` · `isTarget(origin)` · `setTarget(origin, on)` · `selectAllTargets()` · `selectNoTargets()` · `targetsText()` | 머리 줄의 대상들(표시), 고치기(마지막 대상은 뺄 수 없다. "모두 해제"는 ★만 남긴다), "★ robot1(…) +1" 글. 이벤트: `robot-targets`(대상이나 ★이 바뀜), `robot-focus`(★이 바뀜) |
@@ -311,7 +316,7 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 | `addPanel(title, {route, routeNote, allRobots})` | 패널의 명령이 모든 대상에 가면 `route: 'targets'` (Teleop · SLAM · Navigation) — 기본 `'reference'`. `routeNote`는 "→ ★ …" 줄 뒤에 붙는다. `allRobots: true` = 그 줄 없음 |
 | `setRobotLinks(map)` | 대상 고르기의 rtt 칸에 쓸 `Map(origin → {rtt_ms})` (Apps 플러그인이 넣어 준다) |
 | `onTopic(name, cb, {allOrigins: true})` | 기준 로봇만이 아니라 모든 로봇의 것을 `cb(message, origin)`으로 |
-| `addSceneView({mode, title, closable, open})` | 내장 화면이 없는 ws의 하나뿐인 **2D 맵**(`mode: 'map'`) 또는 **3D 맵**(`'3d'`) 탭. 머리 줄의 대상들을 로봇 표와 함께 그린다. 늘 2D · 3D 도구 줄이 있다 |
+| `addSceneView({mode, title, closable, open})` | 내장 화면이 없는 ws의 하나뿐인 **2D 지도**(`mode: 'map'`) 또는 **3D 지도**(`'3d'`) 탭. 머리 줄의 대상들을 로봇 표와 함께 그린다. 늘 2D · 3D 도구 줄이 있다 |
 | `setMapSource(source)` · `mapSource()` · `addSceneControl(element, mode)` · `setViewRobotExtra(fn)` | 로봇 여러 대 화면의 바닥 지도, 오른쪽 아래 상자(`mode` `'3d'` = 대신 3D 화면의 점 크기 줄, 로봇이 없어도 보인다), 로봇 줄마다의 메모와 색 (위 참고) |
 | `onEvent(name, cb)` → 없애는 함수 | RPC를 처리하는 동안의 이벤트를 받는다 |
 | `getParameters(node, names)`, `setParameters(node, params)`, `describeParameters(node, names)` | `params/get` · `params/set` · `params/describe` |

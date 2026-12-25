@@ -7,6 +7,7 @@
 #include "srf_viz/web/viz_web.hpp"
 #include "srf_viz/web/viz_web_cli.hpp"
 #include "srf_viz/web/viz_web_plugins.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 int main(int argc, char** argv) {
   srf_viz::web::VizWebOptions options;
@@ -35,7 +36,7 @@ int main(int argc, char** argv) {
   try {
     (options.config.empty() ? srf_engine::AppConfig() : srf_engine::AppConfig::load(options.config)).add_tool_network(network, options.peer_port != 0, options.security);  // security · key_file · clients · servers · apps
   } catch (const std::exception& exception) {
-    std::fprintf(stderr, "[viz-web] %s\n", exception.what());
+    std::fprintf(stderr, "[viz-web] %s\n", srf_viz::i18n::local_message(exception).c_str());
     return 1;
   }
   network.relay = options.peer_port != 0;  // 다른 앱이 이 viz 를 거쳐 붙을 때만 중계

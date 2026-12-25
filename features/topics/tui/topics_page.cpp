@@ -9,6 +9,7 @@
 #include "srf_viz/core/store.hpp"
 #include "srf_viz/tui/menus/action_item.hpp"
 #include "srf_viz/tui/menus/info_item.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::features {
 
@@ -32,7 +33,7 @@ std::string hz_text(double hz) {
 }  // namespace
 
 TopicsPage::TopicsPage(core::Store& store, core::Bus& bus, core::Robots& robots, std::shared_ptr<core::TopicsModel> model, std::string watch)
-    : Menu("토픽", Place::Main),
+    : Menu(tr("Topics"), Place::Main),
       store_(store),
       bus_(bus),
       model_(std::move(model)),
@@ -72,7 +73,7 @@ void TopicsPage::ask() {
 
 void TopicsPage::add_endpoints(tui::Lines& lines) const {
   if (!endpoints_) {
-    lines.push_back({.text = "발행자 · 구독자를 묻는 중", .figure = core::Flow{}});
+    lines.push_back({.text = tr("Asking for publishers and subscribers…"), .figure = core::Flow{}});
     return;
   }
   const auto add = [&lines](const std::string& title, const std::vector<core::TopicDetail::Endpoint>& endpoints) {
@@ -83,9 +84,9 @@ void TopicsPage::add_endpoints(tui::Lines& lines) const {
       if (!endpoint.stats.empty()) lines.push_back({"    " + endpoint.stats, endpoint.attention ? core::Tone::Warn : core::Tone::Dim});
     }
   };
-  add("발행자", endpoints_->publishers);
-  add("구독자", endpoints_->subscriptions);
-  for (const auto& app : endpoints_->unknown) lines.push_back({"? " + app + " 이 답하지 않았다 — 그 App 의 것은 모른다", core::Tone::Warn});
+  add(tr("Publishers"), endpoints_->publishers);
+  add(tr("Subscribers"), endpoints_->subscriptions);
+  for (const auto& app : endpoints_->unknown) lines.push_back({i18n::text("? no answer from %s: its publishers and subscribers are unknown", app.c_str()), core::Tone::Warn});
 }
 
 void TopicsPage::rebuild() {
@@ -93,7 +94,7 @@ void TopicsPage::rebuild() {
   clear_items();
   const auto& entries = model_->catalog().entries();
   if (entries.empty()) {
-    add<tui::InfoItem>("토픽이 없습니다");
+    add<tui::InfoItem>(tr("No topics"));
     return;
   }
   const std::string watching = model_->watching();
@@ -112,13 +113,13 @@ tui::Lines TopicsPage::center_lines() {
 
 tui::Lines TopicsPage::overview() const {
   const auto& entries = model_->catalog().entries();
-  if (entries.empty()) return {{"토픽이 없습니다 — 로봇에 연결됐는지 확인", core::Tone::Dim}};
-  tui::Lines lines = {{"토픽 " + std::to_string(entries.size()) + "개 — 번호 · Enter 로 고르면 그 토픽 하나만 구독합니다", core::Tone::Accent, true},
+  if (entries.empty()) return {{tr("No topics. Check the connection to the robot."), core::Tone::Dim}};
+  tui::Lines lines = {{i18n::text("Topics: %zu. Choose one by number or Enter to receive only that one", entries.size()), core::Tone::Accent, true},
                       {""}};
   for (const auto& entry : entries) {
     const auto* stats = model_->catalog().stats(entry.name);
     const std::string type = entry.type.empty() ? "?" : entry.type;
-    const std::string note = (entry.remote ? std::string("· 원격 ") : std::string()) + (stats ? "· " + srf_engine::to_string(*stats) : "");
+    const std::string note = (entry.remote ? std::string(std::string("· ") + tr("remote") + " ") : std::string()) + (stats ? "· " + srf_engine::to_string(*stats) : "");
     tui::Line line{.text = std::string(model_->subscribed(entry.name) ? "● " : "○ ") + entry.name, .tone = core::Tone::Dim, .value = type, .note = note};
     if (const auto& trail = model_->trail(entry.name); !trail.empty()) {  // 받는 토픽만 밝게
       line.tone = core::Tone::Normal;
@@ -133,20 +134,20 @@ tui::Lines TopicsPage::overview() const {
 }
 
 tui::Lines TopicsPage::detail(const core::TopicProbe& probe) const {
-  tui::Lines lines = {{probe.name(), core::Tone::Accent, true}, {probe.type().empty() ? "형식 모름" : probe.type(), core::Tone::Dim}, {""}};
+  tui::Lines lines = {{probe.name(), core::Tone::Accent, true}, {probe.type().empty() ? tr("type unknown") : probe.type(), core::Tone::Dim}, {""}};
   if (!probe.error().empty()) {
-    lines.push_back({"구독 실패: " + probe.error(), core::Tone::Error});
+    lines.push_back({std::string(tr("Subscribing failed")) + ": " + probe.error(), core::Tone::Error});
     return lines;
   }
   if (!probe.decodable()) {
-    lines.push_back({"이 형식은 코덱이 없어 받을 수 없습니다 (register_topic_type 으로 등록)", core::Tone::Warn});
+    lines.push_back({tr("No codec for this type, so it cannot be received (add it with register_topic_type)"), core::Tone::Warn});
     return lines;
   }
   add_endpoints(lines);
   lines.push_back({""});
   const auto robots = probe.robots();
   if (robots.empty()) {
-    lines.push_back({.text = "메시지를 기다리는 중", .figure = core::Flow{}});
+    lines.push_back({.text = tr("Waiting for a message"), .figure = core::Flow{}});
     return lines;
   }
   const auto shown = probe.shown_robot();
@@ -160,19 +161,19 @@ tui::Lines TopicsPage::detail(const core::TopicProbe& probe) const {
                      .bold = shown == robot,
                      .figure = core::Wave{trail},
                      .value = hz_text(trail.empty() ? sample->hz : trail.back()),
-                     .note = human_bytes(sample->bytes) + " · " + std::to_string(sample->count) + "개"});
+                     .note = human_bytes(sample->bytes) + " · " + i18n::text("%llu messages", static_cast<unsigned long long>(sample->count))});
   }
   lines.push_back({""});
   if (!probe.has_json()) {
-    lines.push_back({"(이 형식은 JSON 변환이 없습니다 — 빈도 · 크기만)", core::Tone::Dim});
+    lines.push_back({tr("(no JSON for this type: rate and size only)"), core::Tone::Dim});
     return lines;
   }
   if (!shown) {
-    lines.push_back({"보는 로봇 " + robots_.label(robots_.focus()) + " 은 이 토픽을 아직 보내지 않았습니다", core::Tone::Warn});
+    lines.push_back({i18n::text("Nothing on this topic yet from the reference robot %s", robots_.label(robots_.focus()).c_str()), core::Tone::Warn});
     return lines;
   }
   const auto sample = probe.sample_from(*shown);
-  lines.push_back({"― " + robots_.label(*shown) + " 의 마지막 메시지 ―", core::Tone::Dim});
+  lines.push_back({"― " + i18n::text("last message from %s", robots_.label(*shown).c_str()) + " ―", core::Tone::Dim});
   for (auto& row : core::PrettyJson::lines(sample ? sample->json : std::string(), kJsonLines)) lines.push_back({std::move(row)});
   return lines;
 }

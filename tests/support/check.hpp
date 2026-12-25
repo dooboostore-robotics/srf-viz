@@ -46,9 +46,9 @@ inline int run_all(const std::string& filter = {}) {
   return failures();
 }
 
-// 화면 글 "시계 +1.21 s (±10 ms)" 의 값 (없으면 0). 바쁘면 표본이 늦어 몇십 ms 어긋나게 재니, 글이 아니라 값의 범위로 본다
+// 화면 글 "clock +1.21 s (±10 ms)" 의 값 (없으면 0). 바쁘면 표본이 늦어 몇십 ms 어긋나게 재니, 글이 아니라 값의 범위로 본다
 inline double shown_clock(const std::string& text) {
-  const std::string mark = "시계 +";
+  const std::string mark = "clock +";
   const auto at = text.find(mark);
   return at == std::string::npos ? 0.0 : std::strtod(text.c_str() + at + mark.size(), nullptr);
 }

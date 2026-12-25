@@ -4,6 +4,7 @@
 #include <string>
 
 #include "srf_viz/core/map/map_tool.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -13,7 +14,7 @@ class PointTool final : public MapTool {
   PointTool(std::string title, Color color, Callback on_point, bool one_shot = true);
 
   [[nodiscard]] std::string title() const override { return title_; }
-  [[nodiscard]] std::string hints() const override { return "Enter 찍기"; }
+  [[nodiscard]] std::string hints() const override { return tr("Enter set"); }
   bool on_key(const Key& key, MapScene& scene) override;
   bool on_pointer(const PointerEvent& event, MapScene& scene) override;
   void draw(MapPainter& painter, const MapScene& scene) const override;

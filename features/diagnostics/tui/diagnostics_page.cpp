@@ -2,13 +2,14 @@
 
 #include "features/diagnostics/tui/diagnostic_item.hpp"
 #include "srf_viz/tui/menus/info_item.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::features {
 
 using core::DiagnosticsRow;
 
 DiagnosticsPage::DiagnosticsPage(core::DiagnosticsModel& model, tui::Ui& ui)
-    : Menu("진단", Place::Main), model_(model), ui_(ui), changed_(model.changed.connect([this] { dirty_ = true; })) {
+    : Menu(tr("Diagnostics"), Place::Main), model_(model), ui_(ui), changed_(model.changed.connect([this] { dirty_ = true; })) {
   rebuild();
 }
 
@@ -43,7 +44,7 @@ void DiagnosticsPage::rebuild() {
   groups_ = model_.groups(built_at_);
   clear_items();
   if (groups_.empty()) {
-    add<tui::InfoItem>("diagnostics 가 아직 없다");
+    add<tui::InfoItem>(tr("No diagnostics"));
     return;
   }
   const bool headed = groups_.size() > 1 || !groups_.front().robot.empty();  // 로봇이 붙어 있으면 로봇별 머리
@@ -58,16 +59,16 @@ void DiagnosticsPage::rebuild() {
 tui::Lines DiagnosticsPage::center_lines() {
   tui::Lines lines;
   if (groups_.empty()) {
-    lines.push_back({"diagnostics 가 아직 없다", core::Tone::Dim});
-    lines.push_back({"노드는 5 초마다 낸다 · 보는 로봇이 있으면 그 로봇 + 이 App 것만", core::Tone::Dim});
+    lines.push_back({tr("No diagnostics"), core::Tone::Dim});
+    lines.push_back({tr("Nodes publish every 5 s · with a reference robot: only that robot and this app"), core::Tone::Dim});
     return lines;
   }
   for (const auto& group : groups_) {
     if (group.toplevel) {
-      lines.push_back({group.label + ": 전체 " + DiagnosticsRow::level_name(*group.toplevel) + " · " + group.source,
+      lines.push_back({group.label + ": " + tr("Overall") + " " + DiagnosticsRow::level_name(*group.toplevel) + " · " + group.source,
                        DiagnosticsRow::level_tone(*group.toplevel), true});
     } else {
-      lines.push_back({group.label + ": 전체 상태 대기 (diagnostic_aggregator 없음) · " + group.source, core::Tone::Dim});
+      lines.push_back({group.label + ": " + tr("no overall state (no diagnostic_aggregator)") + " · " + group.source, core::Tone::Dim});
     }
     core::Lights lamps;  // 항목마다 하나: 정상은 흰 불, 문제만 색이 튄다 (소식이 끊긴 것은 꺼진 불). 좁아 잘려도 보이게 문제부터
     int bad = 0;
@@ -78,15 +79,15 @@ tui::Lines DiagnosticsPage::center_lines() {
       else lamps.lamps.insert(lamps.lamps.begin() + bad++, tone);
     }
     const std::string count = std::to_string(lamps.lamps.size());
-    lines.push_back({.text = "  항목", .figure = std::move(lamps), .value = count + "개", .note = bad > 0 ? "정상 아님 " + std::to_string(bad) : ""});
+    lines.push_back({.text = std::string("  ") + tr("Items"), .figure = std::move(lamps), .value = count, .note = bad > 0 ? i18n::text("not OK: %d", bad) : ""});
   }
   lines.push_back({""});
   if (const auto* item = dynamic_cast<const DiagnosticItem*>(menu().focused())) {
     for (auto& line : item->detail_lines()) lines.push_back(std::move(line));
     lines.push_back({""});
-    lines.push_back({"Enter = 상세 결과창", core::Tone::Dim});
+    lines.push_back({tr("Enter: details"), core::Tone::Dim});
   } else {
-    lines.push_back({"↑↓ 로 항목을 고르면 여기에 상세", core::Tone::Dim});
+    lines.push_back({tr("Choose an item with ↑↓ to see its details here"), core::Tone::Dim});
   }
   return lines;
 }
