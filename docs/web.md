@@ -106,7 +106,7 @@ The top left of both views shows the robot's pose (`x y z yaw` of `base_link` in
 
 ### The address holds what you see
 
-Every view choice is in the query (`artifacts/web/src/utils/url_state.ts`, plugins: `host.urlState`), so a reload or the same link in another browser shows the same screen. Only what differs from the default is written. A choice of several repeats its name: `targets=pak&targets=pa23`. A link with any query is taken as it is: what it does not say is the default. The bare address opens what this browser showed last (one `localStorage` entry, `srf.view`). `replaceState` is used, so Back still leaves the page.
+Every view choice is in the query (`artifacts/web/src/utils/url_state.ts`, plugins: `host.urlState`), so a reload or the same link in another browser shows the same screen. Only what differs from the default is written. A choice of several repeats its name: `targets=pak&targets=pa23`. A link with any query is taken as it is: what it does not say is the default. The bare address opens what this browser showed last (one `localStorage` entry, `srf.view`). The router of SWC reads and writes the address, always with `replace`, so Back still leaves the page.
 
 | Name | What it holds |
 |---|---|

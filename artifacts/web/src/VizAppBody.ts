@@ -1,5 +1,6 @@
 import { elementDefine, SwcAppMixin, type SwcAppInterface } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED, type Lang, persistLang, resolveInitialLang } from './utils/lang.ts';
+import { urlState } from './utils/url_state.ts';
 
 export const vizAppBodyTagName = 'swc-app-viz-body';
 
@@ -14,8 +15,11 @@ export const defineVizAppBody = async (w: Window) => {
     override onConnected(): void {}
     override onDisconnected(): void {}
 
-    // connect() is done: tell the language once, elements that come later get it too
-    override onSwcAppConnected(): void { this.applyLang(resolveInitialLang(w)); }
+    // connect() is done, there is a router: what the address says, then the language once, elements that come later get it too
+    override onSwcAppConnected(): void {
+      urlState.connect(this.router!);
+      this.applyLang(resolveInitialLang(w));
+    }
 
     changeLang(lang: Lang): void {
       persistLang(w, lang);

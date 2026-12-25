@@ -2,7 +2,14 @@
 import assert from 'node:assert/strict';
 import { UrlState } from '../artifacts/web/src/utils/url_state.ts';
 
-const open = (search, last = '') => { const page = { search, stored: () => last, write(query) { page.query = query; } }; return [new UrlState(page), page]; };
+// 라우터 대신: 받은 주소와 마지막에 쓴 주소
+const open = (search, last = '') => {
+  const page = { getSearchParams: () => new URLSearchParams(search), getPathName: () => '/', replace(address) { page.query = address.replace(/^\/\??/, ''); } };
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => last, setItem() {} } });
+  const state = new UrlState();
+  state.connect(page);
+  return [state, page];
+};
 
 const [state, page] = open('?view=3d&fill.pak=0.3&token=abc&PIN=123456&junk=1');
 assert.deepEqual([state.get('view'), state.get('fill.pak'), state.get('follow')], ['3d', '0.3', null]);
@@ -33,6 +40,13 @@ assert.deepEqual([again.list('topicsoff'), again.list('displays'), again.get('fi
 
 // 주소에 하나라도 있으면 그 주소만, 없으면 마지막 것
 assert.deepEqual([open('', 'view=map&follow=0')[0].get('follow'), open('?', 'view=map')[0].get('view'), open('?view=3d', 'follow=0')[0].get('follow')], ['0', 'map', null]);
+
+// 앱 이름은 남이 준 글: 주소를 깨지 않는다
+const [odd, oddPage] = open('?view=3d');
+odd.set('fill.a&view=map#', '1');
+odd.start();
+odd.flush();
+assert.deepEqual([open('?' + oddPage.query)[0].get('fill.a&view=map#'), new URLSearchParams(oddPage.query).getAll('view')], ['1', []]);
 
 // 못 쓰는 값
 const [bad] = open('?cam3=1,x&cam2=60,1.5,-2&empty=1,,2&topicsoff=&topicsoff=ok');

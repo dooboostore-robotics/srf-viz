@@ -1,8 +1,10 @@
 import { decodeMesh, drawParts } from '../../draw/mesh3d.ts';
 import { drawPoints } from '../../draw/points3d.ts';
 import { urlState } from '../../utils/url_state.ts';
-import { language, languageProblem, tr } from '../../utils/i18n.ts';
 import { parseStl, shapeTriangles, visualColor } from '../../draw/urdf_mesh.ts';
+
+// 위의 import 는 앱을 켜기 전에 불린다. i18n 은 주소의 언어를 읽으니 라우터가 생긴 지금 부른다
+const { language, languageProblem, tr } = await import('../../utils/i18n.ts');
 
 const $ = (id) => document.getElementById(id);
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));

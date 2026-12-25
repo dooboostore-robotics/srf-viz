@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 globalThis.window = globalThis;
-// 브라우저 대신: 주소
 globalThis.location = { search: '?view=3d', pathname: '/' };
-globalThis.history = { replaceState: (_, __, address) => { location.search = address.slice(1); } };
+// 라우터 대신: 주소
+const router = { getSearchParams: () => new URLSearchParams(location.search), getPathName: () => '/', replace: (address) => { location.search = address.slice(1); } };
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US' } });
 globalThis.fetch = async (path) => ({ json: async () => JSON.parse(readFileSync(new URL('..' + path, import.meta.url))) });
-const { tr } = await import('../artifacts/web/src/utils/i18n.ts');
 const { persistLang, pickLang, resolveInitialLang } = await import('../artifacts/web/src/utils/lang.ts');
 const { urlState } = await import('../artifacts/web/src/utils/url_state.ts');
+urlState.connect(router);
+const { tr } = await import('../artifacts/web/src/utils/i18n.ts');
 
 assert.deepEqual(['ko', 'en', '', 'fr', 'toString'].map((chosen) => pickLang(chosen, 'ko-KR')), ['ko', 'en', 'ko', 'ko', 'ko']);
 assert.equal(pickLang('', 'fr-FR'), 'en');

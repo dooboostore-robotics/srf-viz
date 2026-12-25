@@ -106,7 +106,7 @@ cmake --build build --target srf_viz_web -j 4
 
 ### 주소에 보이는 것이 담긴다
 
-화면에서 고른 것은 모두 query에 있다(`artifacts/web/src/utils/url_state.ts`, 플러그인은 `host.urlState`). 그래서 새로 고치거나 같은 링크를 다른 브라우저에서 열어도 같은 화면이 나온다. 기본값과 다른 것만 적는다. 여러 개를 고른 것은 이름을 되풀이한다: `targets=pak&targets=pa23`. query가 하나라도 있는 링크는 그대로 받아들인다: 적혀 있지 않은 것은 기본값이다. query 없는 주소는 이 브라우저가 마지막에 보던 것을 연다(`localStorage` 항목 하나, `srf.view`). `replaceState`를 쓰므로 뒤로 가기는 여전히 페이지를 떠난다.
+화면에서 고른 것은 모두 query에 있다(`artifacts/web/src/utils/url_state.ts`, 플러그인은 `host.urlState`). 그래서 새로 고치거나 같은 링크를 다른 브라우저에서 열어도 같은 화면이 나온다. 기본값과 다른 것만 적는다. 여러 개를 고른 것은 이름을 되풀이한다: `targets=pak&targets=pa23`. query가 하나라도 있는 링크는 그대로 받아들인다: 적혀 있지 않은 것은 기본값이다. query 없는 주소는 이 브라우저가 마지막에 보던 것을 연다(`localStorage` 항목 하나, `srf.view`). 주소는 SWC의 라우터가 읽고 쓴다. 늘 `replace`이므로 뒤로 가기는 여전히 페이지를 떠난다.
 
 | 이름 | 담는 것 |
 |---|---|
