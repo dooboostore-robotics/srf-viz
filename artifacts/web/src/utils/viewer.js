@@ -330,7 +330,7 @@ function renderViewRobots() {
     if (extra?.note) {  // 이 로봇이 지금 보는 지도 (srf-map)
       const note = document.createElement('div');
       note.className = `view-robot-note ${extra.tone || ''}`;
-      note.textContent = extra.note;
+      say(note, extra.note);
       nameCell.append(note);
     }
     for (const column of columns) {
