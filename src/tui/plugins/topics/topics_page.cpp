@@ -32,12 +32,12 @@ std::string hz_text(double hz) {
 }
 }  // namespace
 
-TopicsPage::TopicsPage(core::Store& store, core::Bus& bus, core::Robots& robots, std::shared_ptr<core::TopicsModel> model, std::string watch)
+TopicsPage::TopicsPage(core::Store& store, core::Bus& bus, core::Robots& apps, std::shared_ptr<core::TopicsModel> model, std::string watch)
     : Menu(i18n::tr_later("srf-viz.common.topics"), Place::Main),
       store_(store),
       bus_(bus),
       model_(std::move(model)),
-      robots_(robots),
+      apps_(apps),
       pending_watch_(std::move(watch)),
       catalog_changed_(model_->catalog().changed.connect([this] { dirty_ = true; })) {
   rebuild();
@@ -145,24 +145,24 @@ tui::Lines TopicsPage::detail(const core::TopicProbe& probe) const {
   }
   add_endpoints(lines);
   lines.push_back({""});
-  const auto robots = probe.robots();
-  if (robots.empty()) {
+  const auto apps = probe.robots();
+  if (apps.empty()) {
     lines.push_back({.text = tr("srf-viz.topics.waiting_for_a_message"), .figure = core::Flow{}});
     return lines;
   }
-  const auto shown = probe.shown_robot();
-  for (const auto& robot : robots) {
-    const auto sample = probe.sample_from(robot);
+  const auto shown = probe.shown_app();
+  for (const auto& app : apps) {
+    const auto sample = probe.sample_from(app);
     if (!sample) continue;
     const bool fresh = sample->age && *sample->age < kFreshSec;
-    const auto& trail = model_->trail(probe.name(), robot);
-    lines.push_back({.text = std::string(shown == robot ? "● " : "○ ") + robots_.label(robot),
+    const auto& trail = model_->trail(probe.name(), app);
+    lines.push_back({.text = std::string(shown == app ? "● " : "○ ") + apps_.label(app),
                      .tone = fresh ? core::Tone::Normal : core::Tone::Dim,
-                     .bold = shown == robot,
+                     .bold = shown == app,
                      .figure = core::Wave{trail},
                      .value = hz_text(trail.empty() ? sample->hz : trail.back()),
                      .note = human_bytes(sample->bytes) + " · " + i18n::text("srf-viz.topics.messages", static_cast<unsigned long long>(sample->count))});
-    if (shown == robot) core::graph_lines(lines, trail, fresh ? core::Tone::Good : core::Tone::Dim);
+    if (shown == app) core::graph_lines(lines, trail, fresh ? core::Tone::Good : core::Tone::Dim);
   }
   lines.push_back({""});
   if (!probe.has_json()) {
@@ -170,11 +170,11 @@ tui::Lines TopicsPage::detail(const core::TopicProbe& probe) const {
     return lines;
   }
   if (!shown) {
-    lines.push_back({i18n::text("srf-viz.topics.nothing_on_this_topic_yet", robots_.label(robots_.focus()).c_str()), core::Tone::Warn});
+    lines.push_back({i18n::text("srf-viz.topics.nothing_on_this_topic_yet", apps_.label(apps_.focus()).c_str()), core::Tone::Warn});
     return lines;
   }
   const auto sample = probe.sample_from(*shown);
-  lines.push_back({"― " + i18n::text("srf-viz.topics.last_message_from", robots_.label(*shown).c_str()) + " ―", core::Tone::Dim});
+  lines.push_back({"― " + i18n::text("srf-viz.topics.last_message_from", apps_.label(*shown).c_str()) + " ―", core::Tone::Dim});
   for (auto& row : core::PrettyJson::lines(sample ? sample->json : std::string(), kJsonLines)) lines.push_back({std::move(row)});
   return lines;
 }

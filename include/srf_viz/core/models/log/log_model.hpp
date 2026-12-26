@@ -49,7 +49,7 @@ class LogModel {
  private:
   void flush();
 
-  Robots& robots_;
+  Robots& apps_;
   LogBuffer buffer_;
   LogFilter filter_;
   std::map<std::string, Tally> unseen_;

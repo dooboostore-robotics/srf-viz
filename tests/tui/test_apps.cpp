@@ -47,15 +47,15 @@ TEST(tui_apps_lists_apps_cards_and_detail_with_overlap) {
   CHECK(drive.shows("Main › Apps"));
   CHECK(drive.shows("Nothing on srf/apps yet"));
 
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
-  auto s1 = robot.create_service<msgs::Empty, msgs::String>(std::string("srf/apps/") + kPak, [](const msgs::Empty&) {
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
+  auto s1 = other.create_service<msgs::Empty, msgs::String>(std::string("srf/apps/") + kPak, [](const msgs::Empty&) {
     return msgs::String{R"({"app":"pak","publishes":["cmd_vel","odom"],"subscribes":["scan"],"services":["map_save"]})"};
   });
-  auto s2 = robot.create_service<msgs::Empty, msgs::String>(std::string("srf/apps/") + kPa23, [](const msgs::Empty&) {
+  auto s2 = other.create_service<msgs::Empty, msgs::String>(std::string("srf/apps/") + kPa23, [](const msgs::Empty&) {
     return msgs::String{R"({"app":"pa23","publishes":["cmd_vel"],"subscribes":[],"services":[]})"};
   });
-  robot.publish("srf/apps", msgs::String{report("pak", kPak, "pa23", kPa23, "out", 12.0)});
-  robot.publish("srf/apps", msgs::String{report("pa23", kPa23, "pak", kPak, "in", 150.0)});
+  other.publish("srf/apps", msgs::String{report("pak", kPak, "pa23", kPa23, "out", 12.0)});
+  other.publish("srf/apps", msgs::String{report("pa23", kPa23, "pak", kPak, "in", 150.0)});
   CHECK(wait_shows(drive, "Apps: 2 · targets: ★ "));  // srf/apps 로 알린 App 도 대상이 된다 (구분 없음 — 첫 App 이 ★)
   CHECK(drive.shows("1) ● pa23#bbbbbb · just now"));
   CHECK(drive.shows("● pak#aaaaaa · just now"));  // 왼쪽 칸 Apps 묶음
@@ -86,16 +86,16 @@ TEST(tui_apps_lists_apps_cards_and_detail_with_overlap) {
   CHECK(!drive.shows("App · pak#aaaaaa"));
 }
 
-TEST(tui_apps_robot_target_from_select) {
+TEST(tui_apps_app_target_from_select) {
   srf_engine::Context context;
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::AppsTuiPlugin>());
   tui::TuiDriver drive(app, 130, 34);
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
   app.robots().seen("pak");
   app.robots().seen("pa23");
-  robot.publish("srf/apps", msgs::String{report("pak", kPak, "pa23", kPa23, "out", 12.0)});
-  robot.publish("srf/apps", msgs::String{report("pa23", kPa23, "pak", kPak, "in", 15.0)});
+  other.publish("srf/apps", msgs::String{report("pak", kPak, "pa23", kPa23, "out", 12.0)});
+  other.publish("srf/apps", msgs::String{report("pa23", kPa23, "pak", kPak, "in", 15.0)});
   CHECK(wait_shows(drive, "Targets ★ pak#aaaaaa"));  // 머리 줄: 처음 들은 App = 대상 + ★
   drive.press("a");  // a = Apps 탭
   CHECK(drive.shows("Main › Apps"));
@@ -134,7 +134,7 @@ TEST(tui_apps_warns_about_a_clock_that_is_off) {
   options.network.host.clear();
   options.network.servers = {"127.0.0.1:" + std::to_string(context.peer_network()->port())};
   options.time_source = std::make_shared<ShiftedTime>();
-  srf_engine::Context robot(options);
+  srf_engine::Context other(options);
   CHECK(wait_shows(drive, "● pak#"));  // 먼저 목록에 온 뒤에 연다: 알림은 고른 App 의 것이고, 처음 고른 줄은 맨 위다
   drive.press("a");
   bool warned = false;

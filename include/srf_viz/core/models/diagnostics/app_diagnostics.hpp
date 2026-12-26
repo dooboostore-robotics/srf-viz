@@ -11,7 +11,7 @@
 
 namespace srf_viz::core {
 
-class RobotDiagnostics {
+class AppDiagnostics {
  public:
   using Clock = std::chrono::steady_clock;
   static constexpr std::chrono::seconds kToplevelFresh{5};
@@ -25,8 +25,8 @@ class RobotDiagnostics {
 
   // 지금 쓰는 방식
   [[nodiscard]] const DiagnosticsSource& source(Clock::time_point now) const;
-  [[nodiscard]] std::vector<DiagnosticsRow> rows(const std::string& robot, Clock::time_point now) const {
-    return source(now).rows(robot, now);
+  [[nodiscard]] std::vector<DiagnosticsRow> rows(const std::string& app, Clock::time_point now) const {
+    return source(now).rows(app, now);
   }
   // 신선한 전체 상태 레벨 (없으면 nullopt)
   [[nodiscard]] std::optional<int> toplevel(Clock::time_point now) const;

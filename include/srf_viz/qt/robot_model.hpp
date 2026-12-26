@@ -65,7 +65,7 @@ class RobotModel {
 
   VizModel& model_;
   std::shared_ptr<const srf_engine::msgs::String> description_;
-  std::optional<srf_engine::UrdfRobot> robot_;
+  std::optional<srf_engine::UrdfRobot> app_;
   std::map<std::string, Shape> meshes_;                                               // 파일 · 배율 (도형은 종류 · 크기) → 모양
   std::map<std::string, std::string> errors_;                                         // 못 읽은 파일 → 까닭
   struct TopImage {

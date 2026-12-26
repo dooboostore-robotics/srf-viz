@@ -28,8 +28,8 @@ class LogFilter {
 
   [[nodiscard]] Level level() const { return level_; }
   void set_level(Level level) { level_ = level; }
-  // robot: 이 로봇이 보낸 줄만 ("" = 모든 로봇)
-  [[nodiscard]] bool accepts(const LogEntry& entry, const std::string& robot) const;
+  // app: 이 App 이 보낸 줄만 ("" = 모든 App)
+  [[nodiscard]] bool accepts(const LogEntry& entry, const std::string& app) const;
 
  private:
   Level level_ = Level::All;

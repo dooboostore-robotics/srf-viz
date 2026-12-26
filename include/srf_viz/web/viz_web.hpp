@@ -105,7 +105,7 @@ class VizWeb final : private VizWebHost {
   mutable std::mutex topics_mutex_;
   std::map<std::string, TopicEntry> topics_;
   std::atomic<bool> stop_{false};
-  std::atomic<bool> robot_connected_{false};
+  std::atomic<bool> app_connected_{false};
   bool initialized_ = false;
 };
 

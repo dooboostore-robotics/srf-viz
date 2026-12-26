@@ -25,7 +25,7 @@ class AppsPage final : public tui::Menu {
   using Clock = std::chrono::steady_clock;
   static constexpr std::chrono::seconds kRefresh{1};
 
-  AppsPage(core::AppsModel& model, core::Robots& robots, tui::Window& window, core::UiPort& ui);
+  AppsPage(core::AppsModel& model, core::Robots& apps, tui::Window& window, core::UiPort& ui);
   [[nodiscard]] tui::Lines center_lines() override;
   void tick() override;
 
@@ -35,7 +35,7 @@ class AppsPage final : public tui::Menu {
   [[nodiscard]] std::string focused_id();
 
   core::AppsModel& model_;
-  core::Robots& robots_;
+  core::Robots& apps_;
   tui::Window& window_;
   core::UiPort& ui_;
   std::size_t count_ = 0;
@@ -43,7 +43,7 @@ class AppsPage final : public tui::Menu {
   bool dirty_ = true;
   Clock::time_point built_at_{};
   core::Connection changed_;
-  core::Connection robots_changed_;  // 대상 표시
+  core::Connection apps_changed_;  // 대상 표시
   bool finding_ = false;
   std::vector<std::string> found_;  // 로봇 찾기: 찾았는데 안 들리는 App 줄
   core::Lifetime lifetime_;

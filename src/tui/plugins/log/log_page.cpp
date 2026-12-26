@@ -26,8 +26,8 @@ const char* level_name(int level) {
 }
 }  // namespace
 
-LogPage::LogPage(core::LogModel& model, core::Robots& robots)
-    : Page(i18n::tr_later("srf-viz.log.log")), model_(model), robots_(robots), view_([this] { return lines(); }) {
+LogPage::LogPage(core::LogModel& model, core::Robots& apps)
+    : Page(i18n::tr_later("srf-viz.log.log")), model_(model), apps_(apps), view_([this] { return lines(); }) {
   for (const auto& choice : core::LogFilter::choices()) {
     const auto level = choice.level;
     add<tui::ActionItem>(choice.key, [this, level, label = choice.label] { return std::string(model_.filter().level() == level ? "● " : "○ ") + tr(label); },
@@ -36,8 +36,8 @@ LogPage::LogPage(core::LogModel& model, core::Robots& robots)
 }
 
 std::string LogPage::title() const {
-  const std::string focus = robots_.focus();
-  return std::string(tr("srf-viz.log.log")) + " (" + std::string(core::LogFilter::label(model_.filter().level())) + " · " + (focus.empty() ? tr("srf-viz.log.all_robots") : robots_.label(focus)) + ")";
+  const std::string focus = apps_.focus();
+  return std::string(tr("srf-viz.log.log")) + " (" + std::string(core::LogFilter::label(model_.filter().level())) + " · " + (focus.empty() ? tr("srf-viz.log.all_robots") : apps_.label(focus)) + ")";
 }
 
 void LogPage::on_enter() { model_.mark_seen(); }
@@ -55,7 +55,7 @@ tui::Lines LogPage::lines() const {
     const auto& log = entry->log;
     char head[48];
     std::snprintf(head, sizeof(head), "%.3f %-5s ", log.stamp, level_name(log.level));
-    std::string row = std::string(head) + "[" + robots_.label(entry->origin) + "] " + log.name + ": " + log.msg;
+    std::string row = std::string(head) + "[" + apps_.label(entry->origin) + "] " + log.name + ": " + log.msg;
     if (!log.file.empty()) row += "  " + std::filesystem::path(log.file).filename().string() + ":" + std::to_string(log.line);
     out.push_back({std::move(row), level_tone(log.level)});
   }

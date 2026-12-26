@@ -54,7 +54,7 @@ bool parse_viz_web_options(int argc, char** argv, VizWebOptions& options, bool& 
     options.secret_key = srf_engine::net::key_argument(args);
     options.security = srf_engine::net::security_argument(args);
     options.server_key = args.get("--server-key", options.server_key);
-    if (const auto robot = args.value("--server")) parse_server(*robot, options);
+    if (const auto app = args.value("--server")) parse_server(*app, options);
     const int port = args.get("--port", static_cast<int>(options.port));
     if (port <= 0 || port > 65535) {
       error = i18n::text("srf-viz.viz_web_cli.port_takes_a_port_1", port);

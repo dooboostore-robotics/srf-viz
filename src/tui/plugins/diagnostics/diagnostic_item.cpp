@@ -34,7 +34,7 @@ tui::Lines DiagnosticItem::detail_lines() const {
                       {i18n::text("srf-viz.diagnostic_item.state", DiagnosticsRow::level_name(row_.level)), tone, true},
                       {i18n::text("srf-viz.diagnostic_item.message", row_.message.empty() ? "-" : row_.message.c_str())},
                       {"hardware_id: " + (row_.hardware_id.empty() ? std::string("-") : row_.hardware_id), core::Tone::Dim},
-                      {std::string(tr("srf-viz.common.robot")) + ": " + robot_label_, core::Tone::Dim},
+                      {std::string(tr("srf-viz.common.robot")) + ": " + app_label_, core::Tone::Dim},
                       {""}};
   if (row_.values.empty()) lines.push_back({tr("srf-viz.diagnostic_item.no_values"), core::Tone::Dim});
   for (const auto& kv : row_.values) lines.push_back({kv.key + " = " + kv.value});

@@ -21,7 +21,7 @@ const viewerPageFactory = (w: Window) => {
           <aside id="left">
             <section class="panel" hidden>
               <h2>${t('srf-viz.common.app_topics')}</h2>
-              <div id="robot-panels"></div>
+              <div id="app-panels"></div>
             </section>
             <section id="topics-section" class="panel grow">
               <h2>${t('srf-viz.common.topics')}</h2>
@@ -33,7 +33,7 @@ const viewerPageFactory = (w: Window) => {
               <srf-view-tabs id="view-tabs"></srf-view-tabs>
               <srf-view-tools id="view-tools"></srf-view-tools>
               <div id="view-body">
-                <div id="view-robots" hidden></div>
+                <div id="view-apps" hidden></div>
                 <div id="view-map" hidden></div>
                 <div id="view-panels"></div>
                 <button id="mesh-note" type="button" hidden></button>

@@ -21,17 +21,17 @@ namespace srf_viz::features {
 // 한 줄 글 (오른쪽 목록 · 왼쪽 Apps 칸이 같은 꼴)
 [[nodiscard]] std::string app_row(const core::AppCard& card, bool target);
 // Enter 한 App: 고르기 창
-void open_app(const core::AppCard& card, core::Robots& robots, tui::Window& window, core::UiPort& ui);
+void open_app(const core::AppCard& card, core::Robots& apps, tui::Window& window, core::UiPort& ui);
 
 class AppItem final : public tui::MenuItem {
  public:
   // target = 이 App 이 명령 대상이다 (헤더 대상)
-  AppItem(std::string key, core::AppCard card, bool target, core::Robots& robots, tui::Window& window, core::UiPort& ui)
-      : MenuItem(std::move(key)), card_(std::move(card)), target_(target), robots_(robots), window_(window), ui_(ui) {}
+  AppItem(std::string key, core::AppCard card, bool target, core::Robots& apps, tui::Window& window, core::UiPort& ui)
+      : MenuItem(std::move(key)), card_(std::move(card)), target_(target), apps_(apps), window_(window), ui_(ui) {}
 
   [[nodiscard]] std::string label() const override { return app_row(card_, target_); }
   [[nodiscard]] bool opens_page() const override { return true; }
-  void activate() override { open_app(card_, robots_, window_, ui_); }
+  void activate() override { open_app(card_, apps_, window_, ui_); }
   // 안 들리는 App 은 흐리게
   [[nodiscard]] ftxui::Element render(const tui::RenderContext& context) override;
 
@@ -41,7 +41,7 @@ class AppItem final : public tui::MenuItem {
  private:
   core::AppCard card_;
   bool target_;
-  core::Robots& robots_;
+  core::Robots& apps_;
   tui::Window& window_;
   core::UiPort& ui_;
 };

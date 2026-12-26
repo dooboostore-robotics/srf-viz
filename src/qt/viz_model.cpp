@@ -589,7 +589,7 @@ void VizModel::set_focus_robot(const std::string& name) {
     focus_ = name;
     const auto found = origins_.find(name);
     if (name.empty()) {
-      reset_robot_values();
+      reset_app_values();
     } else {  // 그 로봇이 낸 마지막 값으로 되살린다 (아직 아무것도 안 냈으면 빈다)
       for (const auto& restore : restorers_) restore(found == origins_.end() ? nullptr : &found->second);
       if (found != origins_.end()) {
@@ -610,16 +610,16 @@ void VizModel::set_focus_robot(const std::string& name) {
       name.empty() ? srf_engine::net::AppFilter{} : srf_engine::net::app_named(name);
 }
 
-void VizModel::reset_robot_values() {
+void VizModel::reset_app_values() {
   scan_.reset(), imu_.reset(), odom_.reset(), filtered_.reset(), map_.reset(), global_costmap_.reset();
   local_costmap_.reset(), global_costmap_voxels_.reset(), local_costmap_voxels_.reset(), plan_.reset();
   local_plan_.reset(), robot_description_.reset();
 }
 
-void VizModel::clear_robot_data() {
+void VizModel::clear_app_data() {
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    reset_robot_values();
+    reset_app_values();
     origins_.clear();
   }
   buffer_.clear();
@@ -646,12 +646,12 @@ std::optional<srf_engine::msgs::Transform> chain(const std::map<std::string, srf
 }
 }  // namespace
 
-std::vector<VizModel::RobotSnapshot> VizModel::robot_snapshots() const {
+std::vector<VizModel::AppSnapshot> VizModel::app_snapshots() const {
   std::lock_guard<std::mutex> lock(mutex_);
-  std::vector<RobotSnapshot> snapshots;
+  std::vector<AppSnapshot> snapshots;
   for (const auto& [name, data] : origins_) {
     if (!targets_.empty() && targets_.count(name) == 0) continue;  // 헤더에서 고른 대상만 그린다
-    RobotSnapshot snapshot;
+    AppSnapshot snapshot;
     snapshot.name = name;
     const auto latest = [&data = data](const std::string& topic) {
       const auto found = data.latest.find(topic);
@@ -690,7 +690,7 @@ std::string VizModel::app_label(const std::string& name) const {
   return srf_viz::core::app_label(name, found == ids_.end() ? std::string() : found->second);
 }
 
-std::vector<VizModel::RobotRow> VizModel::robot_rows() const {
+std::vector<VizModel::AppRow> VizModel::robot_rows() const {
   const auto connected = robots();
   const double now = monotonic_now();
   std::lock_guard<std::mutex> lock(mutex_);
@@ -700,10 +700,10 @@ std::vector<VizModel::RobotRow> VizModel::robot_rows() const {
     (void)at;
     names.insert(name);
   }
-  std::vector<RobotRow> rows;
+  std::vector<AppRow> rows;
   for (const auto& name : names) {
     const auto seen = seen_.find(name);
-    rows.push_back(RobotRow{name, seen != seen_.end() && now - seen->second < 5.0,
+    rows.push_back(AppRow{name, seen != seen_.end() && now - seen->second < 5.0,
                             std::binary_search(connected.begin(), connected.end(), name)});
   }
   return rows;
@@ -795,7 +795,7 @@ bool VizModel::ensure_targets() {
     // 대상이 없거나 받는 것 없는 App (router) 뿐이면: 받는 App 중 첫째 (그런 App 이 없으면 아무 App — 대상이 비면 명령이 모두에게 간다)
     const auto silent = [this](const std::string& name) { return silent_.count(name) != 0; };
     if (std::all_of(targets_.begin(), targets_.end(), silent)) {
-      const auto next = std::find_if(rows.begin(), rows.end(), [&](const RobotRow& row) { return !silent(row.name); });
+      const auto next = std::find_if(rows.begin(), rows.end(), [&](const AppRow& row) { return !silent(row.name); });
       if (next != rows.end()) targets_ = {next->name}, changed = true;
       else if (targets_.empty()) targets_.insert(rows.front().name), changed = true;
     }
@@ -808,18 +808,18 @@ bool VizModel::ensure_targets() {
   return changed;
 }
 
-void VizModel::set_robot_rtt(const std::string& name, double ms) {
+void VizModel::set_app_rtt(const std::string& name, double ms) {
   std::lock_guard<std::mutex> lock(mutex_);
   rtt_[name] = ms;
 }
 
-double VizModel::robot_rtt(const std::string& name) const {
+double VizModel::app_rtt(const std::string& name) const {
   std::lock_guard<std::mutex> lock(mutex_);
   const auto found = rtt_.find(name);
   return found == rtt_.end() ? -1.0 : found->second;
 }
 
-double VizModel::robot_age(const std::string& name) const {
+double VizModel::app_age(const std::string& name) const {
   std::lock_guard<std::mutex> lock(mutex_);
   const auto found = seen_.find(name);
   return found == seen_.end() ? -1.0 : monotonic_now() - found->second;

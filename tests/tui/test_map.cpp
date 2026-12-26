@@ -15,9 +15,9 @@
 using namespace srf_viz;
 using namespace std::chrono_literals;
 
-TEST(tui_map_page_draws_map_robot_and_toggles_layers) {
+TEST(tui_map_page_draws_map_app_and_toggles_layers) {
   srf_engine::Context context;
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::MapTuiPlugin>());
   tui::TuiDriver drive(app, 110, 34);
@@ -29,7 +29,7 @@ TEST(tui_map_page_draws_map_robot_and_toggles_layers) {
   grid.info.origin.orientation.w = 1.0;
   grid.data.assign(1800, 0);
   for (int x = 0; x < 60; ++x) grid.data[static_cast<std::size_t>(15 * 60 + x)] = 100;
-  robot.publish("map", grid, srf_engine::QOS_LATCHED);
+  other.publish("map", grid, srf_engine::QOS_LATCHED);
   srf_engine::msgs::TFMessage tf;
   srf_engine::msgs::TransformStamped t;
   t.header.frame_id = "map";
@@ -39,7 +39,7 @@ TEST(tui_map_page_draws_map_robot_and_toggles_layers) {
   t.transform.rotation.w = 1.0;
   tf.transforms.push_back(t);
   for (int i = 0; i < 100 && !app.frames().pose("base_footprint"); ++i) {
-    robot.publish(srf_tf::TF_TOPIC_NAME, tf, srf_engine::QOS_TF);
+    other.publish(srf_tf::TF_TOPIC_NAME, tf, srf_engine::QOS_TF);
     std::this_thread::sleep_for(10ms);
   }
   CHECK(app.frames().pose("base_footprint").has_value());

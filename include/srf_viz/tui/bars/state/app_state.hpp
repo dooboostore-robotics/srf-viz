@@ -11,9 +11,9 @@ class Robots;
 
 namespace srf_viz::tui {
 
-class RobotState final : public State {
+class AppState final : public State {
  public:
-  RobotState(core::Robots& robots, std::function<void()> on_activate) : robots_(robots), activate_(std::move(on_activate)) {}
+  AppState(core::Robots& apps, std::function<void()> on_activate) : apps_(apps), activate_(std::move(on_activate)) {}
   [[nodiscard]] std::string text() const override;
   [[nodiscard]] core::Tone tone() const override;
   [[nodiscard]] bool focusable() const override;
@@ -22,7 +22,7 @@ class RobotState final : public State {
   }
 
  private:
-  core::Robots& robots_;
+  core::Robots& apps_;
   std::function<void()> activate_;
 };
 

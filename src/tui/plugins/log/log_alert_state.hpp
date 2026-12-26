@@ -15,8 +15,8 @@ namespace srf_viz::features {
 
 class LogAlertState final : public tui::State {
  public:
-  LogAlertState(const core::LogModel& model, const core::Robots& robots, std::function<void()> open_log)
-      : model_(model), robots_(robots), open_log_(std::move(open_log)) {}
+  LogAlertState(const core::LogModel& model, const core::Robots& apps, std::function<void()> open_log)
+      : model_(model), apps_(apps), open_log_(std::move(open_log)) {}
   [[nodiscard]] std::string text() const override;
   [[nodiscard]] core::Tone tone() const override;
   [[nodiscard]] bool focusable() const override { return static_cast<bool>(open_log_); }
@@ -26,7 +26,7 @@ class LogAlertState final : public tui::State {
 
  private:
   const core::LogModel& model_;
-  const core::Robots& robots_;
+  const core::Robots& apps_;
   std::function<void()> open_log_;
 };
 

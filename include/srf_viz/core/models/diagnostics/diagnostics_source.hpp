@@ -15,7 +15,7 @@ class DiagnosticsSource {
   virtual ~DiagnosticsSource() = default;
   // 지금 쓸 만한 값이 있나
   [[nodiscard]] virtual bool fresh(Clock::time_point now) const = 0;
-  [[nodiscard]] virtual std::vector<DiagnosticsRow> rows(const std::string& robot, Clock::time_point now) const = 0;
+  [[nodiscard]] virtual std::vector<DiagnosticsRow> rows(const std::string& app, Clock::time_point now) const = 0;
   // "agg" · "직접 모음"
   [[nodiscard]] virtual std::string label() const = 0;
 };

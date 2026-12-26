@@ -19,7 +19,7 @@ export interface GatewayListener {
   close(): void;
   frame(frame: Frame): void;
   /** 로봇이 붙었다 · 떨어졌다 */
-  robot(connected: boolean): void;
+  app(connected: boolean): void;
   /** 듣지 않는 사이 바뀌었거나 보내다 그만두었다: 들고 있던 값은 옛 것이다 */
   changed(topic: string, origin: string): void;
   /** 이 토픽의 큰 메시지가 얼마나 왔나 (receiving) 가 바뀌었다 */
@@ -32,7 +32,7 @@ const OUTBOX = 100;    // 연결 중에 모아 두는 수
 let listener: GatewayListener;
 let socket: WebSocket | null = null;
 let self = '';         // 이 viz 자신의 App 꼬리표 "이름#id" (viz/self)
-let robotWasAway = false;
+let appWasAway = false;
 let sequence = 0;
 let outbox: (string | Uint8Array<ArrayBuffer>)[] = [];
 let joining: { number: number; topic: string; origin: string; body: Uint8Array<ArrayBuffer>; got: number } | null = null;  // 모으는 중인 것
@@ -151,9 +151,9 @@ function takeText(message: TextMessage) {
   } else if (message.type === 'robot') {
     const connected = Boolean(message.connected);
     if (!connected) forgetParts();
-    else if (robotWasAway) tellListening(true);
-    robotWasAway = !connected;
-    listener.robot(connected);
+    else if (appWasAway) tellListening(true);
+    appWasAway = !connected;
+    listener.app(connected);
   }
 }
 function forgetParts() { joining = null; incoming = []; }

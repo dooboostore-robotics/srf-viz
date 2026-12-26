@@ -36,13 +36,13 @@ class SlotBase {
   Signal<> changed;
 
  protected:
-  SlotBase(std::string name, std::string type, Dispatcher& dispatcher, Robots& robots)
-      : robots_(robots), name_(std::move(name)), type_(std::move(type)), dispatcher_(dispatcher) {}
+  SlotBase(std::string name, std::string type, Dispatcher& dispatcher, Robots& apps)
+      : apps_(apps), name_(std::move(name)), type_(std::move(type)), dispatcher_(dispatcher) {}
   // 값을 넣은 뒤 부른다 (구독 스레드)
   void received(const std::string& origin);
   void bumped();
 
-  Robots& robots_;
+  Robots& apps_;
   mutable std::mutex mutex_;
 
  private:

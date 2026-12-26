@@ -8,7 +8,7 @@
 
 using srf_viz::tui::CommandLine;
 
-TEST(command_line_multiple_robots_and_errors) {
+TEST(command_line_multiple_apps_and_errors) {
   const std::string key_file = (std::filesystem::temp_directory_path() / "srf_viz_test.key").string();  // 비밀키는 파일로만 받는다
   std::filesystem::remove(key_file);
   const std::string open = srf_engine::net::create_key_file(key_file);

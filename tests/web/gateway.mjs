@@ -26,4 +26,4 @@ export async function replay(recording, ...options) {
   return { server: `127.0.0.1:${port}`, stop: () => child.kill() };
 }
 /** in the page: the App of replay() is connected */
-export const PLAYING = "document.querySelector('.robot-panel[data-robot^=\"srf_bag_play#\"]')";
+export const PLAYING = "document.querySelector('.app-panel[data-app^=\"srf_bag_play#\"]')";

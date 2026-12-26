@@ -27,7 +27,7 @@ class DeviceStatus {
 
   // fresh: 이보다 오래 소식이 없으면 current() 가 nullopt (끊김)
   DeviceStatus(Store& store, std::string name, Clock::duration fresh = std::chrono::seconds(3))
-      : robots_(store.robots()),
+      : apps_(store.robots()),
         name_(std::move(name)),
         fresh_(fresh),
         inbox_(store.topic<srf_engine::msgs::DiagnosticArray>(srf_engine::DIAGNOSTICS_TOPIC_NAME)),
@@ -86,12 +86,12 @@ class DeviceStatus {
 
   // 보는 로봇 (없으면 가장 최근에 보낸 로봇) 의 것
   [[nodiscard]] const Heard* shown() const {
-    if (const std::string focus = robots_.focus(); !focus.empty()) {
-      const auto found = by_robot_.find(focus);
-      return found == by_robot_.end() ? nullptr : &found->second;
+    if (const std::string focus = apps_.focus(); !focus.empty()) {
+      const auto found = by_app_.find(focus);
+      return found == by_app_.end() ? nullptr : &found->second;
     }
     const Heard* pick = nullptr;
-    for (const auto& [robot, heard] : by_robot_) {
+    for (const auto& [app, heard] : by_app_) {
       if (pick == nullptr || heard.sequence > pick->sequence) pick = &heard;
     }
     return pick;
@@ -102,7 +102,7 @@ class DeviceStatus {
     for (const auto& letter : inbox_.drain()) {
       for (const auto& status : letter.message->status) {
         if (status.name != name_) continue;
-        Heard& heard = by_robot_[letter.origin];
+        Heard& heard = by_app_[letter.origin];
         heard.status = status;
         heard.at = now;
         heard.sequence = ++sequence_;
@@ -116,11 +116,11 @@ class DeviceStatus {
     }
   }
 
-  Robots& robots_;
+  Robots& apps_;
   std::string name_;
   Clock::duration fresh_;
   TopicInbox<srf_engine::msgs::DiagnosticArray> inbox_;
-  std::map<std::string, Heard> by_robot_;
+  std::map<std::string, Heard> by_app_;
   std::uint64_t sequence_ = 0;
   Connection changed_;  // 마지막에 — 먼저 끊긴다
 };

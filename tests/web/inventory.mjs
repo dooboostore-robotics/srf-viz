@@ -45,7 +45,7 @@ export async function inventory(url, { language = 'en', width = 1280 } = {}) {
       if (i > 80) throw new Error('the page does not come to rest in 40 s, or the recording is not connected (srf and the viewer of different versions?)');
       await sleep(500);
       const size = met.size;
-      for (const line of await page.evaluate(`document.querySelectorAll('.robot-panel').forEach((panel) => { panel.open = true; }), document.querySelector('.view-tab.active') && ${PLAYING} && document.querySelector('.robot-topic') ? ${COLLECT}('') : []`)) met.add(line);
+      for (const line of await page.evaluate(`document.querySelectorAll('.app-panel').forEach((panel) => { panel.open = true; }), document.querySelector('.view-tab.active') && ${PLAYING} && document.querySelector('.app-topic') ? ${COLLECT}('') : []`)) met.add(line);
       still = met.size && met.size === size ? still + 1 : 0;
     }
     await collect('page');
@@ -60,7 +60,7 @@ export async function inventory(url, { language = 'en', width = 1280 } = {}) {
       await collect(`menu ${name}`);
       await click(`document.querySelector('${opener}')`);
     }
-    if (await click("document.querySelector('.robot-topic .topic-main')")) { await sleep(700); await collect('topic window', '.modal'); }
+    if (await click("document.querySelector('.app-topic .topic-main')")) { await sleep(700); await collect('topic window', '.modal'); }
     const troubles = page.troubles.filter((text) => !text.includes('/package/'));  // a mesh that this viewer does not have belongs to the recording, not to the page
     if (troubles.length) throw new Error(`the page has errors:\n${troubles.join('\n')}`);
   } finally { await page.close(); }

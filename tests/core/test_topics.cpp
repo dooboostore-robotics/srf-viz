@@ -34,13 +34,13 @@ bool pump_until(QueueDispatcher& dispatcher, Pred pred, std::chrono::millisecond
 }
 
 // 이 스레드의 발행을 다른 App (로봇) 이 보낸 것처럼 (peer 에서 받은 것과 같은 길)
-class AsRobot {
+class AsApp {
  public:
-  AsRobot(std::uint64_t id, const std::string& name) : saved_(srf_engine::net::detail::receiving_origin()) {
+  AsApp(std::uint64_t id, const std::string& name) : saved_(srf_engine::net::detail::receiving_origin()) {
     srf_engine::net::detail::remember_app(id, name);
     srf_engine::net::detail::receiving_origin() = id;
   }
-  ~AsRobot() { srf_engine::net::detail::receiving_origin() = saved_; }
+  ~AsApp() { srf_engine::net::detail::receiving_origin() = saved_; }
 
  private:
   std::uint64_t saved_;
@@ -79,9 +79,9 @@ TEST(pretty_json_indents_and_keeps_flat_arrays_inline) {
 
 TEST(topic_catalog_lists_published_topics_and_refreshes_on_period) {
   srf_engine::Context context;
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
-  auto unused = robot.subscribe<srf_engine::msgs::Twist>("only_subscribed", [](const srf_engine::msgs::Twist&) {});
-  robot.publish("cmd_vel", twist(1));
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
+  auto unused = other.subscribe<srf_engine::msgs::Twist>("only_subscribed", [](const srf_engine::msgs::Twist&) {});
+  other.publish("cmd_vel", twist(1));
   TopicCatalog catalog(context);
   int changed = 0;
   Connection c = catalog.changed.connect([&] { ++changed; });
@@ -90,7 +90,7 @@ TEST(topic_catalog_lists_published_topics_and_refreshes_on_period) {
   CHECK(changed == 1);
   CHECK(catalog.find("cmd_vel") != nullptr && catalog.find("cmd_vel")->type == "geometry_msgs/Twist");
   CHECK(catalog.find("only_subscribed") == nullptr);  // 발행된 적 없는 통로는 토픽이 아니다
-  robot.publish("odom_x", twist(2));
+  other.publish("odom_x", twist(2));
   catalog.tick(t0 + 1s);
   CHECK(catalog.find("odom_x") == nullptr);  // 아직 kPeriod 전
   catalog.tick(t0 + 2s);
@@ -100,39 +100,39 @@ TEST(topic_catalog_lists_published_topics_and_refreshes_on_period) {
   CHECK(catalog.entries().front().name == "cmd_vel");
 }
 
-TEST(topic_probe_counts_per_robot_and_follows_focus) {
+TEST(topic_probe_counts_per_app_and_follows_focus) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
-  auto probe = TopicProbe::open(context, dispatcher, robots, "cmd_vel", "geometry_msgs/Twist");
+  Robots apps(context, dispatcher);
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
+  auto probe = TopicProbe::open(context, dispatcher, apps, "cmd_vel", "geometry_msgs/Twist");
   CHECK(probe->decodable() && probe->has_json() && probe->error().empty());
   int changed = 0;
   Connection c = probe->changed.connect([&] { ++changed; });
-  robot.publish("cmd_vel", twist(1));
+  other.publish("cmd_vel", twist(1));
   {
-    AsRobot pak(9001, "pak");
-    robot.publish("cmd_vel", twist(2));
-    robot.publish("cmd_vel", twist(3));
+    AsApp pak(9001, "pak");
+    other.publish("cmd_vel", twist(2));
+    other.publish("cmd_vel", twist(3));
   }
   CHECK(pump_until(dispatcher, [&] { return probe->count() == 3; }));
   CHECK(changed >= 1 && changed <= 3);  // 몰아서
   CHECK(probe->robots() == (std::vector<std::string>{"", "pak"}));
-  CHECK(robots.names() == (std::vector<std::string>{"pak"}) && robots.focus() == "pak");  // 무엇이든 낸 App 은 App (구분 없음) — 첫 App 이 ★
+  CHECK(apps.names() == (std::vector<std::string>{"pak"}) && apps.focus() == "pak");  // 무엇이든 낸 App 은 App (구분 없음) — 첫 App 이 ★
   const auto pak = probe->sample_from("pak");
   CHECK(pak && pak->count == 2 && pak->bytes > 0);
   CHECK(pak && pak->json.find("\"linear\"") != std::string::npos);
-  CHECK(probe->shown_robot() == std::optional<std::string>("pak"));  // 가장 최근
-  robots.set_focus("");
-  robot.publish("cmd_vel", twist(4));
+  CHECK(probe->shown_app() == std::optional<std::string>("pak"));  // 가장 최근
+  apps.set_focus("");
+  other.publish("cmd_vel", twist(4));
   CHECK(pump_until(dispatcher, [&] { return probe->count() == 4; }));
-  CHECK(probe->shown_robot() == std::optional<std::string>(""));
-  robots.set_focus("pak");
-  CHECK(probe->shown_robot() == std::optional<std::string>("pak"));
-  robots.set_focus("pa23");
-  CHECK(!probe->shown_robot());  // 보는 로봇이 안 보냈다
+  CHECK(probe->shown_app() == std::optional<std::string>(""));
+  apps.set_focus("pak");
+  CHECK(probe->shown_app() == std::optional<std::string>("pak"));
+  apps.set_focus("pa23");
+  CHECK(!probe->shown_app());  // 보는 로봇이 안 보냈다
   probe->stop();
-  robot.publish("cmd_vel", twist(5));
+  other.publish("cmd_vel", twist(5));
   std::this_thread::sleep_for(30ms);
   dispatcher.drain();
   CHECK(probe->count() == 4);
@@ -141,8 +141,8 @@ TEST(topic_probe_counts_per_robot_and_follows_focus) {
 TEST(topic_probe_without_codec_does_not_subscribe) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  auto probe = TopicProbe::open(context, dispatcher, robots, "weird", "nobody/Knows");
+  Robots apps(context, dispatcher);
+  auto probe = TopicProbe::open(context, dispatcher, apps, "weird", "nobody/Knows");
   CHECK(!probe->decodable() && !probe->has_json());
   CHECK(probe->robots().empty());
 }
@@ -150,11 +150,11 @@ TEST(topic_probe_without_codec_does_not_subscribe) {
 TEST(topics_model_subscribes_only_the_chosen_topic) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  Store store(context, dispatcher, robots);
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
-  robot.publish("a", twist(1));
-  robot.publish("b", twist(1));
+  Robots apps(context, dispatcher);
+  Store store(context, dispatcher, apps);
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
+  other.publish("a", twist(1));
+  other.publish("b", twist(1));
   TopicsModel model(store);
   CHECK(model.catalog().entries().size() >= 2);
   const auto subscribers = [&](const std::string& name) {
@@ -169,7 +169,7 @@ TEST(topics_model_subscribes_only_the_chosen_topic) {
   CHECK(model.watching() == "a" && subscribers("a") == 1 && subscribers("b") == 0);
   model.watch("b");
   CHECK(model.watching() == "b" && subscribers("a") == 0 && subscribers("b") == 1);
-  robot.publish("b", twist(2));
+  other.publish("b", twist(2));
   CHECK(pump_until(dispatcher, [&] { return model.probe()->count() == 1; }));
   model.unwatch();
   CHECK(model.probe() == nullptr && subscribers("b") == 0);
@@ -178,17 +178,17 @@ TEST(topics_model_subscribes_only_the_chosen_topic) {
 TEST(topics_model_toggle_subscribes_and_reports_hz) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  Store store(context, dispatcher, robots);
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
-  robot.publish("a", twist(1));
-  robot.publish("b", twist(1));
+  Robots apps(context, dispatcher);
+  Store store(context, dispatcher, apps);
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
+  other.publish("a", twist(1));
+  other.publish("b", twist(1));
   TopicsModel model(store);
   CHECK(!model.hz("a") && !model.subscribed("a"));  // 구독 안 한 토픽은 빈도를 모른다
   CHECK(!model.toggle_subscribed("nope"));
   CHECK(model.toggle_subscribed("a") && model.subscribed("a"));
   for (int i = 0; i < 5; ++i) {
-    robot.publish("a", twist(1));
+    other.publish("a", twist(1));
     std::this_thread::sleep_for(10ms);
   }
   CHECK(pump_until(dispatcher, [&] { return model.hz("a").value_or(0) > 0.0; }));

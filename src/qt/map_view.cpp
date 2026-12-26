@@ -392,13 +392,13 @@ void MapView2D::paintEvent(QPaintEvent* event) {
   }
 
   // 실제 주행 궤적 (진짜 경로)
-  if (const auto focus = model_.focus_robot(); focus != trail_robot_) {
-    trail_robot_ = focus;
+  if (const auto focus = model_.focus_robot(); focus != trail_app_) {
+    trail_app_ = focus;
     trail_.clear();
   }
-  if (const auto robot = tf("map", "base_footprint")) {
-    const double rx = robot->transform.translation.x;
-    const double ry = robot->transform.translation.y;
+  if (const auto app = tf("map", "base_footprint")) {
+    const double rx = app->transform.translation.x;
+    const double ry = app->transform.translation.y;
     if (trail_.empty() || std::hypot(rx - trail_.back().first, ry - trail_.back().second) > 0.05) {
       trail_.emplace_back(rx, ry);
       while (trail_.size() > 4000) {
@@ -466,10 +466,10 @@ void MapView2D::paintEvent(QPaintEvent* event) {
   }
 
   // 로봇 (base_footprint)
-  if (const auto robot = tf("map", "base_footprint")) {
-    const double yaw = srf_engine::math::yaw_of(robot->transform.rotation);
-    const double x = robot->transform.translation.x;
-    const double y = robot->transform.translation.y;
+  if (const auto app = tf("map", "base_footprint")) {
+    const double yaw = srf_engine::math::yaw_of(app->transform.rotation);
+    const double x = app->transform.translation.x;
+    const double y = app->transform.translation.y;
     const double c = std::cos(yaw);
     const double s = std::sin(yaw);
     const auto point = [&](double forward, double left) { return to_screen(x + c * forward - s * left, y + s * forward + c * left); };
@@ -532,14 +532,14 @@ void MapView2D::paintEvent(QPaintEvent* event) {
                      .arg(resolution_, 0, 'f', 2)
                      .arg(zoom_, 0, 'f', 1);
   try {  // 기준 ★ 로봇의 지금 자리 (map → base_link — TF 는 ★ 것만 받는다)
-    const auto robot = model_.tf_buffer().lookup_transform("map", "base_link");
+    const auto app = model_.tf_buffer().lookup_transform("map", "base_link");
     const auto reference = model_.focus_robot();
     info += QString("   %1 x %2 y %3 z %4 m yaw %5°")
                 .arg(reference.empty() ? QObject::tr("srf-viz.common.robot_2") : "★ " + QString::fromStdString(model_.app_label(reference)))
-                .arg(robot.transform.translation.x, 0, 'f', 2)
-                .arg(robot.transform.translation.y, 0, 'f', 2)
-                .arg(robot.transform.translation.z, 0, 'f', 2)
-                .arg(srf_engine::math::yaw_of(robot.transform.rotation) * 180.0 / 3.14159265358979, 0, 'f', 0);
+                .arg(app.transform.translation.x, 0, 'f', 2)
+                .arg(app.transform.translation.y, 0, 'f', 2)
+                .arg(app.transform.translation.z, 0, 'f', 2)
+                .arg(srf_engine::math::yaw_of(app.transform.rotation) * 180.0 / 3.14159265358979, 0, 'f', 0);
   } catch (const std::exception&) {
   }
   if (has_cursor_ && underMouse()) info += ("   " + QObject::tr("srf-viz.map.cursor")).arg(cursor_map_.x(), 0, 'f', 2).arg(cursor_map_.y(), 0, 'f', 2);

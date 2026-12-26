@@ -32,7 +32,7 @@ class App {
 
   [[nodiscard]] srf_engine::Context& context() { return context_; }
   [[nodiscard]] core::QueueDispatcher& dispatcher() { return dispatcher_; }
-  [[nodiscard]] core::Robots& robots() { return robots_; }
+  [[nodiscard]] core::Robots& robots() { return apps_; }
   [[nodiscard]] core::Store& store() { return store_; }
   [[nodiscard]] core::Frames& frames() { return frames_; }
   [[nodiscard]] core::Bus& bus() { return bus_; }
@@ -57,7 +57,7 @@ class App {
  private:
   srf_engine::Context& context_;
   core::QueueDispatcher dispatcher_;
-  core::Robots robots_;
+  core::Robots apps_;
   core::Store store_;
   core::Frames frames_;
   core::Bus bus_;

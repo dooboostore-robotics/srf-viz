@@ -76,7 +76,7 @@ class ProbePlugin final : public VizWebPlugin {
 
 
 // 브라우저가 "토픽\0a\0b" 로 보내면 연결된 App a · b 에게만, 한 번씩 간다 (이름뿐이면 모두에게)
-void context_link_send_reaches_only_the_chosen_robot() {
+void context_link_send_reaches_only_the_chosen_app() {
   using srf_engine::msgs::Twist;
   const auto options = [](const std::string& name, const std::vector<std::uint16_t>& servers = {}) {
     srf_engine::Context::Options o;
@@ -122,7 +122,7 @@ void context_link_send_reaches_only_the_chosen_robot() {
 
 
 // 같은 이름의 로봇 둘: 꼬리표 "이름#id" 로 보내면 그 하나에게만 간다
-void context_link_send_by_id_tag_splits_same_named_robots() {
+void context_link_send_by_id_tag_splits_same_named_apps() {
   using srf_engine::msgs::Twist;
   const auto options = [](const std::vector<std::uint16_t>& servers = {}) {
     srf_engine::Context::Options o;
@@ -163,7 +163,7 @@ void context_link_send_by_id_tag_splits_same_named_robots() {
 }
 
 // 브라우저 rpc 에 "app" 을 주면 처리기가 부르는 서비스가 그 App 의 것으로 간다 (같은 이름을 로봇 둘이 제공해도) — 보는 로봇
-void web_rpc_app_routes_service_calls_to_that_robot() {
+void web_rpc_app_routes_service_calls_to_that_app() {
   using srf_engine::msgs::String;
   const auto options = [](const std::string& name, const std::vector<std::uint16_t>& servers = {}) {
     srf_engine::Context::Options o;
@@ -689,9 +689,9 @@ int main() {
     std::filesystem::remove_all(root);
   }
 
-  context_link_send_reaches_only_the_chosen_robot();
-  context_link_send_by_id_tag_splits_same_named_robots();
-  web_rpc_app_routes_service_calls_to_that_robot();
+  context_link_send_reaches_only_the_chosen_app();
+  context_link_send_by_id_tag_splits_same_named_apps();
+  web_rpc_app_routes_service_calls_to_that_app();
   std::printf("all tests passed (viz_web)\n");
   return 0;
 }

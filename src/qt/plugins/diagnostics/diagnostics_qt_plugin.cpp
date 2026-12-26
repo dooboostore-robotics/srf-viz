@@ -102,21 +102,21 @@ void DiagnosticsPlugin::shutdown() {
 namespace {
 
 // 로봇 여럿: "[이름] " 이 붙은 항목을 로봇별 가장 나쁜 상태로 (웹 요약 줄의 origin 별 상태). 이름 없는 항목은 "이 App"
-QString per_robot_summary(const std::vector<DiagnosticsRow>& rows) {
+QString per_app_summary(const std::vector<DiagnosticsRow>& rows) {
   std::map<std::string, int> worst;
   for (const auto& row : rows) {
-    std::string robot = i18n::tr("srf-viz.common.this_app");
+    std::string app = i18n::tr("srf-viz.common.this_app");
     if (row.name.rfind('[', 0) == 0) {
-      if (const auto end = row.name.find("] "); end != std::string::npos) robot = row.name.substr(1, end - 1);
+      if (const auto end = row.name.find("] "); end != std::string::npos) app = row.name.substr(1, end - 1);
     }
-    auto [it, inserted] = worst.emplace(robot, row.level);
+    auto [it, inserted] = worst.emplace(app, row.level);
     if (!inserted) it->second = std::max(it->second, static_cast<int>(row.level));
   }
   if (worst.size() < 2 && (worst.empty() || worst.begin()->first == i18n::tr("srf-viz.common.this_app"))) return {};
   QStringList parts;
-  for (const auto& [robot, level] : worst) {
+  for (const auto& [app, level] : worst) {
     parts << QString("%1: <span style='color:%2'>%3</span>")
-                 .arg(QString::fromStdString(robot), level_color(level).name(), diagnostic_level_name(level));
+                 .arg(QString::fromStdString(app), level_color(level).name(), diagnostic_level_name(level));
   }
   return parts.join(" · ");
 }
@@ -137,8 +137,8 @@ void DiagnosticsPlugin::refresh() {
     summary_->setText((QObject::tr("srf-viz.diagnostics.no_overall_state_no_diagnostic") + " · %1").arg(source));
     summary_->setStyleSheet("color: #8e9bb0;");
   }
-  if (const QString robots = per_robot_summary(snapshot.rows); !robots.isEmpty()) {
-    summary_->setText(summary_->text() + "<br>" + robots);
+  if (const QString apps = per_app_summary(snapshot.rows); !apps.isEmpty()) {
+    summary_->setText(summary_->text() + "<br>" + apps);
   }
 
   tree_->setUpdatesEnabled(false);

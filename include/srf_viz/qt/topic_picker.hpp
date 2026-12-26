@@ -49,7 +49,7 @@ class TopicPicker final : public QWidget {
   QString topic_;
   QStringList found_;
   std::optional<bool> available_;
-  std::string robot_;  // 목록이 어느 로봇의 것인가
+  std::string app_;  // 목록이 어느 로봇의 것인가
   bool asking_ = false;
   QComboBox* box_ = nullptr;
   QLabel* note_ = nullptr;

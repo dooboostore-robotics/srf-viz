@@ -34,14 +34,14 @@ void TopicsModel::tick(Trail::Clock::time_point now) {
     else trails_.erase({entry.name, ""});
   }
   if (!probe_) return;
-  for (const auto& robot : probe_->robots()) {
-    if (const auto sample = probe_->sample_from(robot)) trails_[{probe_->name(), robot}].push(sample->hz);
+  for (const auto& app : probe_->robots()) {
+    if (const auto sample = probe_->sample_from(app)) trails_[{probe_->name(), app}].push(sample->hz);
   }
 }
 
-const std::vector<double>& TopicsModel::trail(const std::string& name, const std::string& robot) const {
+const std::vector<double>& TopicsModel::trail(const std::string& name, const std::string& app) const {
   static const std::vector<double> kNone;
-  const auto found = trails_.find({name, robot});
+  const auto found = trails_.find({name, app});
   return found == trails_.end() ? kNone : found->second.values();
 }
 

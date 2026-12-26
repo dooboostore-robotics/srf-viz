@@ -117,7 +117,7 @@ TEST(model_muted_core_topic_drops_messages) {
   node.shutdown();
 }
 
-TEST(model_keeps_last_values_per_robot_and_restores_on_focus) {
+TEST(model_keeps_last_values_per_app_and_restores_on_focus) {
   srf_engine::Context context;
   srf_viz::qt::VizModel model(context);
   srf_engine::Node node(context, "pub");
@@ -146,13 +146,13 @@ TEST(model_keeps_last_values_per_robot_and_restores_on_focus) {
   model.set_targeted("b", true);  // 그리는 것은 헤더 대상 (★ a + b)
   send(101, 2.0);
   send(102, 5.0);
-  CHECK(wait_for([&] { return model.robot_snapshots().size() == 2 && model.plan(); }));
+  CHECK(wait_for([&] { return model.app_snapshots().size() == 2 && model.plan(); }));
   CHECK(model.plan()->poses[0].pose.position.x == 2.0);  // 보는 로봇 것만
   model.set_focus_robot("b");  // latched 경로를 다시 기다리지 않고 b 의 마지막 값으로
   CHECK(model.plan() && model.plan()->poses[0].pose.position.x == 5.0);
   bool chained = false;
-  for (const auto& robot : model.robot_snapshots()) {
-    if (robot.name == "b") chained = robot.base && robot.base->translation.x == 6.0 && robot.plan;  // map→odom 1 + odom→base 5
+  for (const auto& other : model.app_snapshots()) {
+    if (other.name == "b") chained = other.base && other.base->translation.x == 6.0 && other.plan;  // map→odom 1 + odom→base 5
   }
   CHECK(chained);
   node.shutdown();
@@ -311,7 +311,7 @@ TEST(point_cloud_view_remembers_style_and_draws_boxes) {
   QSettings("srf", "viz").remove("test_cloud");
 }
 
-TEST(robot_model_draws_each_visual_and_moves_the_links_on_the_arm) {
+TEST(app_model_draws_each_visual_and_moves_the_links_on_the_arm) {
   const auto folder = std::filesystem::temp_directory_path() / "srf_viz_robot_model";
   std::filesystem::create_directories(folder / "meshes");
   {  // 삼각형 하나짜리 이진 STL (mm)
@@ -384,11 +384,11 @@ TEST(closing_the_window_ends_callbacks_before_plugins) {
   };
   const auto seen = std::make_shared<Seen>();
   srf_engine::Context context;
-  srf_engine::Node robot(context, "robot");
+  srf_engine::Node other(context, "robot");
   std::atomic<int> stops{0};
-  robot.subscribe<srf_engine::msgs::Twist>("cmd_vel_teleop", [&](const srf_engine::msgs::Twist&) { ++stops; });
+  other.subscribe<srf_engine::msgs::Twist>("cmd_vel_teleop", [&](const srf_engine::msgs::Twist&) { ++stops; });
   std::atomic<bool> done{false};
-  std::thread busy([&] { while (!done) robot.publish("busy", srf_engine::msgs::String{"x"}), std::this_thread::sleep_for(std::chrono::microseconds(200)); });
+  std::thread busy([&] { while (!done) other.publish("busy", srf_engine::msgs::String{"x"}), std::this_thread::sleep_for(std::chrono::microseconds(200)); });
   {
     srf_viz::qt::VizWindow window(context);
     srf_viz::qt::VizPluginRegistry registry;

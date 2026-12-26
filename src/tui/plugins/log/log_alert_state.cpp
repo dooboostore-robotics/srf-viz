@@ -13,9 +13,9 @@ std::string LogAlertState::text() const {
   if (total.errors > 0) out = "✗ " + i18n::text("srf-viz.log_alert_state.errors", static_cast<int>(total.errors));
   if (total.warnings > 0) out += std::string(out.empty() ? "" : " · ") + "⚠ " + i18n::text("srf-viz.common.warnings", static_cast<int>(total.warnings));
   std::string who;
-  for (const auto& [robot, tally] : model_.unseen()) {
-    if (robot.empty()) continue;  // 이 App 은 이름을 붙이지 않는다
-    who += (who.empty() ? "" : ", ") + robots_.label(robot);
+  for (const auto& [app, tally] : model_.unseen()) {
+    if (app.empty()) continue;  // 이 App 은 이름을 붙이지 않는다
+    who += (who.empty() ? "" : ", ") + apps_.label(app);
   }
   return who.empty() ? out : out + " (" + who + ")";
 }

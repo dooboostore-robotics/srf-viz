@@ -19,7 +19,7 @@ bool valid_id(const std::string& id) { return id.size() == 16 && id.find_first_n
 
 AppsModel::AppsModel(Store& store, Bus& bus)
     : context_(store.context()),
-      robots_(store.robots()),
+      attached_(store.robots()),
       bus_(bus),
       inbox_(store.topic<srf_engine::msgs::String>(kTopic)),
       inbox_changed_(inbox_.slot().changed.connect([this] { collect(); })) {}
@@ -30,9 +30,9 @@ void AppsModel::collect() {
     auto card = AppCard::parse(letter.message->data);
     if (!card) continue;
     // srf/apps 로 알린 App 도 로봇 — peer 를 거쳐 오거나 이 App 안에서 낸 보고라 출처가 비어도 머리 줄 · 개요와 Apps 가 같게 (나 자신은 빼고)
-    if (card->app != context_.name()) robots_.seen(card->app);
-    robots_.receives(card->app, card->receives);
-    robots_.identify(card->app, card->id);  // 모든 목록의 "이름#id" 꼴
+    if (card->app != context_.name()) attached_.seen(card->app);
+    attached_.receives(card->app, card->receives);
+    attached_.identify(card->app, card->id);  // 모든 목록의 "이름#id" 꼴
     history_.record(*card);
     const std::string id = card->id;  // 대입은 오른쪽이 먼저 — 옮기기 전에 열쇠를 떼어 둔다
     apps_[id] = Heard{std::move(*card), now};

@@ -12,7 +12,7 @@
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_viz/core/models/diagnostics/diagnostics_model.hpp"
-#include "srf_viz/core/models/diagnostics/robot_diagnostics.hpp"
+#include "srf_viz/core/models/diagnostics/app_diagnostics.hpp"
 #include "srf_viz/core/queue_dispatcher.hpp"
 #include "srf_viz/core/robots.hpp"
 #include "srf_viz/core/store.hpp"
@@ -51,9 +51,9 @@ bool pump_until(QueueDispatcher& dispatcher, Pred pred, std::chrono::millisecond
   return pred();
 }
 
-const DiagnosticsRow* find_row(const std::vector<DiagnosticsGroup>& groups, const std::string& robot, const std::string& name) {
+const DiagnosticsRow* find_row(const std::vector<DiagnosticsGroup>& groups, const std::string& app, const std::string& name) {
   for (const auto& g : groups) {
-    if (g.robot != robot) continue;
+    if (g.app != app) continue;
     for (const auto& r : g.rows) {
       if (r.name == name) return &r;
     }
@@ -64,13 +64,13 @@ const DiagnosticsRow* find_row(const std::vector<DiagnosticsGroup>& groups, cons
 }  // namespace
 
 TEST(diagnostics_raw_merges_and_goes_stale) {
-  RobotDiagnostics d;
+  AppDiagnostics d;
   const auto t0 = std::chrono::steady_clock::now();
   d.add_raw(array({status("motor", 0), status("lidar", 1, "느림")}), t0);
   d.add_raw(array({status("camera", 2)}), t0 + 10s);  // 다른 노드의 배열 — 합쳐진다
   auto rows = d.rows("pak", t0 + 10s);
   CHECK(rows.size() == 3 && rows[0].name == "camera" && rows[1].name == "lidar" && rows[2].name == "motor");  // 이름순
-  CHECK(rows[1].level == DiagnosticsRow::kWarn && rows[1].robot == "pak" && rows[1].message == "느림");
+  CHECK(rows[1].level == DiagnosticsRow::kWarn && rows[1].app == "pak" && rows[1].message == "느림");
   CHECK(d.source(t0).label() == "collected here");
   rows = d.rows("pak", t0 + 16s);  // motor · lidar 는 16 s 째 소식 없음 → STALE, camera 는 6 s
   CHECK(rows[0].level == DiagnosticsRow::kError && rows[1].level == DiagnosticsRow::kStale && rows[2].level == DiagnosticsRow::kStale);
@@ -79,9 +79,9 @@ TEST(diagnostics_raw_merges_and_goes_stale) {
 TEST(diagnostics_raw_forgets_a_node_that_ended) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  Store store(context, dispatcher, robots);
-  DiagnosticsModel model(store, robots);
+  Robots apps(context, dispatcher);
+  Store store(context, dispatcher, apps);
+  DiagnosticsModel model(store, apps);
   auto node = std::make_unique<srf_engine::Node>(context, "driver", std::map<std::string, srf_engine::ParamValue>{{"node_diagnostics_period", 0.0}});
   node->publish(srf_engine::DIAGNOSTICS_TOPIC_NAME, array({status("lidar", 0)}));
   CHECK(pump_until(dispatcher, [&] { return find_row(model.groups(), "", "lidar"); }));
@@ -96,7 +96,7 @@ TEST(diagnostics_web_panel_knows_the_same_off_text) {  // JS 는 엔진의 상�
 }
 
 TEST(diagnostics_agg_groups_while_fresh_then_falls_back) {
-  RobotDiagnostics d;
+  AppDiagnostics d;
   const auto t0 = std::chrono::steady_clock::now();
   d.add_raw(array({status("raw_only", 0)}), t0);
   d.set_aggregated(array({status("/Sensors", 1), status("/Sensors/lidar", 1, "느림"), status("/Sensors/camera", 0), status("/Motors", 0)}), t0);
@@ -119,9 +119,9 @@ TEST(diagnostics_agg_groups_while_fresh_then_falls_back) {
 TEST(diagnostics_model_keeps_every_array_and_filters_by_focus) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  Store store(context, dispatcher, robots);
-  DiagnosticsModel model(store, robots);
+  Robots apps(context, dispatcher);
+  Store store(context, dispatcher, apps);
+  DiagnosticsModel model(store, apps);
   int changes = 0;
   Connection c = model.changed.connect([&] { ++changes; });
 
@@ -139,14 +139,14 @@ TEST(diagnostics_model_keeps_every_array_and_filters_by_focus) {
   raw.accept("pa23", array({status("motor", 0)}));
   dispatcher.drain();
   auto groups = model.groups();
-  CHECK(groups.size() == 3 && groups[0].robot.empty() && groups[0].label == "this app" && groups[1].robot == "pa23" && groups[2].robot == "pak");
+  CHECK(groups.size() == 3 && groups[0].app.empty() && groups[0].label == "this app" && groups[1].app == "pa23" && groups[2].app == "pak");
   CHECK(find_row(groups, "pak", "motor")->level == DiagnosticsRow::kError && find_row(groups, "pa23", "motor")->level == DiagnosticsRow::kOk);
   auto s = model.summary();
   CHECK(s.total >= 4 && s.warn >= 1 && s.error == 1);
 
-  robots.set_focus("pak");  // 보는 로봇 + 이 App 만
+  apps.set_focus("pak");  // 보는 로봇 + 이 App 만
   groups = model.groups();
-  CHECK(groups.size() == 2 && groups[0].robot.empty() && groups[1].robot == "pak");
+  CHECK(groups.size() == 2 && groups[0].app.empty() && groups[1].app == "pak");
   CHECK(!find_row(groups, "pa23", "motor"));
 
   // agg · toplevel 도 로봇별

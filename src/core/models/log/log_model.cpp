@@ -9,7 +9,7 @@
 namespace srf_viz::core {
 
 LogModel::LogModel(Store& store, std::size_t capacity)
-    : robots_(store.robots()),
+    : apps_(store.robots()),
       buffer_(capacity),
       inbox_(store.topic<srf_engine::msgs::Log>(srf_engine::ROSOUT_TOPIC_NAME), capacity),
       arrived_(inbox_.slot().changed.connect([this] { flush(); })) {}
@@ -26,7 +26,7 @@ void LogModel::flush() {
 }
 
 std::vector<const LogEntry*> LogModel::visible() const {
-  const std::string focus = robots_.focus();
+  const std::string focus = apps_.focus();
   std::vector<const LogEntry*> out;
   for (const auto& entry : buffer_.entries()) {
     if (filter_.accepts(entry, focus)) out.push_back(&entry);
@@ -36,7 +36,7 @@ std::vector<const LogEntry*> LogModel::visible() const {
 
 LogModel::Tally LogModel::unseen_total() const {
   Tally total;
-  for (const auto& [robot, tally] : unseen_) {
+  for (const auto& [app, tally] : unseen_) {
     total.warnings += tally.warnings;
     total.errors += tally.errors;
   }

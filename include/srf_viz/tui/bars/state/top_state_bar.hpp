@@ -16,7 +16,7 @@ namespace srf_viz::tui {
 
 class TopStateBar final : public StateBar {
  public:
-  TopStateBar(srf_engine::Context& context, const core::Store& store, core::Robots& robots, std::function<void()> choose_robot);
+  TopStateBar(srf_engine::Context& context, const core::Store& store, core::Robots& apps, std::function<void()> choose_app);
 };
 
 }  // namespace srf_viz::tui

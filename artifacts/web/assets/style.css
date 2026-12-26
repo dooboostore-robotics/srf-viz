@@ -680,34 +680,34 @@ srf-diagnostics { display: grid; gap: 6px; }  /* like .panel .body, in which its
 }
 
 /* 왼쪽 Robots: 로봇마다 보이기 · 표시 켜고 끄기 · 토픽 Hz (멀티 로봇) */
-.robot-panel { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 6px; }
-.robot-panel summary { display: flex; align-items: center; gap: 6px; padding: 5px 8px; cursor: pointer; font-size: 13px; }
-.robot-panel .robot-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.robot-panel .robot-displays { padding: 2px 8px 6px 26px; }
-.robot-topics { padding: 0 4px 6px 8px; }
-/* App 아래 토픽 줄: [구독][이름 · 아래 줄 종류][Hz] — 머리줄 (.robot-topic-legend) 도 같은 칸 */
-.robot-topic .topic-main,
-.robot-topic-legend {
+.app-panel { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 6px; }
+.app-panel summary { display: flex; align-items: center; gap: 6px; padding: 5px 8px; cursor: pointer; font-size: 13px; }
+.app-panel .app-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-panel .app-displays { padding: 2px 8px 6px 26px; }
+.app-topics { padding: 0 4px 6px 8px; }
+/* App 아래 토픽 줄: [구독][이름 · 아래 줄 종류][Hz] — 머리줄 (.app-topic-legend) 도 같은 칸 */
+.app-topic .topic-main,
+.app-topic-legend {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) 36px;
   column-gap: 4px;
   align-items: center;
 }
-.robot-topic { padding: 2px 6px; }
-.robot-topic .topic-main input { justify-self: center; }
-.robot-topic .topic-main input { grid-row: 1 / span 2; margin: 0; }
-.robot-topic .topic-main input:first-child { grid-column: 1; }
-.robot-topic .name { grid-column: 2; }
-.robot-topic .hz { grid-column: 3; }
-.robot-topic .meta { grid-column: 2 / span 2; }
-.robot-topic-legend { padding: 4px 6px 2px; font-size: 10px; color: #58708d; border-bottom: 1px solid var(--line); margin-bottom: 2px; white-space: nowrap; }
-.robot-topic-legend span:nth-child(1) { text-align: center; }
-.robot-topic-legend span:nth-child(3) { text-align: right; }
+.app-topic { padding: 2px 6px; }
+.app-topic .topic-main input { justify-self: center; }
+.app-topic .topic-main input { grid-row: 1 / span 2; margin: 0; }
+.app-topic .topic-main input:first-child { grid-column: 1; }
+.app-topic .name { grid-column: 2; }
+.app-topic .hz { grid-column: 3; }
+.app-topic .meta { grid-column: 2 / span 2; }
+.app-topic-legend { padding: 4px 6px 2px; font-size: 10px; color: #58708d; border-bottom: 1px solid var(--line); margin-bottom: 2px; white-space: nowrap; }
+.app-topic-legend span:nth-child(1) { text-align: center; }
+.app-topic-legend span:nth-child(3) { text-align: right; }
 
 /* 2D · 3D 화면 안 로봇 체크박스 (멀티 로봇): 체크 = 이 뷰에 그린다 · 이름 = 명령 대상 */
-#view-robots { position: absolute; left: 8px; bottom: 34px; z-index: 4; display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; width: max-content; max-width: calc(100% - min(280px, 36%) - 28px);  /* 오른쪽 아래 바닥 지도 상자까지 */
+#view-apps { position: absolute; left: 8px; bottom: 34px; z-index: 4; display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; width: max-content; max-width: calc(100% - min(280px, 36%) - 28px);  /* 오른쪽 아래 바닥 지도 상자까지 */
   border-radius: 6px; background: rgba(8, 11, 16, 0.82); border: 1px solid var(--line); font-size: 12px; max-height: 45%; overflow: auto; }
-#view-robots[hidden] { display: none; }
+#view-apps[hidden] { display: none; }
 #view-map { position: absolute; right: 8px; bottom: 34px; z-index: 4; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px;
   border-radius: 6px; background: rgba(8, 11, 16, 0.82); border: 1px solid var(--line); font-size: 12px; max-width: min(280px, 36%); }
 #view-map[hidden] { display: none; }
@@ -715,24 +715,24 @@ srf-diagnostics { display: grid; gap: 6px; }  /* like .panel .body, in which its
 .view-map-title { color: var(--muted); }
 .view-map-note { color: var(--muted); font-size: 11px; line-height: 1.35; }
 .view-map-note.common { color: #7dffb2; }
-.view-robots-title { color: var(--muted); margin-bottom: 2px; }
-.view-robot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
-.view-robot-table { border-collapse: collapse; }
-.view-robot-table th { color: var(--muted); font-weight: 500; font-size: 11px; padding: 0 3px 3px; text-align: center; white-space: nowrap; }
-.view-robot-table td { padding: 2px 3px; text-align: center; vertical-align: middle; border-top: 1px solid rgba(255, 255, 255, 0.06); }
-.view-robot-table .view-robot-all th { padding-bottom: 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
-.view-robot-table .view-robot-all-label { font-size: 10px; }
-.view-robot-table tr.view-robot { display: table-row; }
-.view-robot-table td.view-robot-who { text-align: left; }
-.view-robot-table td.view-robot-who .dot { margin-right: 4px; }
-.view-robot-name { background: none; border: 0; padding: 1px 2px; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
-.view-robot.focus .view-robot-name { color: #7dffb2; font-weight: 600; }
-.view-robot-note { color: var(--muted); font-size: 11px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* 이름 밑: 이 로봇이 보는 지도 */
-.view-robot-note.base { color: #7dffb2; }
-.view-robot-note.same { color: #9fd8b8; }
-.view-robot-note.other { color: #f0b04a; }
-.view-robot-action { margin-left: 6px; padding: 0 6px; font-size: 11px; border-radius: 4px; white-space: nowrap; }
-.view-robot-name { white-space: nowrap; }
+.view-apps-title { color: var(--muted); margin-bottom: 2px; }
+.view-app { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.view-app-table { border-collapse: collapse; }
+.view-app-table th { color: var(--muted); font-weight: 500; font-size: 11px; padding: 0 3px 3px; text-align: center; white-space: nowrap; }
+.view-app-table td { padding: 2px 3px; text-align: center; vertical-align: middle; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.view-app-table .view-app-all th { padding-bottom: 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.view-app-table .view-app-all-label { font-size: 10px; }
+.view-app-table tr.view-app { display: table-row; }
+.view-app-table td.view-app-who { text-align: left; }
+.view-app-table td.view-app-who .dot { margin-right: 4px; }
+.view-app-name { background: none; border: 0; padding: 1px 2px; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+.view-app.focus .view-app-name { color: #7dffb2; font-weight: 600; }
+.view-app-note { color: var(--muted); font-size: 11px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* 이름 밑: 이 로봇이 보는 지도 */
+.view-app-note.base { color: #7dffb2; }
+.view-app-note.same { color: #9fd8b8; }
+.view-app-note.other { color: #f0b04a; }
+.view-app-action { margin-left: 6px; padding: 0 6px; font-size: 11px; border-radius: 4px; white-space: nowrap; }
+.view-app-name { white-space: nowrap; }
 
 /* 헤더 왼쪽 대상 고르기 (떠 있는 층 — 기본 select 아님): ☑ 대상 · ★ 기준 · ● 연결 · 이름#id · rtt · 마지막 수신 */
 .target-picker[hidden] { display: none; }

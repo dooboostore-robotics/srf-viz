@@ -92,7 +92,7 @@ std::string report(const std::string& app, const std::string& id, const std::str
          R"(","endpoint":"e","dir":")" + dir + R"(","rtt_ms":)" + std::to_string(rtt) + R"(,"tx_rate":2048,"rx_rate":1024,"queued":3,"queued_bytes":10,"dropped":7}]})";
 }
 
-void publish_all(srf_engine::Node& robot) {
+void publish_all(srf_engine::Node& other) {
   const FromPak from;
   msgs::OccupancyGrid grid;
   grid.info.width = 60;
@@ -101,7 +101,7 @@ void publish_all(srf_engine::Node& robot) {
   grid.info.origin.orientation.w = 1.0;
   grid.data.assign(1800, 0);
   for (std::size_t x = 0; x < 60; ++x) grid.data[x] = grid.data[29 * 60 + x] = 100;
-  robot.publish("map", grid, srf_engine::QOS_LATCHED);
+  other.publish("map", grid, srf_engine::QOS_LATCHED);
   msgs::TransformStamped t;
   t.header.frame_id = "map";
   t.child_frame_id = "base_footprint";
@@ -110,15 +110,15 @@ void publish_all(srf_engine::Node& robot) {
   t.transform.rotation.w = 1.0;
   msgs::TFMessage tf;
   tf.transforms.push_back(t);
-  robot.publish(srf_tf::TF_TOPIC_NAME, tf, srf_engine::QOS_TF);
+  other.publish(srf_tf::TF_TOPIC_NAME, tf, srf_engine::QOS_TF);
   msgs::DiagnosticArray array;
   array.status = {status("motor", 2, "too hot", {"temp", "91"}), status("lidar", 1, "slow", {"hz", "4.0"}), status("battery", 0, "enough", {"voltage", "12.1"})};
-  robot.publish(srf_engine::DIAGNOSTICS_TOPIC_NAME, array);
-  robot.publish("srf/apps", msgs::String{report("pak", "aaaaaaaaaaaaaaaa", "pa23", "bbbbbbbbbbbbbbbb", "out", 12.0)});
-  robot.publish("srf/apps", msgs::String{report("pa23", "bbbbbbbbbbbbbbbb", "pak", "aaaaaaaaaaaaaaaa", "in", 150.0)});
+  other.publish(srf_engine::DIAGNOSTICS_TOPIC_NAME, array);
+  other.publish("srf/apps", msgs::String{report("pak", "aaaaaaaaaaaaaaaa", "pa23", "bbbbbbbbbbbbbbbb", "out", 12.0)});
+  other.publish("srf/apps", msgs::String{report("pa23", "bbbbbbbbbbbbbbbb", "pak", "aaaaaaaaaaaaaaaa", "in", 150.0)});
   msgs::Twist twist;
   twist.linear.x = 0.25;
-  robot.publish("cmd_vel", twist);
+  other.publish("cmd_vel", twist);
 }
 
 void say(srf_engine::Node& node, int level, const std::string& msg) {
@@ -137,25 +137,25 @@ void check_screens(int width, int height) {
   const char* const dir = std::getenv("SRF_VIZ_SCREENS");
   for (const auto& screen : screens()) {
     srf_engine::Context context;
-    srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
-    robot.publish("cmd_vel", msgs::Twist{});  // 뷰어가 뜰 때 이미 있는 토픽
+    srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
+    other.publish("cmd_vel", msgs::Twist{});  // 뷰어가 뜰 때 이미 있는 토픽
     tui::App app(context, {.title = "t"});
     tui::PluginRegistry registry;
     features::DefaultTuiPlugins::add_to(registry);
     for (const auto& id : registry.default_ids()) app.install(registry.create(id));
     tui::TuiDriver drive(app, width, height);
     drive.draw();
-    publish_all(robot);
-    say(robot, 40, "planner stopped");
-    say(robot, 30, "planner slow");
+    publish_all(other);
+    say(other, 40, "planner stopped");
+    say(other, 30, "planner slow");
     for (int i = 0; i < 40; ++i) {  // 토픽이 다 닿을 때까지 (TF 는 모으는 차례가 있어 거듭 낸다)
       drive.draw();
-      publish_all(robot);
+      publish_all(other);
       std::this_thread::sleep_for(10ms);
     }
     for (const auto& key : screen.open) drive.press(key);
     for (int i = 0; i < 60; ++i) {
-      publish_all(robot);
+      publish_all(other);
       drive.draw();
       std::this_thread::sleep_for(10ms);
     }
@@ -204,14 +204,14 @@ TEST(every_fact_is_reachable_at_80x24) { check_screens(80, 24); }
 TEST(a_square_room_is_square_on_the_map_screen) {
   ftxui::Terminal::SetColorSupport(ftxui::Terminal::Color::TrueColor);
   srf_engine::Context context;
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
   msgs::OccupancyGrid grid;
   grid.info.width = grid.info.height = 40;
   grid.info.resolution = 0.1;
   grid.info.origin.orientation.w = 1.0;
   grid.data.assign(1600, 0);
   for (std::size_t i = 0; i < 40; ++i) grid.data[i] = grid.data[39 * 40 + i] = grid.data[i * 40] = grid.data[i * 40 + 39] = 100;
-  robot.publish("map", grid, srf_engine::QOS_LATCHED);
+  other.publish("map", grid, srf_engine::QOS_LATCHED);
   tui::App app(context, {.title = "t"});
   tui::PluginRegistry registry;
   features::DefaultTuiPlugins::add_to(registry);

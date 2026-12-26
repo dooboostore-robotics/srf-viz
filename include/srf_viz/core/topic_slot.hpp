@@ -25,43 +25,43 @@ namespace srf_viz::core {
 template <class T>
 class TopicSlot final : public SlotBase {
  public:
-  TopicSlot(std::string name, Dispatcher& dispatcher, Robots& robots)
-      : SlotBase(std::move(name), std::string(srf_engine::msgs::message_type_name<T>()), dispatcher, robots) {}
+  TopicSlot(std::string name, Dispatcher& dispatcher, Robots& apps)
+      : SlotBase(std::move(name), std::string(srf_engine::msgs::message_type_name<T>()), dispatcher, apps) {}
 
   // 기준 ★ 로봇의 값 (안 냈으면 없음). 기준이 없으면 (로봇 없음) 가장 최근에 온 값
   [[nodiscard]] std::shared_ptr<const T> latest() const {
-    const std::string focus = robots_.focus();
-    const std::string shown = focus.empty() ? robots_.shown() : focus;
+    const std::string focus = apps_.focus();
+    const std::string shown = focus.empty() ? apps_.shown() : focus;
     std::lock_guard<std::mutex> lock(mutex_);
     if (!shown.empty()) {
-      const auto found = by_robot_.find(shown);
-      if (found != by_robot_.end()) return found->second.value;
+      const auto found = by_app_.find(shown);
+      if (found != by_app_.end()) return found->second.value;
       if (!focus.empty()) return nullptr;
     }
     const Entry* newest = nullptr;
-    for (const auto& [robot, entry] : by_robot_) {
+    for (const auto& [app, entry] : by_app_) {
       if (newest == nullptr || entry.sequence > newest->sequence) newest = &entry;
     }
     return newest == nullptr ? nullptr : newest->value;
   }
 
-  [[nodiscard]] std::shared_ptr<const T> latest_from(const std::string& robot) const {
+  [[nodiscard]] std::shared_ptr<const T> latest_from(const std::string& app) const {
     std::lock_guard<std::mutex> lock(mutex_);
-    const auto found = by_robot_.find(robot);
-    return found == by_robot_.end() ? nullptr : found->second.value;
+    const auto found = by_app_.find(app);
+    return found == by_app_.end() ? nullptr : found->second.value;
   }
 
   [[nodiscard]] std::vector<std::string> robots() const override {
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<std::string> names;
-    for (const auto& [robot, entry] : by_robot_) names.push_back(robot);
+    for (const auto& [app, entry] : by_app_) names.push_back(app);
     return names;
   }
 
   void clear() override {
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      by_robot_.clear();
+      by_app_.clear();
     }
     bumped();
   }
@@ -89,7 +89,7 @@ class TopicSlot final : public SlotBase {
     auto value = std::make_shared<const T>(message);
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      by_robot_[origin] = Entry{value, ++sequence_};
+      by_app_[origin] = Entry{value, ++sequence_};
     }
     {
       std::lock_guard<std::mutex> lock(taps_->mutex);
@@ -105,7 +105,7 @@ class TopicSlot final : public SlotBase {
     std::shared_ptr<const T> value;
     std::uint64_t sequence = 0;
   };
-  std::map<std::string, Entry> by_robot_;  // mutex_
+  std::map<std::string, Entry> by_app_;  // mutex_
   std::uint64_t sequence_ = 0;             // mutex_
   struct Taps {
     std::mutex mutex;

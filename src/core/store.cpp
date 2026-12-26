@@ -36,8 +36,8 @@ void SlotBase::bumped() {
   });
 }
 
-Store::Store(srf_engine::Context& context, Dispatcher& dispatcher, Robots& robots, const std::string& node_name)
-    : context_(context), dispatcher_(dispatcher), robots_(robots), node_(context, node_name) {}
+Store::Store(srf_engine::Context& context, Dispatcher& dispatcher, Robots& apps, const std::string& node_name)
+    : context_(context), dispatcher_(dispatcher), apps_(apps), node_(context, node_name) {}
 
 Store::~Store() { node_.shutdown(); }
 

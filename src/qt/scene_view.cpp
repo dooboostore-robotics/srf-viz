@@ -786,8 +786,8 @@ void SceneView::draw_path(QPainter& painter, const std::shared_ptr<const srf_eng
 }
 
 void SceneView::draw_trail(QPainter& painter) {
-  if (const auto focus = model_.focus_robot(); focus != trail_robot_) {
-    trail_robot_ = focus;
+  if (const auto focus = model_.focus_robot(); focus != trail_app_) {
+    trail_app_ = focus;
     trail_.clear();
   }
   if (!enabled("trail")) {
@@ -1348,8 +1348,8 @@ void SceneView::mousePressEvent(QMouseEvent* event) {
       }
     }
     if (tool_ == "goal" && !(goal_ && goal_->draft)) {  // 누른 곳 = 로봇의 지금 높이 평면 위의 자리, 끌면 방향. 놓아 둔 목표가 있으면 표식만 잡힌다
-      const auto robot = model_.pose_in_fixed("base_link");  // 몸의 높이 (base_footprint 는 바닥이다)
-      if (const auto at = screen_to_plane(last_mouse_, robot ? static_cast<float>(robot->pose.position.z) : 0.0F)) {
+      const auto app = model_.pose_in_fixed("base_link");  // 몸의 높이 (base_footprint 는 바닥이다)
+      if (const auto at = screen_to_plane(last_mouse_, app ? static_cast<float>(app->pose.position.z) : 0.0F)) {
         const srf_engine::msgs::Vector3 m = srf_engine::math::apply(srf_engine::math::inverse(*map), srf_engine::msgs::Vector3{at->x(), at->y(), at->z()});
         goal_ = GoalMarker{m.x, m.y, std::max(0.0, m.z), 0.0, true};
         goal_drag_ = 'y';

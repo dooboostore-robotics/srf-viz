@@ -11,13 +11,13 @@ namespace srf_viz::core {
 
 class StaticTransforms {
  public:
-  void remember(const std::string& robot, const srf_engine::msgs::TransformStamped& transform);
-  // 그 로봇 것 (robot 이 비면 모든 로봇 것)
-  [[nodiscard]] std::vector<srf_engine::msgs::TransformStamped> of(const std::string& robot) const;
+  void remember(const std::string& app, const srf_engine::msgs::TransformStamped& transform);
+  // 그 App 것 (app 이 비면 모든 App 것)
+  [[nodiscard]] std::vector<srf_engine::msgs::TransformStamped> of(const std::string& app) const;
 
  private:
   mutable std::mutex mutex_;
-  std::map<std::string, std::map<std::string, srf_engine::msgs::TransformStamped>> by_robot_;  // 로봇 → 자식 → 변환
+  std::map<std::string, std::map<std::string, srf_engine::msgs::TransformStamped>> by_app_;  // 로봇 → 자식 → 변환
 };
 
 }  // namespace srf_viz::core

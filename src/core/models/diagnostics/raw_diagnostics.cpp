@@ -9,12 +9,12 @@ void RawDiagnostics::add(const srf_engine::msgs::DiagnosticArray& array, Clock::
   }
 }
 
-std::vector<DiagnosticsRow> RawDiagnostics::rows(const std::string& robot, Clock::time_point now) const {
+std::vector<DiagnosticsRow> RawDiagnostics::rows(const std::string& app, Clock::time_point now) const {
   std::vector<DiagnosticsRow> out;
   for (const auto& [name, heard] : statuses_) {
     const auto& s = heard.status;
     const int level = now - heard.at > kStale ? DiagnosticsRow::kStale : s.level;
-    out.push_back({robot, 0, false, name, name, level, s.message, s.hardware_id, s.values});
+    out.push_back({app, 0, false, name, name, level, s.message, s.hardware_id, s.values});
   }
   return out;
 }

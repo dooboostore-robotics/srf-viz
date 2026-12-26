@@ -21,7 +21,7 @@ namespace srf_viz::core {
 
 class Store {
  public:
-  Store(srf_engine::Context& context, Dispatcher& dispatcher, Robots& robots, const std::string& node_name = "viz");
+  Store(srf_engine::Context& context, Dispatcher& dispatcher, Robots& apps, const std::string& node_name = "viz");
   ~Store();
   Store(const Store&) = delete;
   Store& operator=(const Store&) = delete;
@@ -37,17 +37,17 @@ class Store {
       }
       return *slot;
     }
-    auto slot = std::make_shared<TopicSlot<T>>(name, dispatcher_, robots_);
+    auto slot = std::make_shared<TopicSlot<T>>(name, dispatcher_, apps_);
     // 콜백은 약한 참조로: 도는 중인 콜백이 슬롯을 붙들어, Store 가 사라지는 중에도 지워진 슬롯을 만지지 않는다
     std::weak_ptr<TopicSlot<T>> weak = slot;
-    Robots& robots = robots_;  // Robots 는 Store 보다 오래 산다 (App 이 먼저 만든다)
+    Robots& apps = apps_;  // Robots 는 Store 보다 오래 산다 (App 이 먼저 만든다)
     slot->keep(node_.subscribe<T>(
         name,
-        [weak, &robots](const T& message) {
+        [weak, &apps](const T& message) {
           const auto live = weak.lock();
           if (!live) return;
           const std::string origin = srf_engine::net::message_origin().name;
-          robots.seen(origin);
+          apps.seen(origin);
           live->accept(origin, message);
         },
         qos, srf_engine::CallbackGroup::Reentrant));
@@ -62,13 +62,13 @@ class Store {
 
   [[nodiscard]] srf_engine::Context& context() { return context_; }
   [[nodiscard]] srf_engine::Node& node() { return node_; }
-  [[nodiscard]] Robots& robots() { return robots_; }
+  [[nodiscard]] Robots& robots() { return apps_; }
   [[nodiscard]] Dispatcher& dispatcher() { return dispatcher_; }
 
  private:
   srf_engine::Context& context_;
   Dispatcher& dispatcher_;
-  Robots& robots_;
+  Robots& apps_;
   srf_engine::Node node_;
   std::map<std::string, std::shared_ptr<SlotBase>> slots_;  // 화면 스레드에서만 더한다
 };

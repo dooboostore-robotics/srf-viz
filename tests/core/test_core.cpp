@@ -94,8 +94,8 @@ TEST(promise_dropped_reports_cancelled) {
 TEST(bus_run_returns_value_error_and_unit) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  Bus bus(context, dispatcher, robots);
+  Robots apps(context, dispatcher);
+  Bus bus(context, dispatcher, apps);
   Lifetime owner;
   int value = 0;
   std::string error;
@@ -109,8 +109,8 @@ TEST(bus_run_returns_value_error_and_unit) {
 TEST(bus_call_reaches_service_off_screen_thread) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  Bus bus(context, dispatcher, robots);
+  Robots apps(context, dispatcher);
+  Bus bus(context, dispatcher, apps);
   srf_engine::Node server(context, "server", {{"node_diagnostics_period", 0.0}});
   const auto screen = std::this_thread::get_id();
   std::thread::id handled_on;
@@ -131,8 +131,8 @@ TEST(bus_call_reaches_service_off_screen_thread) {
 TEST(store_shares_one_slot_per_topic_and_notifies_once) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  Store store(context, dispatcher, robots);
+  Robots apps(context, dispatcher);
+  Store store(context, dispatcher, apps);
   auto& a = store.topic<srf_engine::msgs::String>("chatter");
   auto& b = store.topic<srf_engine::msgs::String>("chatter");
   CHECK(&a == &b);
@@ -175,54 +175,54 @@ TEST(navigator_makes_registered_routes) {
   CHECK(nav.make("nope") == nullptr);
 }
 
-TEST(robots_focus_and_label) {
+TEST(apps_focus_and_label) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
+  Robots apps(context, dispatcher);
   int changed = 0;
-  Connection c = robots.changed.connect([&] { ++changed; });
-  robots.seen("pak");
-  robots.seen("pak");
-  robots.seen("pa23");
+  Connection c = apps.changed.connect([&] { ++changed; });
+  apps.seen("pak");
+  apps.seen("pak");
+  apps.seen("pa23");
   dispatcher.drain();
-  CHECK(robots.names() == (std::vector<std::string>{"pa23", "pak"}));
+  CHECK(apps.names() == (std::vector<std::string>{"pa23", "pak"}));
   CHECK(changed == 2);
-  robots.set_focus("pak");
-  CHECK(robots.target().entries().front().name == "pak");
-  CHECK(robots.label("pak") == "pak");  // id 를 모르면 이름만
-  robots.identify("pak", "00f7d6c3aaaaaaaa");
-  CHECK(robots.label("pak") == "pak#00f7d6");  // "이름#id" — 별칭 없음
-  CHECK(robots.label("") == "this app");
+  apps.set_focus("pak");
+  CHECK(apps.target().entries().front().name == "pak");
+  CHECK(apps.label("pak") == "pak");  // id 를 모르면 이름만
+  apps.identify("pak", "00f7d6c3aaaaaaaa");
+  CHECK(apps.label("pak") == "pak#00f7d6");  // "이름#id" — 별칭 없음
+  CHECK(apps.label("") == "this app");
   CHECK(app_label("probe", "") == "probe" && app_label("viz", "0123456789abcdef") == "viz#012345");
 }
 
 // 대상 (명령을 같이 받는 로봇들) · 기준 ★ (하나, 대상 안) · 저장한 고름 (이름) · 보낼 필터
-TEST(robots_targets_and_reference) {
+TEST(apps_targets_and_reference) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  CHECK(robots.targets().empty() && robots.focus().empty() && robots.targets_text().empty());
-  CHECK(robots.target_filters().size() == 1 && robots.target_filters()[0].any());  // 로봇 없음 = 모두
-  robots.seen("robot1");
-  robots.seen("robot2");
+  Robots apps(context, dispatcher);
+  CHECK(apps.targets().empty() && apps.focus().empty() && apps.targets_text().empty());
+  CHECK(apps.target_filters().size() == 1 && apps.target_filters()[0].any());  // 로봇 없음 = 모두
+  apps.seen("robot1");
+  apps.seen("robot2");
   dispatcher.drain();
-  CHECK(robots.targets() == (std::vector<std::string>{"robot1"}) && robots.focus() == "robot1");  // 첫 로봇 = 대상 + 기준
-  robots.set_targeted("robot2", true);
-  CHECK(robots.targets().size() == 2 && robots.focus() == "robot1");
-  CHECK(robots.targets_text() == "★ robot1 +1");
-  CHECK(robots.target().entries().front().name == "robot1");                    // 기준에게만 (목표 · initialpose)
-  CHECK(robots.target_filters().size() == 2 && robots.target_filters()[1].entries().front().name == "robot2");  // 대상 모두 (텔레옵 · 정지)
-  robots.set_targeted("robot1", false);                       // 기준을 빼면 남은 대상이 기준
-  CHECK(robots.targets() == (std::vector<std::string>{"robot2"}) && robots.focus() == "robot2");
-  robots.set_targeted("robot2", false);                       // 마지막 대상은 못 뺀다
-  CHECK(robots.targets() == (std::vector<std::string>{"robot2"}));
-  robots.select_all();
-  CHECK(robots.targets().size() == 2 && robots.focus() == "robot2");
-  robots.select_none();                                       // 기준만 남는다
-  CHECK(robots.targets() == (std::vector<std::string>{"robot2"}));
-  robots.set_focus("robot1");                                 // ★ 을 대상 밖 로봇에: 대상에도
-  CHECK(robots.targeted("robot1") && robots.focus() == "robot1");
-  const auto rows = robots.rows();
+  CHECK(apps.targets() == (std::vector<std::string>{"robot1"}) && apps.focus() == "robot1");  // 첫 로봇 = 대상 + 기준
+  apps.set_targeted("robot2", true);
+  CHECK(apps.targets().size() == 2 && apps.focus() == "robot1");
+  CHECK(apps.targets_text() == "★ robot1 +1");
+  CHECK(apps.target().entries().front().name == "robot1");                    // 기준에게만 (목표 · initialpose)
+  CHECK(apps.target_filters().size() == 2 && apps.target_filters()[1].entries().front().name == "robot2");  // 대상 모두 (텔레옵 · 정지)
+  apps.set_targeted("robot1", false);                       // 기준을 빼면 남은 대상이 기준
+  CHECK(apps.targets() == (std::vector<std::string>{"robot2"}) && apps.focus() == "robot2");
+  apps.set_targeted("robot2", false);                       // 마지막 대상은 못 뺀다
+  CHECK(apps.targets() == (std::vector<std::string>{"robot2"}));
+  apps.select_all();
+  CHECK(apps.targets().size() == 2 && apps.focus() == "robot2");
+  apps.select_none();                                       // 기준만 남는다
+  CHECK(apps.targets() == (std::vector<std::string>{"robot2"}));
+  apps.set_focus("robot1");                                 // ★ 을 대상 밖 로봇에: 대상에도
+  CHECK(apps.targeted("robot1") && apps.focus() == "robot1");
+  const auto rows = apps.rows();
   CHECK(rows.size() == 2 && rows[0].reference && rows[0].targeted && rows[0].live && rows[1].targeted && !rows[1].reference);
 
   // 받는 것 (구독 · 서비스) 이 없는 App (중계만 하는 router): 먼저 붙었어도 로봇이 있으면 대상이 아니고, 모두 선택에도 안 든다
@@ -251,46 +251,46 @@ TEST(robots_targets_and_reference) {
 }
 
 // App 사이에 구분이 없다: viz · probe 도 로봇처럼 목록 · 대상에 든다
-TEST(robots_counts_every_app) {
+TEST(apps_counts_every_app) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
+  Robots apps(context, dispatcher);
   int changed = 0;
-  Connection c = robots.changed.connect([&] { ++changed; });
-  robots.seen("viz");
-  robots.seen("probe");
-  robots.seen("robot1");
-  robots.seen("robot1");  // 이미 아는 App: 다시 알리지 않는다
-  robots.seen("");        // 이 App 안에서 낸 것은 목록에 없다
+  Connection c = apps.changed.connect([&] { ++changed; });
+  apps.seen("viz");
+  apps.seen("probe");
+  apps.seen("robot1");
+  apps.seen("robot1");  // 이미 아는 App: 다시 알리지 않는다
+  apps.seen("");        // 이 App 안에서 낸 것은 목록에 없다
   dispatcher.drain();
-  CHECK(robots.names() == (std::vector<std::string>{"probe", "robot1", "viz"}));
-  CHECK(changed == 3 && robots.last_seen_sec("viz").has_value());
-  CHECK(robots.targets() == (std::vector<std::string>{"viz"}) && robots.focus() == "viz");  // 첫 App = 대상 + 기준
+  CHECK(apps.names() == (std::vector<std::string>{"probe", "robot1", "viz"}));
+  CHECK(changed == 3 && apps.last_seen_sec("viz").has_value());
+  CHECK(apps.targets() == (std::vector<std::string>{"viz"}) && apps.focus() == "viz");  // 첫 App = 대상 + 기준
 }
 
-TEST(robots_last_seen_and_overview_rows) {
+TEST(apps_last_seen_and_overview_rows) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  MainMenuModel model(context, robots);
+  Robots apps(context, dispatcher);
+  MainMenuModel model(context, apps);
   CHECK(model.take_changed());  // 처음은 늘 만든다
   auto rows = model.entries();
   CHECK(rows.size() == 1 && !rows[0].action && rows[0].label().find("No robot") == 0);
-  CHECK(!robots.last_seen_sec("pak"));
-  robots.seen("pak");
+  CHECK(!apps.last_seen_sec("pak"));
+  apps.seen("pak");
   dispatcher.drain();
   CHECK(model.take_changed() && !model.take_changed());
   const auto now = std::chrono::steady_clock::now();
-  CHECK(robots.last_seen_sec("pak", now).value_or(-1) >= 0.0);
-  CHECK(robots.last_seen_sec("pak", now + 10s).value_or(0) >= 10.0);
-  robots.seen("pa23");
+  CHECK(apps.last_seen_sec("pak", now).value_or(-1) >= 0.0);
+  CHECK(apps.last_seen_sec("pak", now + 10s).value_or(0) >= 10.0);
+  apps.seen("pa23");
   dispatcher.drain();
   rows = model.entries();
   CHECK(rows.size() == 2);                                // 로봇마다 (모두 보기 없음 — 기준은 늘 하나)
   CHECK(rows[1].label() == "☑ ★ ● pak · just now");          // 처음 붙은 로봇 = 대상 + 기준
   CHECK(rows[0].label() == "☐   ● pa23 · just now");
   rows[0].action();  // Enter = 기준 (대상에도 들어간다)
-  CHECK(robots.focus() == "pa23");
+  CHECK(apps.focus() == "pa23");
   CHECK(rows[0].label() == "☑ ★ ● pa23 · just now" && rows[1].label() == "☑   ● pak · just now");
   const auto lines = model.center_lines({{"SLAM localization", Tone::Good}});
   CHECK(lines[0].text == "Summary" && lines[1].text == "SLAM localization");

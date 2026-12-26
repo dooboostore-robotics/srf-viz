@@ -148,43 +148,43 @@ TEST(scene_draws_layers_tool_and_crosshair) {
   CHECK(painter.arrows == 0 && painter.crosshairs == 0);  // 포인터 화면: 누르기 전엔 방향선 없음
 }
 
-TEST(grid_layer_follows_focus_robot_not_only_version) {
+TEST(grid_layer_follows_focus_app_not_only_version) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  TopicSlot<srf_engine::msgs::OccupancyGrid> slot("map", dispatcher, robots);
+  Robots apps(context, dispatcher);
+  TopicSlot<srf_engine::msgs::OccupancyGrid> slot("map", dispatcher, apps);
   slot.accept("a", make_grid(10, 10, 0.1));
   slot.accept("b", make_grid(20, 5, 0.1));
   GridLayer layer("map", "지도", slot);
-  robots.set_focus("a");
+  apps.set_focus("a");
   CHECK(layer.grid().frame().width() == 10);
-  robots.set_focus("b");  // 판 (version) 은 그대로 — 메시지가 바뀌었으니 다시 만들어야
+  apps.set_focus("b");  // 판 (version) 은 그대로 — 메시지가 바뀌었으니 다시 만들어야
   CHECK(layer.grid().frame().width() == 20);
 }
 
 // 기준 ★ 로봇의 지도 (가장 최근 값이 아니라) — 로봇마다 지도가 달라 번갈아 바뀌던 것. 기준이 안 내는 토픽은 비어 있다
-TEST(map_draws_the_reference_robots_values) {
+TEST(map_draws_the_reference_apps_values) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  robots.seen("robot2");
-  robots.seen("robot1");
+  Robots apps(context, dispatcher);
+  apps.seen("robot2");
+  apps.seen("robot1");
   dispatcher.drain();
-  TopicSlot<srf_engine::msgs::OccupancyGrid> slot("map", dispatcher, robots);
+  TopicSlot<srf_engine::msgs::OccupancyGrid> slot("map", dispatcher, apps);
   slot.accept("robot1", make_grid(10, 10, 0.1));
   slot.accept("robot2", make_grid(20, 5, 0.1));  // 나중에 왔어도
-  CHECK(robots.focus() == "robot2" && robots.shown() == "robot2");  // 처음 붙은 로봇이 기준
+  CHECK(apps.focus() == "robot2" && apps.shown() == "robot2");  // 처음 붙은 로봇이 기준
   CHECK(slot.latest()->info.width == 20);
-  robots.set_focus("robot1");
+  apps.set_focus("robot1");
   CHECK(slot.latest()->info.width == 10);
-  TopicSlot<srf_engine::msgs::OccupancyGrid> only2("camera_map", dispatcher, robots);  // 기준 robot1 은 안 낸다
+  TopicSlot<srf_engine::msgs::OccupancyGrid> only2("camera_map", dispatcher, apps);  // 기준 robot1 은 안 낸다
   only2.accept("robot2", make_grid(20, 5, 0.1));
   CHECK(only2.latest() == nullptr);  // 다른 로봇 것을 섞지 않는다
-  robots.set_focus("robot2");
-  CHECK(robots.shown() == "robot2" && slot.latest()->info.width == 20);
+  apps.set_focus("robot2");
+  CHECK(apps.shown() == "robot2" && slot.latest()->info.width == 20);
 }
 
-TEST(static_transforms_per_robot) {
+TEST(static_transforms_per_app) {
   StaticTransforms statics;
   srf_engine::msgs::TransformStamped t;
   t.header.frame_id = "base_link";
@@ -245,11 +245,11 @@ TEST(waypoint_tool_snaps_with_center_snap_and_toggle) {
 TEST(map_grid_known_cells_and_scene_fits_the_map_not_far_costmaps) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
+  Robots apps(context, dispatcher);
   auto map = make_grid(100, 50, 0.1);  // 10 m × 5 m
   map.data[0] = -1;                     // (0.05, 0.05) 모르는 칸
-  TopicSlot<srf_engine::msgs::OccupancyGrid> map_slot("map", dispatcher, robots);
-  TopicSlot<srf_engine::msgs::OccupancyGrid> cost_slot("global_costmap/costmap", dispatcher, robots);
+  TopicSlot<srf_engine::msgs::OccupancyGrid> map_slot("map", dispatcher, apps);
+  TopicSlot<srf_engine::msgs::OccupancyGrid> cost_slot("global_costmap/costmap", dispatcher, apps);
   map_slot.accept("a", map);
   auto big = make_grid(400, 400, 0.5);  // 200 m × 200 m costmap
   big.info.origin.position.x = -100;

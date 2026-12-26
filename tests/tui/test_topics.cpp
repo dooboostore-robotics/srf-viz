@@ -31,13 +31,13 @@ using namespace std::chrono_literals;
 
 namespace {
 
-class AsRobot {
+class AsApp {
  public:
-  AsRobot(std::uint64_t id, const std::string& name) : saved_(srf_engine::net::detail::receiving_origin()) {
+  AsApp(std::uint64_t id, const std::string& name) : saved_(srf_engine::net::detail::receiving_origin()) {
     srf_engine::net::detail::remember_app(id, name);
     srf_engine::net::detail::receiving_origin() = id;
   }
-  ~AsRobot() { srf_engine::net::detail::receiving_origin() = saved_; }
+  ~AsApp() { srf_engine::net::detail::receiving_origin() = saved_; }
 
  private:
   std::uint64_t saved_;
@@ -73,10 +73,10 @@ std::size_t subscribers(srf_engine::Context& context, const std::string& name) {
 
 }  // namespace
 
-TEST(tui_topics_lists_picks_and_shows_per_robot) {
+TEST(tui_topics_lists_picks_and_shows_per_app) {
   srf_engine::Context context;
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
-  robot.publish("cmd_vel", twist(0.5));
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
+  other.publish("cmd_vel", twist(0.5));
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::TopicsTuiPlugin>("t"));
   tui::TuiDriver drive(app, 120, 40);
@@ -89,14 +89,14 @@ TEST(tui_topics_lists_picks_and_shows_per_robot) {
   drive.press("1").press("enter");
   CHECK(drive.shows("Waiting for a message"));
   CHECK(subscribers(context, "cmd_vel") == 1);
-  robot.publish("cmd_vel", twist(0.25));
+  other.publish("cmd_vel", twist(0.25));
   CHECK(draw_until(drive, [&] { return drive.last().find("last message from this app") != std::string::npos; }));
   CHECK(drive.shows("● this app"));
   CHECK(drive.shows("1 messages"));  CHECK(drive.shows("\"linear\": {"));
   CHECK(drive.shows("\"x\": 0.25"));
   {
-    AsRobot pak(9201, "pak");
-    robot.publish("cmd_vel", twist(0.75));
+    AsApp pak(9201, "pak");
+    other.publish("cmd_vel", twist(0.75));
   }
   CHECK(draw_until(drive, [&] { return drive.last().find("● pak") != std::string::npos; }));  // 가장 최근에 보낸 로봇
   CHECK(drive.shows("○ this app"));
@@ -104,7 +104,7 @@ TEST(tui_topics_lists_picks_and_shows_per_robot) {
   CHECK(drive.shows("\"x\": 0.75"));
   std::this_thread::sleep_for(core::TopicProbe::kSampleEvery + 20ms);  // 잴 차례가 오게 (로봇마다 초당 10 번)
   app.robots().set_focus("");  // ★ 없음 = 가장 최근에 보낸 App (pak 이 붙으며 ★ 이 됐다)
-  robot.publish("cmd_vel", twist(0.125));
+  other.publish("cmd_vel", twist(0.125));
   CHECK(draw_until(drive, [&] { return drive.last().find("\"x\": 0.125") != std::string::npos; }));
   app.robots().set_focus("pak");
   CHECK(drive.shows("― last message from pak ―"));  // 보는 로봇 것
@@ -139,8 +139,8 @@ TEST(tui_topics_no_codec_and_no_json_states) {
 
 TEST(tui_topics_left_section_opens_topic_in_main) {
   srf_engine::Context context;
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
-  robot.publish("cmd_vel", twist(0.5));
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
+  other.publish("cmd_vel", twist(0.5));
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::TopicsTuiPlugin>("t"));
   tui::TuiDriver drive(app, 160, 40);
@@ -161,8 +161,8 @@ TEST(tui_topics_left_section_opens_topic_in_main) {
 
 TEST(tui_topics_left_section_space_subscribes_and_shows_hz) {
   srf_engine::Context context;
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
-  robot.publish("cmd_vel", twist(0.5));
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
+  other.publish("cmd_vel", twist(0.5));
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::TopicsTuiPlugin>("t"));
   tui::TuiDriver drive(app, 160, 40);
@@ -170,7 +170,7 @@ TEST(tui_topics_left_section_space_subscribes_and_shows_hz) {
   drive.press("shift+tab").press("shift+tab").press("down").press("space");  // 첫 토픽에서 Space = 구독 켜기
   CHECK(draw_until(drive, [&] { return subscribers(context, "cmd_vel") == 1; }));
   for (int i = 0; i < 5; ++i) {
-    robot.publish("cmd_vel", twist(0.5));
+    other.publish("cmd_vel", twist(0.5));
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
   CHECK(draw_until(drive, [&] { return drive.last().find("● cmd_vel ") != std::string::npos && drive.last().find("Hz") != std::string::npos; }));
@@ -185,13 +185,13 @@ TEST(tui_topics_shows_dropped_age_and_deadline) {
   srf_engine::Context::Options options;
   options.time_source = time;
   srf_engine::Context context(options);
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
   srf_engine::QoS qos = srf_engine::QOS_LATCHED;
   qos.lifespan = 0.5;
-  robot.publish("goal", twist(1.0), qos);
-  auto first = robot.subscribe<srf_engine::msgs::Twist>("goal", [](const srf_engine::msgs::Twist&) {});
+  other.publish("goal", twist(1.0), qos);
+  auto first = other.subscribe<srf_engine::msgs::Twist>("goal", [](const srf_engine::msgs::Twist&) {});
   time->advance(1.0);
-  auto late = robot.subscribe<srf_engine::msgs::Twist>("goal", [](const srf_engine::msgs::Twist&) {}, srf_engine::QOS_LATCHED);  // 지난 값은 안 준다
+  auto late = other.subscribe<srf_engine::msgs::Twist>("goal", [](const srf_engine::msgs::Twist&) {}, srf_engine::QOS_LATCHED);  // 지난 값은 안 준다
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::TopicsTuiPlugin>("t"));
   tui::TuiDriver drive(app, 140, 40);

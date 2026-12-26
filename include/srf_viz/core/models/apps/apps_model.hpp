@@ -39,7 +39,7 @@ class AppsModel {
   AppsModel& operator=(const AppsModel&) = delete;
 
   // 화면 스레드에서. label 순. kForget 넘게 안 들린 App 은 여기서 잊는다.
-  //   다시 켠 App (같은 이름의 새 id 가 들린다) 의 옛 id 는 멈추는 즉시 새 것으로 합친다 — 흐린 옛 줄이 남지 않게. robot = Robots 규칙
+  //   다시 켠 App (같은 이름의 새 id 가 들린다) 의 옛 id 는 멈추는 즉시 새 것으로 합친다 — 흐린 옛 줄이 남지 않게. app = Robots 규칙
   [[nodiscard]] std::vector<AppCard> cards(Clock::time_point now = Clock::now());
   // 보이는 App 모두의 srf/apps/<id> 를 작업 스레드에서 부르고 겹침을 센다 (겹침을 가리려고 모두 받는다)
   [[nodiscard]] Task<AppDetail> detail(const std::string& id);
@@ -57,7 +57,7 @@ class AppsModel {
     Clock::time_point at;
   };
   srf_engine::Context& context_;
-  Robots& robots_;
+  Robots& attached_;
   Bus& bus_;
   TopicInbox<srf_engine::msgs::String> inbox_;
   std::map<std::string, Heard> apps_;  // id →

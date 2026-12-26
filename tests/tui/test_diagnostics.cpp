@@ -45,10 +45,10 @@ TEST(tui_diagnostics_state_cell_opens_page_with_detail) {
   CHECK(drive.shows(" h Diagnostics"));
   CHECK(drive.shows("Diagnostics -"));
 
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
   msgs::DiagnosticArray array;
   array.status = {status("battery", 0, "충분", {"voltage", "12.1"}), status("lidar", 1, "느림", {"hz", "4.0"})};
-  robot.publish(srf_engine::DIAGNOSTICS_TOPIC_NAME, array);
+  other.publish(srf_engine::DIAGNOSTICS_TOPIC_NAME, array);
   CHECK(wait_shows(drive, "Diagnostics: 1 warnings"));
 
   drive.press("tab").press("tab");  // 탭 줄 → 상태바 → 진단 칸 → Enter
@@ -79,7 +79,7 @@ TEST(tui_diagnostics_state_cell_opens_page_with_detail) {
   CHECK(drive.shows("hz = 4.0"));
 }
 
-TEST(tui_diagnostics_groups_by_robot_and_follows_focus) {
+TEST(tui_diagnostics_groups_by_app_and_follows_focus) {
   srf_engine::Context context;
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::DiagnosticsTuiPlugin>());

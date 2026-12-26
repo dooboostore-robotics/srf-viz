@@ -10,7 +10,7 @@ type Settings = Record<string, boolean>;
 export const baseSettings: Settings = { grid: true };
 
 export const state = {
-  robotConnected: false,
+  appConnected: false,
   latest: new Map<string, unknown>(),
   latestByOrigin: new Map<string, Map<string, unknown>>(),  // 토픽 → (낸 App "이름#id" → 최신 값): 앱 둘이 같은 토픽을 낼 때 가른다. 이 App 안에서 낸 것은 ''
   focus: '',  // 기준 ★ 인 App 의 꼬리표. 비면 모두 (앱 한 대 ws). 정하면 화면 · 플러그인 · 보내는 명령이 그 App 것만

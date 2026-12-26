@@ -148,9 +148,9 @@ void RobotModel::refresh() {
   errors_.clear();
   std::erase_if(meshes_, [](const auto& mesh) { return mesh.second.triangles->empty(); });  // 못 읽은 것은 새 로봇 때 다시 찾는다
   try {
-    robot_ = srf_engine::parse_urdf(description->data);
+    app_ = srf_engine::parse_urdf(description->data);
   } catch (const srf_engine::UrdfError& error) {
-    robot_.reset();
+    app_.reset();
     errors_["robot_description"] = srf_viz::i18n::local_message(error);
   }
 }
@@ -180,8 +180,8 @@ const RobotModel::Shape& RobotModel::load(const srf_engine::UrdfGeometry& g) {
 std::vector<RobotModel::Part> RobotModel::visuals(const Lookup& lookup) {
   refresh();
   std::vector<Part> parts;
-  if (!robot_) return parts;
-  for (const auto& link : robot_->links) {
+  if (!app_) return parts;
+  for (const auto& link : app_->links) {
     if (link.visuals.empty()) continue;
     const auto at = lookup(link.name);
     if (!at) continue;
@@ -190,7 +190,7 @@ std::vector<RobotModel::Part> RobotModel::visuals(const Lookup& lookup) {
       const Shape& shape = load(geometry);
       if (shape.triangles->empty()) return false;
       QColor color = link_color(link.name);
-      if (const auto material = robot_->materials.find(material_name); material != robot_->materials.end()) {
+      if (const auto material = app_->materials.find(material_name); material != app_->materials.end()) {
         const auto& c = material->second;
         color = QColor::fromRgbF(static_cast<float>(c[0]), static_cast<float>(c[1]), static_cast<float>(c[2]));
       }
@@ -218,8 +218,8 @@ std::vector<RobotModel::Part> RobotModel::visuals(const Lookup& lookup) {
 std::vector<RobotModel::Part> RobotModel::collisions(const Lookup& lookup) {
   refresh();
   std::vector<Part> parts;
-  if (!robot_) return parts;
-  for (const auto& link : robot_->links) {
+  if (!app_) return parts;
+  for (const auto& link : app_->links) {
     if (link.collisions.empty()) continue;
     const auto at = lookup(link.name);
     if (!at) continue;
@@ -235,9 +235,9 @@ std::vector<RobotModel::Part> RobotModel::collisions(const Lookup& lookup) {
 std::map<std::string, msgs::Transform> RobotModel::posed_links(const std::vector<msgs::Transform>& chain) {
   refresh();
   std::map<std::string, msgs::Transform> posed;
-  if (!robot_) return posed;
+  if (!app_) return posed;
   std::map<std::string, const srf_engine::UrdfJoint*> above;  // 링크 → 그 위의 관절
-  for (const auto& joint : robot_->joints) above[joint.child] = &joint;
+  for (const auto& joint : app_->joints) above[joint.child] = &joint;
   std::vector<std::string> names;
   for (std::string link = "end_effector_link"; link != "base_link" && above.count(link) != 0; link = above[link]->parent) names.insert(names.begin(), link);
   if (names.size() != chain.size()) return posed;  // 다른 로봇 · 다른 사슬의 메시지
@@ -249,7 +249,7 @@ std::map<std::string, msgs::Transform> RobotModel::posed_links(const std::vector
       return std::nullopt;
     }
   };
-  for (const auto& link : robot_->links) {  // 사슬에 매달린 링크: 지금 TF 의 사슬 링크 → 이 링크를 옮긴 자세에 붙인다
+  for (const auto& link : app_->links) {  // 사슬에 매달린 링크: 지금 TF 의 사슬 링크 → 이 링크를 옮긴 자세에 붙인다
     if (posed.count(link.name) != 0) continue;
     for (auto joint = above.find(link.name); joint != above.end(); joint = above.find(joint->second->parent)) {
       const auto on = std::find(names.begin(), names.end(), joint->second->parent);

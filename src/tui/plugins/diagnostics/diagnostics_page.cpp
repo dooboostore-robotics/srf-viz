@@ -47,7 +47,7 @@ void DiagnosticsPage::rebuild() {
     add<tui::InfoItem>(i18n::tr_later("srf-viz.diagnostics.no_diagnostics"));
     return;
   }
-  const bool headed = groups_.size() > 1 || !groups_.front().robot.empty();  // 로봇이 붙어 있으면 로봇별 머리
+  const bool headed = groups_.size() > 1 || !groups_.front().app.empty();  // 로봇이 붙어 있으면 로봇별 머리
   int number = 0;
   for (const auto& group : groups_) {
     if (headed) add<tui::InfoItem>("── " + group.label + " ──");

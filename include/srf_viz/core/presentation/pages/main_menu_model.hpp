@@ -18,7 +18,7 @@ class Robots;
 class MainMenuModel {
  public:
 
-  MainMenuModel(srf_engine::Context& context, Robots& robots);
+  MainMenuModel(srf_engine::Context& context, Robots& apps);
   MainMenuModel(const MainMenuModel&) = delete;
   MainMenuModel& operator=(const MainMenuModel&) = delete;
 
@@ -30,12 +30,12 @@ class MainMenuModel {
   [[nodiscard]] bool take_changed();
 
  private:
-  [[nodiscard]] std::string robot_label(const std::string& name) const;
+  [[nodiscard]] std::string app_label(const std::string& name) const;
 
   srf_engine::Context& context_;
-  Robots& robots_;
+  Robots& apps_;
   bool changed_ = true;
-  Connection on_robots_;
+  Connection on_apps_;
 };
 
 }  // namespace srf_viz::core

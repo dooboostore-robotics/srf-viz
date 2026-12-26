@@ -167,7 +167,7 @@ include/srf_viz/core/
   map/     geometry · pyramid · grid_frame · map_grid · cost_grid · center_snap · viewport · layer · map_painter · map_tool · map_scene
            layers/ grid_layer · costmap_layer · path_layer · scan_layer · frame_layer · pose_list_layer · polygon_layer
            tools/  tool_support · view_tool · pose_tool · waypoint_tool · point_tool · polygon_tool · brush_tool
-  models/  diagnostics/ diagnostics_source · raw_diagnostics · aggregated_diagnostics · robot_diagnostics · diagnostics_row · diagnostics_model · device_status
+  models/  diagnostics/ diagnostics_source · raw_diagnostics · aggregated_diagnostics · app_diagnostics · diagnostics_row · diagnostics_model · device_status
            apps/        app_card · app_clock · app_detail · apps_format · link_history · apps_model
            topics/      topic_catalog · topic_probe · topic_choice · topic_detail · stats_text · pretty_json · topics_model
            log/         log_entry · log_buffer · log_filter · log_model (takes all of rosout through TopicInbox)
@@ -184,7 +184,7 @@ include/srf_viz/tui/
   terminal (FTXUI adapter) · frame_patch (writes only changed cells)
   bars/    bar · hint_bar
            menu/  menu_bar
-           state/ state · text_state · connection_state · robot_state · topic_rate_state · state_bar · top_state_bar
+           state/ state · text_state · connection_state · app_state · topic_rate_state · state_bar · top_state_bar
   menus/   menu_item · action_item · go_menu · toggle_item · info_item · menu
   pages/   page · main_menu          panels/  side_panel (left column) · section (a group in it)
   dialog/  dialog · confirm_dialog · input_dialog · select_dialog · multi_select_dialog · pager_dialog · busy_dialog · form_dialog

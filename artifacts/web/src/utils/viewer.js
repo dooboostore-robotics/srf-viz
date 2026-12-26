@@ -92,7 +92,7 @@ function receivingText(topicName, origin = '') {
 function forgetLatest(topicName, origin) {
   state.latestByOrigin.get(topicName)?.delete(origin);
   if (sharedLatest.get(topicName)) sharedLatest.delete(topicName);
-  if (origin) robots.get(origin)?.latest.delete(topicName);
+  if (origin) apps.get(origin)?.latest.delete(topicName);
 }
 
 function onTopic(topicName, callback, options = {}) {
@@ -149,124 +149,124 @@ const originName = (origin) => origin.replace(/#[0-9a-f]+$/, '');  // "pak#00f7d
 const originId = (origin) => (origin.match(/#([0-9a-f]+)$/) || [])[1] || '';
 const isFocused = (origin) => !state.focus || !origin || origin === state.focus;
 // 로봇 (= 낸 App, 꼬리표 "이름#id"): 이름이 같아도 id 가 다르면 다른 로봇이다. 마지막 값 · tf · 표시 켜고 끄기 · 토픽 통계를 따로 든다
-const robots = new Map();
+const apps = new Map();
 // 로봇마다 끈 표시 (off.<이름>, '*' = 그 로봇을 안 그린다)
-function saveRobotDisplays(robot) {
-  keep({ ['off.' + robot.name]: [...(robot.visible ? [] : ['*']), ...Object.keys(robot.settings).filter((key) => robot.settings[key] === false)] });
+function saveAppDisplays(app) {
+  keep({ ['off.' + app.name]: [...(app.visible ? [] : ['*']), ...Object.keys(app.settings).filter((key) => app.settings[key] === false)] });
 }
-function robotOf(origin) {
-  let robot = robots.get(origin);
-  if (!robot) {
+function appOf(origin) {
+  let app = apps.get(origin);
+  if (!app) {
     const off = kept('off.' + originName(origin));
-    robot = { origin, name: originName(origin), id: originId(origin), latest: new Map(), tf: new Map(), stats: new Map(),
+    app = { origin, name: originName(origin), id: originId(origin), latest: new Map(), tf: new Map(), stats: new Map(),
       settings: Object.fromEntries(off.map((key) => [key, false])), visible: !off.includes('*'), at: 0 };
-    robots.set(origin, robot);
-    renderRobotPanels();
+    apps.set(origin, app);
+    renderAppPanels();
   }
-  return robot;
+  return app;
 }
 // 이름만 받았으면 (예전 저장 · Qt 와 같은 이름 지정) 그 이름의 첫 로봇
-function resolveRobot(key) {
-  if (!key || robots.has(key)) return key;
-  return [...robots.keys()].find((origin) => originName(origin) === key) || key;
+function resolveApp(key) {
+  if (!key || apps.has(key)) return key;
+  return [...apps.keys()].find((origin) => originName(origin) === key) || key;
 }
 // App 을 보이는 꼴 하나 (모든 목록 · 이름표 · 고르기): "이름#id" (id 앞 6 자리, 아는 App 과 겹치면 더 길게) — 이름은 App 의 네트워크 이름 (= 호스트 이름 = artifacts/<이름>), 바꾸지 않는다
-function robotLabel(origin) {
+function appLabel(origin) {
   if (!origin) return '';
   const id = originId(origin);
   if (!id) return origin;
   let digits = 6;
-  for (const other of robots.values()) while (other.id !== id && digits < 16 && other.id.startsWith(id.slice(0, digits))) digits += 1;
+  for (const other of apps.values()) while (other.id !== id && digits < 16 && other.id.startsWith(id.slice(0, digits))) digits += 1;
   return `${originName(origin)}#${id.slice(0, digits)}`;
 }
 // 그 로봇의 값 · tf 로 fn 을 부른다 (플러그인 표시는 host.latest · lookup 으로 읽으므로 그대로 그 로봇 것을 그린다)
-function withRobot(robot, fn) {
-  if (!robot) return fn();
+function withApp(app, fn) {
+  if (!app) return fn();
   const saved = [state.latest, state.tf, state.drawing];
-  state.latest = robot.latest;
-  state.tf = robot.tf;
-  state.drawing = robot;
+  state.latest = app.latest;
+  state.tf = app.tf;
+  state.drawing = app;
   try { return fn(); } finally { [state.latest, state.tf, state.drawing] = saved; }
 }
 // 2D · 3D 뷰마다 그릴 로봇 (화면 안 체크박스): 뷰 id → 꼬리표 Set. 없으면 (null) 모두. 로봇 뷰는 처음에 그 로봇만
-const viewRobotSelection = new Map();
+const viewAppSelection = new Map();
 // 로봇 = odom 을 냈거나 로봇 몸 프레임 (…base_link · base_footprint) TF 를 낸 App (Qt · TUI 의 core::Robots 와 같은 규칙).
 //   App 사이에 구분이 없다 (로봇 · viz · probe · tui 모두 같다): 대상 고르기 · App 표 · host.apps() 는 붙은 App 모두 (이름순)
-function allApps() { return [...robots.values()].sort((a, b) => a.origin.localeCompare(b.origin)); }
+function allApps() { return [...apps.values()].sort((a, b) => a.origin.localeCompare(b.origin)); }
 // 여러 로봇 뷰에서 끈 로봇 (hide.<뷰 id> = 이름들) 은 새로고침 · 다시 연결 뒤에도 꺼 둔다. 새로 붙은 로봇은 켜진 채
-const viewRobotsOff = (id) => new Set(kept('hide.' + id));
-const saveViewRobotsOff = (id, names) => keep({ ['hide.' + id]: [...names] });
+const viewAppsOff = (id) => new Set(kept('hide.' + id));
+const saveViewAppsOff = (id, names) => keep({ ['hide.' + id]: [...names] });
 function viewSelection(id = activeView) {
-  if (!viewRobotSelection.has(id)) {
-    const stored = viewRobotsOff(id);  // 없음 = 모두 그린다 (무엇을 그릴지는 헤더의 대상이 정한다)
-    viewRobotSelection.set(id, stored.size ? { has: (origin) => !stored.has(originName(origin)) } : null);
+  if (!viewAppSelection.has(id)) {
+    const stored = viewAppsOff(id);  // 없음 = 모두 그린다 (무엇을 그릴지는 헤더의 대상이 정한다)
+    viewAppSelection.set(id, stored.size ? { has: (origin) => !stored.has(originName(origin)) } : null);
   }
-  return viewRobotSelection.get(id);
+  return viewAppSelection.get(id);
 }
 // 그릴 App: 헤더에서 고른 대상 중 이 뷰에서 끄지 않은 것 (기준 ★ 은 늘 — 따라가기 · 정보 줄이 그 App). 데이터가 없는 App 은 그냥 비어 있다.
 //   꼬리표 없는 데이터 (로봇 한 대 직결) 면 [null]
-function drawnRobots() {
-  if (!robots.size) return [null];
+function drawnApps() {
+  if (!apps.size) return [null];
   const selection = viewSelection();
   const targets = new Set(targetOrigins());
-  return [...robots.values()].filter((robot) => robot.visible && (!targets.size || targets.has(robot.origin)) &&
-    (!selection || selection.has(robot.origin) || robot.origin === state.focus));
+  return [...apps.values()].filter((app) => app.visible && (!targets.size || targets.has(app.origin)) &&
+    (!selection || selection.has(app.origin) || app.origin === state.focus));
 }
 // 지도 출처 (2D · 3D 오른쪽 아래 지도 고르기 — host.setMapSource): undefined = 로봇마다 자기 지도 (겹쳐),
 //   '로봇 꼬리표' = 그 로봇의 지도만 바닥에 (그 로봇을 체크 안 했어도), 'static' = 로봇 지도는 안 그린다 (플러그인이 받아 온 저장 지도를 once 표시로)
 let mapSource;
 // 이 표시를 그릴 로봇들: 지도 표시 (mapLayer) 는 지도 출처만, 나머지 (TF · 모델 · scan …) 는 체크한 로봇들
-function overlayRobots(overlay, drawn) {
-  if (!overlay.mapLayer || mapSource === undefined || !robots.size) return drawn;
-  return mapSource !== 'static' && robots.has(mapSource) ? [robots.get(mapSource)] : [];
+function overlayApps(overlay, drawn) {
+  if (!overlay.mapLayer || mapSource === undefined || !apps.size) return drawn;
+  return mapSource !== 'static' && apps.has(mapSource) ? [apps.get(mapSource)] : [];
 }
 // 화면 안 (2D · 3D 왼쪽 아래) 로봇 체크박스: 체크 = 이 뷰에 그린다 (여럿이면 겹쳐), 이름 누르기 = 명령 대상 (보는 로봇)
-let viewRobotsSignature = '';
-let viewRobotExtra = null;  // host.setViewAppExtra: 로봇 줄에 덧붙일 것 (origin) → { note, tone }
-function renderViewRobots() {
-  const box = document.getElementById('view-robots');
+let viewAppsSignature = '';
+let viewAppExtra = null;  // host.setViewAppExtra: 로봇 줄에 덧붙일 것 (origin) → { note, tone }
+function renderViewApps() {
+  const box = document.getElementById('view-apps');
   if (!box) return;
   const mode = viewMode();
   const kind = viewRegistry.get(activeView)?.apps ?? (mode === 'map' || mode === '3d' ? 'scene' : 'target');
-  box.hidden = targetOrigins().length < 1 || robots.size < 2 || kind !== 'scene';  // 2D · 3D 만 — 대상 · 기준은 헤더가 고른다
+  box.hidden = targetOrigins().length < 1 || apps.size < 2 || kind !== 'scene';  // 2D · 3D 만 — 대상 · 기준은 헤더가 고른다
   const mapBox = document.getElementById('view-map');
   // 두 상자는 3D 에서 아래 줄 (controls3d) 위로: 줄이 길어지거나 좁은 화면에서 접혀도 가리지 않는다
   const above = mode === '3d' ? `${controls3d.offsetHeight + 16}px` : '';
   box.style.bottom = above;
   if (mapBox) {  // 오른쪽 아래 지도 고르기 (host.addSceneControl): 2D · 3D 에서만
-    mapBox.hidden = kind !== 'scene' || !robots.size || !mapBox.childElementCount;
+    mapBox.hidden = kind !== 'scene' || !apps.size || !mapBox.childElementCount;
     mapBox.style.bottom = above;
   }
   if (box.hidden) return;
   const scene = kind === 'scene';
   const selection = viewSelection();
   const targets = new Set(targetOrigins());
-  const list = allApps().filter((robot) => targets.has(robot.origin)).sort((a, b) => a.origin.localeCompare(b.origin));  // 대상만
-  const extras = new Map(scene && viewRobotExtra ? list.map((robot) => [robot.origin, viewRobotExtra(robot.origin) || null]) : []);
-  const signature = activeView + '#' + kind + '#' + state.focus + '#' + targetOrigins().join(',') + '#' + list.map((robot) => `${robot.origin}:${robotLabel(robot.origin)}:${!selection || selection.has(robot.origin)}:${performance.now() - robot.at < 5000}:${extras.get(robot.origin)?.note}:${extras.get(robot.origin)?.tone}:${displayList.map((item) => `${robot.settings[item.key] !== false}${baseSettings[item.key] ? 1 : 0}`).join('')}`).join('|');
-  if (signature === viewRobotsSignature) return;
-  viewRobotsSignature = signature;
+  const list = allApps().filter((app) => targets.has(app.origin)).sort((a, b) => a.origin.localeCompare(b.origin));  // 대상만
+  const extras = new Map(scene && viewAppExtra ? list.map((app) => [app.origin, viewAppExtra(app.origin) || null]) : []);
+  const signature = activeView + '#' + kind + '#' + state.focus + '#' + targetOrigins().join(',') + '#' + list.map((app) => `${app.origin}:${appLabel(app.origin)}:${!selection || selection.has(app.origin)}:${performance.now() - app.at < 5000}:${extras.get(app.origin)?.note}:${extras.get(app.origin)?.tone}:${displayList.map((item) => `${app.settings[item.key] !== false}${baseSettings[item.key] ? 1 : 0}`).join('')}`).join('|');
+  if (signature === viewAppsSignature) return;
+  viewAppsSignature = signature;
   box.replaceChildren();
   const title = document.createElement('div');
-  title.className = 'view-robots-title';
+  title.className = 'view-apps-title';
   say(title, t('srf-viz.viewer.apps_what_to_draw_reference'));
   box.append(title);
-  const nameButton = (robot) => {
+  const nameButton = (app) => {
     const name = document.createElement('span');
-    name.className = 'view-robot-name';
-    name.textContent = (robot.origin === state.focus ? '★ ' : '') + robotLabel(robot.origin);
-    say(name, robot.origin === state.focus ? t('srf-viz.viewer.reference_follow_info_line_goals') : robot.origin, 'title');
+    name.className = 'view-app-name';
+    name.textContent = (app.origin === state.focus ? '★ ' : '') + appLabel(app.origin);
+    say(name, app.origin === state.focus ? t('srf-viz.viewer.reference_follow_info_line_goals') : app.origin, 'title');
     return name;
   };
-  const dotOf = (robot) => {
+  const dotOf = (app) => {
     const dot = document.createElement('span');
-    dot.className = `dot ${performance.now() - robot.at < 5000 ? 'on' : 'off'}`;
+    dot.className = `dot ${performance.now() - app.at < 5000 ? 'on' : 'off'}`;
     return dot;
   };
   // 2D · 3D: 표 — 행 = 로봇, 열 = 그리기 · 표시 (TF · Scan · Points · 모델 · 경로). 칸은 그 로봇만 (왼쪽 Robots 의 로봇별 토글과 같은 값)
-  const columns = viewRobotColumns();
+  const columns = viewAppColumns();
   const table = document.createElement('table');
-  table.className = 'view-robot-table';
+  table.className = 'view-app-table';
   const head = table.createTHead().insertRow();
   for (const text of [t('srf-viz.viewer.all'), t('srf-viz.common.robot'), ...columns.map((column) => column.label)]) {
     const th = document.createElement('th');
@@ -275,7 +275,7 @@ function renderViewRobots() {
   }
   // 둘째 머리줄: 세로 전체 토글 — 그 열을 모든 App 에서 한 번에 (전체 열 = 모든 App 켜기 · 끄기)
   const allRow = table.tHead.insertRow();
-  allRow.className = 'view-robot-all';
+  allRow.className = 'view-app-all';
   const allCheck = (checked, title, onChange, disabled = false) => {
     const th = document.createElement('th');
     const box = document.createElement('input');
@@ -287,49 +287,49 @@ function renderViewRobots() {
     th.append(box);
     allRow.append(th);
   };
-  allCheck(list.every((robot) => !selection || selection.has(robot.origin)), t('srf-viz.viewer.show_or_hide_all_apps'), (on) => {
-    saveViewRobotsOff(activeView, on ? new Set() : new Set(list.map((robot) => robot.name)));
-    viewRobotSelection.delete(activeView);
-    renderViewRobots();
+  allCheck(list.every((app) => !selection || selection.has(app.origin)), t('srf-viz.viewer.show_or_hide_all_apps'), (on) => {
+    saveViewAppsOff(activeView, on ? new Set() : new Set(list.map((app) => app.name)));
+    viewAppSelection.delete(activeView);
+    renderViewApps();
   });
-  { const th = document.createElement('th'); say(th, t('srf-viz.viewer.all')); th.className = 'view-robot-all-label'; allRow.append(th); }
+  { const th = document.createElement('th'); say(th, t('srf-viz.viewer.all')); th.className = 'view-app-all-label'; allRow.append(th); }
   for (const column of columns) {
     const globallyOff = column.keys.every((key) => !baseSettings[key]);
-    allCheck(!globallyOff && list.every((robot) => column.keys.some((key) => robot.settings[key] !== false)), t('srf-viz.viewer.show_or_hide_for_all', column.label), (on) => {
+    allCheck(!globallyOff && list.every((app) => column.keys.some((key) => app.settings[key] !== false)), t('srf-viz.viewer.show_or_hide_for_all', column.label), (on) => {
       if (on && globallyOff) for (const key of column.keys) applyViewSetting(key, true);
-      for (const robot of list) {
-        for (const key of column.keys) robot.settings[key] = on;
-        saveRobotDisplays(robot);
+      for (const app of list) {
+        for (const key of column.keys) app.settings[key] = on;
+        saveAppDisplays(app);
       }
-      robotPanelsBuilt = '';
-      renderRobotPanels();
-      renderViewRobots();
+      appPanelsBuilt = '';
+      renderAppPanels();
+      renderViewApps();
     });
   }
   const body = table.createTBody();
-  for (const robot of list) {
+  for (const app of list) {
     const row = body.insertRow();
-    row.className = `view-robot${robot.origin === state.focus ? ' focus' : ''}`;
+    row.className = `view-app${app.origin === state.focus ? ' focus' : ''}`;
     const drawCell = row.insertCell();
     const check = document.createElement('input');
     check.type = 'checkbox';
-    check.checked = !selection || selection.has(robot.origin);
+    check.checked = !selection || selection.has(app.origin);
     say(check, t('srf-viz.viewer.show_or_hide_this_robot'), 'title');
     check.addEventListener('change', () => {
-        const off = viewRobotsOff(activeView);
-      if (check.checked) off.delete(robot.name); else off.add(robot.name);
-      saveViewRobotsOff(activeView, off);
-      viewRobotSelection.delete(activeView);
-      renderViewRobots();
+        const off = viewAppsOff(activeView);
+      if (check.checked) off.delete(app.name); else off.add(app.name);
+      saveViewAppsOff(activeView, off);
+      viewAppSelection.delete(activeView);
+      renderViewApps();
     });
     drawCell.append(check);
     const nameCell = row.insertCell();
-    nameCell.className = 'view-robot-who';
-    nameCell.append(dotOf(robot), nameButton(robot));
-    const extra = extras.get(robot.origin);
+    nameCell.className = 'view-app-who';
+    nameCell.append(dotOf(app), nameButton(app));
+    const extra = extras.get(app.origin);
     if (extra?.note) {  // 이 로봇이 지금 보는 지도 (srf-map)
       const note = document.createElement('div');
-      note.className = `view-robot-note ${extra.tone || ''}`;
+      note.className = `view-app-note ${extra.tone || ''}`;
       say(note, extra.note);
       nameCell.append(note);
     }
@@ -338,16 +338,16 @@ function renderViewRobots() {
       const box = document.createElement('input');
       box.type = 'checkbox';
       const globallyOff = column.keys.every((key) => !baseSettings[key]);
-      box.checked = column.keys.some((key) => robot.settings[key] !== false) && !globallyOff;
+      box.checked = column.keys.some((key) => app.settings[key] !== false) && !globallyOff;
       box.classList.toggle('globally-off', globallyOff);  // 위 도구 줄에서 꺼져 있다 — 체크하면 그것도 켠다
-      say(box, globallyOff ? t('srf-viz.viewer.off_in_the_tool_bar', column.keys.join(', ')) : t((tr) => `${robotLabel(robot.origin)}: ${tr(column.label)} (${column.keys.join(', ')})`), 'title');
+      say(box, globallyOff ? t('srf-viz.viewer.off_in_the_tool_bar', column.keys.join(', ')) : t((tr) => `${appLabel(app.origin)}: ${tr(column.label)} (${column.keys.join(', ')})`), 'title');
       box.addEventListener('change', () => {
         if (box.checked && globallyOff) for (const key of column.keys) applyViewSetting(key, true);
-        for (const key of column.keys) robot.settings[key] = box.checked;
-        saveRobotDisplays(robot);
-        robotPanelsBuilt = '';  // 왼쪽 Robots 의 같은 토글도 다시
-        renderRobotPanels();
-        renderViewRobots();
+        for (const key of column.keys) app.settings[key] = box.checked;
+        saveAppDisplays(app);
+        appPanelsBuilt = '';  // 왼쪽 Robots 의 같은 토글도 다시
+        renderAppPanels();
+        renderViewApps();
       });
       cell.append(box);
     }
@@ -355,7 +355,7 @@ function renderViewRobots() {
   box.append(table);
 }
 // 로봇 표의 열: 있는 표시만 (플러그인이 더한 것). 한 칸이 여러 표시를 같이 켜고 끈다
-function viewRobotColumns() {
+function viewAppColumns() {
   const have = new Set(displayList.map((item) => item.key));
   const columns = [
     { label: 'TF', keys: ['tf', 'axes'] },
@@ -369,19 +369,19 @@ function viewRobotColumns() {
   ];
   return columns.map((column) => ({ ...column, keys: column.keys.filter((key) => have.has(key)) })).filter((column) => column.keys.length);
 }
-setInterval(renderViewRobots, 500);
-function setFocusRobot(key = '') {
-  const origin = resolveRobot(key);
+setInterval(renderViewApps, 500);
+function setFocusApp(key = '') {
+  const origin = resolveApp(key);
   if (origin === state.focus) return;
   state.focus = origin;
-  const robot = origin ? robotOf(origin) : null;
-  if (robot) targetNames.add(robot.name);  // ★ 은 늘 대상 안
-  state.latest = robot ? robot.latest : sharedLatest;
-  state.tf = robot ? robot.tf : sharedTf;
-  state.robotConnected = !robot || robot.latest.size > 0;
-  renderRobotPanels();
-  renderViewRobots();
-  updateRobotStatus();
+  const app = origin ? appOf(origin) : null;
+  if (app) targetNames.add(app.name);  // ★ 은 늘 대상 안
+  state.latest = app ? app.latest : sharedLatest;
+  state.tf = app ? app.tf : sharedTf;
+  state.appConnected = !app || app.latest.size > 0;
+  renderAppPanels();
+  renderViewApps();
+  updateAppStatus();
   window.dispatchEvent(new CustomEvent('app-reference', { detail: origin }));
   targetsChanged();
   // 지도 · 경로처럼 마지막 값을 들고 그리는 플러그인이 새 로봇 것을 받게 다시 준다
@@ -394,22 +394,22 @@ function setFocusRobot(key = '') {
 
 // 다시 켠 로봇: 같은 이름의 새 App (id 다름) 이 살아 있으면 끊긴 옛 App 은 잊는다 — 표 · 이름 꼬리 (· id) · 보는 로봇이 새 것으로
 //   (안 그러면 보는 로봇이 죽은 옛 id 에 남아 명령 · 패널이 아무 데도 안 갔다)
-function forgetRestartedRobots() {
+function forgetRestartedApps() {
   const now = performance.now();
-  for (const [origin, robot] of robots) {
-    if (now - robot.at < 5000) continue;
-    const fresh = [...robots.values()].find((other) => other !== robot && other.name === robot.name && now - other.at < 5000);
+  for (const [origin, app] of apps) {
+    if (now - app.at < 5000) continue;
+    const fresh = [...apps.values()].find((other) => other !== app && other.name === app.name && now - other.at < 5000);
     if (!fresh) continue;
-    robots.delete(origin);
+    apps.delete(origin);
     for (const byOrigin of state.latestByOrigin.values()) byOrigin.delete(origin);
     if (state.focus === origin) {
       choosingTargets = true;  // 사람이 고른 것이 아니다
-      try { setFocusRobot(fresh.origin); } finally { choosingTargets = false; }
+      try { setFocusApp(fresh.origin); } finally { choosingTargets = false; }
     }
-    robotPanelsBuilt = '';
+    appPanelsBuilt = '';
   }
 }
-setInterval(forgetRestartedRobots, 1000);
+setInterval(forgetRestartedApps, 1000);
 
 // ---- 대상 (명령을 같이 받는 로봇들) · 기준 ★ (= state.focus: 화면 · 따라가기 · 한 로봇에게만 가는 명령) — core::Robots 와 같은 규칙 ----
 //   로봇이 있으면 대상은 1 대 이상, 기준은 대상 안. 대상 모두에게: 텔레옵 · 정지 · 내비 취소 · SLAM 시작/정지 · 지도 load/unload · 충돌 토글
@@ -419,13 +419,13 @@ const targetNames = new Set();
 const savedTargets = kept('targets');
 let choosingTargets = false;  // 저절로 고르는 중 (ensureTargets)
 const savedApplied = new Set();  // 저장한 고름을 이미 적용한 이름 (붙을 때 한 번)
-const liveRobot = (robot) => performance.now() - robot.at < 5000;
+const liveApp = (app) => performance.now() - app.at < 5000;
 // 이름의 지금 꼬리표 (다시 켠 로봇은 살아 있는 새 것)
-function originOfName(name) { const list = allApps().filter((robot) => robot.name === name); return (list.find(liveRobot) || list[0])?.origin || ''; }
+function originOfName(name) { const list = allApps().filter((app) => app.name === name); return (list.find(liveApp) || list[0])?.origin || ''; }
 function targetOrigins() { return [...new Set([...targetNames].map(originOfName).filter(Boolean))].sort(); }
 function targetsText() {
   const count = targetOrigins().length;
-  return state.focus ? `★ ${robotLabel(state.focus)}${count > 1 ? ` +${count - 1}` : ''}` : '';
+  return state.focus ? `★ ${appLabel(state.focus)}${count > 1 ? ` +${count - 1}` : ''}` : '';
 }
 let targetsSignature = '';
 function targetsChanged() {
@@ -437,8 +437,8 @@ function targetsChanged() {
   if (!choosingTargets) keep({ targets: [reference, ...[...targetNames].filter((name) => name !== reference)].filter(Boolean) });
   renderTargetButton();
   renderTargetMenu();
-  viewRobotsSignature = '';
-  renderViewRobots();
+  viewAppsSignature = '';
+  renderViewApps();
   window.dispatchEvent(new CustomEvent('app-targets'));
 }
 // 로봇이 붙고 떨어질 때 (0.5 초마다): 저장한 고름 적용 · 대상 1 대 이상 · 기준은 대상 안 · 다시 켠 로봇은 새 꼬리표로
@@ -450,26 +450,26 @@ function chooseTargets() {
   const list = allApps();
   if (!list.length) { renderTargetButton(); return; }
   let reference = '';
-  for (const robot of list) {
-    if (savedApplied.has(robot.name)) continue;
-    savedApplied.add(robot.name);
-    if (savedTargets.includes(robot.name)) targetNames.add(robot.name);
-    if (savedTargets[0] === robot.name) reference = robot.origin;
+  for (const app of list) {
+    if (savedApplied.has(app.name)) continue;
+    savedApplied.add(app.name);
+    if (savedTargets.includes(app.name)) targetNames.add(app.name);
+    if (savedTargets[0] === app.name) reference = app.origin;
   }
   // 대상이 없거나 저절로 고를 것이 아닌 App 뿐이면: 고를 만한 App 중 첫째 (없으면 아무 App — core::Robots 와 같다).
   //   고를 것이 아닌 것 = 받는 것 (구독 · 서비스) 이 없는 App (중계만 하는 router), 이 viz 자신 (사람이 골라 주소에 적힌 것이면 둔다):
   //   viz 의 소식이 로봇보다 먼저 온 날은 viz 가 ★ 로 남아 화면이 비었다
   const picked = kept('targets');
-  const passOver = (robot) => !robot || robot.silent || (robot.origin === gateway.selfOrigin() && !picked.includes(robot.name));
-  if (targetOrigins().every((origin) => passOver(robots.get(origin)))) {
-    const next = list.find((robot) => !passOver(robot));
+  const passOver = (app) => !app || app.silent || (app.origin === gateway.selfOrigin() && !picked.includes(app.name));
+  if (targetOrigins().every((origin) => passOver(apps.get(origin)))) {
+    const next = list.find((app) => !passOver(app));
     if (next) targetNames.clear();
-    if (next || !targetOrigins().length) targetNames.add((next || robots.get(state.focus) || list[0]).name);
+    if (next || !targetOrigins().length) targetNames.add((next || apps.get(state.focus) || list[0]).name);
   }
-  const current = robots.get(state.focus);
-  if (reference) setFocusRobot(reference);
-  else if (!current || !targetNames.has(current.name)) setFocusRobot(targetOrigins()[0]);
-  else if (originOfName(current.name) !== state.focus) setFocusRobot(originOfName(current.name));
+  const current = apps.get(state.focus);
+  if (reference) setFocusApp(reference);
+  else if (!current || !targetNames.has(current.name)) setFocusApp(targetOrigins()[0]);
+  else if (originOfName(current.name) !== state.focus) setFocusApp(originOfName(current.name));
   targetsChanged();
   renderTargetButton();
   renderTargetMenu();
@@ -483,20 +483,20 @@ function setTargeted(origin, on) {
     if (targetOrigins().length <= 1) { toast(t('srf-viz.viewer.at_least_one_target_is')); return; }
     targetNames.delete(name);
     sendTwist('cmd_vel_teleop', 0, 0, 0, 0, [origin]);  // 빠지는 로봇은 세운다
-    if (originName(state.focus) === name) setFocusRobot(targetOrigins()[0]);
+    if (originName(state.focus) === name) setFocusApp(targetOrigins()[0]);
   }
   targetsChanged();
 }
 // 그 로봇만 대상 + 기준 ★ (층에서 줄 몸체를 누를 때)
 function selectOnlyTarget(origin) {
-  setFocusRobot(origin);
+  setFocusApp(origin);
   const dropped = targetOrigins().filter((other) => other !== origin);
   targetNames.clear();
   targetNames.add(originName(origin));
   if (dropped.length) sendTwist('cmd_vel_teleop', 0, 0, 0, 0, dropped);  // 빠지는 로봇은 세운다
   targetsChanged();
 }
-function selectAllTargets() { for (const robot of allApps()) if (!robot.silent) targetNames.add(robot.name); targetsChanged(); }
+function selectAllTargets() { for (const app of allApps()) if (!app.silent) targetNames.add(app.name); targetsChanged(); }
 function selectNoTargets() {
   const dropped = targetOrigins().filter((origin) => origin !== state.focus);
   targetNames.clear();
@@ -513,17 +513,17 @@ function rpcTargets(method, params = {}, timeoutMs = 10000) {
 }
 // 기준에게만 가는 명령을 보낼 때: 대상이 여럿이면 알린다
 function noteReferenceOnly(what) {
-  if (targetOrigins().length > 1) toast(t('srf-viz.viewer.only_reference', what, robotLabel(state.focus)), 4000, true);
+  if (targetOrigins().length > 1) toast(t('srf-viz.viewer.only_reference', what, appLabel(state.focus)), 4000, true);
 }
 
 // 헤더 오른쪽 대상 고르기: 단추 "대상 ★ robot1#9b9993 +1 ▾" → 떠 있는 층 (붙은 App 모두 — 구분 없이 이름순: ☑ 대상 · ★ 기준 · ● 연결 · 이름#id · rtt · 마지막 수신)
-let robotLinks = new Map();  // host.setAppLinks (Apps 플러그인): 꼬리표 → { rtt_ms }
+let appLinks = new Map();  // host.setAppLinks (Apps 플러그인): 꼬리표 → { rtt_ms }
 function renderTargetButton() {
   const picker = $('target-picker');
   if (!picker) return;
   const has = allApps().length > 0;
   picker.hidden = !has;
-  $('robot-status').hidden = has;  // App 이 붙어 있으면 연결 상태는 층의 점이 보인다
+  $('app-status').hidden = has;  // App 이 붙어 있으면 연결 상태는 층의 점이 보인다
   if (has) $('target-text').textContent = targetsText();
 }
 let targetMenu = null;
@@ -566,7 +566,7 @@ function openTargetMenu() {
   menu.style.top = `${rect.bottom + 4}px`;
   document.body.append(menu);
   button.setAttribute('aria-expanded', 'true');
-  let active = Math.max(0, allApps().findIndex((robot) => robot.origin === state.focus));
+  let active = Math.max(0, allApps().findIndex((app) => app.origin === state.focus));
   const rows = () => [...list.querySelectorAll('.target-row')];
   const focusRow = (index) => {
     const all = rows();
@@ -582,7 +582,7 @@ function openTargetMenu() {
     else if (event.key === 'ArrowDown') { event.preventDefault(); focusRow(active + 1); }
     else if (event.key === 'ArrowUp') { event.preventDefault(); focusRow(active - 1); }
     else if (event.key === ' ' && origin) { event.preventDefault(); setTargeted(origin, !targetNames.has(originName(origin))); }
-    else if ((event.key === '*' || event.key === 'Enter') && origin) { event.preventDefault(); setFocusRobot(origin); }
+    else if ((event.key === '*' || event.key === 'Enter') && origin) { event.preventDefault(); setFocusApp(origin); }
   });
   list.addEventListener('focusin', (event) => {
     const index = rows().indexOf(event.target.closest('.target-row'));
@@ -609,27 +609,27 @@ function openTargetMenu() {
 function renderTargetMenu() {
   if (!targetMenu) return;
   const { list } = targetMenu;
-  const robotsNow = allApps();
-  const signature = robotsNow.map((robot) => robot.origin).join('|');
+  const appsNow = allApps();
+  const signature = appsNow.map((app) => app.origin).join('|');
   if (list.dataset.signature !== signature) {
     list.dataset.signature = signature;
-    list.replaceChildren(...robotsNow.map((robot) => {
+    list.replaceChildren(...appsNow.map((app) => {
       const row = document.createElement('div');
       row.className = 'target-row';
-      row.dataset.origin = robot.origin;
+      row.dataset.origin = app.origin;
       row.tabIndex = 0;
       row.setAttribute('role', 'option');
       const check = document.createElement('input');
       check.type = 'checkbox';
       check.tabIndex = -1;
       say(check, t('srf-viz.viewer.target_receives_the_commands_space'), 'title');
-      check.addEventListener('change', () => setTargeted(robot.origin, check.checked));
+      check.addEventListener('change', () => setTargeted(app.origin, check.checked));
       const star = document.createElement('button');
       star.type = 'button';
       star.className = 'target-star';
       star.tabIndex = -1;
       say(star, t('srf-viz.viewer.reference_view_follow_goals_initialpose'), 'title');
-      star.addEventListener('click', () => setFocusRobot(robot.origin));
+      star.addEventListener('click', () => setFocusApp(app.origin));
       const dot = document.createElement('span');
       const name = document.createElement('span');
       name.className = 'target-name';
@@ -638,30 +638,30 @@ function renderTargetMenu() {
       const age = document.createElement('span');
       age.className = 'target-age muted';
       row.append(check, star, dot, name, rtt, age);
-      row.addEventListener('click', (event) => { if (event.target !== check && event.target !== star) selectOnlyTarget(robot.origin); });  // 몸체 = 그놈만 대상 + ★
+      row.addEventListener('click', (event) => { if (event.target !== check && event.target !== star) selectOnlyTarget(app.origin); });  // 몸체 = 그놈만 대상 + ★
       return row;
     }));
   }
   const now = performance.now();
   for (const row of list.querySelectorAll('.target-row')) {
-    const robot = robots.get(row.dataset.origin);
-    if (!robot) continue;
+    const app = apps.get(row.dataset.origin);
+    if (!app) continue;
     const [check, star, dot, name, rtt, age] = row.children;
-    const targeted = targetNames.has(robot.name) && originOfName(robot.name) === robot.origin;
-    const reference = robot.origin === state.focus;
+    const targeted = targetNames.has(app.name) && originOfName(app.name) === app.origin;
+    const reference = app.origin === state.focus;
     check.checked = targeted;
     row.setAttribute('aria-selected', String(targeted));
     row.classList.toggle('reference', reference);
     star.textContent = reference ? '★' : '☆';
     star.setAttribute('aria-pressed', String(reference));
-    const live = liveRobot(robot);
+    const live = liveApp(app);
     dot.className = `target-dot ${live ? 'on' : 'off'}`;
     say(dot, live ? t('srf-viz.viewer.connected') : t('srf-viz.viewer.lost_nothing_heard_for_over'), 'title');
     dot.textContent = live ? '●' : '○';
-    name.textContent = robotLabel(robot.origin);
-    const link = robotLinks.get(robot.origin);
+    name.textContent = appLabel(app.origin);
+    const link = appLinks.get(app.origin);
     rtt.textContent = live && Number.isFinite(link?.rtt_ms) ? `${link.rtt_ms.toFixed(0)} ms` : '';
-    const seconds = robot.at ? (now - robot.at) / 1000 : Infinity;
+    const seconds = app.at ? (now - app.at) / 1000 : Infinity;
     say(age, !Number.isFinite(seconds) ? t('srf-viz.common.not_heard') : seconds < 1 ? t('srf-viz.common.just_now') : t('srf-viz.common.s_ago_2', seconds.toFixed(seconds < 10 ? 1 : 0)));
   }
 }
@@ -677,8 +677,8 @@ function addRouteLine(parent, all, note = '') {
     if (line.hidden) return;
     say(line, all
       ? t((tr) => `→ ${targetsText()}${count > 1 ? ' ' + tr('srf-viz.common.all_targets') : ''}${note ? ` · ${tr(note)}` : ''}`)
-      : t((tr) => `→ ★ ${robotLabel(state.focus)}${count > 1 ? ' ' + tr('srf-viz.viewer.reference_only') : ''}`));
-    line.title = targetOrigins().map(robotLabel).join(', ');
+      : t((tr) => `→ ★ ${appLabel(state.focus)}${count > 1 ? ' ' + tr('srf-viz.viewer.reference_only') : ''}`));
+    line.title = targetOrigins().map(appLabel).join(', ');
   };
   window.addEventListener('app-targets', refresh);
   window.addEventListener('app-reference', refresh);
@@ -688,48 +688,48 @@ function addRouteLine(parent, all, note = '') {
 
 // ---- 왼쪽 Robots: 로봇마다 보이기 · 표시 켜고 끄기 · 그 로봇이 내는 토픽 (Hz) ----
 const displayList = [];  // addDisplay 가 모은다: { key, label, color, topics }
-let robotPanelsBuilt = '';
-function renderRobotPanels() {
-  const holder = document.getElementById('robot-panels');
+let appPanelsBuilt = '';
+function renderAppPanels() {
+  const holder = document.getElementById('app-panels');
   if (!holder) return;
-  holder.closest('section').hidden = robots.size === 0;
-  const signature = [...robots.keys()].join('|') + '#' + displayList.length + '#' + state.focus;
-  if (signature !== robotPanelsBuilt) {
-    robotPanelsBuilt = signature;
-    const open = new Set([...holder.querySelectorAll('details[open]')].map((item) => item.dataset.robot));
+  holder.closest('section').hidden = apps.size === 0;
+  const signature = [...apps.keys()].join('|') + '#' + displayList.length + '#' + state.focus;
+  if (signature !== appPanelsBuilt) {
+    appPanelsBuilt = signature;
+    const open = new Set([...holder.querySelectorAll('details[open]')].map((item) => item.dataset.app));
     holder.replaceChildren();
-    for (const robot of [...robots.values()].sort((a, b) => a.origin.localeCompare(b.origin))) {
+    for (const app of [...apps.values()].sort((a, b) => a.origin.localeCompare(b.origin))) {
       const details = document.createElement('details');
-      details.className = 'robot-panel';
-      details.dataset.robot = robot.origin;
-      details.open = open.has(robot.origin);
+      details.className = 'app-panel';
+      details.dataset.app = app.origin;
+      details.open = open.has(app.origin);
       const summary = document.createElement('summary');
       const visible = document.createElement('input');
       visible.type = 'checkbox';
-      visible.checked = robot.visible;
+      visible.checked = app.visible;
       say(visible, t('srf-viz.viewer.draw_this_robot_in_2d'), 'title');
       visible.addEventListener('click', (event) => event.stopPropagation());
-      visible.addEventListener('change', () => { robot.visible = visible.checked; saveRobotDisplays(robot); });
+      visible.addEventListener('change', () => { app.visible = visible.checked; saveAppDisplays(app); });
       const dot = document.createElement('span');
       dot.className = 'dot';
       const name = document.createElement('span');
-      name.className = 'robot-name';
-      name.title = robot.origin;
+      name.className = 'app-name';
+      name.title = app.origin;
       summary.append(visible, dot, name);
       const displaysBox = document.createElement('div');
-      displaysBox.className = 'displays robot-displays';
+      displaysBox.className = 'displays app-displays';
       for (const { key, label, topics } of displayList) {
         if (topics?.length) continue;  // 토픽이 있는 표시는 창의 도구 줄 · App 표에서
         const row = document.createElement('label');
         const box = document.createElement('input');
         box.type = 'checkbox';
-        box.checked = robot.settings[key] !== false;
-        box.addEventListener('change', () => { robot.settings[key] = box.checked; saveRobotDisplays(robot); });
+        box.checked = app.settings[key] !== false;
+        box.addEventListener('change', () => { app.settings[key] = box.checked; saveAppDisplays(app); });
         row.append(box, say(document.createElement('span'), label));
         displaysBox.append(row);
       }
       const topicsBox = document.createElement('div');
-      topicsBox.className = 'robot-topics';
+      topicsBox.className = 'app-topics';
       details.append(summary, displaysBox, topicsBox);
       holder.append(details);
     }
@@ -737,42 +737,42 @@ function renderRobotPanels() {
   const now = performance.now();
   // 내는 App 이 없는 토픽 (viz 플러그인이 받으려고 걸어 둔 것): 주인은 그것을 구독한 viz 자신 — viz App 아래에 "받기만" 으로 둔다
   const published = new Set();
-  for (const robot of robots.values()) {
-    for (const name of robot.stats.keys()) published.add(name);
-    for (const name of robot.publishes || []) published.add(name);
+  for (const app of apps.values()) {
+    for (const name of app.stats.keys()) published.add(name);
+    for (const name of app.publishes || []) published.add(name);
   }
   const waiting = [...topicCatalog.keys()].filter((name) => !published.has(name));
   for (const details of holder.children) {
-    const robot = robots.get(details.dataset.robot);
-    if (!robot) continue;
-    details.querySelector('.dot').className = `dot ${now - robot.at < 5000 ? 'on' : 'off'}`;
-    details.querySelector('.robot-name').textContent = robotLabel(robot.origin);
+    const app = apps.get(details.dataset.app);
+    if (!app) continue;
+    details.querySelector('.dot').className = `dot ${now - app.at < 5000 ? 'on' : 'off'}`;
+    details.querySelector('.app-name').textContent = appLabel(app.origin);
     if (!details.open) continue;
     // 이 App 에서 받은 토픽: 구독 체크 (게이트웨이가 토픽 이름 단위로 켜고 끈다 — 모든 App 의 같은 이름이 같이) · 이 App 에서의 Hz · 종류. 누르면 자세히
     // 이 App 이 내는 토픽 (srf/apps 의 publishes — 아직 메시지가 안 온 것도) + 실제로 받은 토픽. viz 가 받을 줄 모르는 (등록 안 된) 토픽은 흐리게 · 토글 없이
-    const mine = robot.origin === gateway.selfOrigin() ? waiting : [];  // viz 자신: 구독만 하고 아무도 안 내는 토픽도 그 주인으로
-    const names = [...new Set([...(robot.publishes || []), ...robot.stats.keys(), ...mine])].sort((a, b) => a.localeCompare(b));
+    const mine = app.origin === gateway.selfOrigin() ? waiting : [];  // viz 자신: 구독만 하고 아무도 안 내는 토픽도 그 주인으로
+    const names = [...new Set([...(app.publishes || []), ...app.stats.keys(), ...mine])].sort((a, b) => a.localeCompare(b));
     const rows = names.map((topicName) => {
-      const onlySubscribed = mine.includes(topicName) && !robot.stats.has(topicName) && !(robot.publishes || new Set()).has(topicName);
-      const stats = robot.stats.get(topicName) || {};
+      const onlySubscribed = mine.includes(topicName) && !app.stats.has(topicName) && !(app.publishes || new Set()).has(topicName);
+      const stats = app.stats.get(topicName) || {};
       const known = topicCatalog.has(topicName);
       const info = topicCatalog.get(topicName) || { name: topicName, subscribed: false };
-      const subscribed = known && info.subscribed !== false && !(info.muted || []).includes(robot.name);  // App 단위 구독
+      const subscribed = known && info.subscribed !== false && !(info.muted || []).includes(app.name);  // App 단위 구독
       const row = document.createElement('div');
-      row.className = `topic robot-topic${subscribed ? '' : ' off'}`;
+      row.className = `topic app-topic${subscribed ? '' : ' off'}`;
       if (!known) say(row, t('srf-viz.viewer.not_registered_in_viz_so', topicName), 'title');
-      if (onlySubscribed) say(row, t('srf-viz.viewer.subscribed_to_by_but_no', topicName, robotLabel(robot.origin)), 'title');
+      if (onlySubscribed) say(row, t('srf-viz.viewer.subscribed_to_by_but_no', topicName, appLabel(app.origin)), 'title');
       const main = document.createElement('div');
       main.className = 'topic-main';
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
       checkbox.checked = subscribed;
       checkbox.disabled = !known;
-      say(checkbox, t('srf-viz.viewer.subscribe_receive_this_topic_from', robotLabel(robot.origin)), 'title');
+      say(checkbox, t('srf-viz.viewer.subscribe_receive_this_topic_from', appLabel(app.origin)), 'title');
       checkbox.addEventListener('click', (event) => event.stopPropagation());
       checkbox.addEventListener('change', () => {
         const on = checkbox.checked;
-        rpc(on ? 'topic/subscribe' : 'topic/unsubscribe', onlySubscribed ? { name: topicName } : { name: topicName, app: robot.name }).then((reply) => {
+        rpc(on ? 'topic/subscribe' : 'topic/unsubscribe', onlySubscribed ? { name: topicName } : { name: topicName, app: app.name }).then((reply) => {
           if (!reply?.ok) throw new Error(tr(reply?.error || 'Subscribing failed'));
           refreshTopics();
         }).catch((error) => {
@@ -797,39 +797,39 @@ function renderRobotPanels() {
       return row;
     });
     const legend = document.createElement('div');  // 머리줄: 토픽 줄과 같은 칸
-    legend.className = 'robot-topic-legend';
+    legend.className = 'app-topic-legend';
     for (const [text, title] of [[t('srf-viz.viewer.sub'), t('srf-viz.viewer.receive_this_topic_from_this')], [t('srf-viz.common.topic'), t('srf-viz.viewer.topics_this_app_publishes')], ['Hz', t('srf-viz.viewer.rate_received_from_this_app')]]) {
       const cell = document.createElement('span');
       say(cell, text);
       say(cell, title, 'title');
       legend.append(cell);
     }
-    details.querySelector('.robot-topics').replaceChildren(legend, ...rows);
+    details.querySelector('.app-topics').replaceChildren(legend, ...rows);
   }
   // 공용 Topics: viz 플러그인이 받으려고 걸어 둔 토픽 중 어느 App 도 내지 않는 것만 (내는 App 이 있으면 — 아직 한 번도 안 왔어도 — 그 App 아래에 있다).
   //   예: DepthProcessorNode 가 없는 로봇의 camera/depth/image_rect_raw/process, 2D 라이다 로봇의 costmap_voxels. 없으면 섹션을 숨긴다
   const seen = new Set();
-  for (const robot of robots.values()) {
-    for (const name of robot.stats.keys()) seen.add(name);
-    for (const name of robot.publishes || []) seen.add(name);  // App 정보 (srf/apps/<id>) 가 알려 준 내는 토픽
+  for (const app of apps.values()) {
+    for (const name of app.stats.keys()) seen.add(name);
+    for (const name of app.publishes || []) seen.add(name);  // App 정보 (srf/apps/<id>) 가 알려 준 내는 토픽
   }
-  if (gateway.selfOrigin() && robots.has(gateway.selfOrigin())) for (const name of waiting) seen.add(name);  // 내는 App 없는 토픽은 viz App 아래 (받기만)
+  if (gateway.selfOrigin() && apps.has(gateway.selfOrigin())) for (const name of waiting) seen.add(name);  // 내는 App 없는 토픽은 viz App 아래 (받기만)
   const left = topicList.hide(seen);
   const topicsSection = document.getElementById('topics-section');
   if (topicsSection) {
-    topicsSection.style.display = robots.size > 0 && left === 0 ? 'none' : '';  // (섹션 CSS 가 display 를 정해 hidden 속성이 안 먹는다)
-    say(topicsSection.querySelector('h2'), robots.size > 0 ? t('srf-viz.viewer.topics_nobody_publishes_them') : t('srf-viz.common.topics'));
-    say(topicsSection, robots.size > 0 ? t('srf-viz.viewer.topics_the_viz_plugins_wait') : '', 'title');
+    topicsSection.style.display = apps.size > 0 && left === 0 ? 'none' : '';  // (섹션 CSS 가 display 를 정해 hidden 속성이 안 먹는다)
+    say(topicsSection.querySelector('h2'), apps.size > 0 ? t('srf-viz.viewer.topics_nobody_publishes_them') : t('srf-viz.common.topics'));
+    say(topicsSection, apps.size > 0 ? t('srf-viz.viewer.topics_the_viz_plugins_wait') : '', 'title');
   }
 }
-setInterval(renderRobotPanels, 1000);
+setInterval(renderAppPanels, 1000);
 // App 마다 내는 토픽 (전체 소개 — app/info → 그 App 의 srf/apps/<id>): 5 초마다. App 아래 토픽 목록이 이것으로 (아직 메시지가 안 온 토픽도)
 setInterval(() => {
-  for (const robot of robots.values()) {
-    if (performance.now() - robot.at > 5000) continue;  // 끊긴 App 은 건너뛴다
-    rpc('app/info', { app: robot.origin }, 3000).then((info) => {
-      if (Array.isArray(info?.publishes)) robot.publishes = new Set(info.publishes);
-      if (typeof info?.receives === 'number') robot.silent = info.receives === 0;
+  for (const app of apps.values()) {
+    if (performance.now() - app.at > 5000) continue;  // 끊긴 App 은 건너뛴다
+    rpc('app/info', { app: app.origin }, 3000).then((info) => {
+      if (Array.isArray(info?.publishes)) app.publishes = new Set(info.publishes);
+      if (typeof info?.receives === 'number') app.silent = info.receives === 0;
     }).catch(() => {});
   }
 }, 5000);
@@ -894,7 +894,7 @@ function activateView(id) {
   renderHint();
   viewTools.show(selected.tools === true ? 'scene' : Array.isArray(selected.tools) ? id : null);
   viewTools.sync();
-  renderViewRobots();
+  renderViewApps();
   scheduleUrlState();
   if (typeof resizeCanvas === 'function') {
     resizeCanvas();
@@ -1034,9 +1034,9 @@ const host = {
   mapSource() { return mapSource; },
   // 2D · 3D 화면 오른쪽 아래에 얹는다 (지도 고르기 같은 화면 전체 설정). 로봇이 붙어 있을 때만 보인다
   // 2D · 3D 왼쪽 아래 로봇 줄마다 덧붙인다: fn(origin) → { note, tone ('base' | 'same' | 'other'), action: { label, title, run } }
-  setViewAppExtra(fn) { viewRobotExtra = fn; viewRobotsSignature = ''; renderViewRobots(); },
+  setViewAppExtra(fn) { viewAppExtra = fn; viewAppsSignature = ''; renderViewApps(); },
   //   mode '3d' = 3D 화면의 점 크기 줄에 (3D 그림의 설정, 로봇이 없어도 보인다)
-  addSceneControl(element, mode) { if (mode === '3d') controls3d.prepend(element); else document.getElementById('view-map')?.append(element); renderViewRobots(); },
+  addSceneControl(element, mode) { if (mode === '3d') controls3d.prepend(element); else document.getElementById('view-map')?.append(element); renderViewApps(); },
   addOverlay(overlay) {
     if (overlay.key && !(overlay.key in state.settings)) {
       displayDefaults.set(overlay.key, overlay.visible !== false);
@@ -1092,7 +1092,7 @@ const host = {
   targetsText,
   rpcTargets,
   noteReferenceOnly,
-  setAppLinks(map) { robotLinks = map instanceof Map ? map : new Map(); renderTargetMenu(); },
+  setAppLinks(map) { appLinks = map instanceof Map ? map : new Map(); renderTargetMenu(); },
   sendString,
   addHint(text) { pluginHints.push(text); renderHint(); },  // 2D · 3D 화면 안내 줄 끝에 붙인다 (예: 텔레옵의 'WASD teleop')
   sendJointState,
@@ -1229,18 +1229,18 @@ const host = {
     if (activeView === id) activateNextView();
     scheduleUrlState();
   },
-  setReference: setFocusRobot,  // 기준 ★ 바꾸기 (대상이 아니면 대상에도)
+  setReference: setFocusApp,  // 기준 ★ 바꾸기 (대상이 아니면 대상에도)
   // 붙은 App 들: [{ origin: "이름#id", name, id, visible, label }] — 이름이 같아도 id 로 가른다
-  apps: () => allApps().map(({ origin, name, id, visible }) => ({ origin, name, id, visible, label: robotLabel(origin) })),
-  appLabel: robotLabel,
+  apps: () => allApps().map(({ origin, name, id, visible }) => ({ origin, name, id, visible, label: appLabel(origin) })),
+  appLabel,
   // 그 App 을 2D · 3D 에 그리나 (왼쪽 Apps 의 체크와 같은 값 — 주소에 남는다)
   setAppVisible(origin, on) {
-    const robot = robots.get(origin);
-    if (!robot) return;
-    robot.visible = !!on;
-    saveRobotDisplays(robot);
-    robotPanelsBuilt = '';
-    renderRobotPanels();
+    const app = apps.get(origin);
+    if (!app) return;
+    app.visible = !!on;
+    saveAppDisplays(app);
+    appPanelsBuilt = '';
+    renderAppPanels();
   },
   // 표시의 draw2d · draw3d 안: 지금 그리는 로봇 { origin, name, id } (로봇 구분 없는 데이터면 null) — 플러그인이 로봇마다 쌓는 값 (지나온 길 …) 의 열쇠
   drawingApp: () => state.drawing && { origin: state.drawing.origin, name: state.drawing.name, id: state.drawing.id },
@@ -1315,7 +1315,7 @@ let pointScale = clamp(keptNumbers('dots')[0] ?? 1, 0.25, 4);
 // 켜고 끄기는 각 창의 도구 줄 (addOverlay 의 tool) 과 창 안의 App 표에서
 function addDisplay(key, label, color, topics = []) {
   displayList.push({ key, label, color, topics });
-  renderRobotPanels();
+  renderAppPanels();
 }
 
 function updateTopicRow(topicName, kind) {
@@ -1330,17 +1330,17 @@ function updateTopicRow(topicName, kind) {
 function handleFrame(frame) {
   const focused = isFocused(frame.origin);
   if (focused) {
-    state.robotConnected = true;
-    updateRobotStatus();
+    state.appConnected = true;
+    updateAppStatus();
   }
   sharedLatest.set(frame.topic, frame.value);
-  const robot = frame.origin ? robotOf(frame.origin) : null;
-  if (robot) {
-    robot.latest.set(frame.topic, frame.value);
-    robot.at = performance.now();
-    let robotStats = robot.stats.get(frame.topic);
-    if (!robotStats) robot.stats.set(frame.topic, (robotStats = { count: 0, countAtTick: 0, hz: 0 }));
-    robotStats.count += 1;
+  const app = frame.origin ? appOf(frame.origin) : null;
+  if (app) {
+    app.latest.set(frame.topic, frame.value);
+    app.at = performance.now();
+    let appStats = app.stats.get(frame.topic);
+    if (!appStats) app.stats.set(frame.topic, (appStats = { count: 0, countAtTick: 0, hz: 0 }));
+    appStats.count += 1;
   }
   let byOrigin = state.latestByOrigin.get(frame.topic);
   if (!byOrigin) state.latestByOrigin.set(frame.topic, (byOrigin = new Map()));
@@ -1354,7 +1354,7 @@ function handleFrame(frame) {
   stats.kind = frame.kind;
   if (frame.kind === 3 && frame.value) {
     applyTransforms(frame.value.transforms, sharedTf);
-    if (robot) applyTransforms(frame.value.transforms, robot.tf);  // 로봇마다 따로 (로봇마다 odom → base_link 가 있다)
+    if (app) applyTransforms(frame.value.transforms, app.tf);  // 로봇마다 따로 (로봇마다 odom → base_link 가 있다)
   }
   if (frame.kind === 8) frame.value._canvas = null;
   updateTopicRow(frame.topic, frame.kind);
@@ -1372,36 +1372,36 @@ setInterval(() => {
       updateTopicRow(topicName, stats.kind);
     }
   }
-  if (now - robotStatsTick >= 1000) {  // 로봇마다 토픽 Hz (왼쪽 Robots)
-    const elapsed = (now - robotStatsTick) / 1000;
-    robotStatsTick = now;
-    for (const robot of robots.values()) {
-      for (const stats of robot.stats.values()) {
+  if (now - appStatsTick >= 1000) {  // 로봇마다 토픽 Hz (왼쪽 Robots)
+    const elapsed = (now - appStatsTick) / 1000;
+    appStatsTick = now;
+    for (const app of apps.values()) {
+      for (const stats of app.stats.values()) {
         stats.hz = (stats.count - stats.countAtTick) / elapsed;
         stats.countAtTick = stats.count;
       }
     }
   }
 }, 500);
-let robotStatsTick = performance.now();
+let appStatsTick = performance.now();
 
-function clearRobotData() {
+function clearAppData() {
   sharedLatest.clear();
   state.latestByOrigin.clear();
   state.stats.clear();
   sharedTf.clear();
-  robots.clear();
-  state.latest = state.focus ? robotOf(state.focus).latest : sharedLatest;
-  state.tf = state.focus ? robotOf(state.focus).tf : sharedTf;
-  renderRobotPanels();
+  apps.clear();
+  state.latest = state.focus ? appOf(state.focus).latest : sharedLatest;
+  state.tf = state.focus ? appOf(state.focus).tf : sharedTf;
+  renderAppPanels();
   topicList.show(topicCatalog.values());
   window.dispatchEvent(new CustomEvent('app-offline'));
 }
 
-function updateRobotStatus() {
-  const connected = state.robotConnected;
-  $('robot-dot').className = `dot ${connected ? 'on' : 'off'}`;
-  say($('robot-text'), connected ? t('srf-viz.viewer.robot_connected') : t('srf-viz.viewer.robot_not_connected'));
+function updateAppStatus() {
+  const connected = state.appConnected;
+  $('app-dot').className = `dot ${connected ? 'on' : 'off'}`;
+  say($('app-text'), connected ? t('srf-viz.viewer.robot_connected') : t('srf-viz.viewer.robot_not_connected'));
   const overlay = $('offline-overlay');
   if (overlay) overlay.hidden = connected;
 }
@@ -1411,7 +1411,7 @@ function updateWsStatus() {
 }
 
 updateWsStatus();
-updateRobotStatus();
+updateAppStatus();
 let connectedBefore = false;
 gateway.connect({
   open() {
@@ -1422,15 +1422,15 @@ gateway.connect({
     setTimeout(refreshTopics, 0);
   },
   close() {
-    state.robotConnected = false;
-    clearRobotData();
+    state.appConnected = false;
+    clearAppData();
     updateWsStatus();
-    updateRobotStatus();
+    updateAppStatus();
   },
-  robot(connected) {
-    if (!connected) clearRobotData();
-    state.robotConnected = connected;
-    updateRobotStatus();
+  app(connected) {
+    if (!connected) clearAppData();
+    state.appConnected = connected;
+    updateAppStatus();
   },
   frame: handleFrame,
   changed: forgetLatest,
@@ -1464,7 +1464,7 @@ const context3d = canvas3d.getContext('2d');
 const controls3d = document.createElement('div');  // 3D 화면 오른쪽 아래 줄: host.addSceneControl(element, '3d') 의 것들 · 점 크기
 controls3d.style.cssText = 'position:absolute;right:8px;bottom:8px;z-index:5;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 14px;max-width:min(100% - 16px, 780px);padding:4px 9px;border-radius:6px;background:rgba(8,11,16,0.82);border:1px solid var(--line);color:var(--muted);font-size:12px';
 view3d.panel.append(controls3d);
-new ResizeObserver(() => renderViewRobots()).observe(controls3d);  // 줄이 커지면 (토픽 칸을 펼침 · 좁은 화면) 지도 고르기 · App 상자를 그 위로 민다
+new ResizeObserver(() => renderViewApps()).observe(controls3d);  // 줄이 커지면 (토픽 칸을 펼침 · 좁은 화면) 지도 고르기 · App 상자를 그 위로 민다
 {  // 점 크기
   const wrapper = document.createElement('label');
   wrapper.style.cssText = 'display:flex;align-items:center;gap:6px';
@@ -1805,13 +1805,13 @@ function pointer3d(event) {
 
 // 2D · 3D 왼쪽 위: 로봇 (base_link, 없으면 base_footprint) 의 map 자리 — 드론은 높이 z 가 여기서만 숫자로 보인다
 // 따라갈 · 숫자로 보일 로봇: 보는 로봇, 없으면 그리는 첫 로봇
-function followedRobot() {
-  if (state.focus) return robotOf(state.focus);
-  return drawnRobots()[0] || null;
+function followedApp() {
+  if (state.focus) return appOf(state.focus);
+  return drawnApps()[0] || null;
 }
 // 로봇 여럿을 같이 그릴 때 로봇 위에 이름표 (같은 이름이면 id 도)
 let placedTags = [];  // 이번 그림에 놓은 이름표 (겹치면 위로 올린다)
-function drawRobotTag(ctx, project) {
+function drawAppTag(ctx, project) {
   const pose = robotPose();
   if (!pose || !state.drawing) return;
   const projected = project(pose.x, pose.y, robotHeight() + 0.45);
@@ -1822,7 +1822,7 @@ function drawRobotTag(ctx, project) {
   // 기준 ★ = 초록 "★ 이름", 다른 대상 = 굵게 + 테두리 상자, 대상 아님 = 흐리게
   const reference = state.drawing.origin === state.focus;
   const targeted = reference || targetOrigins().includes(state.drawing.origin);
-  const text = (reference ? '★ ' : '') + robotLabel(state.drawing.origin);
+  const text = (reference ? '★ ' : '') + appLabel(state.drawing.origin);
   ctx.font = targeted ? '700 12px system-ui' : '500 12px system-ui';
   if (targeted) {
     const width = ctx.measureText(text).width;
@@ -1838,11 +1838,11 @@ function drawRobotTag(ctx, project) {
 }
 
 let mapCursor = null;  // 2D 지도 위 마우스 자리 (world)
-function drawRobotReadout(ctx, cursor = null) {
+function drawAppReadout(ctx, cursor = null) {
   const inMap = lookup('map', 'base_link');  // map → odom 이 없으면 (SLAM idle) odom 자리로, 그렇다고 적는다
   const pose = inMap || lookup('odom', 'base_link') || robotPose();
   const parts = [];
-  if (pose) parts.push(`${state.focus ? `★ ${robotLabel(state.focus)}` : tr('srf-viz.common.robot_2')}${inMap ? '' : ' (odom)'}  x ${pose.x.toFixed(2)}  y ${pose.y.toFixed(2)}  z ${(pose.z || 0).toFixed(2)} m  yaw ${(pose.yaw * 180 / Math.PI).toFixed(0)}°`);
+  if (pose) parts.push(`${state.focus ? `★ ${appLabel(state.focus)}` : tr('srf-viz.common.robot_2')}${inMap ? '' : ' (odom)'}  x ${pose.x.toFixed(2)}  y ${pose.y.toFixed(2)}  z ${(pose.z || 0).toFixed(2)} m  yaw ${(pose.yaw * 180 / Math.PI).toFixed(0)}°`);
   if (cursor) parts.push(tr('srf-viz.viewer.cursor', cursor.x.toFixed(2), cursor.y.toFixed(2)));
   if (!parts.length) return;
   const text = parts.join('   ·   ');
@@ -2158,11 +2158,11 @@ function draw3d() {
 function draw3dScene(width, height) {
   context3d.clearRect(0, 0, width, height);
   if ($('follow').checked) {
-    const pose = withRobot(followedRobot(), robotPose);
+    const pose = withApp(followedApp(), robotPose);
     if (pose) {
       camera3d.tx += (pose.x - camera3d.tx) * 0.05;
       camera3d.ty += (pose.y - camera3d.ty) * 0.05;
-      const height = withRobot(followedRobot(), robotHeight), step = (height - (followedHeight ?? height)) * 0.05;
+      const height = withApp(followedApp(), robotHeight), step = (height - (followedHeight ?? height)) * 0.05;
       followedHeight = (followedHeight ?? height) + step;
       raise3d(step);
     }
@@ -2173,16 +2173,16 @@ function draw3dScene(width, height) {
   info.drawPoints = (points) => drawPoints(context3d, points, { ...info, app: state.drawing?.origin, pointScale });
   placedTags = [];
   // 표시마다 모든 로봇 (그 로봇의 값 · tf 로): 지도를 모두 깐 뒤 로봇 모양을 올린다 — 로봇마다 다 그리면 뒤 로봇의 지도가 앞 로봇을 가린다
-  const drawn3d = drawnRobots();
+  const drawn3d = drawnApps();
   for (const overlay of sortedOverlays('order3d')) {
     if (overlay.once) { try { overlay.draw3d?.(context3d, info); } catch (error) { console.error('overlay3d', error); } continue; }
-    for (const robot of overlayRobots(overlay, drawn3d)) withRobot(robot, () => {
+    for (const app of overlayApps(overlay, drawn3d)) withApp(app, () => {
       if (overlay.key && !state.settings[overlay.key]) return;
-      try { overlay.draw3d?.(context3d, { ...info, app: robot?.origin }); } catch (error) { console.error('overlay3d', error); }
+      try { overlay.draw3d?.(context3d, { ...info, app: app?.origin }); } catch (error) { console.error('overlay3d', error); }
     });
   }
-  if (robots.size > 1) for (const robot of drawnRobots()) withRobot(robot, () => drawRobotTag(context3d, (x, y, z) => project3d(x, y, z)));  // 이름표는 맨 위에 (뒤 로봇의 지도가 가리지 않게)
-  withRobot(followedRobot(), () => drawRobotReadout(context3d));
+  if (apps.size > 1) for (const app of drawnApps()) withApp(app, () => drawAppTag(context3d, (x, y, z) => project3d(x, y, z)));  // 이름표는 맨 위에 (뒤 로봇의 지도가 가리지 않게)
+  withApp(followedApp(), () => drawAppReadout(context3d));
 }
 
 // 그리는 순서: 작은 order 먼저 (지도 10 · costmap 20 · 경로 30 · scan 40 · TF 45 · … · 로봇 80). 같으면 더한 순서
@@ -2313,7 +2313,7 @@ function render() {
     requestAnimationFrame(render);
     return;
   }
-  if (!state.robotConnected) {
+  if (!state.appConnected) {
     if (viewMode() === '3d') {
       const width = canvas3d.clientWidth;
       const height = canvas3d.clientHeight;
@@ -2347,7 +2347,7 @@ function render() {
   mapSize = { width, height };
   context.clearRect(0, 0, width, height);
   if ($('follow').checked) {
-    const pose = withRobot(followedRobot(), robotPose);
+    const pose = withApp(followedApp(), robotPose);
     if (pose) {
       view.cx += (pose.x - view.cx) * 0.15;
       view.cy += (pose.y - view.cy) * 0.15;
@@ -2358,16 +2358,16 @@ function render() {
   const info = { worldToScreen, screenToWorld, scale: view.scale, view, width, height };
   placedTags = [];
   // 표시마다 모든 로봇 (그 로봇의 값 · tf 로): 지도를 모두 깐 뒤 경로 · scan · 로봇 모양을 올린다
-  const drawn2d = drawnRobots();
+  const drawn2d = drawnApps();
   for (const overlay of sortedOverlays('order')) {
     if (overlay.once) { try { overlay.draw2d?.(context, info); } catch (error) { console.error('overlay', error); } continue; }
-    for (const robot of overlayRobots(overlay, drawn2d)) withRobot(robot, () => {
+    for (const app of overlayApps(overlay, drawn2d)) withApp(app, () => {
       if (overlay.key && !state.settings[overlay.key]) return;
       try { overlay.draw2d?.(context, info); } catch (error) { console.error('overlay', error); }
     });
   }
-  if (robots.size > 1) for (const robot of drawnRobots()) withRobot(robot, () => drawRobotTag(context, (x, y) => worldToScreen(x, y)));  // 이름표는 맨 위에
-  withRobot(followedRobot(), () => drawRobotReadout(context, mapCursor));
+  if (apps.size > 1) for (const app of drawnApps()) withApp(app, () => drawAppTag(context, (x, y) => worldToScreen(x, y)));  // 이름표는 맨 위에
+  withApp(followedApp(), () => drawAppReadout(context, mapCursor));
   } catch (error) {
     console.error('render', error);
   }
@@ -2598,4 +2598,4 @@ loadPlugins();
   $('follow').addEventListener('change', remember);
   window.addEventListener('keyup', (event) => { if (event.key === 'PageUp' || event.key === 'PageDown') remember(); });
 }
-if (new URLSearchParams(location.search).has('debug')) window.srfViz = { state, robots, host, withRobot, robotPose };  // 개발용: ?debug 일 때만 콘솔에서 코어 상태를 본다
+if (new URLSearchParams(location.search).has('debug')) window.srfViz = { state, apps, host, withApp, robotPose };  // 개발용: ?debug 일 때만 콘솔에서 코어 상태를 본다

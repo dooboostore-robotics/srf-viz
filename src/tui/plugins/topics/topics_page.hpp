@@ -23,7 +23,7 @@ namespace srf_viz::features {
 
 class TopicsPage final : public tui::Menu {
  public:
-  TopicsPage(core::Store& store, core::Bus& bus, core::Robots& robots, std::shared_ptr<core::TopicsModel> model, std::string watch = {});
+  TopicsPage(core::Store& store, core::Bus& bus, core::Robots& apps, std::shared_ptr<core::TopicsModel> model, std::string watch = {});
   ~TopicsPage() override;
   [[nodiscard]] tui::Lines center_lines() override;
   void tick() override;
@@ -38,7 +38,7 @@ class TopicsPage final : public tui::Menu {
   core::Store& store_;
   core::Bus& bus_;
   std::shared_ptr<core::TopicsModel> model_;
-  core::Robots& robots_;
+  core::Robots& apps_;
   std::string pending_watch_;
   bool dirty_ = true;
   std::string asked_;  // 물은 토픽

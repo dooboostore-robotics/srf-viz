@@ -16,7 +16,7 @@ namespace srf_viz::features {
 
 class LogPage final : public tui::Page {
  public:
-  LogPage(core::LogModel& model, core::Robots& robots);
+  LogPage(core::LogModel& model, core::Robots& apps);
   [[nodiscard]] std::string title() const override;
   [[nodiscard]] tui::Component* main_view() override { return &view_; }
   void on_enter() override;
@@ -26,7 +26,7 @@ class LogPage final : public tui::Page {
   [[nodiscard]] tui::Lines lines() const;
 
   core::LogModel& model_;
-  core::Robots& robots_;
+  core::Robots& apps_;
   tui::TailView view_;
 };
 

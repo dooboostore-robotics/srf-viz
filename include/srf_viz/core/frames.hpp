@@ -22,7 +22,7 @@ class Store;
 
 class Frames {
  public:
-  Frames(Store& store, Robots& robots);
+  Frames(Store& store, Robots& apps);
   ~Frames();
   Frames(const Frames&) = delete;
   Frames& operator=(const Frames&) = delete;
@@ -49,9 +49,9 @@ class Frames {
     StaticTransforms statics;  // 모든 로봇의 tf_static (보는 로봇과 상관없이)
     std::atomic<std::uint64_t> version{0};
   };
-  static void accept(State& state, Robots& robots, const srf_engine::msgs::TFMessage& message, bool is_static);
+  static void accept(State& state, Robots& apps, const srf_engine::msgs::TFMessage& message, bool is_static);
 
-  Robots& robots_;
+  Robots& apps_;
   std::shared_ptr<State> state_ = std::make_shared<State>();
   std::string fixed_frame_ = "map";
   srf_engine::Subscription<srf_engine::msgs::TFMessage> dynamic_;

@@ -20,14 +20,14 @@ namespace srf_viz::features {
 
 class AppsSection final : public tui::Section {
  public:
-  AppsSection(core::AppsModel& model, core::Robots& robots, tui::Window& window, core::UiPort& ui)
-      : Section("apps", i18n::tr_later("srf-viz.common.apps")), model_(model), robots_(robots), window_(window), ui_(ui) {}
+  AppsSection(core::AppsModel& model, core::Robots& apps, tui::Window& window, core::UiPort& ui)
+      : Section("apps", i18n::tr_later("srf-viz.common.apps")), model_(model), apps_(apps), window_(window), ui_(ui) {}
   [[nodiscard]] tui::Lines rows() override;
   void activate(std::size_t row) override;
 
  private:
   core::AppsModel& model_;
-  core::Robots& robots_;
+  core::Robots& apps_;
   tui::Window& window_;
   core::UiPort& ui_;
   std::vector<core::AppCard> shown_;  // 마지막으로 보인 줄 (Enter 가 가리키는 App)

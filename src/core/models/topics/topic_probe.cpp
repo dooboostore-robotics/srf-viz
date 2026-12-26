@@ -10,13 +10,13 @@
 
 namespace srf_viz::core {
 
-TopicProbe::TopicProbe(std::string name, std::string type, Dispatcher& dispatcher, Robots& robots, const srf_engine::net::TopicType* codec)
-    : SlotBase(std::move(name), std::move(type), dispatcher, robots), codec_(codec) {}
+TopicProbe::TopicProbe(std::string name, std::string type, Dispatcher& dispatcher, Robots& apps, const srf_engine::net::TopicType* codec)
+    : SlotBase(std::move(name), std::move(type), dispatcher, apps), codec_(codec) {}
 
-std::shared_ptr<TopicProbe> TopicProbe::open(srf_engine::Context& context, Dispatcher& dispatcher, Robots& robots, std::string name,
+std::shared_ptr<TopicProbe> TopicProbe::open(srf_engine::Context& context, Dispatcher& dispatcher, Robots& apps, std::string name,
                                              std::string type) {
   const auto* codec = srf_engine::net::find_topic_type(std::string_view(type));
-  std::shared_ptr<TopicProbe> probe(new TopicProbe(std::move(name), std::move(type), dispatcher, robots, codec));
+  std::shared_ptr<TopicProbe> probe(new TopicProbe(std::move(name), std::move(type), dispatcher, apps, codec));
   if (codec == nullptr || codec->subscribe == nullptr) return probe;
   // 콜백은 약한 참조로: 도는 중인 콜백이 probe 를 붙들어, 끊긴 뒤에도 지워진 것을 만지지 않는다
   std::weak_ptr<TopicProbe> weak = probe;
@@ -42,12 +42,12 @@ void TopicProbe::stop() {
 bool TopicProbe::has_json() const { return codec_ != nullptr && codec_->to_json != nullptr; }
 
 void TopicProbe::accept(const std::string& origin, const void* message) {
-  robots_.seen(origin);
+  apps_.seen(origin);
   const auto now = Clock::now();
   bool sample = false;
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    Entry& entry = by_robot_[origin];
+    Entry& entry = by_app_[origin];
     entry.rate.tick(now);
     entry.sequence = ++sequence_;
     // shortcut: 잴 차례가 아닌 메시지는 내용을 버린다 — 마지막 메시지가 kSampleEvery 안에 왔다 끊기면 그 앞 것이 남는다.
@@ -64,27 +64,27 @@ void TopicProbe::accept(const std::string& origin, const void* message) {
     std::string json;
     if (codec_->to_json != nullptr) codec_->to_json(json, message);
     std::lock_guard<std::mutex> lock(mutex_);
-    Entry& entry = by_robot_[origin];
+    Entry& entry = by_app_[origin];
     entry.bytes = writer.data.size();
     entry.json = std::move(json);
   }
   received(origin);
 }
 
-std::optional<TopicProbe::Sample> TopicProbe::sample_from(const std::string& robot) const {
+std::optional<TopicProbe::Sample> TopicProbe::sample_from(const std::string& app) const {
   std::lock_guard<std::mutex> lock(mutex_);
-  const auto found = by_robot_.find(robot);
-  if (found == by_robot_.end()) return std::nullopt;
+  const auto found = by_app_.find(app);
+  if (found == by_app_.end()) return std::nullopt;
   const Entry& entry = found->second;
   return Sample{entry.rate.hz(), entry.rate.count(), entry.bytes, entry.json, entry.rate.age()};
 }
 
-std::optional<std::string> TopicProbe::shown_robot() const {
-  const std::string focus = robots_.focus();
+std::optional<std::string> TopicProbe::shown_app() const {
+  const std::string focus = apps_.focus();
   std::lock_guard<std::mutex> lock(mutex_);
-  if (!focus.empty()) return by_robot_.count(focus) != 0 ? std::optional<std::string>(focus) : std::nullopt;
+  if (!focus.empty()) return by_app_.count(focus) != 0 ? std::optional<std::string>(focus) : std::nullopt;
   const std::pair<const std::string, Entry>* newest = nullptr;
-  for (const auto& item : by_robot_) {
+  for (const auto& item : by_app_) {
     if (newest == nullptr || item.second.sequence > newest->second.sequence) newest = &item;
   }
   return newest == nullptr ? std::nullopt : std::optional<std::string>(newest->first);
@@ -93,14 +93,14 @@ std::optional<std::string> TopicProbe::shown_robot() const {
 std::vector<std::string> TopicProbe::robots() const {
   std::lock_guard<std::mutex> lock(mutex_);
   std::vector<std::string> names;
-  for (const auto& [robot, entry] : by_robot_) names.push_back(robot);
+  for (const auto& [app, entry] : by_app_) names.push_back(app);
   return names;
 }
 
 void TopicProbe::clear() {
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    by_robot_.clear();
+    by_app_.clear();
   }
   bumped();
 }

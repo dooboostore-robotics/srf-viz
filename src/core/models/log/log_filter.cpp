@@ -30,9 +30,9 @@ std::string_view LogFilter::label(Level level) {
   return {};
 }
 
-bool LogFilter::accepts(const LogEntry& entry, const std::string& robot) const {
+bool LogFilter::accepts(const LogEntry& entry, const std::string& app) const {
   if (entry.log.level < static_cast<int>(level_)) return false;
-  return robot.empty() || entry.origin == robot;
+  return app.empty() || entry.origin == app;
 }
 
 }  // namespace srf_viz::core

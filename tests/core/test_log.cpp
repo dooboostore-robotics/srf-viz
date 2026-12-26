@@ -31,13 +31,13 @@ bool pump_until(QueueDispatcher& dispatcher, Pred pred, std::chrono::millisecond
   return pred();
 }
 
-class AsRobot {
+class AsApp {
  public:
-  AsRobot(std::uint64_t id, const std::string& name) : saved_(srf_engine::net::detail::receiving_origin()) {
+  AsApp(std::uint64_t id, const std::string& name) : saved_(srf_engine::net::detail::receiving_origin()) {
     srf_engine::net::detail::remember_app(id, name);
     srf_engine::net::detail::receiving_origin() = id;
   }
-  ~AsRobot() { srf_engine::net::detail::receiving_origin() = saved_; }
+  ~AsApp() { srf_engine::net::detail::receiving_origin() = saved_; }
 
  private:
   std::uint64_t saved_;
@@ -62,7 +62,7 @@ TEST(log_buffer_drops_oldest_when_full) {
   CHECK(buffer.entries().front().log.msg == "2" && buffer.entries().back().log.msg == "4");
 }
 
-TEST(log_filter_level_keys_and_robot) {
+TEST(log_filter_level_keys_and_app) {
   CHECK(LogFilter::from_key("w") == LogFilter::Level::Warn);
   CHECK(!LogFilter::from_key("x"));
   CHECK(LogFilter::label(LogFilter::Level::Error) == "ERROR and above");
@@ -76,36 +76,36 @@ TEST(log_filter_level_keys_and_robot) {
   CHECK(!filter.accepts(entry(30, "pa23"), "pak"));
 }
 
-TEST(log_model_receives_rosout_per_robot_and_counts_unseen) {
+TEST(log_model_receives_rosout_per_app_and_counts_unseen) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  Store store(context, dispatcher, robots);
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
+  Robots apps(context, dispatcher);
+  Store store(context, dispatcher, apps);
+  srf_engine::Node app(context, "robot", {{"node_diagnostics_period", 0.0}});
   LogModel model(store, 5);
   const auto mine = [&] {
     std::size_t n = 0;
     for (const auto& e : model.buffer().entries()) n += e.log.name == "t" ? 1 : 0;
     return n;
   };
-  robot.publish(srf_engine::ROSOUT_TOPIC_NAME, log_line(20, "local info"));
-  robot.publish(srf_engine::ROSOUT_TOPIC_NAME, log_line(40, "local error"));
+  app.publish(srf_engine::ROSOUT_TOPIC_NAME, log_line(20, "local info"));
+  app.publish(srf_engine::ROSOUT_TOPIC_NAME, log_line(40, "local error"));
   {
-    AsRobot pak(9101, "pak");
-    robot.publish(srf_engine::ROSOUT_TOPIC_NAME, log_line(30, "pak warn"));
+    AsApp pak(9101, "pak");
+    app.publish(srf_engine::ROSOUT_TOPIC_NAME, log_line(30, "pak warn"));
   }
   CHECK(pump_until(dispatcher, [&] { return mine() == 3; }));
   CHECK(model.unseen().at("").errors == 1 && model.unseen().at("pak").warnings == 1);
   CHECK(model.unseen_total().errors == 1 && model.unseen_total().warnings == 1);
-  CHECK(robots.names() == (std::vector<std::string>{"pak"}) && robots.focus() == "pak");  // rosout 을 낸 App 도 App — 첫 App 이 ★
+  CHECK(apps.names() == (std::vector<std::string>{"pak"}) && apps.focus() == "pak");  // rosout 을 낸 App 도 App — 첫 App 이 ★
   model.filter().set_level(LogFilter::Level::Warn);
-  robots.set_focus("");  // ★ 없음 = 모든 App
+  apps.set_focus("");  // ★ 없음 = 모든 App
   CHECK(model.visible().size() == 2);
-  robots.set_focus("pak");
+  apps.set_focus("pak");
   CHECK(model.visible().size() == 1 && model.visible().front()->log.msg == "pak warn");
   model.mark_seen();
   CHECK(model.unseen().empty());
-  for (int i = 0; i < 7; ++i) robot.publish(srf_engine::ROSOUT_TOPIC_NAME, log_line(20, "n" + std::to_string(i)));
+  for (int i = 0; i < 7; ++i) app.publish(srf_engine::ROSOUT_TOPIC_NAME, log_line(20, "n" + std::to_string(i)));
   CHECK(pump_until(dispatcher, [&] { return !model.buffer().entries().empty() && model.buffer().entries().back().log.msg == "n6"; }));
   CHECK(model.buffer().entries().size() == 5);  // 고리
 }

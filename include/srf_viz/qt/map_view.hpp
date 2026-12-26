@@ -96,7 +96,7 @@ class MapView2D final : public QWidget {
   bool show_global_costmap_ = true;
   bool show_local_costmap_ = true;
   std::deque<std::pair<double, double>> trail_;
-  std::string trail_robot_;  // 보는 로봇이 바뀌면 지나온 길을 새로 시작한다 (앞 로봇 길과 이어지지 않게)
+  std::string trail_app_;  // 보는 로봇이 바뀌면 지나온 길을 새로 시작한다 (앞 로봇 길과 이어지지 않게)
   std::vector<Overlay> overlays_;
   Pick pick_;
 };

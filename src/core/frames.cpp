@@ -14,10 +14,10 @@ double yaw_of(const srf_engine::msgs::Quaternion& q) {
   return std::atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z));
 }
 
-Frames::Frames(Store& store, Robots& robots) : robots_(robots), last_focus_(robots.shown()) {
+Frames::Frames(Store& store, Robots& apps) : apps_(apps), last_focus_(apps.shown()) {
   auto& node = store.node();
   std::weak_ptr<State> weak = state_;
-  Robots& r = robots_;  // Robots 는 Frames 보다 오래 산다
+  Robots& r = apps_;  // Robots 는 Frames 보다 오래 산다
   auto handler = [weak, &r](bool is_static) {
     return [weak, &r, is_static](const srf_engine::msgs::TFMessage& m) {
       if (const auto state = weak.lock()) accept(*state, r, m, is_static);
@@ -28,8 +28,8 @@ Frames::Frames(Store& store, Robots& robots) : robots_(robots), last_focus_(robo
   static_ = node.subscribe<srf_engine::msgs::TFMessage>(srf_tf::TF_STATIC_TOPIC_NAME, handler(true), srf_engine::QOS_TF_STATIC,
                                                        srf_engine::CallbackGroup::Reentrant);
   // 로봇마다 odom → base_link 가 있다: 보는 로봇이 바뀌면 섞이지 않게 비운다
-  focus_changed_ = robots_.changed.connect([this] {
-    const std::string focus = robots_.shown();  // 모두 보기면 첫 로봇
+  focus_changed_ = apps_.changed.connect([this] {
+    const std::string focus = apps_.shown();  // 모두 보기면 첫 로봇
     if (focus == last_focus_) return;
     last_focus_ = focus;
     state_->buffer.clear();
@@ -43,13 +43,13 @@ Frames::~Frames() {
   static_.cancel();
 }
 
-void Frames::accept(State& state, Robots& robots, const srf_engine::msgs::TFMessage& message, bool is_static) {
+void Frames::accept(State& state, Robots& apps, const srf_engine::msgs::TFMessage& message, bool is_static) {
   const std::string origin = srf_engine::net::message_origin().name;
-  robots.seen(origin);
+  apps.seen(origin);
   if (is_static) {
     for (const auto& transform : message.transforms) state.statics.remember(origin, transform);
   }
-  const std::string focus = robots.shown();  // seen 뒤에: 첫 App 이 이 메시지로 막 생겼을 수도 있다
+  const std::string focus = apps.shown();  // seen 뒤에: 첫 App 이 이 메시지로 막 생겼을 수도 있다
   if (!focus.empty() && origin != focus) return;
   for (const auto& transform : message.transforms) state.buffer.set_transform(transform, is_static);
   ++state.version;

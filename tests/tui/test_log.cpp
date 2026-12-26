@@ -19,13 +19,13 @@ using namespace std::chrono_literals;
 
 namespace {
 
-class AsRobot {
+class AsApp {
  public:
-  AsRobot(std::uint64_t id, const std::string& name) : saved_(srf_engine::net::detail::receiving_origin()) {
+  AsApp(std::uint64_t id, const std::string& name) : saved_(srf_engine::net::detail::receiving_origin()) {
     srf_engine::net::detail::remember_app(id, name);
     srf_engine::net::detail::receiving_origin() = id;
   }
-  ~AsRobot() { srf_engine::net::detail::receiving_origin() = saved_; }
+  ~AsApp() { srf_engine::net::detail::receiving_origin() = saved_; }
 
  private:
   std::uint64_t saved_;
@@ -58,17 +58,17 @@ bool on_screen(tui::TuiDriver& drive, const std::string& text) { return drive.la
 
 TEST(tui_log_alert_cell_opens_log_and_filters) {
   srf_engine::Context context;
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::LogTuiPlugin>("l"));
   tui::TuiDriver drive(app, 120, 30);
   CHECK(drive.shows(" l Log"));
   CHECK(!drive.shows("warnings"));
-  say(robot, 20, "planner up");
-  say(robot, 40, "local boom");
+  say(other, 20, "planner up");
+  say(other, 40, "local boom");
   {
-    AsRobot pak(9301, "pak");
-    say(robot, 30, "pak slow");
+    AsApp pak(9301, "pak");
+    say(other, 30, "pak slow");
   }
   CHECK(draw_until(drive, [&] { return on_screen(drive, "✗ 1 errors · ⚠ 1 warnings (pak)"); }));
   app.robots().set_focus("");  // pak 이 붙으며 ★ 이 됐다 — ★ 없음 = 모든 App
@@ -94,19 +94,19 @@ TEST(tui_log_alert_cell_opens_log_and_filters) {
 
 TEST(tui_log_follows_tail_until_scrolled) {
   srf_engine::Context context;
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::LogTuiPlugin>("l"));
   tui::TuiDriver drive(app, 120, 24);
   CHECK(app.window().navigate("log"));
-  for (int i = 0; i < 60; ++i) say(robot, 20, "line " + std::to_string(i) + " end");
+  for (int i = 0; i < 60; ++i) say(other, 20, "line " + std::to_string(i) + " end");
   CHECK(draw_until(drive, [&] { return on_screen(drive, "line 59 end"); }));
   CHECK(!on_screen(drive, "line 0 end"));
   drive.press("shift+tab");  // 오른쪽 → 가운데 (로그 보기)
   CHECK(app.window().focus() == tui::Window::Focus::Main);
   drive.press("pgup");
   CHECK(drive.shows("paused"));
-  say(robot, 20, "line 60 end");
+  say(other, 20, "line 60 end");
   std::this_thread::sleep_for(30ms);
   CHECK(!drive.shows("line 60 end"));  // 멈춘 동안 따라가지 않는다
   drive.press("end");

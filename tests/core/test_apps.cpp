@@ -90,33 +90,33 @@ TEST(apps_format_text) {
 TEST(apps_model_cards_stale_forget_and_detail) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  Store store(context, dispatcher, robots);
-  Bus bus(context, dispatcher, robots);
+  Robots apps(context, dispatcher);
+  Store store(context, dispatcher, apps);
+  Bus bus(context, dispatcher, apps);
   AppsModel model(store, bus);
 
   // 진짜 토픽으로 두 App 의 보고 (이름은 같아도 id 가 다르면 다른 카드)
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
-  robot.publish(AppsModel::kTopic, msgs::String{report("pak", kPak, "pa23", kPa23, "out", 12.0, 0)});
-  robot.publish(AppsModel::kTopic, msgs::String{report("pa23", kPa23, "pak", kPak, "in", 12.0, 0)});
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
+  other.publish(AppsModel::kTopic, msgs::String{report("pak", kPak, "pa23", kPa23, "out", 12.0, 0)});
+  other.publish(AppsModel::kTopic, msgs::String{report("pa23", kPa23, "pak", kPak, "in", 12.0, 0)});
   CHECK(pump_until(dispatcher, [&] { return model.cards().size() == 2; }));
   const auto now = std::chrono::steady_clock::now();
   auto cards = model.cards(now);
   CHECK(cards[0].app == "pa23" && cards[1].app == "pak");  // label 순
-  CHECK(robots.names() == (std::vector<std::string>{"pa23", "pak"}) && robots.last_seen_sec("pak"));  // srf/apps 로 알린 App 도 목록에 (구분 없음)
+  CHECK(apps.names() == (std::vector<std::string>{"pa23", "pak"}) && apps.last_seen_sec("pak"));  // srf/apps 로 알린 App 도 목록에 (구분 없음)
   CHECK(!cards[0].stale && cards[0].fade == 1.0 && cards[0].links[0].rtt_history.size() == 1);
   cards = model.cards(now + 30s);
   CHECK(cards.size() == 2 && cards[0].stale && cards[0].fade < 1.0 && cards[0].fade > 0.25);
   CHECK(model.cards(now + 61s).empty());  // 잊었다
 
   // 상세: 보이는 App 모두에 srf/apps/<id> — 작업 스레드에서, 결과는 화면 스레드로
-  robot.publish(AppsModel::kTopic, msgs::String{report("pak", kPak, "pa23", kPa23, "out", 12.0, 0)});
-  robot.publish(AppsModel::kTopic, msgs::String{report("pa23", kPa23, "pak", kPak, "in", 12.0, 0)});
+  other.publish(AppsModel::kTopic, msgs::String{report("pak", kPak, "pa23", kPa23, "out", 12.0, 0)});
+  other.publish(AppsModel::kTopic, msgs::String{report("pa23", kPa23, "pak", kPak, "in", 12.0, 0)});
   CHECK(pump_until(dispatcher, [&] { return model.cards().size() == 2; }));
-  auto s1 = robot.create_service<msgs::Empty, msgs::String>(std::string(AppsModel::kDetailService) + kPak, [](const msgs::Empty&) {
+  auto s1 = other.create_service<msgs::Empty, msgs::String>(std::string(AppsModel::kDetailService) + kPak, [](const msgs::Empty&) {
     return msgs::String{R"({"app":"pak","publishes":["cmd_vel","odom"],"subscribes":["scan"],"services":[]})"};
   });
-  auto s2 = robot.create_service<msgs::Empty, msgs::String>(std::string(AppsModel::kDetailService) + kPa23, [](const msgs::Empty&) {
+  auto s2 = other.create_service<msgs::Empty, msgs::String>(std::string(AppsModel::kDetailService) + kPa23, [](const msgs::Empty&) {
     return msgs::String{R"({"app":"pa23","publishes":["cmd_vel"],"subscribes":[],"services":[]})"};
   });
   Lifetime owner;
@@ -127,42 +127,42 @@ TEST(apps_model_cards_stale_forget_and_detail) {
   CHECK(got->value().shared_topics.count("cmd_vel") == 1 && got->value().shared_topics.count("odom") == 0);
 }
 
-TEST(apps_model_does_not_count_itself_as_robot) {
+TEST(apps_model_does_not_count_itself_as_app) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  Store store(context, dispatcher, robots);
-  Bus bus(context, dispatcher, robots);
+  Robots apps(context, dispatcher);
+  Store store(context, dispatcher, apps);
+  Bus bus(context, dispatcher, apps);
   AppsModel model(store, bus);
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
-  robot.publish(AppsModel::kTopic, msgs::String{report(context.name().c_str(), kPak, "pa23", kPa23, "out", 12.0, 0)});
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
+  other.publish(AppsModel::kTopic, msgs::String{report(context.name().c_str(), kPak, "pa23", kPa23, "out", 12.0, 0)});
   CHECK(pump_until(dispatcher, [&] { return model.cards().size() == 1; }));
-  CHECK(robots.names().empty());
+  CHECK(apps.names().empty());
 }
 
-TEST(apps_model_merges_restarted_app_and_marks_robots) {
+TEST(apps_model_merges_restarted_app_and_marks_apps) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  Store store(context, dispatcher, robots);
-  Bus bus(context, dispatcher, robots);
+  Robots apps(context, dispatcher);
+  Store store(context, dispatcher, apps);
+  Bus bus(context, dispatcher, apps);
   AppsModel model(store, bus);
-  srf_engine::Node robot(context, "robot", {{"node_diagnostics_period", 0.0}});
-  robots.seen("pak");
-  robot.publish(AppsModel::kTopic, msgs::String{report("pak", kPak, "pa23", kPa23, "out", 12.0, 0)});
-  robot.publish(AppsModel::kTopic, msgs::String{report("probe", kPa23, "pak", kPak, "out", 1.0, 0)});
+  srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
+  apps.seen("pak");
+  other.publish(AppsModel::kTopic, msgs::String{report("pak", kPak, "pa23", kPa23, "out", 12.0, 0)});
+  other.publish(AppsModel::kTopic, msgs::String{report("probe", kPa23, "pak", kPak, "out", 1.0, 0)});
   CHECK(pump_until(dispatcher, [&] { return model.cards().size() == 2; }));
   const auto old_heard = std::chrono::steady_clock::now();  // 옛 pak · probe 는 이때까지 들었다
   auto cards = model.cards();
   CHECK(cards[0].app == "pak" && cards[1].app == "probe");
-  CHECK(robots.label("pak") == "pak#aaaaaa");  // srf/apps 의 id 로 모든 목록이 "이름#id"
+  CHECK(apps.label("pak") == "pak#aaaaaa");  // srf/apps 의 id 로 모든 목록이 "이름#id"
 
   // pak 을 다시 켰다: 새 id 로 들린다
   std::this_thread::sleep_for(50ms);
   const auto new_heard = std::chrono::steady_clock::now();
-  robot.publish(AppsModel::kTopic, msgs::String{report("pak", "cccccccccccccccc", "pa23", kPa23, "out", 12.0, 0)});
+  other.publish(AppsModel::kTopic, msgs::String{report("pak", "cccccccccccccccc", "pa23", kPa23, "out", 12.0, 0)});
   CHECK(pump_until(dispatcher, [&] { return model.cards().size() == 3; }));  // 옛 것도 아직 5 초 안
-  CHECK(robots.label("pak") == "pak#cccccc");
+  CHECK(apps.label("pak") == "pak#cccccc");
   // 새 pak 은 아직 들리고 (5 초 안) 옛 것은 멈췄을 때: 옛 pak 은 새 pak 에 합쳐지고, 같은 이름이 없는 probe 는 흐린 채 남는다
   const auto at = new_heard + 4990ms;
   CHECK(at - old_heard > 5s);
@@ -191,15 +191,15 @@ TEST(apps_model_shows_clock_offset_of_each_app) {
   options.network.announce = false;
   srf_engine::Context context(options);
   QueueDispatcher dispatcher;
-  Robots robots(context, dispatcher);
-  Store store(context, dispatcher, robots);
-  Bus bus(context, dispatcher, robots);
+  Robots apps(context, dispatcher);
+  Store store(context, dispatcher, apps);
+  Bus bus(context, dispatcher, apps);
   AppsModel model(store, bus);
   options.network.name = "pak";
   options.network.host.clear();
   options.network.servers = {"127.0.0.1:" + std::to_string(context.peer_network()->port())};
   options.time_source = std::make_shared<ShiftedTime>();
-  srf_engine::Context robot(options);
+  srf_engine::Context other(options);
   std::map<std::string, AppClock> clocks;
   CHECK(pump_until(dispatcher, [&] {
     clocks.clear();

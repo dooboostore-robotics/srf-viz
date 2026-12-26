@@ -177,7 +177,7 @@ class SceneView : public QWidget {
   bool follow_ = true;
   QVector3D follow_target_{0.0F, 0.0F, 0.1F};
   std::deque<QVector3D> trail_;
-  std::string trail_robot_;  // 보는 로봇이 바뀌면 지나온 길을 새로 시작한다
+  std::string trail_app_;  // 보는 로봇이 바뀌면 지나온 길을 새로 시작한다
   mutable QImage map_image_;
   mutable QImage global_costmap_image_;
   mutable QImage local_costmap_image_;

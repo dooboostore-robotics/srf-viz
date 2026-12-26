@@ -15,8 +15,8 @@ namespace srf_viz::features {
 
 class DiagnosticItem final : public tui::MenuItem {
  public:
-  DiagnosticItem(std::string key, core::DiagnosticsRow row, std::string robot_label, tui::Ui& ui)
-      : MenuItem(std::move(key)), row_(std::move(row)), robot_label_(std::move(robot_label)), ui_(ui) {}
+  DiagnosticItem(std::string key, core::DiagnosticsRow row, std::string app_label, tui::Ui& ui)
+      : MenuItem(std::move(key)), row_(std::move(row)), app_label_(std::move(app_label)), ui_(ui) {}
 
   [[nodiscard]] std::string label() const override;
   void activate() override;
@@ -28,7 +28,7 @@ class DiagnosticItem final : public tui::MenuItem {
 
  private:
   core::DiagnosticsRow row_;
-  std::string robot_label_;
+  std::string app_label_;
   tui::Ui& ui_;
 };
 

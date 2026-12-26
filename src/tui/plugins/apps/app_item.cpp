@@ -19,15 +19,15 @@ std::string app_row(const core::AppCard& card, bool target) {
   return std::string(card.stale ? "○ " : "● ") + card.label() + " · " + AppsFormat::age(card.age_sec) + (card.clock.off ? " · " + card.clock.text : "") + (target ? std::string(" ◀ ") + tr("srf-viz.common.target") : std::string());
 }
 
-void open_app(const core::AppCard& card, core::Robots& robots, tui::Window& window, core::UiPort& ui) {
+void open_app(const core::AppCard& card, core::Robots& apps, tui::Window& window, core::UiPort& ui) {
   const auto detail = [&window, id = card.id, label = card.label()] {
     window.navigate("apps.detail", core::Params().set("id", id).set("label", label));
   };
   ui.select(card.label(), {tr("srf-viz.app_item.make_reference_also_a_target"), tr("srf-viz.app_item.show_on_the_map_reference"), tr("srf-viz.app_item.topics_and_services_details")},
-            [&robots, &window, &ui, detail, name = card.app, label = card.label()](std::optional<std::size_t> picked) {
+            [&apps, &window, &ui, detail, name = card.app, label = card.label()](std::optional<std::size_t> picked) {
               if (!picked) return;
               if (*picked == 2) return detail();
-              robots.set_focus(name);
+              apps.set_focus(name);
               ui.toast(i18n::text("srf-viz.app_item.reference", label.c_str()));
               if (*picked == 1) {
                 window.home();

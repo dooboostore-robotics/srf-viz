@@ -27,7 +27,7 @@ namespace srf_viz::core {
 
 class Bus {
  public:
-  Bus(srf_engine::Context& context, Dispatcher& dispatcher, Robots& robots, std::size_t threads = 2,
+  Bus(srf_engine::Context& context, Dispatcher& dispatcher, Robots& apps, std::size_t threads = 2,
       const std::string& node_name = "viz_bus");
   // 도는 작업이 끝나길 기다린다 (서비스 시간 제한까지)
   ~Bus();
@@ -37,12 +37,12 @@ class Bus {
   // 보는 로봇에게 (없으면 모두)
   template <class T>
   void publish(const std::string& topic, const T& message, srf_engine::QoS qos = srf_engine::QOS_COMMAND) {
-    publish_filtered(topic, message, qos, robots_.target());
+    publish_filtered(topic, message, qos, apps_.target());
   }
   // 대상 모두에게
   template <class T>
   void publish_targets(const std::string& topic, const T& message, srf_engine::QoS qos = srf_engine::QOS_COMMAND) {
-    publish_filtered(topic, message, qos, srf_engine::net::apps_named(robots_.targets()));
+    publish_filtered(topic, message, qos, srf_engine::net::apps_named(apps_.targets()));
   }
   // 정한 로봇들에게 (비면 보는 로봇)
   template <class T>
@@ -55,7 +55,7 @@ class Bus {
   // 서비스 호출 (보는 로봇의 서비스)
   template <class Req, class Res>
   Task<Res> call(const std::string& service, Req request) {
-    auto filter = robots_.target();
+    auto filter = apps_.target();
     srf_engine::Context& context = context_;
     return run([&context, service, request = std::move(request), filter] {
       return context.services().call<Req, Res>(service, request, filter);
@@ -71,7 +71,7 @@ class Bus {
   };
   template <class Req, class Res>
   Task<std::vector<TargetReply<Res>>> call_targets(const std::string& service, Req request) {
-    auto filters = robots_.target_filters();
+    auto filters = apps_.target_filters();
     srf_engine::Context& context = context_;
     return run([&context, service, request = std::move(request), filters] {
       std::vector<TargetReply<Res>> out;
@@ -113,7 +113,7 @@ class Bus {
   }
 
   [[nodiscard]] srf_engine::Node& node() { return node_; }
-  [[nodiscard]] Robots& robots() { return robots_; }
+  [[nodiscard]] Robots& robots() { return apps_; }
 
  private:
   template <class T>
@@ -127,7 +127,7 @@ class Bus {
 
   srf_engine::Context& context_;
   Dispatcher& dispatcher_;
-  Robots& robots_;
+  Robots& apps_;
   srf_engine::Node node_;
   Worker worker_;  // 마지막에 — 먼저 사라지며 도는 일을 기다린다
 };

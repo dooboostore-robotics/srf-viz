@@ -10,9 +10,9 @@
 
 namespace srf_viz::features {
 
-AppsPage::AppsPage(core::AppsModel& model, core::Robots& robots, tui::Window& window, core::UiPort& ui)
-    : Menu("Apps", Place::Main), model_(model), robots_(robots), window_(window), ui_(ui), changed_(model.changed.connect([this] { dirty_ = true; })),
-      robots_changed_(robots.changed.connect([this] { dirty_ = true; })) {
+AppsPage::AppsPage(core::AppsModel& model, core::Robots& apps, tui::Window& window, core::UiPort& ui)
+    : Menu("Apps", Place::Main), model_(model), apps_(apps), window_(window), ui_(ui), changed_(model.changed.connect([this] { dirty_ = true; })),
+      apps_changed_(apps.changed.connect([this] { dirty_ = true; })) {
   rebuild();
 }
 
@@ -45,7 +45,7 @@ void AppsPage::rebuild() {
   }
   for (std::size_t i = 0; i < cards.size(); ++i) {
     if (cards[i].stale) ++stale_;
-    add<AppItem>(std::to_string(i + 1), cards[i], robots_.targeted(cards[i].app), robots_, window_, ui_);
+    add<AppItem>(std::to_string(i + 1), cards[i], apps_.targeted(cards[i].app), apps_, window_, ui_);
     if (cards[i].id == keep) menu().focus_index(i);
   }
   add_find();
@@ -81,7 +81,7 @@ tui::Lines AppsPage::center_lines() {
     lines.push_back({.text = tr("srf-viz.apps.nothing_on_srf_apps_yet"), .figure = core::Flow{}});
     return lines;
   }
-  const std::string targets = robots_.targets_text();
+  const std::string targets = apps_.targets_text();
   lines.push_back({i18n::text("srf-viz.apps.apps_targets", std::to_string(count_).c_str(), targets.empty() ? tr("srf-viz.common.all") : targets.c_str()) + " · " + i18n::text("srf-viz.apps.silent", std::to_string(stale_).c_str()) + " · " +
                        i18n::text("srf-viz.apps.silent_after_s_gone_after", "5", "60"),
                    stale_ > 0 ? core::Tone::Warn : core::Tone::Normal});

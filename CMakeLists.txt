@@ -106,7 +106,7 @@ add_library(srf_viz_core STATIC
   src/core/models/log/log_model.cpp
   src/core/models/diagnostics/raw_diagnostics.cpp
   src/core/models/diagnostics/aggregated_diagnostics.cpp
-  src/core/models/diagnostics/robot_diagnostics.cpp
+  src/core/models/diagnostics/app_diagnostics.cpp
   src/core/models/diagnostics/diagnostics_model.cpp
   src/core/models/apps/app_card.cpp
   src/core/models/apps/link_history.cpp
@@ -172,7 +172,7 @@ if(SRF_BUILD_VIZ)
       src/qt/costmap_color.cpp
       src/qt/viz_plugin.cpp
       src/qt/topic_echo.cpp
-      src/qt/robot_overlays.cpp
+      src/qt/app_overlays.cpp
       src/qt/robot_model.cpp
       src/qt/time_chart.cpp
       src/qt/attitude_view.cpp
@@ -181,7 +181,7 @@ if(SRF_BUILD_VIZ)
       src/qt/fill_box.cpp
       src/qt/translator.cpp
       include/srf_viz/qt/topic_echo.hpp
-      include/srf_viz/qt/robot_overlays.hpp
+      include/srf_viz/qt/app_overlays.hpp
       include/srf_viz/qt/robot_model.hpp
       include/srf_viz/qt/topic_dialog.hpp
       include/srf_viz/qt/topic_picker.hpp
@@ -333,7 +333,7 @@ if(SRF_BUILD_VIZ_TUI)
     src/tui/views/figure_view.cpp
     src/tui/bars/state/state.cpp
     src/tui/bars/state/connection_state.cpp
-    src/tui/bars/state/robot_state.cpp
+    src/tui/bars/state/app_state.cpp
     src/tui/bars/state/topic_rate_state.cpp
     src/tui/bars/state/state_bar.cpp
     src/tui/bars/state/top_state_bar.cpp

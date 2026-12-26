@@ -21,7 +21,7 @@
 #include <set>
 
 #include "apps_view.hpp"
-#include "srf_viz/qt/robot_overlays.hpp"
+#include "srf_viz/qt/app_overlays.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/core/i18n.hpp"
 #include "srf_viz/qt/translator.hpp"
@@ -40,7 +40,7 @@ QColor faded(const QColor& color, double fade) {
                           background.blueF() + (color.blueF() - background.blueF()) * fade);
 }
 
-// 열: 0 = App, 1 = 대상 (로봇만 · 여럿 — 헤더 대상 고르기와 같은 상태), 2..5 = 겹쳐 그리기 층 (RobotOverlays 몸 · Scan · Plan · Trail), 6.. = 연결 정보
+// 열: 0 = App, 1 = 대상 (로봇만 · 여럿 — 헤더 대상 고르기와 같은 상태), 2..5 = 겹쳐 그리기 층 (AppOverlays 몸 · Scan · Plan · Trail), 6.. = 연결 정보
 //   (체크 칸을 앞에 둔다 — 붙는 곳 글이 길어 뒤에 두면 화면 밖으로 밀렸다)
 constexpr int kTargetColumn = 1;
 constexpr int kLayerColumn = 2;
@@ -110,29 +110,29 @@ void AppsPlugin::initialize(VizHost& host) {
   layout->addWidget(splitter, 1);
   // App 의 칸: 대상 (여럿) · 겹쳐 그리기 층
   connect(tree_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item, int column) {
-    const std::string robot = item->data(0, Qt::UserRole + 1).toString().toStdString();
-    if (robot.empty() || column < kTargetColumn || column >= kInfo) return;
+    const std::string app = item->data(0, Qt::UserRole + 1).toString().toStdString();
+    if (app.empty() || column < kTargetColumn || column >= kInfo) return;
     if (column == kTargetColumn) {
-      host_->model().set_targeted(robot, item->checkState(column) == Qt::Checked);
-    } else if (auto* overlays = host_->robot_overlays(); overlays != nullptr) {
+      host_->model().set_targeted(app, item->checkState(column) == Qt::Checked);
+    } else if (auto* overlays = host_->app_overlays(); overlays != nullptr) {
       const unsigned bit = 1U << (column - kLayerColumn);
-      const unsigned layers = overlays->layers(robot);
-      overlays->set_layers(robot, item->checkState(column) == Qt::Checked ? (layers | bit) : (layers & ~bit));
+      const unsigned layers = overlays->layers(app);
+      overlays->set_layers(app, item->checkState(column) == Qt::Checked ? (layers | bit) : (layers & ~bit));
     }
     QTimer::singleShot(0, this, &AppsPlugin::refresh);  // 마지막 대상은 못 뺀다 — 다시 그린다
   });
   // 오른쪽 클릭: ★ 기준으로 · 2D · 3D 맵 (그 App 을 대상 + ★ 으로 하고 맵 탭을 연다)
   connect(tree_, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint& at) {
     const auto* item = tree_->itemAt(at);
-    const std::string robot = item == nullptr ? std::string() : item->data(0, Qt::UserRole + 1).toString().toStdString();
-    if (robot.empty()) return;
+    const std::string app = item == nullptr ? std::string() : item->data(0, Qt::UserRole + 1).toString().toStdString();
+    if (app.empty()) return;
     QMenu menu(tree_);
     auto* target = menu.addAction(QObject::tr("srf-viz.apps.make_reference"));
     auto* map = menu.addAction(QObject::tr("srf-viz.apps.2d_map_make_reference"));
     auto* scene = menu.addAction(QObject::tr("srf-viz.apps.3d_map_make_reference"));
     auto* chosen = menu.exec(tree_->viewport()->mapToGlobal(at));
     if (chosen == nullptr) return;
-    host_->model().set_focus_robot(robot);
+    host_->model().set_focus_robot(app);
     if (chosen == map || chosen == scene) host_->show_scene(chosen == scene);
     (void)target;
     refresh();
@@ -194,8 +194,8 @@ void AppsPlugin::refresh() {
   }
 
   const auto cards = view_->snapshot();
-  std::set<std::string> robots;  // 고를 수 있는 App = 이 viz 에 붙은 다른 App 모두 (구분 없음 — VizModel::robot_rows)
-  for (const auto& row : host_->model().robot_rows()) robots.insert(row.name);
+  std::set<std::string> apps;  // 고를 수 있는 App = 이 viz 에 붙은 다른 App 모두 (구분 없음 — VizModel::robot_rows)
+  for (const auto& row : host_->model().robot_rows()) apps.insert(row.name);
   const std::string focus = host_->model().focus_robot();
   const auto targets = host_->model().targets();
   const auto targeted = [&targets](const std::string& name) { return std::find(targets.begin(), targets.end(), name) != targets.end(); };
@@ -215,20 +215,20 @@ void AppsPlugin::refresh() {
   for (const auto& card : cards) {
     auto* item = new QTreeWidgetItem(tree_);
     item->setData(0, Qt::UserRole, q(card.id));
-    const bool robot = robots.count(card.app) != 0;
-    const bool target = robot && targeted(card.app);
+    const bool app = apps.count(card.app) != 0;
+    const bool target = app && targeted(card.app);
     item->setText(0, QString("%1 %2%3%4").arg(card.stale ? "○" : "●", q(app_label(card.app, card.id)), QString(),
-                                              robot && card.app == focus ? "  " + QObject::tr("srf-viz.apps.reference_target") : target ? "  " + QObject::tr("srf-viz.common.target") : QString()));
-    if (robot) {  // 헤더 대상 고르기의 rtt 칸 (가장 짧은 링크)
+                                              app && card.app == focus ? "  " + QObject::tr("srf-viz.apps.reference_target") : target ? "  " + QObject::tr("srf-viz.common.target") : QString()));
+    if (app) {  // 헤더 대상 고르기의 rtt 칸 (가장 짧은 링크)
       double rtt = -1.0;
       for (const auto& link : card.links) if (link.rtt_ms >= 0.0 && (rtt < 0.0 || link.rtt_ms < rtt)) rtt = link.rtt_ms;
-      host_->model().set_robot_rtt(card.app, rtt);
+      host_->model().set_app_rtt(card.app, rtt);
     }
-    if (robot) {
+    if (app) {
       item->setData(0, Qt::UserRole + 1, q(card.app));
       item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
       item->setCheckState(kTargetColumn, target ? Qt::Checked : Qt::Unchecked);
-      const unsigned layers = host_->robot_overlays() != nullptr ? host_->robot_overlays()->layers(card.app) : RobotOverlays::kAll;
+      const unsigned layers = host_->app_overlays() != nullptr ? host_->app_overlays()->layers(card.app) : AppOverlays::kAll;
       for (int column = kLayerColumn; column < kColumns; ++column) {
         item->setCheckState(column, (layers & (1U << (column - kLayerColumn))) != 0 ? Qt::Checked : Qt::Unchecked);
       }

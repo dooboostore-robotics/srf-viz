@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "srf_engine/context.hpp"
-#include "srf_viz/qt/robot_overlays.hpp"
+#include "srf_viz/qt/app_overlays.hpp"
 #include "srf_viz/qt/scene_view.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/qt/viz_plugin.hpp"
@@ -47,7 +47,7 @@ class VizWindow : public QMainWindow, public VizHost {
   void add_dock(QDockWidget* dock, Qt::DockWidgetArea area) override;
   void add_tab(QWidget* tab, const QString& title, bool make_current = false) override;
   void show_tab(QWidget* tab) override;
-  [[nodiscard]] RobotOverlays* robot_overlays() override { return robot_overlays_.get(); }
+  [[nodiscard]] AppOverlays* app_overlays() override { return app_overlays_.get(); }
   void show_scene(bool three_d) override { show_tab(three_d ? scene_page_ : map_page_); }
   void load_plugins(VizPluginRegistry& registry, const std::vector<std::string>& ids);
 
@@ -91,7 +91,7 @@ class VizWindow : public QMainWindow, public VizHost {
   QAction* follow_action_ = nullptr;          // 3D 도구 줄 follow (F)
   void open_targets();
   void refresh_targets();  // 1 초마다 · 고름이 바뀔 때: 버튼 글 · 패널 줄 · QSettings
-  std::unique_ptr<RobotOverlays> robot_overlays_;
+  std::unique_ptr<AppOverlays> app_overlays_;
   QWidget* left_panel_ = nullptr;  // Displays · Topics (접을 수 있다)
   bool left_hidden_ = false;       // 좌 · 우 패널 접기 (상태 표시줄 ◧ ◨ · Ctrl+[ · Ctrl+]) — QSettings 에 기억한다
   bool right_hidden_ = false;

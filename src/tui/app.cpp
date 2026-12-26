@@ -21,19 +21,19 @@ std::string code(std::string language) {  // "ko" → "KO" (웹의 고르는 칸
 
 App::App(srf_engine::Context& context, AppOptions options)
     : context_(context),
-      robots_(context, dispatcher_),
-      store_(context, dispatcher_, robots_),
-      frames_(store_, robots_),
-      bus_(context, dispatcher_, robots_),
-      window_(navigator_, options.title, std::make_unique<MainMenu>(context, robots_, [this] { return window_.state_bar().lines(); }),
-              std::make_unique<TopStateBar>(context, store_, robots_, [this] { open_targets(); }), std::make_unique<MapView>(map_)),
+      apps_(context, dispatcher_),
+      store_(context, dispatcher_, apps_),
+      frames_(store_, apps_),
+      bus_(context, dispatcher_, apps_),
+      window_(navigator_, options.title, std::make_unique<MainMenu>(context, apps_, [this] { return window_.state_bar().lines(); }),
+              std::make_unique<TopStateBar>(context, store_, apps_, [this] { open_targets(); }), std::make_unique<MapView>(map_)),
       ui_(window_) {
   frames_.set_fixed_frame(options.fixed_frame);
   map_.set_crosshair(true);  // 키로 찍는 화면
 
   // 머리 줄 오른쪽 끝 = 대상 "★ robot1(…) +1 (t)" (웹 · Qt 와 같다). 커서 좌표 · 따라가기는 지도 정보 줄에 있다
   window_.set_header([this] {
-    const std::string text = robots_.targets_text();
+    const std::string text = apps_.targets_text();
     return (text.empty() ? std::string() : i18n::text("srf-viz.app.targets_t", text.c_str()) + " · ") + i18n::text("srf-viz.app.language_l", code(i18n::language()));
   });
   // r = 어디서나 ★ 기준 따라가기 (웹 viz 의 follow) · t = 대상 고르기 · L = 언어 고르기
@@ -72,7 +72,7 @@ std::vector<PluginInfo> App::plugins() const {
 }
 
 void App::open_targets() {
-  const auto rows = robots_.rows();
+  const auto rows = apps_.rows();
   if (rows.empty()) {
     ui_.toast(tr("srf-viz.app.no_app_connected"), core::Tone::Info);
     return;
@@ -86,9 +86,9 @@ void App::open_targets() {
   ui_.choose_many(tr("srf-viz.app.targets_receive_the_commands_reference"), std::move(options), std::move(checked),
                   [this, rows](std::optional<std::vector<std::size_t>> picked) {
                     if (!picked || picked->empty()) return;  // 대상은 1 개 이상
-                    for (std::size_t i : *picked) robots_.set_targeted(rows[i].name, true);
+                    for (std::size_t i : *picked) apps_.set_targeted(rows[i].name, true);
                     for (std::size_t i = 0; i < rows.size(); ++i) {
-                      if (std::find(picked->begin(), picked->end(), i) == picked->end()) robots_.set_targeted(rows[i].name, false);
+                      if (std::find(picked->begin(), picked->end(), i) == picked->end()) apps_.set_targeted(rows[i].name, false);
                     }
                   });
 }
@@ -104,7 +104,7 @@ void App::open_languages() {
 }
 
 void App::tick() {
-  robots_.refresh();
+  apps_.refresh();
   dispatcher_.drain();
   window_.tick();
 }

@@ -123,9 +123,9 @@ class TargetMenu final : public QFrame {
       r.star->style()->polish(r.star);
       r.dot->setText(row.online ? "<span style='color:#54d18c'>●</span>" : "<span style='color:#e6a15a'>○</span>");
       r.label->setText(QString::fromStdString(model_.app_label(row.name)));
-      const double rtt = model_.robot_rtt(row.name);
+      const double rtt = model_.app_rtt(row.name);
       r.rtt->setText(row.online && rtt >= 0.0 ? QString("%1 ms").arg(rtt, 0, 'f', 0) : QString());
-      const double age = model_.robot_age(row.name);
+      const double age = model_.app_age(row.name);
       r.age->setText(age < 0.0 ? QString("-") : age < 1.0 ? QObject::tr("srf-viz.common.just_now") : QObject::tr("srf-viz.common.s_ago").arg(age, 0, 'f', age < 10.0 ? 1 : 0));
       r.widget->setProperty("cur", static_cast<int>(i) == current_);
       r.widget->style()->unpolish(r.widget);
@@ -418,8 +418,8 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent) : QMainWindo
   }
   add_view(scene_page_, "3D", true);
   add_view(map_page_, i18n::english("srf-viz.common.map"), true);
-  robot_overlays_ = std::make_unique<RobotOverlays>(model_);
-  robot_overlays_->install(*map_view_, *scene_);
+  app_overlays_ = std::make_unique<AppOverlays>(model_);
+  app_overlays_->install(*map_view_, *scene_);
   offline_ = new QLabel(tabs);
   on_language(offline_, [label = offline_] { label->setText("<b>" + QObject::tr("srf-viz.common.robot_not_connected") + "</b><br>" + QObject::tr("srf-viz.common.the_last_data_was_cleared")); });
   offline_->setObjectName("offlineOverlay");
@@ -530,9 +530,9 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent) : QMainWindo
     std::vector<std::string> wanted;
     for (const auto& name : names) wanted.push_back(name.toStdString());
     model_.prefer_targets(std::move(wanted), settings.value("target_reference").toString().toStdString());
-    auto* robots_timer = new QTimer(this);
-    connect(robots_timer, &QTimer::timeout, this, &VizWindow::refresh_targets);
-    robots_timer->start(1000);
+    auto* apps_timer = new QTimer(this);
+    connect(apps_timer, &QTimer::timeout, this, &VizWindow::refresh_targets);
+    apps_timer->start(1000);
   }
 
   connect(scene_, &SceneView::follow_changed, this, [this](bool follow) {
@@ -1067,7 +1067,7 @@ void VizWindow::set_connection_status(bool connected, const std::string& endpoin
     return;
   }
   if (offline_ != nullptr) {  // 웹 offline-overlay: 끊기면 옛 데이터를 지우고 가운데에 알린다
-    if (!connected && was_connected_) model_.clear_robot_data();
+    if (!connected && was_connected_) model_.clear_app_data();
     was_connected_ = connected;
     offline_->setVisible(!connected);
     if (!connected) {

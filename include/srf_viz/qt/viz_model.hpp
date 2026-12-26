@@ -79,24 +79,24 @@ class VizModel {
   // "★ pak#00f7d6 +1" (로봇이 없으면 "")
   [[nodiscard]] std::string targets_text() const;
   // 헤더 대상 고르기의 rtt 칸 (Apps 플러그인이 srf/apps 링크에서 넣는다 · 음수 = 모름)
-  void set_robot_rtt(const std::string& name, double ms);
-  [[nodiscard]] double robot_rtt(const std::string& name) const;
+  void set_app_rtt(const std::string& name, double ms);
+  [[nodiscard]] double app_rtt(const std::string& name) const;
   // 마지막으로 받은 뒤 초 (받은 적 없으면 음수)
-  [[nodiscard]] double robot_age(const std::string& name) const;
+  [[nodiscard]] double app_age(const std::string& name) const;
   [[nodiscard]] std::string focus_robot() const;
   // 지금 붙어 있는 App 이름 (이름순, 같은 이름은 하나)
   [[nodiscard]] std::vector<std::string> robots() const;
   // 붙은 App 들 (구분 없음 — 대상 고르기 · Apps 탭): 붙은 App · 대상, online = 5 초 안에 무엇이든 받았다 (tf · diagnostics · rosout)
-  struct RobotRow {
+  struct AppRow {
     std::string name;
     bool online = false;
     bool connected = false;  // 지금 peer 로 붙어 있다
   };
-  [[nodiscard]] std::vector<RobotRow> robot_rows() const;
+  [[nodiscard]] std::vector<AppRow> robot_rows() const;
   // 보이는 꼴 "이름#id" (core::app_label — 보낸 App 의 id 를 메시지에서 안다. 모르면 이름만)
   [[nodiscard]] std::string app_label(const std::string& name) const;
   // 로봇 (보낸 App) 마다 마지막 값 — 여러 로봇을 한 화면에 겹쳐 그린다 (웹 robots Map · App 표). 보는 로봇도 들어 있다
-  struct RobotSnapshot {
+  struct AppSnapshot {
     std::string name;
     std::optional<srf_engine::msgs::Transform> base;  // map (없으면 odom) → base_footprint (없으면 base_link). 높이는 base_link 것
     std::optional<srf_engine::msgs::Transform> scan_frame;  // map (없으면 odom) → scan 프레임
@@ -104,9 +104,9 @@ class VizModel {
     std::shared_ptr<const srf_engine::msgs::Path> plan;
     std::shared_ptr<const srf_engine::msgs::Path> local_plan;
   };
-  [[nodiscard]] std::vector<RobotSnapshot> robot_snapshots() const;
+  [[nodiscard]] std::vector<AppSnapshot> app_snapshots() const;
   // 로봇 연결이 끊겼을 때 (웹 clearRobotData): 지도 · 경로 · 센서 값 · TF 를 지운다 — 옛 화면이 살아 있는 것처럼 보이지 않게
-  void clear_robot_data();
+  void clear_app_data();
   // 구독 콜백 안에서: 이 메시지를 보는 로봇이 보냈는가 (보는 로봇이 없으면 늘 true) — 장치 패널 (OpenCR · LDS · RealSense) 이 거른다
   [[nodiscard]] bool from_focus() const;
   [[nodiscard]] std::string fixed_frame() const { return fixed_frame_; }
@@ -222,7 +222,7 @@ class VizModel {
 
   void store_tf(const srf_engine::msgs::TFMessage& message, bool is_static);
   void mark_seen();
-  void reset_robot_values();  // mutex_ 안에서  // mutex_ 안에서: 보낸 App 이 방금 들렸다
+  void reset_app_values();  // mutex_ 안에서  // mutex_ 안에서: 보낸 App 이 방금 들렸다
 
   struct OriginData {
     std::map<std::string, std::shared_ptr<const void>> latest;  // 토픽 → 마지막 메시지

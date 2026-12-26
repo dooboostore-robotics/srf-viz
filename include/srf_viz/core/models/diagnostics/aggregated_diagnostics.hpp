@@ -20,7 +20,7 @@ class AggregatedDiagnostics final : public DiagnosticsSource {
     at_ = now;
   }
   [[nodiscard]] bool fresh(Clock::time_point now) const override { return array_ && now - at_ < kFresh; }
-  [[nodiscard]] std::vector<DiagnosticsRow> rows(const std::string& robot, Clock::time_point now) const override;
+  [[nodiscard]] std::vector<DiagnosticsRow> rows(const std::string& app, Clock::time_point now) const override;
   [[nodiscard]] std::string label() const override { return "agg"; }
 
  private:

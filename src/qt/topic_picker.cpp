@@ -50,7 +50,7 @@ TopicPicker::TopicPicker(VizModel& model, TopicPickerSpec spec, QWidget* parent)
   timer->start(kRefreshMs);
   auto* follow = new QTimer(this);  // 기준 ★ 로봇을 바꾸면 바로 그 로봇의 목록으로
   connect(follow, &QTimer::timeout, this, [this] {
-    if (model_.focus_robot() == robot_) return;
+    if (model_.focus_robot() == app_) return;
     found_.clear();
     set_available(std::nullopt);
     show_list();
@@ -99,13 +99,13 @@ void TopicPicker::set_available(std::optional<bool> available) {
 void TopicPicker::refresh() {
   if (std::exchange(asking_, true)) return;
   auto* context = &model_.node().context();
-  robot_ = model_.focus_robot();
+  app_ = model_.focus_robot();
   run_in_background(
-      this, [context, type = spec_.type, robot = robot_] { return core::topics_of_type(*context, type, robot); },
-      [this, robot = robot_](std::optional<core::TopicChoices> choices, const std::string&) {
+      this, [context, type = spec_.type, app = app_] { return core::topics_of_type(*context, type, app); },
+      [this, app = app_](std::optional<core::TopicChoices> choices, const std::string&) {
         asking_ = false;
         if (!choices) return;
-        if (robot != model_.focus_robot()) return refresh();  // 묻는 동안 로봇을 바꿨다
+        if (app != model_.focus_robot()) return refresh();  // 묻는 동안 로봇을 바꿨다
         found_.clear();
         for (const auto& name : choices->topics) found_ << QString::fromStdString(name);
         const bool here = found_.contains(topic_);
