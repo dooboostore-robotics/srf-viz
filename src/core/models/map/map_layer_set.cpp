@@ -14,12 +14,12 @@ namespace srf_viz::core {
 
 void MapLayerSet::install(MapScene& scene, Store& store, const Frames& frames) const {
   namespace msgs = srf_engine::msgs;
-  scene.add_layer<GridLayer>("map", tr("srf-viz.map_layer_set.occupancy_map"), store.topic<msgs::OccupancyGrid>(options_.map_topic, srf_engine::QOS_LATCHED));
-  scene.add_layer<ScanLayer>("scan", tr("srf-viz.common.laser_scan"), store.topic<msgs::LaserScan>(options_.scan_topic, srf_engine::QOS_SENSOR_DATA), frames,
+  scene.add_layer<GridLayer>("map", i18n::tr_later("srf-viz.map_layer_set.occupancy_map"), store.topic<msgs::OccupancyGrid>(options_.map_topic, srf_engine::QOS_LATCHED));
+  scene.add_layer<ScanLayer>("scan", i18n::tr_later("srf-viz.common.laser_scan"), store.topic<msgs::LaserScan>(options_.scan_topic, srf_engine::QOS_SENSOR_DATA), frames,
                              palette::kScan);
-  scene.add_layer<FrameLayer>("map_origin", tr("srf-viz.map_layer_set.origin_of_map_m"), frames, options_.map_frame, palette::kMapFrame, "M", false);
-  scene.add_layer<FrameLayer>("odom_origin", tr("srf-viz.map_layer_set.origin_of_odom_o"), frames, options_.odom_frame, palette::kOdomFrame, "O", false);
-  scene.add_layer<FrameLayer>("robot", tr("srf-viz.common.robot"), frames, options_.robot_frame, palette::kRobot);
+  scene.add_layer<FrameLayer>("map_origin", i18n::tr_later("srf-viz.map_layer_set.origin_of_map_m"), frames, options_.map_frame, palette::kMapFrame, "M", false);
+  scene.add_layer<FrameLayer>("odom_origin", i18n::tr_later("srf-viz.map_layer_set.origin_of_odom_o"), frames, options_.odom_frame, palette::kOdomFrame, "O", false);
+  scene.add_layer<FrameLayer>("robot", i18n::tr_later("srf-viz.common.robot"), frames, options_.robot_frame, palette::kRobot);
   scene.set_anchor_layer("robot");
 }
 

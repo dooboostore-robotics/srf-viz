@@ -1,5 +1,6 @@
 #pragma once
 // 메뉴 한 줄의 부모 (Command · Component). 라벨 · 보임 · 쓸 수 있음 · 실행 (activate) 을 한 몸에.
+// 항목에 주는 글은 키 (i18n::tr_later) 나 이름 그대로: 그릴 때마다 지금 언어로 옮긴다 (언어를 도중에 바꿀 수 있다). 값이 든 글은 LabelFn 으로.
 // 화면 이동은 Window 로만 (GoMenu = push). 줄 그리기도 항목이 한다 (MenuBar 는 늘어놓기만).
 #include <string>
 #include <utility>

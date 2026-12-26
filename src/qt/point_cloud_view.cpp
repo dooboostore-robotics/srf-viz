@@ -18,6 +18,7 @@
 
 #include "srf_viz/qt/background.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "srf_viz/qt/translator.hpp"
 
 namespace srf_viz::qt {
 
@@ -132,29 +133,29 @@ QWidget* PointCloudView::style_controls(const QString& settings_key, const QStri
   style_note_->setStyleSheet("color:#8b96a8;");
   style_note_->setWordWrap(true);  // 긴 까닭이 창을 화면보다 넓히지 않게
   style->addItems(styles);
-  style->setToolTip(QObject::tr("srf-viz.common.how_the_same_data_is"));
-  auto* size_label = new QLabel(QObject::tr("srf-viz.common.size_m"), bar);
+  say(style, "srf-viz.common.how_the_same_data_is", "toolTip");
+  auto* size_label = say(new QLabel(bar), "srf-viz.common.size_m");
   auto* size = new QDoubleSpinBox(bar);
   size->setDecimals(3);
   size->setRange(0.0, 1.0);
   size->setSingleStep(0.005);
-  size->setSpecialValueText(QObject::tr("srf-viz.common.auto"));  // 0
-  size->setToolTip(QObject::tr("srf-viz.point_cloud.edge_of_a_box_0"));
+  say(size, "srf-viz.common.auto", "specialValueText");  // 0
+  say(size, "srf-viz.point_cloud.edge_of_a_box_0", "toolTip");
   auto* voxels = new QWidget(bar);
   auto* voxel_row = new QHBoxLayout(voxels);
   voxel_row->setContentsMargins(0, 0, 0, 0);
   auto* voxel_size = new QComboBox(voxels);
   for (const double meters : {0.02, 0.05, 0.1, 0.2}) voxel_size->addItem(QString("%1 cm").arg(std::lround(meters * 100)), meters);  // 웹 util.js 와 같다
-  voxel_size->setToolTip(QObject::tr("srf-viz.common.edge_of_a_cell"));
+  say(voxel_size, "srf-viz.common.edge_of_a_cell", "toolTip");
   auto* min_points = new QSpinBox(voxels);
   min_points->setRange(1, 1000);
   min_points->setKeyboardTracking(false);
-  min_points->setToolTip(QObject::tr("srf-viz.common.draws_only_cells_with_at"));
-  voxel_row->addWidget(new QLabel(QObject::tr("srf-viz.common.size"), voxels));
+  say(min_points, "srf-viz.common.draws_only_cells_with_at", "toolTip");
+  voxel_row->addWidget(say(new QLabel(voxels), "srf-viz.common.size"));
   voxel_row->addWidget(voxel_size);
-  voxel_row->addWidget(new QLabel(QObject::tr("srf-viz.common.min_points"), voxels));
+  voxel_row->addWidget(say(new QLabel(voxels), "srf-viz.common.min_points"));
   voxel_row->addWidget(min_points);
-  row->addWidget(new QLabel(QObject::tr("srf-viz.common.style"), bar));
+  row->addWidget(say(new QLabel(bar), "srf-viz.common.style"));
   row->addWidget(style);
   row->addWidget(size_label);
   row->addWidget(size);

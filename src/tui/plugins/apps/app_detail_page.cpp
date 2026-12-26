@@ -28,7 +28,7 @@ void add_list(tui::Lines& lines, const std::string& title, const std::vector<std
 }  // namespace
 
 AppDetailPage::AppDetailPage(core::AppsModel& model, std::string id, std::string label)
-    : Menu(std::string(tr("srf-viz.app_detail.app")) + " · " + label, Place::Main), model_(model), id_(std::move(id)) {
+    : Menu(label, Place::Main), model_(model), id_(std::move(id)) {
   add<tui::ActionItem>("1", [this] { return std::string(loading_ ? tr("srf-viz.common.loading") : tr("srf-viz.app_detail.ask_again_now")); }, [this] { request(); },
                        [this] { return !loading_; });
 }
@@ -53,6 +53,8 @@ void AppDetailPage::request() {
     }
   });
 }
+
+std::string AppDetailPage::title() const { return std::string(tr("srf-viz.app_detail.app")) + " · " + Menu::title(); }
 
 tui::Lines AppDetailPage::center_lines() {
   tui::Lines lines;

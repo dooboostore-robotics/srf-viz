@@ -11,7 +11,7 @@ namespace srf_viz::features {
 void DiagnosticsTuiPlugin::install(tui::App& app) {
   model_ = std::make_unique<core::DiagnosticsModel>(app.store(), app.robots());
   app.navigator().route("diagnostics", [this, &app](const core::Params&) { return std::make_unique<DiagnosticsPage>(*model_, app.ui()); });
-  app.window().main_menu().add<tui::GoMenu>(menu_key_, tr("srf-viz.common.diagnostics"), app.window(), [&app] { return app.navigator().make("diagnostics"); });
+  app.window().main_menu().add<tui::GoMenu>(menu_key_, i18n::tr_later("srf-viz.common.diagnostics"), app.window(), [&app] { return app.navigator().make("diagnostics"); });
   app.window().state_bar().add<DiagState>(1, *model_, app.window());
 }
 

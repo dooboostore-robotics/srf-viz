@@ -27,10 +27,10 @@ const char* level_name(int level) {
 }  // namespace
 
 LogPage::LogPage(core::LogModel& model, core::Robots& robots)
-    : Page(tr("srf-viz.log.log")), model_(model), robots_(robots), view_([this] { return lines(); }) {
+    : Page(i18n::tr_later("srf-viz.log.log")), model_(model), robots_(robots), view_([this] { return lines(); }) {
   for (const auto& choice : core::LogFilter::choices()) {
     const auto level = choice.level;
-    add<tui::ActionItem>(choice.key, [this, level, label = std::string(tr(choice.label))] { return (model_.filter().level() == level ? "● " : "○ ") + label; },
+    add<tui::ActionItem>(choice.key, [this, level, label = choice.label] { return std::string(model_.filter().level() == level ? "● " : "○ ") + tr(label); },
                          [this, level] { model_.filter().set_level(level); });
   }
 }

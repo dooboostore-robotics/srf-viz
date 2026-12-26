@@ -18,7 +18,7 @@ LogTuiPlugin::~LogTuiPlugin() = default;
 void LogTuiPlugin::install(tui::App& app) {
   model_ = std::make_unique<core::LogModel>(app.store());
   app.navigator().route("log", [this, &app](const core::Params&) { return std::make_unique<LogPage>(*model_, app.robots()); });
-  app.window().main_menu().add<tui::GoMenu>(menu_key_, std::string(tr("srf-viz.log.log")) + " (rosout)", app.window(), [&app] { return app.navigator().make("log"); });
+  app.window().main_menu().add<tui::GoMenu>(menu_key_, i18n::tr_later("srf-viz.log.log"), app.window(), [&app] { return app.navigator().make("log"); });
   app.window().state_bar().add<LogAlertState>(1, *model_, app.robots(), [&app] { app.window().navigate("log"); });
 }
 

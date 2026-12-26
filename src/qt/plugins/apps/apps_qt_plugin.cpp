@@ -24,6 +24,7 @@
 #include "srf_viz/qt/robot_overlays.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "srf_viz/qt/translator.hpp"
 
 namespace srf_viz::qt {
 
@@ -71,12 +72,12 @@ void AppsPlugin::initialize(VizHost& host) {
   summary_->setStyleSheet("color: #8e9bb0;");
   // 로봇 찾기: 같은 네트워크의 비콘 중 이 viz 에 안 들리는 App (웹 Apps 탭의 로봇 찾기와 같다)
   auto* bar = new QHBoxLayout();
-  find_ = new QPushButton(QObject::tr("srf-viz.apps.find_apps"), page);
-  find_->setToolTip(QObject::tr("srf-viz.apps.looks_for_srf_apps_that"));
+  find_ = say(new QPushButton(page), "srf-viz.apps.find_apps");
+  say(find_, "srf-viz.apps.looks_for_srf_apps_that", "toolTip");
   connect(find_, &QPushButton::clicked, this, [this] {
     if (finding_.valid()) return;
     find_->setEnabled(false);
-    find_->setText(QObject::tr("srf-viz.apps.searching"));
+    say(find_, "srf-viz.apps.searching");
     finding_ = std::async(std::launch::async, [view = view_.get(), self = host_->model().node().context().name()] { return view->discover_missing(self); });
   });
   found_ = new QLabel(page);
@@ -88,12 +89,14 @@ void AppsPlugin::initialize(VizHost& host) {
   auto* splitter = new QSplitter(Qt::Horizontal, page);
   tree_ = new QTreeWidget(splitter);
   tree_->setColumnCount(kColumns);
-  tree_->setHeaderLabels({QObject::tr("srf-viz.apps.app_connection"), QObject::tr("srf-viz.apps.target"), QObject::tr("srf-viz.apps.body"), "S", "P", "T", QObject::tr("srf-viz.apps.last_heard_clock_rtt"), QObject::tr("srf-viz.apps.sent_received"), QObject::tr("srf-viz.apps.1_min_rtt_rate"), QObject::tr("srf-viz.apps.queue"), QObject::tr("srf-viz.apps.dropped")});
-  tree_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
-  for (int column = kTargetColumn; column < kInfo; ++column) {
-    tree_->headerItem()->setToolTip(column, QStringList{QObject::tr("srf-viz.apps.target_receives_the_commands_same"),
-                                                        QObject::tr("srf-viz.apps.body_shape_and_name"), "Scan", QObject::tr("srf-viz.apps.plan_path_goal"), QObject::tr("srf-viz.apps.trail_where_it_has_been")}[column - kTargetColumn]);
-  }
+  on_language(tree_, [this] {
+    tree_->setHeaderLabels({QObject::tr("srf-viz.apps.app_connection"), QObject::tr("srf-viz.apps.target"), QObject::tr("srf-viz.apps.body"), "S", "P", "T", QObject::tr("srf-viz.apps.last_heard_clock_rtt"), QObject::tr("srf-viz.apps.sent_received"), QObject::tr("srf-viz.apps.1_min_rtt_rate"), QObject::tr("srf-viz.apps.queue"), QObject::tr("srf-viz.apps.dropped")});
+    tree_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    for (int column = kTargetColumn; column < kInfo; ++column) {
+      tree_->headerItem()->setToolTip(column, QStringList{QObject::tr("srf-viz.apps.target_receives_the_commands_same"),
+                                                          QObject::tr("srf-viz.apps.body_shape_and_name"), "Scan", QObject::tr("srf-viz.apps.plan_path_goal"), QObject::tr("srf-viz.apps.trail_where_it_has_been")}[column - kTargetColumn]);
+    }
+  });
   tree_->setContextMenuPolicy(Qt::CustomContextMenu);
   tree_->setUniformRowHeights(true);
   tree_->setRootIsDecorated(false);
@@ -187,7 +190,7 @@ void AppsPlugin::refresh() {
     found_->setText(lines.isEmpty() ? QObject::tr("srf-viz.apps.all_apps_found_on_the") : lines.join("<br>"));
     found_->show();
     find_->setEnabled(true);
-    find_->setText(QObject::tr("srf-viz.apps.find_apps"));
+    say(find_, "srf-viz.apps.find_apps");
   }
 
   const auto cards = view_->snapshot();

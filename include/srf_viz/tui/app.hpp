@@ -51,6 +51,8 @@ class App {
   //   ★ 기준은 Apps (Enter → ★ 기준으로) · 왼쪽 개요 Enter 로 바꾼다
   //   shortcut: 웹 · Qt 의 줄마다 ★ · rtt · 마지막 수신 · 열린 동안 갱신은 아직 없다 — core TargetsDialogModel 로 올릴 것
   void open_targets();
+  // 언어 고르기 창 (L 키). 이 실행에만: 다음에는 --lang 이나 시스템의 언어로 뜬다
+  void open_languages();
 
  private:
   srf_engine::Context& context_;

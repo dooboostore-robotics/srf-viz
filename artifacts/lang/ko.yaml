@@ -1,5 +1,7 @@
 extends: default.yaml
 translation:
+  "srf-viz.app.language": "언어"
+  "srf-viz.app.language_l": "언어 %s (L)"
   "srf-viz.app.menu_key_used_twice": "메뉴 키가 겹친다: %s"
   "srf-viz.app.no_app_connected": "붙은 앱이 없다"
   "srf-viz.app.targets_receive_the_commands_reference": "대상: 명령을 같이 받는다 (★ 기준은 Apps에서)"
@@ -227,7 +229,7 @@ translation:
   "srf-viz.key_help.anywhere_tab_shift_tab_left": "  어디서나   Tab / Shift+Tab  왼쪽 → 가운데 → 오른쪽 → 탭 줄 → 상태 줄 · 플러그인 글자 = 오른쪽 탭 · m 요약 · b 뒤로\n"
   "srf-viz.key_help.ctrl_l_draw_everything_again": "             Ctrl+L 화면이 깨지면 모두 다시 그리기 (터미널)\n"
   "srf-viz.key_help.ctrl_w_close_the_view": "             Ctrl+W 보기 탭 닫기 (지도는 빼고) · Ctrl+T 닫은 보기 다시 열기 (Qt · 웹: 탭의 × · 탭 줄 끝의 + ▾)\n"
-  "srf-viz.key_help.fold_the_left_right_side": "             [ / ] 왼쪽 / 오른쪽 접기 · < / > 보기 바꾸기 · r 로봇 따라가기 · ? 도움말 · q 끝내기\n"
+  "srf-viz.key_help.fold_the_left_right_side": "             [ / ] 왼쪽 / 오른쪽 접기 · < / > 보기 바꾸기 · r 로봇 따라가기 · L 언어 · ? 도움말 · q 끝내기\n"
   "srf-viz.key_help.form_tab_next_shift_tab": "  폼         Tab/↓ 다음 칸 · Shift+Tab/↑ 앞 칸 · ←→ 고르기 · Space 켜기 · Enter 확인 · Esc 취소\n"
   "srf-viz.key_help.here": "지금 자리: %s"
   "srf-viz.key_help.input_enter_ok_empty_default": "  입력창     Enter 확인 (비우면 기본값) · Esc/← 취소 · Ctrl+U 비우기\n"

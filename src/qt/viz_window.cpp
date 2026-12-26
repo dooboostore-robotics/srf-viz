@@ -79,7 +79,7 @@ class TargetMenu final : public QFrame {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(8, 8, 8, 8);
     layout->setSpacing(2);
-    auto* title = new QLabel(QObject::tr("srf-viz.viz_window.targets_receive_the_commands_reference"), this);
+    auto* title = say(new QLabel(this), "srf-viz.viz_window.targets_receive_the_commands_reference");
     title->setStyleSheet("color: #8e9bb0; font-size: 11px;");
     layout->addWidget(title);
     rows_ = new QVBoxLayout();
@@ -87,7 +87,7 @@ class TargetMenu final : public QFrame {
     layout->addLayout(rows_);
     auto* footer = new QHBoxLayout();
     for (const bool all : {true, false}) {
-      auto* button = new QPushButton(all ? QObject::tr("srf-viz.common.select_all") : QObject::tr("srf-viz.common.select_none"), this);
+      auto* button = say(new QPushButton(this), all ? i18n::tr_later("srf-viz.common.select_all") : i18n::tr_later("srf-viz.common.select_none"));
       button->setFocusPolicy(Qt::NoFocus);
       connect(button, &QPushButton::clicked, this, [this, all] {
         all ? model_.select_all_targets() : model_.select_no_targets();
@@ -96,7 +96,7 @@ class TargetMenu final : public QFrame {
       footer->addWidget(button);
     }
     footer->addStretch(1);
-    auto* hint = new QLabel(QObject::tr("srf-viz.common.space_target_enter_reference_esc"), this);
+    auto* hint = say(new QLabel(this), "srf-viz.common.space_target_enter_reference_esc");
     hint->setStyleSheet("color: #667286; font-size: 11px;");
     footer->addWidget(hint);
     layout->addLayout(footer);
@@ -174,10 +174,10 @@ class TargetMenu final : public QFrame {
     line->setContentsMargins(6, 3, 6, 3);
     r.check = new QCheckBox(r.widget);
     r.check->setFocusPolicy(Qt::NoFocus);
-    r.check->setToolTip(QObject::tr("srf-viz.viz_window.target_receives_teleop_stop_cancel"));
+    say(r.check, "srf-viz.viz_window.target_receives_teleop_stop_cancel", "toolTip");
     r.star = new QToolButton(r.widget);
     r.star->setFocusPolicy(Qt::NoFocus);
-    r.star->setToolTip(QObject::tr("srf-viz.viz_window.reference_only_one_it_also"));
+    say(r.star, "srf-viz.viz_window.reference_only_one_it_also", "toolTip");
     r.dot = new QLabel(r.widget);
     r.label = new QLabel(r.widget);
     r.label->setMinimumWidth(150);
@@ -370,16 +370,16 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent) : QMainWindo
     map_tools->setObjectName("view-tools");
     map_tools->setMovable(false);
     map_tools->setFloatable(false);
-    connect(map_tools->addAction(QObject::tr("srf-viz.common.fit")), &QAction::triggered, map_view_, &MapView2D::fit_map);
+    connect(say(map_tools->addAction(QString()), "srf-viz.common.fit"), &QAction::triggered, map_view_, &MapView2D::fit_map);
     // 3D 도구 줄 맨 앞: Fit (보기 되돌리기) · follow (F — 기준 ★ 로봇 따라가기). 헤더 · 왼쪽 칸에는 두지 않는다 (웹과 같다)
     auto* tools3d = scene_->view_tools();
-    auto* fit3d = new QAction(QObject::tr("srf-viz.common.fit"), tools3d);
+    auto* fit3d = say(new QAction(tools3d), "srf-viz.common.fit");
     connect(fit3d, &QAction::triggered, scene_, &SceneView::reset_camera);
-    follow_action_ = new QAction(QObject::tr("srf-viz.common.follow_f"), tools3d);
+    follow_action_ = say(new QAction(tools3d), "srf-viz.common.follow_f");
     follow_action_->setObjectName("followAction");
     follow_action_->setCheckable(true);
     follow_action_->setChecked(scene_->follow());
-    follow_action_->setToolTip(QObject::tr("srf-viz.viz_window.follow_the_reference_robot_f"));
+    say(follow_action_, "srf-viz.viz_window.follow_the_reference_robot_f", "toolTip");
     connect(follow_action_, &QAction::toggled, scene_, &SceneView::set_follow);
     QAction* first = tools3d->actions().isEmpty() ? nullptr : tools3d->actions().front();
     tools3d->insertAction(first, fit3d);
@@ -392,7 +392,7 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent) : QMainWindo
   add_view_ = new QToolButton(tabs);
   add_view_->setObjectName("viewAdd");
   add_view_->setText("+ ▾");
-  add_view_->setToolTip(QObject::tr("srf-viz.viz_window.open_a_closed_view_ctrl"));
+  say(add_view_, "srf-viz.viz_window.open_a_closed_view_ctrl", "toolTip");
   add_view_->setPopupMode(QToolButton::InstantPopup);
   auto* view_menu = new QMenu(add_view_);
   add_view_->setMenu(view_menu);
@@ -420,7 +420,8 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent) : QMainWindo
   add_view(map_page_, i18n::english("srf-viz.common.map"), true);
   robot_overlays_ = std::make_unique<RobotOverlays>(model_);
   robot_overlays_->install(*map_view_, *scene_);
-  offline_ = new QLabel("<b>" + QObject::tr("srf-viz.common.robot_not_connected") + "</b><br>" + QObject::tr("srf-viz.common.the_last_data_was_cleared"), tabs);
+  offline_ = new QLabel(tabs);
+  on_language(offline_, [label = offline_] { label->setText("<b>" + QObject::tr("srf-viz.common.robot_not_connected") + "</b><br>" + QObject::tr("srf-viz.common.the_last_data_was_cleared")); });
   offline_->setObjectName("offlineOverlay");
   offline_->setAlignment(Qt::AlignCenter);
   offline_->setStyleSheet("background: rgba(13,16,22,225); border: 1px solid #e6a15a; border-radius: 6px; padding: 14px 22px; color: #f2d2b0;");
@@ -469,7 +470,7 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent) : QMainWindo
   splitter->setSizes({300, 740, 400});
   layout->addWidget(splitter, 1);
   setCentralWidget(central);
-  statusBar()->showMessage(scene_->help_text());
+  on_language(this, [this] { statusBar()->showMessage(scene_->help_text()); });
 
   // 머리 줄 (웹 header): ◧ · srf qt · … · 대상 [★ robot1(…) +1 ▾] · ◨. 좌 · 우 패널 접기는 이 컴퓨터에 기억한다
   {
@@ -485,7 +486,7 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent) : QMainWindo
     const auto make_toggle = [this](bool left) {
       auto* button = new QToolButton(this);
       button->setText(left ? "◧" : "◨");
-      button->setToolTip(left ? QObject::tr("srf-viz.viz_window.fold_the_left_side_ctrl") : QObject::tr("srf-viz.viz_window.fold_the_right_side_ctrl"));
+      say(button, left ? i18n::tr_later("srf-viz.viz_window.fold_the_left_side_ctrl") : i18n::tr_later("srf-viz.viz_window.fold_the_right_side_ctrl"), "toolTip");
       button->setAutoRaise(true);
       auto* action = new QAction(this);
       action->setShortcut(QKeySequence(left ? "Ctrl+[" : "Ctrl+]"));
@@ -507,11 +508,21 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent) : QMainWindo
     // 대상 고르기 (로봇이 없으면 숨는다). 고름은 이름으로 기억한다 (웹 localStorage srf.targets 와 같은 뜻)
     target_button_ = new QToolButton(header);
     target_button_->setObjectName("targetButton");
-    target_button_->setToolTip(QObject::tr("srf-viz.viz_window.choose_the_targets_robots_that"));
+    say(target_button_, "srf-viz.viz_window.choose_the_targets_robots_that", "toolTip");
     target_button_->setStyleSheet("QToolButton { border: 1px solid #33415a; border-radius: 4px; padding: 2px 10px; background: #172030; }");
     target_button_->hide();
     connect(target_button_, &QToolButton::clicked, this, &VizWindow::open_targets);
     header_layout->addWidget(target_button_);
+    auto* language = new QComboBox(header);  // 언어 (웹 머리 줄의 고르는 칸과 같다). 이 컴퓨터에 기억한다, --lang 이 이긴다
+    language->setObjectName("language");
+    language->setAccessibleName("Language");
+    for (const auto& code : i18n::languages()) language->addItem(QString::fromStdString(code).toUpper(), QString::fromStdString(code));
+    language->setCurrentIndex(language->findData(QString::fromStdString(i18n::language())));
+    connect(language, &QComboBox::activated, this, [language] {
+      QSettings("srf", "viz").setValue("language", language->currentData());
+      Translator::instance().set_language(language->currentData().toString().toStdString());
+    });
+    header_layout->addWidget(language);
     header_layout->addWidget(make_toggle(false));
     setMenuWidget(header);
     apply_panes();
@@ -547,6 +558,11 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent) : QMainWindo
   refresh_timer_->start(500);
   refresh_topics();
 
+  on_language(tabs_, [this] {
+    for (const auto& view : views_) {
+      if (const int index = tabs_->indexOf(view.page); index >= 0) tabs_->setTabText(index, QObject::tr(view.title.toUtf8()));
+    }
+  });
   connect(tabs_, &QTabWidget::currentChanged, this, [this](int index) {
     if (tabs_->widget(index) == map_page_) {
       map_view_->setFocus(Qt::OtherFocusReason);
@@ -578,16 +594,16 @@ void VizWindow::build_panel(QWidget* panel) {
   auto* title = new QLabel("srf viz", panel);
   title->setObjectName("Title");
   layout->addWidget(title);
-  auto* subtitle = new QLabel(QObject::tr("srf-viz.viz_window.topic_driven_viewer_qt6_qpainter"), panel);
+  auto* subtitle = say(new QLabel(panel), "srf-viz.viz_window.topic_driven_viewer_qt6_qpainter");
   subtitle->setObjectName("Subtitle");
   layout->addWidget(subtitle);
-  connection_label_ = new QLabel(QObject::tr("srf-viz.viz_window.topics_of_this_app_only"), panel);
+  connection_label_ = say(new QLabel(panel), "srf-viz.viz_window.topics_of_this_app_only");
   connection_label_->setObjectName("Subtitle");
   connection_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   layout->addWidget(connection_label_);
 
   auto* frame_row = new QHBoxLayout();
-  frame_row->addWidget(new QLabel(QObject::tr("srf-viz.viz_window.fixed_frame"), panel));
+  frame_row->addWidget(say(new QLabel(panel), "srf-viz.viz_window.fixed_frame"));
   fixed_frame_ = new QComboBox(panel);
   fixed_frame_->addItems({"map", "odom", "base_footprint", "base_link"});
   frame_row->addWidget(fixed_frame_, 1);
@@ -595,7 +611,7 @@ void VizWindow::build_panel(QWidget* panel) {
 
 
 
-  auto* displays = new QLabel(QObject::tr("srf-viz.common.displays"), panel);
+  auto* displays = say(new QLabel(panel), "srf-viz.common.displays");
   displays->setObjectName("Section");
   layout->addWidget(displays);
 
@@ -606,7 +622,7 @@ void VizWindow::build_panel(QWidget* panel) {
   int column = 0;
   QSettings settings("srf", "viz");  // 표시 토글도 이 컴퓨터에 기억한다 (웹 URL · localStorage 처럼)
   for (const auto& spec : kToggles) {
-    auto* box = new QCheckBox(QObject::tr(spec.label), panel);
+    auto* box = say(new QCheckBox(panel), spec.label);
     box->setChecked(settings.value(QString("displays/%1").arg(spec.key), scene_->enabled(spec.key)).toBool());
     scene_->set_enabled(spec.key, box->isChecked());
     if (map_view_ != nullptr) {
@@ -655,15 +671,17 @@ void VizWindow::build_panel(QWidget* panel) {
   tf_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   layout->addWidget(tf_label_);
 
-  auto* topics = new QLabel(QObject::tr("srf-viz.common.app_topics"), panel);
+  auto* topics = say(new QLabel(panel), "srf-viz.common.app_topics");
   topics->setObjectName("Section");
   layout->addWidget(topics);
 
   // 웹 Topics: 붙은 App 이 내는 토픽 전부 · 칸 = 구독 on/off (끈 것은 기억) · 줄을 누르면 토픽 창 (echo)
   table_ = new QTableWidget(0, 5, panel);
   table_->setObjectName("topicsTable");
-  table_->setHorizontalHeaderLabels({"", QObject::tr("srf-viz.common.topic"), "Hz", QObject::tr("srf-viz.viz_window.dropped_age"), QObject::tr("srf-viz.viz_window.type")});
-  table_->horizontalHeaderItem(0)->setToolTip(QObject::tr("srf-viz.common.subscribe_on_or_off"));
+  on_language(table_, [this] {
+    table_->setHorizontalHeaderLabels({"", QObject::tr("srf-viz.common.topic"), "Hz", QObject::tr("srf-viz.viz_window.dropped_age"), QObject::tr("srf-viz.viz_window.type")});
+    table_->horizontalHeaderItem(0)->setToolTip(QObject::tr("srf-viz.common.subscribe_on_or_off"));
+  });
   table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
   table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
   table_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Fixed);
@@ -700,7 +718,7 @@ void VizWindow::build_panel(QWidget* panel) {
   stats_label_->setObjectName("Subtitle");
   layout->addWidget(stats_label_);
 
-  auto* help = new QLabel(QObject::tr("srf-viz.viz_window.f_follow_c_overview_left"), panel);
+  auto* help = say(new QLabel(panel), "srf-viz.viz_window.f_follow_c_overview_left");
   help->setObjectName("keyHelp");  // 키를 더하는 플러그인 (srf-teleop) 이 찾아 앞에 붙인다
   help->setWordWrap(true);
   layout->addWidget(help);
@@ -748,13 +766,13 @@ void VizWindow::add_dock(QDockWidget* dock, Qt::DockWidgetArea area) {
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setWidget(wrapper);
-    const int index = control_tabs_->addTab(scroll, QObject::tr(dock->windowTitle().toUtf8()));
+    const int index = control_tabs_->addTab(scroll, QString());  // 탭 줄은 숨었다: 이름은 아래 단추에
     // 패널이 잘리지 않게 오른쪽 폭을 가장 넓은 패널 내용에 맞춘다 (웹은 줄바꿈 — Qt 레이아웃은 최소 폭이 있다)
     const int need = std::min(560, wrapper->minimumSizeHint().width() + scroll->verticalScrollBar()->sizeHint().width() + 4);
     right_panel_->setMinimumWidth(std::max(right_panel_->minimumWidth(), need));
     auto* button = new QToolButton(tab_buttons_);
     button->setObjectName("panelTab");
-    button->setText(QObject::tr(dock->windowTitle().toUtf8()));
+    say(button, dock->windowTitle());
     button->setCheckable(true);
     button->setFocusPolicy(Qt::NoFocus);
     tab_buttons_->layout()->addWidget(button);
@@ -767,6 +785,7 @@ void VizWindow::add_dock(QDockWidget* dock, Qt::DockWidgetArea area) {
     dock->setParent(this);
     return;
   }
+  say(dock, dock->windowTitle(), "windowTitle");
   addDockWidget(area, dock);
 }
 
@@ -806,7 +825,7 @@ void VizWindow::refresh_targets() {
       for (const auto& name : targets) labels << QString::fromStdString((name == reference ? "★ " : "") + model_.app_label(name));
       shown = "→ " + labels.join(", ") + " " + QObject::tr("srf-viz.common.all_targets");
     }
-    if (const auto note = line->property("srfRouteNote").toString(); !note.isEmpty()) shown += " · " + note;
+    if (const auto note = line->property("srfRouteNote").toString(); !note.isEmpty()) shown += " · " + QObject::tr(note.toUtf8());
     line->setText(shown);
     line->setVisible(!rows.empty() && line->property("srfRoute").toString() != "none");
   }
@@ -842,7 +861,7 @@ void VizWindow::add_close_button(int index, bool closable) {
   auto* button = new QToolButton();
   button->setObjectName("tabClose");
   button->setText("×");
-  button->setToolTip(QObject::tr("srf-viz.viz_window.close_this_view_ctrl_w"));
+  say(button, "srf-viz.viz_window.close_this_view_ctrl_w", "toolTip");
   button->setAutoRaise(true);
   QWidget* page = tabs_->widget(index);
   connect(button, &QToolButton::clicked, this, [this, page] { close_view(tabs_->indexOf(page)); });
@@ -1058,7 +1077,7 @@ void VizWindow::set_connection_status(bool connected, const std::string& endpoin
     }
   }
   if (endpoint.empty()) {
-    connection_label_->setText(QObject::tr("srf-viz.viz_window.topics_of_this_app_only"));
+    say(connection_label_, "srf-viz.viz_window.topics_of_this_app_only");
     connection_label_->setStyleSheet("");
     return;
   }

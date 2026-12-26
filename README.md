@@ -181,7 +181,7 @@ Desktop viewer (Qt6 Widgets): TF, URDF meshes, map/costmap, scans, paths, logs, 
 ./build/qt/srf_viz_app --server 127.0.0.1:9000     # attach to an App; --plugins a,b,… · --tab 3d|map|moveit
 ```
 
-Also: `--lang en|ko` (else the system language), `--fixed-frame F` (`odom`), `--no-plugins`, `--distance M` (3D camera), `--screenshot FILE` with `--duration SECONDS` (saves the window after that time and quits), `--peer-port PORT`. An unknown option is ignored.
+Also: `--lang en|ko` (else the choice made in the `EN`/`KO` box at the top right, which changes the open window at once, else the system language), `--fixed-frame F` (`odom`), `--no-plugins`, `--distance M` (3D camera), `--screenshot FILE` with `--duration SECONDS` (saves the window after that time and quits), `--peer-port PORT`. An unknown option is ignored.
 
 | Input | Action |
 |---|---|

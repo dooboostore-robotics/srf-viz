@@ -179,12 +179,14 @@ if(SRF_BUILD_VIZ)
       src/qt/topic_dialog.cpp
       src/qt/topic_picker.cpp
       src/qt/fill_box.cpp
+      src/qt/translator.cpp
       include/srf_viz/qt/topic_echo.hpp
       include/srf_viz/qt/robot_overlays.hpp
       include/srf_viz/qt/robot_model.hpp
       include/srf_viz/qt/topic_dialog.hpp
       include/srf_viz/qt/topic_picker.hpp
       include/srf_viz/qt/fill_box.hpp
+      include/srf_viz/qt/translator.hpp
       include/srf_viz/qt/viz_model.hpp
       include/srf_viz/qt/viz_window.hpp
       include/srf_viz/qt/viz.hpp

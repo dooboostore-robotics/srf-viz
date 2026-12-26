@@ -21,6 +21,7 @@
 #include "diagnostics_view.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "srf_viz/qt/translator.hpp"
 
 namespace srf_viz::qt {
 
@@ -66,10 +67,10 @@ void DiagnosticsPlugin::initialize(VizHost& host) {
   auto* layout = new QVBoxLayout(panel);
   layout->setContentsMargins(8, 8, 8, 8);
   layout->setSpacing(6);
-  summary_ = new QLabel(QObject::tr("srf-viz.diagnostics.no_diagnostics"), panel);
+  summary_ = say(new QLabel(panel), "srf-viz.diagnostics.no_diagnostics");
   tree_ = new QTreeWidget(panel);
   tree_->setColumnCount(3);
-  tree_->setHeaderLabels({QObject::tr("srf-viz.diagnostics.name"), QObject::tr("srf-viz.diagnostics.state"), QObject::tr("srf-viz.diagnostics.message")});
+  on_language(tree_, [this] { tree_->setHeaderLabels({QObject::tr("srf-viz.diagnostics.name"), QObject::tr("srf-viz.diagnostics.state"), QObject::tr("srf-viz.diagnostics.message")}); });
   tree_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
   tree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
   tree_->setUniformRowHeights(true);

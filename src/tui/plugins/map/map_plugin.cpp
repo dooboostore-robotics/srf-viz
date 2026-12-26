@@ -13,7 +13,7 @@ namespace srf_viz::features {
 void MapTuiPlugin::install(tui::App& app) {
   layers_.install(app.map(), app.store(), app.frames());
   app.navigator().route("map", [&app](const core::Params&) { return std::make_unique<MapPage>(app.map()); });
-  app.window().main_menu().add<tui::GoMenu>("g", tr("srf-viz.common.map"), app.window(), [&app] { return app.navigator().make("map"); });
+  app.window().main_menu().add<tui::GoMenu>("g", i18n::tr_later("srf-viz.common.map"), app.window(), [&app] { return app.navigator().make("map"); });
   app.window().left().add<DisplaysSection>(0, app.map());
 }
 

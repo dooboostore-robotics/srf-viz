@@ -33,7 +33,7 @@ std::string hz_text(double hz) {
 }  // namespace
 
 TopicsPage::TopicsPage(core::Store& store, core::Bus& bus, core::Robots& robots, std::shared_ptr<core::TopicsModel> model, std::string watch)
-    : Menu(tr("srf-viz.common.topics"), Place::Main),
+    : Menu(i18n::tr_later("srf-viz.common.topics"), Place::Main),
       store_(store),
       bus_(bus),
       model_(std::move(model)),
@@ -94,7 +94,7 @@ void TopicsPage::rebuild() {
   clear_items();
   const auto& entries = model_->catalog().entries();
   if (entries.empty()) {
-    add<tui::InfoItem>(tr("srf-viz.common.no_topics"));
+    add<tui::InfoItem>(i18n::tr_later("srf-viz.common.no_topics"));
     return;
   }
   const std::string watching = model_->watching();

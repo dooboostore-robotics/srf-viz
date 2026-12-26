@@ -1,5 +1,6 @@
 #include "srf_viz/qt/time_chart.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "srf_viz/qt/translator.hpp"
 
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -31,23 +32,26 @@ TimeChartView::TimeChartView(std::shared_ptr<core::TimeChart> chart, QWidget* pa
   row->setContentsMargins(0, 0, 0, 0);
   row->setSpacing(4);
   for (const double span : core::TimeChart::kSpans) {
-    auto* button = new QPushButton(QObject::tr("srf-viz.time_chart.s").arg(span), controls_);
+    auto* button = new QPushButton(controls_);
     button->setCheckable(true);
     button->setAutoExclusive(true);
     button->setChecked(span == chart_->span());
-    button->setToolTip(QObject::tr("srf-viz.time_chart.show_the_last_s").arg(span));
+    on_language(button, [button, span] {
+      button->setText(QObject::tr("srf-viz.time_chart.s").arg(span));
+      button->setToolTip(QObject::tr("srf-viz.time_chart.show_the_last_s").arg(span));
+    });
     connect(button, &QPushButton::clicked, this, [this, span] {
       chart_->set_span(span);
       update();
     });
     row->addWidget(button);
   }
-  pause_ = new QPushButton(QObject::tr("srf-viz.common.pause"), controls_);
+  pause_ = say(new QPushButton(controls_), "srf-viz.common.pause");
   pause_->setCheckable(true);
-  pause_->setToolTip(QObject::tr("srf-viz.time_chart.holds_the_chart_still_values"));
+  say(pause_, "srf-viz.time_chart.holds_the_chart_still_values", "toolTip");
   connect(pause_, &QPushButton::toggled, this, [this](bool on) {
     chart_->pause(on, now());
-    pause_->setText(on ? QObject::tr("srf-viz.time_chart.resume") : QObject::tr("srf-viz.common.pause"));
+    say(pause_, on ? i18n::tr_later("srf-viz.time_chart.resume") : i18n::tr_later("srf-viz.common.pause"));
     update();
   });
   row->addWidget(pause_);
@@ -124,7 +128,7 @@ void TimeChartView::paintEvent(QPaintEvent*) {
     // 머리: 이름 · 단위, 오른쪽에 선 이름과 값
     painter.setFont(bold);
     painter.setPen(text);
-    const QString title = QString::fromStdString(cell.title);
+    const QString title = QObject::tr(cell.title.c_str());
     painter.drawText(QRect(10, top, width(), kHead), Qt::AlignVCenter | Qt::AlignLeft, title);
     painter.setFont(font);
     painter.setPen(dim);
@@ -132,7 +136,7 @@ void TimeChartView::paintEvent(QPaintEvent*) {
     int right = width() - kRight;
     for (std::size_t line = cell.lines.size(); line-- > 0;) {
       const QString value = std::isfinite(view.values[line]) ? QString::number(view.values[line], 'f', cell.digits) : QString("-");
-      const QString name = QString::fromStdString(cell.lines[line].name);
+      const QString name = QObject::tr(cell.lines[line].name.c_str());
       const int value_width = std::max(metrics.horizontalAdvance(value), metrics.horizontalAdvance("-000.00"));  // 자리가 흔들리지 않게
       painter.setFont(bold);
       painter.setPen(text);

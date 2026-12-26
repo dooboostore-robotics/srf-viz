@@ -9,12 +9,13 @@ namespace srf_viz::tui {
 
 class ToggleItem final : public MenuItem {
  public:
+  ToggleItem(std::string key, LabelFn label, std::function<bool()> get, std::function<void(bool)> set);
   ToggleItem(std::string key, std::string label, std::function<bool()> get, std::function<void(bool)> set);
   [[nodiscard]] std::string label() const override;
   void activate() override { set_(!get_()); }
 
  private:
-  std::string label_;
+  LabelFn label_;
   std::function<bool()> get_;
   std::function<void(bool)> set_;
 };

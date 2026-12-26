@@ -132,13 +132,13 @@ using srf_nav::viz::NavigationModel, srf_nav::viz::NavigationPage;
 
 class NavigationPlugin final : public tui::Plugin {
  public:
-  tui::PluginInfo info() const override { return {"navigation", tr("Navigation")}; }
+  tui::PluginInfo info() const override { return {"navigation", tr("my_repo.nav.navigation")}; }
   void install(tui::App& app) override {
     model_ = std::make_unique<NavigationModel>(app.bus(), app.store());                  // core 모델 (화면을 모른다)
     app.navigator().route("navigation", [&app, this](const core::Params&) { return std::make_unique<NavigationPage>(app, *model_); });
-    app.window().main_menu().add<tui::GoMenu>("n", tr("Navigation"), app.window(), [&app] { return app.navigator().make("navigation"); });
+    app.window().main_menu().add<tui::GoMenu>("n", i18n::tr_later("my_repo.nav.navigation"), app.window(), [&app] { return app.navigator().make("navigation"); });
     app.window().state_bar().add<tui::TextState>(1, [this] { return model_->goal_text(); });  // 상태 칸
-    app.map().add_layer<core::PathLayer>("plan", tr("Plan"), app.store().topic<srf_engine::msgs::Path>("plan"), app.frames(), core::palette::kPlan);  // 지도 겹침
+    app.map().add_layer<core::PathLayer>("plan", i18n::tr_later("my_repo.nav.plan"), app.store().topic<srf_engine::msgs::Path>("plan"), app.frames(), core::palette::kPlan);  // 지도 겹침
   }
 
  private:

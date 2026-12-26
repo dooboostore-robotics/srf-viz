@@ -8,7 +8,7 @@
 ./build/tui/srf_viz_tui --server 127.0.0.1:9000 [--server HOST:PORT]... [--key-file FILE] [--server-key KEY] [--config APP_YAML] [--plugins map,topics,log] [--title T] [--fixed-frame F] [--lang en|ko]
 ```
 
-`?`는 지금 화면의 키를 보여 준다. `q` · Ctrl+C로 끝낸다(도는 동안 엔진 로그는 `$TMPDIR/srf_viz_tui.log`로 간다). 터미널이 깨져 보이면 `Ctrl+L`로 모두 다시 그린다. `--server`의 기본은 `127.0.0.1:9000`, `--title`은 `srf viz`, `--fixed-frame`은 `map`이다. `--lang en|ko`로 화면의 언어를 고른다(없으면 시스템 언어: `LC_ALL`, `LC_MESSAGES`, `LANG`). `--peer-port PORT`는 다른 srf 앱이 이 뷰어를 거쳐 붙도록 포트를 연다.
+`?`는 지금 화면의 키를 보여 준다. `q` · Ctrl+C로 끝낸다(도는 동안 엔진 로그는 `$TMPDIR/srf_viz_tui.log`로 간다). 터미널이 깨져 보이면 `Ctrl+L`로 모두 다시 그린다. `--server`의 기본은 `127.0.0.1:9000`, `--title`은 `srf viz`, `--fixed-frame`은 `map`이다. `--lang en|ko`로 화면의 언어를 고른다(없으면 시스템 언어: `LC_ALL`, `LC_MESSAGES`, `LANG`). `L` 키로 도중에 바로 바꿀 수 있고, 끌 때까지 간다. `--peer-port PORT`는 다른 srf 앱이 이 뷰어를 거쳐 붙도록 포트를 연다.
 
 바뀐 칸만, 많아야 1초에 열 번(키를 누를 때마다 한 번 더) 쓰고, 바뀐 것이 없으면 아무것도 쓰지 않는다. SSH로 보라고 만든 것이다. locale이 UTF-8이 아니라고 하거나(`LANG=C`) `TERM=dumb`이면 막대와 상자를 ASCII로 그린다. 색이 없는 터미널에서도 굵은 글씨와 반전은 남는다. 한국어 글은 그대로 보낸다.
 

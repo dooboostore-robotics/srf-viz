@@ -2,11 +2,13 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QLabel>
 #include <QMenu>
 #include <QSettings>
 #include <QSpinBox>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTableWidget>
 #include <QToolButton>
 
 #include <atomic>
@@ -452,4 +454,35 @@ TEST(qt_tr_uses_the_table) {
   srf_viz::i18n::set_language("ko");
   CHECK(QObject::tr("srf-viz.topic_picker.topic").arg("imu") == QString::fromUtf8("토픽: imu") && QObject::tr("no such text") == "no such text");
   srf_viz::i18n::set_language("en");
+}
+
+// 머리 줄의 언어 칸: 이미 떠 있는 창의 글이 그 자리에서 바뀌고 기억된다. 데이터 · 그 사이 다른 글을 쓴 칸은 그대로
+TEST(window_changes_the_language_on_the_spot) {
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  QSettings settings("srf", "viz");
+  const QVariant before = settings.value("language");
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  {
+    srf_engine::Context context;
+    srf_viz::qt::VizWindow window(context);
+    auto* tabs = window.findChild<QTabWidget*>("view-panel");
+    auto* language = window.findChild<QComboBox*>("language");
+    auto* status = srf_viz::qt::say(new QLabel(&window), "srf-viz.common.map");
+    status->setText("robot_1");
+    CHECK(language != nullptr && language->currentText() == "EN" && tabs->tabText(1) == "Map");
+    language->setCurrentIndex(language->findData("ko"));
+    emit language->activated(language->currentIndex());
+    CHECK(tabs->tabText(1) == QString::fromUtf8("지도") && tabs->tabText(0) == "3D");
+    CHECK(window.findChild<QTableWidget*>("topicsTable")->horizontalHeaderItem(1)->text() == QString::fromUtf8("토픽"));
+    CHECK(window.findChild<QToolButton*>("targetButton")->toolTip() == QObject::tr("srf-viz.viz_window.choose_the_targets_robots_that"));
+    CHECK(status->text() == "robot_1");
+    CHECK(QSettings("srf", "viz").value("language").toString() == "ko");
+  }
+  srf_viz::i18n::set_language("en");
+  if (before.isValid()) settings.setValue("language", before);
+  else settings.remove("language");
 }

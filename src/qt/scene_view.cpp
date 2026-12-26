@@ -31,6 +31,7 @@
 #include "srf_engine/cloud_io.hpp"
 #include "srf_engine/math.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "srf_viz/qt/translator.hpp"
 
 namespace srf_viz::qt {
 
@@ -95,7 +96,7 @@ SceneView::SceneView(VizModel& model, QWidget* parent) : QWidget(parent), model_
   view_tools_->setFloatable(false);
   view_tools_->setToolButtonStyle(Qt::ToolButtonTextOnly);  // 모양은 창 스타일 (QToolBar#view-tools)
   const auto add_tool = [this](const char* text, const char* key, bool checked) {
-    QAction* action = view_tools_->addAction(QObject::tr(text));
+    QAction* action = say(view_tools_->addAction(QString()), text);
     action->setCheckable(true);
     action->setChecked(checked);
     connect(action, &QAction::toggled, this, [this, key](bool on) { set_enabled(key, on); });

@@ -4,13 +4,14 @@
 #include <utility>
 
 #include "srf_viz/tui/menus/menu_item.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
 class InfoItem final : public MenuItem {
  public:
   explicit InfoItem(std::string text) : MenuItem(""), text_(std::move(text)) {}
-  [[nodiscard]] std::string label() const override { return text_; }
+  [[nodiscard]] std::string label() const override { return tr(text_.c_str()); }
   [[nodiscard]] bool enabled() const override { return false; }
 
  private:

@@ -1,4 +1,5 @@
 // TUI 프레임워크 시나리오: TuiDriver 로 키를 넣고 화면 글을 본다 (키를 보낸 뒤 화면만).
+#include <algorithm>
 #include <memory>
 #include <optional>
 
@@ -241,4 +242,22 @@ TEST(tui_multi_select_dialog) {
   drive.press("space").press("down").press("down").press("space").press("enter");
   CHECK(picked && *picked == std::vector<std::size_t>({0, 1, 2}));  // pak 켬 · pa23 그대로 · drone1 켬
   CHECK(!app.window().navigate("robots"));  // 로봇 탭은 Apps 로 합쳤다
+}
+
+// 언어를 도중에 바꾼다 (L): 이미 만든 메뉴 · 열어 둔 화면의 글도 바로 바뀐다. 이름 (키가 아닌 글) 은 그대로
+TEST(tui_language_changes_on_the_spot) {
+  Fixture f;
+  f.app.window().main_menu().add<GoMenu>("k", i18n::tr_later("srf-viz.common.map"), f.app.window(), [] { return nullptr; });
+  CHECK(f.drive.shows("k Map"));
+  const auto languages = i18n::languages();
+  const auto ko = std::find(languages.begin(), languages.end(), "ko");
+  CHECK(ko != languages.end());
+  f.drive.press("L");
+  for (auto at = languages.begin(); at != ko; ++at) f.drive.press("down");
+  f.drive.press("enter");
+  CHECK(i18n::language() == "ko");
+  CHECK(f.drive.shows("k 지도"));
+  CHECK(f.drive.shows("요약"));
+  CHECK(f.drive.shows(" c 카운터"));
+  i18n::set_language("en");
 }

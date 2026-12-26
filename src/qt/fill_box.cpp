@@ -1,5 +1,6 @@
 #include "srf_viz/qt/fill_box.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "srf_viz/qt/translator.hpp"
 
 #include <QAbstractItemView>
 #include <QComboBox>
@@ -19,15 +20,19 @@ FillBox::FillBox(const QString& label, const QString& help, std::function<void(s
   auto* metres_row = new QHBoxLayout(metres_);
   metres_row->setContentsMargins(0, 0, 0, 0);
   size_->setFixedWidth(52);
-  size_->setAccessibleName(QObject::tr("srf-viz.common.diameter_of_the_holes_m"));
+  say(size_, "srf-viz.common.diameter_of_the_holes_m", "accessibleName");
   metres_row->addWidget(size_);
   metres_row->addWidget(new QLabel("m", metres_));
   note_->setStyleSheet("color:#8b96a8;");
-  row->addWidget(new QLabel(label, this));
+  row->addWidget(say(new QLabel(this), label));
   row->addWidget(list_);
   row->addWidget(metres_);
   row->addWidget(note_);
-  setToolTip(help);
+  say(this, help, "toolTip");
+  on_language(this, [this] {  // 고르는 것들의 글
+    drawn_.clear();
+    if (last_) render(core::FillChoice(*last_), note_->text(), note_->toolTip());
+  });
   QObject::connect(list_, &QComboBox::activated, this, [this] { chosen(); });
   QObject::connect(size_, &QLineEdit::editingFinished, this, [this] {
     if (size_->isModified()) size_->setModified(false), chosen();  // 고친 때만: 칸을 지나가기만 해도 온다
@@ -44,6 +49,7 @@ void FillBox::chosen() {
 }
 
 void FillBox::render(const core::FillChoice& fill, const QString& text, const QString& text_help) {
+  last_ = fill;
   const auto choices = fill.choices();
   std::string now = fill.value + "|" + fill.diameter();
   for (const auto& [key, label] : choices) now += "|" + key + label;

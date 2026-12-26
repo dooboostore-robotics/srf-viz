@@ -5,6 +5,7 @@
 #include <string>
 
 #include "srf_viz/core/map/map_tool.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -13,7 +14,7 @@ class PoseTool final : public MapTool {
   using Callback = std::function<void(Pose2)>;
   PoseTool(std::string title, Color color, Callback on_pose, bool one_shot = true);
 
-  [[nodiscard]] std::string title() const override { return title_; }
+  [[nodiscard]] std::string title() const override { return tr(title_.c_str()); }
   [[nodiscard]] std::string hints() const override;
   bool on_key(const Key& key, MapScene& scene) override;
   bool on_pointer(const PointerEvent& event, MapScene& scene) override;

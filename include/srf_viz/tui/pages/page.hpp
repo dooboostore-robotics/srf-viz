@@ -11,6 +11,7 @@
 #include "srf_viz/core/presentation/menus/menu_entry.hpp"
 #include "srf_viz/tui/bars/menu/menu_bar.hpp"
 #include "srf_viz/tui/menus/menu_item.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
@@ -21,7 +22,7 @@ class Page {
   Page(const Page&) = delete;
   Page& operator=(const Page&) = delete;
 
-  [[nodiscard]] virtual std::string title() const { return title_; }
+  [[nodiscard]] virtual std::string title() const { return tr(title_.c_str()); }  // 글의 키이거나 이름 그대로
 
   // 항목 키가 이미 쓰인 키면 stderr 에 알린다 (뒤 항목은 키로 못 고른다 — duplicate_keys())
   template <class Item, class... Args>

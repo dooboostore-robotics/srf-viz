@@ -16,6 +16,7 @@
 #include "srf_viz/qt/background.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "srf_viz/qt/translator.hpp"
 
 namespace srf_viz::qt {
 
@@ -29,17 +30,19 @@ TopicPicker::TopicPicker(VizModel& model, TopicPickerSpec spec, QWidget* parent)
   auto* row = new QHBoxLayout(this);
   row->setContentsMargins(0, 0, 0, 0);
   box_ = new QComboBox(this);
-  box_->setAccessibleName(QObject::tr("srf-viz.topic_picker.topic").arg(spec_.label));
-  box_->setToolTip(QObject::tr("srf-viz.topic_picker.topics_with_the_type_from").arg(QString::fromStdString(spec_.type)));
+  on_language(box_, [this] {
+    box_->setAccessibleName(QObject::tr("srf-viz.topic_picker.topic").arg(QObject::tr(spec_.label.toUtf8())));
+    box_->setToolTip(QObject::tr("srf-viz.topic_picker.topics_with_the_type_from").arg(QString::fromStdString(spec_.type)));
+  });
   box_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);  // 긴 이름이 패널을 넓히지 않게
   box_->setMinimumContentsLength(14);
   note_ = new QLabel(this);
   note_->setStyleSheet("color:#ffb36b;");
-  row->addWidget(new QLabel(spec_.label, this));
+  row->addWidget(say(new QLabel(this), spec_.label));
   row->addWidget(box_, 1);
   row->addWidget(note_);
   connect(box_, &QComboBox::activated, this, &TopicPicker::pick);
-  show_list();
+  on_language(this, [this] { show_list(); });
   auto* timer = new QTimer(this);
   connect(timer, &QTimer::timeout, this, [this] {
     if (isVisible()) refresh();
@@ -73,7 +76,7 @@ void TopicPicker::show_list() {
 void TopicPicker::pick(int index) {
   if (box_->itemData(index).isValid()) return choose(box_->itemData(index).toString());
   bool ok = false;
-  const QString typed = QInputDialog::getText(this, spec_.label, QObject::tr("srf-viz.topic_picker.topic_name").arg(QString::fromStdString(spec_.type)), QLineEdit::Normal, topic_, &ok).trimmed();
+  const QString typed = QInputDialog::getText(this, QObject::tr(spec_.label.toUtf8()), QObject::tr("srf-viz.topic_picker.topic_name").arg(QString::fromStdString(spec_.type)), QLineEdit::Normal, topic_, &ok).trimmed();
   if (ok && !typed.isEmpty()) choose(typed);
   else show_list();
 }

@@ -19,6 +19,7 @@
 #include "srf_engine/net/topic_codec.hpp"
 #include "srf_viz/qt/topic_echo.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "srf_viz/qt/translator.hpp"
 
 namespace srf_viz::qt {
 
@@ -43,7 +44,7 @@ TopicDialog::TopicDialog(VizModel& model, std::string topic, QWidget* parent)
   info_ = new QLabel(this);
   info_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   layout->addWidget(info_);
-  subscribed_ = new QCheckBox(QObject::tr("srf-viz.common.subscribed"), this);
+  subscribed_ = say(new QCheckBox(this), "srf-viz.common.subscribed");
   layout->addWidget(subscribed_);
   connect(subscribed_, &QCheckBox::toggled, this, [this](bool on) {
     model_.set_topic_subscribed(topic_, on);
@@ -57,10 +58,10 @@ TopicDialog::TopicDialog(VizModel& model, std::string topic, QWidget* parent)
 
   auto* head = new QHBoxLayout();
   head->addWidget(new QLabel(QObject::tr("srf-viz.topic.last_message") + " · ", this));
-  pause_ = new QCheckBox(QObject::tr("srf-viz.common.pause"), this);
+  pause_ = say(new QCheckBox(this), "srf-viz.common.pause");
   head->addWidget(pause_);
-  auto* copy = new QPushButton(QObject::tr("srf-viz.common.copy"), this);
-  copy->setToolTip(QObject::tr("srf-viz.common.copy_the_whole_last_message"));
+  auto* copy = say(new QPushButton(this), "srf-viz.common.copy");
+  say(copy, "srf-viz.common.copy_the_whole_last_message", "toolTip");
   head->addWidget(copy);
   head->addStretch(1);
   layout->addLayout(head);

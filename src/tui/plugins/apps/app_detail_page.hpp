@@ -21,6 +21,7 @@ class AppDetailPage final : public tui::Menu {
   static constexpr std::chrono::seconds kRefresh{5};
 
   AppDetailPage(core::AppsModel& model, std::string id, std::string label);
+  [[nodiscard]] std::string title() const override;
   [[nodiscard]] tui::Lines center_lines() override;
   void on_enter() override { request(); }
   void tick() override;

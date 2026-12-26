@@ -181,7 +181,7 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 ./build/qt/srf_viz_app --server 127.0.0.1:9000     # attach to an App; --plugins a,b,… · --tab 3d|map|moveit
 ```
 
-그 밖에: `--lang en|ko`(없으면 시스템 언어), `--fixed-frame F`(`odom`), `--no-plugins`, `--distance M`(3D 카메라), `--screenshot FILE` 과 `--duration SECONDS`(그 시간 뒤에 창을 저장하고 끝낸다), `--peer-port PORT`. 모르는 옵션은 무시한다.
+그 밖에: `--lang en|ko`(없으면 오른쪽 위 `EN`/`KO` 칸에서 고른 것, 그것도 없으면 시스템 언어. 칸에서 바꾸면 떠 있는 창이 바로 바뀐다), `--fixed-frame F`(`odom`), `--no-plugins`, `--distance M`(3D 카메라), `--screenshot FILE` 과 `--duration SECONDS`(그 시간 뒤에 창을 저장하고 끝낸다), `--peer-port PORT`. 모르는 옵션은 무시한다.
 
 | 입력 | 동작 |
 |---|---|

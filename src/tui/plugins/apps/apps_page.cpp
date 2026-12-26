@@ -39,7 +39,7 @@ void AppsPage::rebuild() {
                          [this] { return !finding_; });
   };
   if (cards.empty()) {
-    add<tui::InfoItem>(tr("srf-viz.common.nothing_on_srf_apps_yet"));
+    add<tui::InfoItem>(i18n::tr_later("srf-viz.common.nothing_on_srf_apps_yet"));
     add_find();
     return;
   }

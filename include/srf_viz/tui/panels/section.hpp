@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "srf_viz/tui/style.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
 
@@ -18,7 +19,7 @@ class Section {
   Section& operator=(const Section&) = delete;
 
   [[nodiscard]] const std::string& id() const { return id_; }
-  [[nodiscard]] const std::string& title() const { return title_; }
+  [[nodiscard]] std::string title() const { return tr(title_.c_str()); }
   [[nodiscard]] bool starts_folded() const { return folded_; }
   // 그릴 때마다 · 키를 받을 때마다 다시 부른다
   [[nodiscard]] virtual Lines rows() = 0;

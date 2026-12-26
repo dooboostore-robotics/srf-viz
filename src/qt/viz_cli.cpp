@@ -1,5 +1,7 @@
 #include "srf_viz/qt/viz_cli.hpp"
 
+#include <QSettings>
+
 #include <algorithm>
 #include <cstdio>
 #include <vector>
@@ -8,6 +10,7 @@
 #include "srf_engine/util/args.hpp"
 #include "srf_engine/util/strings.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "srf_viz/qt/translator.hpp"
 
 namespace srf_viz::qt {
 
@@ -64,7 +67,7 @@ bool parse_viz_options(int argc, char** argv, const VizCliDefaults& defaults, Vi
   // 앱 전용 플래그는 각 앱이 따로 처리하므로 모르는 인자는 무시한다.
   try {
     const srf_engine::Args args(argc, argv);
-    i18n::set_language(i18n::choose_language(args.get("--lang", std::string())));
+    i18n::set_language(i18n::choose_language(args.get("--lang", std::string()), QSettings("srf", "viz").value("language").toString().toStdString()));
     if (args.flag("--help")) {
       print_usage(program, defaults);
       help = true;

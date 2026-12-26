@@ -1,6 +1,7 @@
 #include "srf_viz/tui/app.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 
 #include "srf_viz/tui/bars/state/top_state_bar.hpp"
@@ -10,6 +11,13 @@
 #include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::tui {
+
+namespace {
+std::string code(std::string language) {  // "ko" → "KO" (웹의 고르는 칸과 같다)
+  for (char& c : language) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+  return language;
+}
+}  // namespace
 
 App::App(srf_engine::Context& context, AppOptions options)
     : context_(context),
@@ -26,12 +34,16 @@ App::App(srf_engine::Context& context, AppOptions options)
   // 머리 줄 오른쪽 끝 = 대상 "★ robot1(…) +1 (t)" (웹 · Qt 와 같다). 커서 좌표 · 따라가기는 지도 정보 줄에 있다
   window_.set_header([this] {
     const std::string text = robots_.targets_text();
-    return text.empty() ? std::string() : i18n::text("srf-viz.app.targets_t", text.c_str());
+    return (text.empty() ? std::string() : i18n::text("srf-viz.app.targets_t", text.c_str()) + " · ") + i18n::text("srf-viz.app.language_l", code(i18n::language()));
   });
-  // r = 어디서나 ★ 기준 따라가기 (웹 viz 의 follow) · t = 대상 고르기
+  // r = 어디서나 ★ 기준 따라가기 (웹 viz 의 follow) · t = 대상 고르기 · L = 언어 고르기
   window_.set_global_key([this](const core::Key& key) {
     if (key == "t") {
       open_targets();
+      return true;
+    }
+    if (key == "L") {
+      open_languages();
       return true;
     }
     if (!(key == "r")) return false;
@@ -79,6 +91,16 @@ void App::open_targets() {
                       if (std::find(picked->begin(), picked->end(), i) == picked->end()) robots_.set_targeted(rows[i].name, false);
                     }
                   });
+}
+
+void App::open_languages() {
+  const auto languages = i18n::languages();
+  std::vector<std::string> options;
+  std::transform(languages.begin(), languages.end(), std::back_inserter(options), code);
+  const auto now = std::find(languages.begin(), languages.end(), i18n::language());
+  ui_.select(tr("srf-viz.app.language"), std::move(options), [languages](std::optional<std::size_t> picked) {
+    if (picked) i18n::set_language(languages[*picked]);  // 글은 그릴 때마다 옮긴다: 바로 바뀐다
+  }, static_cast<std::size_t>(now - languages.begin()));
 }
 
 void App::tick() {

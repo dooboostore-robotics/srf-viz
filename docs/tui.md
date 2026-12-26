@@ -8,7 +8,7 @@ A viewer you can use over SSH on the robot, or on a device without a desktop. It
 ./build/tui/srf_viz_tui --server 127.0.0.1:9000 [--server HOST:PORT]... [--key-file FILE] [--server-key KEY] [--config APP_YAML] [--plugins map,topics,log] [--title T] [--fixed-frame F] [--lang en|ko]
 ```
 
-`?` shows the keys of the current screen; `q` · Ctrl+C quits (engine logs go to `$TMPDIR/srf_viz_tui.log` while it runs). `Ctrl+L` redraws everything if the terminal got garbled. `--server` defaults to `127.0.0.1:9000`, `--title` to `srf viz`, `--fixed-frame` to `map`; `--lang en|ko` sets the language of the screen (else the system language: `LC_ALL`, `LC_MESSAGES`, `LANG`); `--peer-port PORT` opens a port for other srf apps to attach through this viewer.
+`?` shows the keys of the current screen; `q` · Ctrl+C quits (engine logs go to `$TMPDIR/srf_viz_tui.log` while it runs). `Ctrl+L` redraws everything if the terminal got garbled. `--server` defaults to `127.0.0.1:9000`, `--title` to `srf viz`, `--fixed-frame` to `map`; `--lang en|ko` sets the language of the screen (else the system language: `LC_ALL`, `LC_MESSAGES`, `LANG`), and the `L` key changes it at once until you quit; `--peer-port PORT` opens a port for other srf apps to attach through this viewer.
 
 Only the cells that changed are written, at most ten times a second (plus once per key), and nothing when nothing changed — it is meant to be watched over SSH. If the locale says the terminal is not UTF-8 (`LANG=C`) or `TERM=dumb`, bars and boxes are drawn in ASCII; terminals without colour keep bold and inverse. Texts of other languages are sent as they are.
 

@@ -1,4 +1,5 @@
 #include "srf_viz/qt/attitude_view.hpp"
+#include "srf_viz/qt/translator.hpp"
 
 #include <QPainter>
 
@@ -30,7 +31,7 @@ std::array<Vec, 3> axes_of(const srf_engine::msgs::Quaternion& q) {
 
 }  // namespace
 
-AttitudeView::AttitudeView(std::array<double, 3> box, QWidget* parent) : QWidget(parent), box_(box) { setAccessibleName(QObject::tr("srf-viz.attitude.attitude_of_the_device")); }
+AttitudeView::AttitudeView(std::array<double, 3> box, QWidget* parent) : QWidget(parent), box_(box) { say(this, "srf-viz.attitude.attitude_of_the_device", "accessibleName"); }
 
 void AttitudeView::set(std::optional<srf_engine::msgs::Quaternion> orientation) {
   if (!orientation && !orientation_) return;

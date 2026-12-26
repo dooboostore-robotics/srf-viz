@@ -9,7 +9,7 @@ namespace srf_viz::features {
 using core::DiagnosticsRow;
 
 DiagnosticsPage::DiagnosticsPage(core::DiagnosticsModel& model, tui::Ui& ui)
-    : Menu(tr("srf-viz.common.diagnostics"), Place::Main), model_(model), ui_(ui), changed_(model.changed.connect([this] { dirty_ = true; })) {
+    : Menu(i18n::tr_later("srf-viz.common.diagnostics"), Place::Main), model_(model), ui_(ui), changed_(model.changed.connect([this] { dirty_ = true; })) {
   rebuild();
 }
 
@@ -44,7 +44,7 @@ void DiagnosticsPage::rebuild() {
   groups_ = model_.groups(built_at_);
   clear_items();
   if (groups_.empty()) {
-    add<tui::InfoItem>(tr("srf-viz.diagnostics.no_diagnostics"));
+    add<tui::InfoItem>(i18n::tr_later("srf-viz.diagnostics.no_diagnostics"));
     return;
   }
   const bool headed = groups_.size() > 1 || !groups_.front().robot.empty();  // 로봇이 붙어 있으면 로봇별 머리

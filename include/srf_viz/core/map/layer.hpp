@@ -6,6 +6,7 @@
 
 #include "srf_viz/core/map/geometry.hpp"
 #include "srf_viz/core/map/map_painter.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
@@ -18,7 +19,7 @@ class Layer {
   Layer& operator=(const Layer&) = delete;
 
   [[nodiscard]] const std::string& id() const { return id_; }
-  [[nodiscard]] const std::string& title() const { return title_; }
+  [[nodiscard]] std::string title() const { return tr(title_.c_str()); }
   [[nodiscard]] bool visible() const { return visible_; }
   void set_visible(bool visible) { visible_ = visible; }
 

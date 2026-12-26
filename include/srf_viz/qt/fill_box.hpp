@@ -3,6 +3,7 @@
 #include <QWidget>
 
 #include <functional>
+#include <optional>
 #include <string>
 
 #include "srf_viz/core/fill_choice.hpp"
@@ -30,6 +31,7 @@ class FillBox final : public QWidget {
   QLineEdit* size_;
   QLabel* note_;
   std::string drawn_;  // 지금 칸에 그려진 것
+  std::optional<core::FillChoice> last_;
   QString wrong_;      // 못 쓰는 지름이면 까닭
 };
 

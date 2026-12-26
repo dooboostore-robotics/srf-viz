@@ -17,7 +17,7 @@ namespace srf_viz::features {
 class TopicsSection final : public tui::Section {
  public:
   TopicsSection(std::shared_ptr<core::TopicsModel> model, tui::Window& window)
-      : Section("topics", tr("srf-viz.common.topics")), model_(std::move(model)), window_(window) {}
+      : Section("topics", i18n::tr_later("srf-viz.common.topics")), model_(std::move(model)), window_(window) {}
   [[nodiscard]] tui::Lines rows() override;
   void activate(std::size_t row) override;
   bool toggle(std::size_t row) override;

@@ -7,11 +7,11 @@
 
 namespace srf_viz::features {
 
-MapPage::MapPage(core::MapScene& scene) : Page(tr("srf-viz.common.map")) {
-  add<tui::ActionItem>("+", tr("srf-viz.map.zoom_in"), [&scene] { scene.on_key(core::Key("+")); });
-  add<tui::ActionItem>("-", tr("srf-viz.map.zoom_out"), [&scene] { scene.on_key(core::Key("-")); });
-  add<tui::ActionItem>("f", tr("srf-viz.common.fit"), [&scene] { scene.fit(); });
-  add<tui::ToggleItem>("", tr("srf-viz.map.follow_the_robot_r"), [&scene] { return scene.following(); }, [&scene](bool on) { scene.set_following(on); });
+MapPage::MapPage(core::MapScene& scene) : Page(i18n::tr_later("srf-viz.common.map")) {
+  add<tui::ActionItem>("+", i18n::tr_later("srf-viz.map.zoom_in"), [&scene] { scene.on_key(core::Key("+")); });
+  add<tui::ActionItem>("-", i18n::tr_later("srf-viz.map.zoom_out"), [&scene] { scene.on_key(core::Key("-")); });
+  add<tui::ActionItem>("f", i18n::tr_later("srf-viz.common.fit"), [&scene] { scene.fit(); });
+  add<tui::ToggleItem>("", i18n::tr_later("srf-viz.map.follow_the_robot_r"), [&scene] { return scene.following(); }, [&scene](bool on) { scene.set_following(on); });
 }
 
 }  // namespace srf_viz::features
