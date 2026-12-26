@@ -188,7 +188,7 @@ Also: `--lang en|ko` (else the choice made in the `EN`/`KO` box at the top right
 | `F` | Follow robot (its height too) |
 | `C` or `R` | Overview camera |
 | `Delete` | Clear the trail |
-| `Ctrl+[` / `Ctrl+]` | Collapse / expand the left / right panel |
+| `[` / `]` | Collapse / expand the left / right panel |
 | Goal tool: drag · drag the marker (`Shift` / `Ctrl`) · `Enter` | Place a 3D goal at the robot's height and set its heading · move it (height / heading) · send |
 | Drag · wheel | Rotate · pan · zoom |
 

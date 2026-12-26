@@ -6,7 +6,7 @@
 
 ![웹 뷰어 — 지도, scan, 플러그인 패널](images/web.png)
 
-*시뮬레이터 데모(`srf_simulator --port 9310`)에 붙은 웹 뷰어. 왼쪽: Displays와 Topics(실제 Hz), 가운데: 지도 + scan + TF, 오른쪽: 플러그인 탭.*
+*시뮬레이터 데모(`srf_simulator --port 9310`)에 붙은 웹 뷰어. 왼쪽: Topics(실제 Hz), 가운데: 지도 + scan + TF, 오른쪽: 플러그인 탭.*
 
 ## 언제 쓰나
 
@@ -22,7 +22,7 @@
 ```mermaid
 flowchart LR
   subgraph BROWSER["브라우저 (하나 이상)"]
-    APP["app.js<br/>지도 · 3D · Displays · Topics"]
+    APP["app.js<br/>지도 · 3D · Topics"]
     PLG["plugins/*.js<br/>diagnostics · apps<br/>(+ 라이브러리 / 프로젝트 패널)"]
     PLG -- "host API" --> APP
   end
@@ -86,7 +86,7 @@ cmake --build build --target srf_viz_web -j 4
 | 자리 | 내용 |
 |---|---|
 | 위 줄 | WebSocket 상태 (붙은 로봇 App이 없으면 로봇 연결 상태), 그리고 오른쪽 끝 ◨ 옆의 **대상 고르기** "대상 [★ robot1#9b9993 +1 ▾]" (아래 *대상* 참고). `Fit`과 **따라가기 (F)** 는 2D · 3D 도구 줄에 있고, 커서 좌표는 "★ robot x y z yaw" 옆의 지도 정보 줄에 있다 |
-| 왼쪽: Displays | Grid (core) + 표시 플러그인이 더하는 것: Map (srf-map), Global/Local costmap · Plan · Local plan (srf-nav), Robot model · URDF visual/collision · TF axes · Axes · Joint axes (srf-tf), Odom · Odometry filtered · Robot trail (srf-localization), Laser scan (lds03-srf), Map zones / markers (srf-map) … 플러그인이 없으면 격자만 그린다. App의 토픽을 그리는 표시는 여기 나오지 않는다: 토픽을 구독하는 동안 그린다 |
+| 가운데: 그리는 것 | 각 창에서 켜고 끈다: 2D · 3D 창 위 도구 줄과 창 안의 App 표. Grid (core) + 표시 플러그인이 더하는 것: Map (srf-map), Global/Local costmap · Plan · Local plan (srf-nav), Robot model · URDF visual/collision · TF axes · Axes · Joint axes (srf-tf), Odom · Odometry filtered · Robot trail (srf-localization), Laser scan (lds03-srf), Map zones / markers (srf-map) … 플러그인이 없으면 격자만 그린다. |
 | 왼쪽: App Topics | 게이트웨이가 보는 App마다(viz 자신도) 한 묶음, 그 App을 2D · 3D에 그릴지 정하는 네모가 있다. App마다 아래에 그것이 내는 토픽: 구독 스위치(끄면 게이트웨이가 그 App의 토픽을 넘기지 않는다), 이름, Hz. 플러그인은 기다리는데 아무 App도 내지 않는 토픽은 viz 자신 아래에 `아무도 내지 않는다`으로 나온다. 이름을 누르면 자세히 나온다 (아래 그림) |
 | 왼쪽: Topics | 아는 App이 없을 때, 게이트웨이의 토픽과 kind, 출처(core / 플러그인 이름), 실시간 Hz, 구독 스위치. 비면 숨는다 |
 | 가운데 | `2D` / `3D` 탭 (플러그인이 탭을 더할 수 있다) |
@@ -98,6 +98,7 @@ cmake --build build --target srf_viz_web -j 4
 | 휠 | 확대 / 축소 | 확대 / 축소 |
 | 누르기 | 켜져 있는 플러그인 지도 도구로 간다 (srf-nav: Navigation에서 모드를 골랐을 때 목표, 초기 위치 추정, 경유점) | — |
 | `F` | 로봇 따라가기 켜고 끄기 | 〃 |
+| `[` / `]` | 왼쪽 / 오른쪽 접기 · 펼치기 | 〃 |
 | `PageUp` / `PageDown`, `Shift`+휠 | — | 바라보는 점을 올리기 / 내리기 |
 
 운전 키(W/A/S/D …)는 [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop)의 `teleop` 플러그인에 있다.
@@ -250,7 +251,7 @@ export function init(host, entry) {
     setLevel(volts, `${voltage.toFixed(2)} V`, voltage < 11 ? 'bad' : 'ok');
   }, { kind: 2, qos: 'latched' });
 
-  host.addOverlay({                                // draw over the map (adds a toggle in Displays)
+  host.addOverlay({                                // draw over the map (tool: a button above the view)
     key: 'battery_text', label: 'Battery',
     draw2d(ctx, { worldToScreen }) {
       const pose = host.robotPose();
@@ -300,7 +301,7 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 | `addRow(parent, label, value?)` → 값 요소 | 라벨과 값 한 줄 |
 | `addView({id, title, apps, closable = true, open, tools, key})` → `{tab, panel, activate(), open(), close(), setTitle()}` | 가운데 칸 위쪽 탭 줄에 새 화면 탭. 모든 화면은 기본으로 닫을 수 있다(×. 닫으면 탭만 숨고 패널은 남는다. 줄 오른쪽 끝의 **+ ▾** 메뉴로 다시 연다) — 붙박이로 둘 때만 `closable: false`. 마지막으로 열린 화면은 닫을 수 없다. 열림/닫힘은 `key`(기본 `id`)로 주소에 남는다. `open: false`: 닫힌 채 시작(**+ ▾** 메뉴에만 보인다). `tools`: `true` = 이 화면이 켜져 있는 동안 탭 줄 아래에 2D · 3D 도구 줄(Fit · 따라가기 · Grid + `addOverlay` 도구), `[{label, key}]` = 이 화면만의 설정 스위치, 없으면 도구 줄 없음. `apps`: `'scene'`(2D · 3D: 왼쪽 아래 로봇 표) 또는 `'none'` |
 | `view(id)` · `views()` · `removeView(id)` | id로 화면 하나(열렸든 닫혔든), 전부, 하나 없애기 |
-| `addOverlay({key, label, color, visible, tool, order, order3d, bounds(), draw2d(ctx, {worldToScreen, screenToWorld, scale, view, width, height}), draw3d(ctx, {project3d, camera, width, height})})` → 없애는 함수 | 2D와 3D 지도 위에 겹쳐 그린다. `key`는 Displays에 스위치를 더한다(`tool`: 지도 위 버튼도). 그리는 함수가 없는 key는 다른 것이 `settings`로 읽는 그냥 스위치다. `order`가 작을수록 먼저 그린다(지도 10, costmap 20, plan 30, scan 40, TF 45, odom 46, 목표 50, 기본 60, 로봇 80). `bounds()` → `{minX, minY, maxX, maxY}`가 `Fit`이 맞추는 범위다 |
+| `addOverlay({key, label, color, visible, tool, order, order3d, bounds(), draw2d(ctx, {worldToScreen, screenToWorld, scale, view, width, height}), draw3d(ctx, {project3d, camera, width, height})})` → 없애는 함수 | 2D와 3D 지도 위에 겹쳐 그린다. `key`가 있으면 켜고 끌 수 있고 `tool`은 창 위에 버튼을 만든다(`visible: false`면 꼭 준다. 없으면 켤 곳이 없다). 그리는 함수가 없는 key는 다른 것이 `settings`로 읽는 그냥 스위치다. `order`가 작을수록 먼저 그린다(지도 10, costmap 20, plan 30, scan 40, TF 45, odom 46, 목표 50, 기본 60, 로봇 80). `bounds()` → `{minX, minY, maxX, maxY}`가 `Fit`이 맞추는 범위다 |
 | `captureMapClick(cb)` | 2D 지도의 왼쪽 누르기를 `cb({x, y}, event)`로 받는다. `null`이면 놓는다 |
 | `addMapTool({active(), down(world, e), move(world, e), up(world, e), cancel()})` → 없애는 함수 | `active()`가 true인 동안 2D 지도에서 누르기 - 끌기 - 놓기 (srf-nav 목표 / 초기 위치 추정 / 경유점) |
 | `add3dTool({active(), down(pointer, e) → bool, move(pointer, e), up(pointer, e), cancel()})` → 없애는 함수 | 3D 화면에서 누르기 - 끌기 - 놓기: `down`이 true를 준 도구가 끌기를 가져간다(아니면 돌리기 / 옮기기). `pointer` = `{x, y, onPlane(z) → {x, y} \| null, heightAt(x, y) → z \| null}` (srf-nav 3D 목표) |
@@ -330,7 +331,7 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 | `urdfPrimitives(filter, visual)`, `urdfMeshItems(filter, visual)`, `urdfBoxes(filter)`, `urdfLinkFrames()`, `urdfLinkTransform(name)`, `urdfJointAxes()`, `urdfArmOrigin()`, `urdfWorkspace(pitch, q1)`, `armPoints()`, `isArmLink(name)`, `mat4Apply(m, p)` | URDF 정보 |
 | `urdfVisuals(transforms?)` · `urdfPosedLinks(path)` | 로봇의 겉모습: `<visual>`마다(메시나 그 모양) `[{name, transform, triangles, color}]`, base_link 좌표계 — `draw.mesh3d`로 그리거나, 플러그인의 canvas에 `../mesh3d.js`의 `drawParts(context2d, items, { camera, width, height }, { frame, color, alpha })`로 그린다. `transforms` = `Map(link → 4x4)`이면 그 link들만 거기에 그린다. `urdfPosedLinks(moveit_arm)`는 계획한 팔 자세의 link를 준다 |
 | `draw.arrow2d`, `draw.grid2d(msgOrTopic, builder, alpha)`, `draw.grid3d`, `draw.box3d`, `draw.primitive3d`, `draw.mesh3d` | `draw2d` / `draw3d`용 그리기 도우미 |
-| `fitMap()`, `toast(text, ms, ok)`, `settings` | 표시들의 `bounds()`에 화면 맞추기, 알림 (안 된 것은 빨강, `ok`가 참이면 초록), Displays 설정 객체 |
+| `fitMap()`, `toast(text, ms, ok)`, `settings` | 표시들의 `bounds()`에 화면 맞추기, 알림 (안 된 것은 빨강, `ok`가 참이면 초록), 표시 설정 객체 |
 | `setArmTorque(on)`, `stopArm()`, `resetArm(target)`, `beep(freq, dur)` | 팔과 부저 RPC (`arm/*`, `buzzer` — 그 RPC를 등록한 프로젝트에서만 된다) |
 
 `draw3d` 안에서 `info.app`은 지금 그리는 App의 표시이고, `info.drawPoints(points)`는 많은 점을 GPU(WebGL)로 그린다. `points = {key, xyz: Float32Array, color: Uint8Array, channels: 3|4, count, frame: {x, y, z, yaw}, size: [k, min, max], solid}`다. `key`는 플러그인의 버퍼마다 하나뿐인 이름이고, 점 크기는 `clamp(k / depth, min, max)` px이며, 앞의 `solid`개 뒤의 점은 흐릿하고 비치는 안개처럼 그린다. WebGL을 쓸 수 없으면 `false`를 돌려주므로 그때는 플러그인이 Canvas 2D로 그려야 한다.

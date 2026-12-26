@@ -26,7 +26,7 @@ body {
   overflow: hidden;
 }
 
-srf-viewer-page, srf-app-header, srf-display-list, srf-topic-list, srf-toast { display: contents; }
+srf-viewer-page, srf-app-header, srf-topic-list, srf-toast { display: contents; }
 header {
   height: 48px;
   display: flex;
@@ -209,7 +209,6 @@ aside {
 
 .displays { padding: 6px 10px; display: grid; gap: 4px; }
 .displays label { display: flex; align-items: center; gap: 6px; color: #b9c6d8; }
-.displays .swatch { width: 16px; height: 6px; border-radius: 2px; margin: 0 6px 0 2px; flex: none; }
 
 .topics {
   display: block;

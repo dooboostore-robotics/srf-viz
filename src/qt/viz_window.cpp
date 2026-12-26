@@ -489,7 +489,7 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent) : QMainWindo
       say(button, left ? i18n::tr_later("srf-viz.viz_window.fold_the_left_side_ctrl") : i18n::tr_later("srf-viz.viz_window.fold_the_right_side_ctrl"), "toolTip");
       button->setAutoRaise(true);
       auto* action = new QAction(this);
-      action->setShortcut(QKeySequence(left ? "Ctrl+[" : "Ctrl+]"));
+      action->setShortcuts({QKeySequence(left ? "[" : "]"), QKeySequence(left ? "Ctrl+[" : "Ctrl+]")});  // 웹 · 터미널과 같은 키. 글 칸에서는 글자로 들어간다
       addAction(action);
       const auto toggle = [this, left] {
         bool& hidden = left ? left_hidden_ : right_hidden_;

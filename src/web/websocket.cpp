@@ -19,7 +19,6 @@ namespace srf_viz::web {
 
 namespace {
 
-constexpr std::size_t kMaxPayload = 4u * 1024u * 1024u;
 
 bool recv_exact(int fd, std::uint8_t* buffer, std::size_t size) {
   std::size_t offset = 0;
@@ -62,16 +61,16 @@ std::string websocket_accept(const std::string& key) {
   return srf_engine::base64::encode(digest.data(), digest.size());
 }
 
-bool websocket_read_frame(int fd, std::uint8_t& opcode, std::vector<std::uint8_t>& payload) {
+bool websocket_read_frame(int fd, bool& final, std::uint8_t& opcode, std::vector<std::uint8_t>& payload) {
   std::uint8_t header[2] = {};
   if (!recv_exact(fd, header, sizeof(header))) {
     return false;
   }
-  const bool final = (header[0] & 0x80u) != 0;
+  final = (header[0] & 0x80u) != 0;
   opcode = header[0] & 0x0Fu;
   const bool masked = (header[1] & 0x80u) != 0;
   std::uint64_t length = header[1] & 0x7Fu;
-  if (!final || !masked) {
+  if (!masked) {
     return false;
   }
   if (length == 126) {
@@ -90,7 +89,7 @@ bool websocket_read_frame(int fd, std::uint8_t& opcode, std::vector<std::uint8_t
       length = (length << 8) | byte;
     }
   }
-  if (length > kMaxPayload) {
+  if (length > kWebMostIn) {
     return false;
   }
   std::uint8_t mask[4] = {};

@@ -457,6 +457,31 @@ TEST(qt_tr_uses_the_table) {
 }
 
 // 머리 줄의 언어 칸: 이미 떠 있는 창의 글이 그 자리에서 바뀌고 기억된다. 데이터 · 그 사이 다른 글을 쓴 칸은 그대로
+// [ · ] 로 좌 · 우 접기 (웹 · 터미널과 같은 키). 두 번 누르면 돌아온다
+TEST(window_bracket_keys_fold_the_sides) {
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);  // 사용자 QSettings (~/.config/srf/viz.conf) 를 건드리지 않게
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  srf_engine::Context context;
+  srf_viz::qt::VizWindow window(context);
+  for (const auto& [key, setting] : {std::pair{"[", "hide_left"}, {"]", "hide_right"}}) {
+    QAction* found = nullptr;
+    for (QAction* action : window.actions())
+      if (action->shortcuts().contains(QKeySequence(key))) found = action;
+    CHECK(found != nullptr);
+    if (!found) continue;
+    const auto hidden = [&] { return QSettings("srf", "viz").value(setting, false).toBool(); };
+    const bool before = hidden();
+    found->trigger();
+    CHECK(hidden() != before);
+    found->trigger();
+    CHECK(hidden() == before);
+  }
+}
+
 TEST(window_changes_the_language_on_the_spot) {
   setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);

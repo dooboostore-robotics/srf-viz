@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `[` and `]` fold the left and right side in the web and Qt viewers, as in the terminal viewer. `Ctrl+[` and `Ctrl+]` still work in Qt.
 - The three viewers speak English and Korean. Qt and terminal: `--lang en|ko`, else the system language. Web: `?lang=`, else the browser's language, with an `EN`/`KO` select box at the top right. The page changes it at once, without loading again: `t('key')` and `say(node, text)` from `/i18n.js` put every language on the page and CSS shows one, a plugin hears of it with `host.app.observeMessage('viz:lang-changed')`; `tr` is only for a canvas and `confirm()`. Plugins: `t` from `/i18n.js`, `QObject::tr` in Qt, `srf_viz::i18n::tr` elsewhere, keys in the source and the texts in the repository's `artifacts/lang/`, one file per language ([how](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/translations.md)).
 
 - The language can be changed while the viewer runs: an `EN`/`KO` box at the top right in Qt (remembered on this computer), the `L` key in the terminal. Open tabs, chosen things and typed values stay. Qt plugins write a text with `say(widget, "key")` and `on_language(owner, …)` (`srf_viz/qt/translator.hpp`); terminal plugins give keys (`i18n::tr_later("key")`) to menus, sections, layers and tools.
@@ -17,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Web viewer: a display switched on with the button above the view also subscribes to its topics. It stayed empty when they had been switched off in the topic list.
+- Web viewer: a browser message above 128 KB (Chrome sends it in pieces) closed the connection; the pieces are joined now, up to 4 MB.
 - Terminal viewer: `Tab` also stops at the tabs of the right column; `←` `→` move along them and open each, `Enter` goes in.
 - Terminal viewer: a robot, goal or waypoint on the 2D map is a ● at its place with a short, thicker line to the way it faces; the crosshair no longer covers it.
 - Terminal viewer: the 2D map is no longer stretched to twice its height, keeps every wall cell at any zoom, never shows unknown as free, and is readable without color.
@@ -25,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Web viewer: the Displays box at the left is gone. What is drawn is switched in each view, with the buttons above it.
 - Web viewer: building it with CMake also builds the page when its sources changed (Node, `pnpm` and the packages checkout needed, else the committed `dist` is served), and `artifacts/web/build.sh --watch` builds at every save. A build that fails leaves `dist` as it was.
 - Web viewer, what plugins get: `/plugins/time_chart.js` is gone. A line of `<srf-time-chart>` without a `color` gets the color of its axis.
 - Web viewer, what plugins get: `host.urlState` and `/url_state.js` are gone, `host.router` is the router of SWC (`getSearchParams().getAll(name)`, `replaceUpsertSearchParam({ name: [values] })`). Old links still open the same view.

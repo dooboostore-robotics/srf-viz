@@ -1,4 +1,4 @@
-// <srf-viewer-page>: the whole viewer, the only page (the path never changes, what is chosen goes to the query). Left: displays and topics, middle: the views, right: the panels of the plugins
+// <srf-viewer-page>: the whole viewer, the only page (the path never changes, what is chosen goes to the query). Left: topics, middle: the views, right: the panels of the plugins
 import { attribute, elementDefine, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { GlobalStyle } from '../styles/GlobalStyle.ts';
 import { LANG_CHANGED } from '../VizAppBody.ts';
@@ -19,10 +19,6 @@ const viewerPageFactory = (w: Window) => {
           <div id="left-resizer" class="resizer" role="separator"></div>
           <div id="right-resizer" class="resizer" role="separator"></div>
           <aside id="left">
-            <section class="panel">
-              <h2>${t('srf-viz.common.displays')}</h2>
-              <srf-display-list id="displays"></srf-display-list>
-            </section>
             <section class="panel" hidden>
               <h2>${t('srf-viz.common.app_topics')}</h2>
               <div id="robot-panels"></div>

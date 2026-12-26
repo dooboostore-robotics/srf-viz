@@ -576,11 +576,21 @@ void HttpServer::handle_client(int fd, const std::string& peer) {
                                   text.begin(), text.end()));
       }
     }
+    std::uint8_t split_opcode = 0;          // 나뉘어 오는 중인 메시지 (0 = 없다)
+    std::vector<std::uint8_t> split;
     while (client->alive.load() && !stopping_.load()) {
+      bool final = true;
       std::uint8_t opcode = 0;
       std::vector<std::uint8_t> payload;
-      if (!websocket_read_frame(fd, opcode, payload)) {
+      if (!websocket_read_frame(fd, final, opcode, payload)) {
         break;
+      }
+      if (opcode < 0x8 && (!final || opcode == 0)) {
+        if ((opcode == 0) != (split_opcode != 0) || split.size() + payload.size() > kWebMostIn) break;  // 차례가 틀렸거나 너무 크다
+        if (opcode != 0) split_opcode = opcode;
+        split.insert(split.end(), payload.begin(), payload.end());
+        if (!final) continue;
+        opcode = std::exchange(split_opcode, std::uint8_t{0}), payload = std::exchange(split, {});
       }
       if (opcode == 0x1) {
         const std::string text(payload.begin(), payload.end());

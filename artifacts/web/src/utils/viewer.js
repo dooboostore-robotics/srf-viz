@@ -719,7 +719,7 @@ function renderRobotPanels() {
       const displaysBox = document.createElement('div');
       displaysBox.className = 'displays robot-displays';
       for (const { key, label, topics } of displayList) {
-        if (key === 'grid' || topics?.length) continue;  // 격자는 한 번 그린다 · 토픽이 있는 표시는 아래 토픽 줄의 "표시" 토글
+        if (topics?.length) continue;  // 토픽이 있는 표시는 창의 도구 줄 · App 표에서
         const row = document.createElement('label');
         const box = document.createElement('input');
         box.type = 'checkbox';
@@ -910,8 +910,14 @@ viewTools.add('scene', 'grid', t('srf-viz.common.grid'));  // 나머지 (Visual 
 function applyViewSetting(key, value) {
   state.settings[key] = value;
   scheduleUrlState();
-  displaysPanel.mark(key, value);
   viewTools.sync();
+  if (!value) return;
+  // 켰는데 그 토픽의 구독이 꺼져 있으면 아무것도 안 보인다: 구독도 켠다
+  for (const name of displayList.find((item) => item.key === key)?.topics ?? []) {
+    const info = topicCatalog.get(name);
+    if (info?.subscribed === false) setTopicSubscribed(name, true).catch(() => {});
+    for (const app of info?.muted ?? []) rpc('topic/subscribe', { name, app }).then(refreshTopics).catch(() => {});
+  }
 }
 
 function topicMetaText(info) {
@@ -1019,7 +1025,7 @@ const host = {
   app: document.querySelector('#app'),  // SwcAppInterface: 언어가 바뀌면 app.observeMessage('viz:lang-changed') 로 안다 (t() · say() 로 적은 글은 저절로 바뀐다)
   onTopic,
   // 지도 위에 덧그린다: { key, label, visible, draw2d(ctx, { worldToScreen, screenToWorld, scale }), draw3d(ctx, { project3d }) }
-  //   key·label을 주면 Displays에 켜고 끄는 칸이 생긴다 (visible: 처음 켜짐 여부, 기본 true · color: 범례 색 CSS). tool 도 주면 3D·Map 위쪽 토글 버튼도 생긴다
+  //   key·label: 켜고 끌 수 있는 표시 (visible: 처음 켜짐 여부, 기본 true). tool = 2D·3D 창 위쪽 도구 줄의 켜고 끄는 단추 이름. visible: false 면 tool 을 꼭 준다 (안 그러면 켤 곳이 없다)
   //   order (2D 그리는 순서, 작을수록 먼저 · 기본 60) · order3d (3D, 기본 order) · bounds() → {minX, minY, maxX, maxY} (Fit 이 맞춘다)
   //   draw 없이 key·label·tool 만 주면 다른 표시가 읽는 켜고 끄기 칸만 생긴다 (예: URDF visual · collision)
   // 지도 출처: undefined (로봇마다 자기 지도) · 로봇 꼬리표 (그 로봇 지도만) · 'static' (로봇 지도는 안 그린다 — once 표시가 그린다)
@@ -1303,25 +1309,14 @@ for (const side of ['left', 'right']) {
 
 if (kept('follow')[0] === '0' && $('follow')) $('follow').checked = false;
 
-// [key, 이름, 범례 색 (CSS background)] — 코어는 격자만. 나머지는 플러그인 (host.addOverlay)
-const displays = [
-  ['grid', t('srf-viz.common.grid'), '#3a4352'],
-];
-
 // 3D 점 크기 배수 (3D 화면의 슬라이더, 주소의 dots). shortcut: WebGL 이 없을 때의 CPU 그리기는 안 따른다
 let pointScale = clamp(keptNumbers('dots')[0] ?? 1, 0.25, 4);
 
-// 왼쪽 표시 목록 (components/DisplayList.ts)
-const displaysPanel = $('displays');
-displaysPanel.page = { set: applyViewSetting };
-
-// topics: 이 표시가 그리는 토픽들 — 있으면 왼쪽 Displays 가 아니라 App 아래 그 토픽 줄의 "표시" 토글로 켜고 끈다 (App 마다). 없으면 (Grid …) Displays 에
+// 켜고 끄기는 각 창의 도구 줄 (addOverlay 의 tool) 과 창 안의 App 표에서
 function addDisplay(key, label, color, topics = []) {
   displayList.push({ key, label, color, topics });
   renderRobotPanels();
-  if (!topics.length) displaysPanel.add({ key, label, color }, state.settings[key]);  // 토픽이 있는 표시는 App 아래 토픽 줄에서 (전체 켜짐은 그대로 둔다)
 }
-for (const [key, label, color] of displays) addDisplay(key, label, color);
 
 function updateTopicRow(topicName, kind) {
   if (!topicCatalog.has(topicName)) {
@@ -2404,6 +2399,10 @@ window.addEventListener('keydown', (event) => {
   if ((key === 'pageup' || key === 'pagedown') && viewMode() === '3d') {  // 3D: 보는 점을 위 · 아래로 (드론 높이를 본다)
     event.preventDefault();
     raise3d(key === 'pageup' ? 0.5 : -0.5);
+    return;
+  }
+  if ((key === '[' || key === ']') && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {  // [ ]: 좌 · 우 메뉴 접기 · 펼치기 (Qt · 터미널과 같은 키)
+    $(key === '[' ? 'toggle-left' : 'toggle-right').click();
     return;
   }
   if (key === 'f' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {  // F: follow robot 켜기 · 끄기

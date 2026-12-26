@@ -6,7 +6,7 @@ English · [한국어](web_KO.md)
 
 ![Web viewer — map, scan and plugin panels](images/web.png)
 
-*The web viewer attached to the simulator demo (`srf_simulator --port 9310`). Left: Displays and Topics (actual Hz); center: map + scan + TF; right: plugin tabs.*
+*The web viewer attached to the simulator demo (`srf_simulator --port 9310`). Left: Topics (actual Hz); center: map + scan + TF; right: plugin tabs.*
 
 ## When to use it
 
@@ -22,7 +22,7 @@ If you need desktop performance or MoveIt-style panels, use the [Qt viewer](../R
 ```mermaid
 flowchart LR
   subgraph BROWSER["Browser (one or more)"]
-    APP["app.js<br/>Map · 3D · Displays · Topics"]
+    APP["app.js<br/>Map · 3D · Topics"]
     PLG["plugins/*.js<br/>diagnostics · apps<br/>(+ library / project panels)"]
     PLG -- "host API" --> APP
   end
@@ -86,7 +86,7 @@ The terminal shows the addresses to open and a random 6-digit PIN, new at every 
 | Area | Contents |
 |---|---|
 | Top bar | WebSocket status (robot connection status when no robot App is connected) and, at the right end next to ◨, the **target picker** "Targets [★ robot1#9b9993 +1 ▾]" (see *Targets* below). `Fit` and **follow (F)** sit in the 2D · 3D tools strip; the cursor coordinates are on the map info line next to "★ robot x y z yaw" |
-| Left: Displays | Grid (core) + what the display plugins add: Map (srf-map), Global/Local costmap · Plan · Local plan (srf-nav), Robot model · URDF visual/collision · TF axes · Axes · Joint axes (srf-tf), Odom · Odometry filtered · Robot trail (srf-localization), Laser scan (lds03-srf), Map zones / markers (srf-map) … With no plugin only the grid is drawn. A display that draws an App's topics is not listed here: it draws while the topic is subscribed |
+| Middle: what is drawn | Switched in each view: the tool line above the 2D and 3D view and the App table inside it. Grid (core) + what the display plugins add: Map (srf-map), Global/Local costmap · Plan · Local plan (srf-nav), Robot model · URDF visual/collision · TF axes · Axes · Joint axes (srf-tf), Odom · Odometry filtered · Robot trail (srf-localization), Laser scan (lds03-srf), Map zones / markers (srf-map) … With no plugin only the grid is drawn. |
 | Left: App Topics | One block per App the gateway sees (the viz itself included), with a box that draws that App in 2D · 3D. Under each App, the topics it publishes: a subscribe toggle (off: the gateway stops forwarding that App's topic), the name and the Hz. A topic a plugin waits for and no App publishes is under the viz itself, marked `nobody publishes it`. Click a name for details (image below) |
 | Left: Topics | The gateway's topics with kind, source (core / plugin name), live Hz and a subscribe toggle, while no App is known. Hidden when empty |
 | Center | `2D` / `3D` tabs (plugins can add tabs) |
@@ -98,6 +98,7 @@ The terminal shows the addresses to open and a random 6-digit PIN, new at every 
 | Wheel | Zoom | Zoom |
 | Click | Goes to the plugin map tool that is active (srf-nav: goal, Initialpose Estimate, waypoints when a mode is selected in Navigation) | — |
 | `F` | Toggle follow robot | 〃 |
+| `[` / `]` | Fold / unfold the left / right side | 〃 |
 | `PageUp` / `PageDown`, `Shift`+wheel | — | Raise / lower the point looked at |
 
 Driving keys (W/A/S/D …) come with the `teleop` plugin of [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop).
@@ -250,7 +251,7 @@ export function init(host, entry) {
     setLevel(volts, `${voltage.toFixed(2)} V`, voltage < 11 ? 'bad' : 'ok');
   }, { kind: 2, qos: 'latched' });
 
-  host.addOverlay({                                // draw over the map (adds a toggle in Displays)
+  host.addOverlay({                                // draw over the map (tool: a button above the view)
     key: 'battery_text', label: 'Battery',
     draw2d(ctx, { worldToScreen }) {
       const pose = host.robotPose();
@@ -300,7 +301,7 @@ A plugin that only needs its JS (no topics, RPCs or folder of its own) is regist
 | `addRow(parent, label, value?)` → value element | One label-value row |
 | `addView({id, title, apps, closable = true, open, tools, key})` → `{tab, panel, activate(), open(), close(), setTitle()}` | New view tab in the tab strip at the top of the center column. Every view is closable by default (×; closing hides the tab, the panel stays; the **+ ▾** menu at the right end of the strip reopens it) — pass `closable: false` only to pin one. The last open view cannot be closed. Open/closed is kept in the address under `key` (default `id`). `open: false`: starts closed (only in **+ ▾**). `tools`: `true` = the 2D · 3D toggle strip (Fit · follow · Grid + `addOverlay` tools) under the tab strip while this view is active, `[{label, key}]` = this view's own setting toggles, none = no tools strip. `apps`: `'scene'` (2D · 3D: the robot table bottom-left) or `'none'` |
 | `view(id)` · `views()` · `removeView(id)` | An open or closed view by id, all of them, take one away |
-| `addOverlay({key, label, color, visible, tool, order, order3d, bounds(), draw2d(ctx, {worldToScreen, screenToWorld, scale, view, width, height}), draw3d(ctx, {project3d, camera, width, height})})` → dispose function | Draw over the 2D and 3D map. `key` adds a Displays toggle (`tool`: a button above the map too); a key with no draw is a plain toggle others read via `settings`. Smaller `order` draws first (map 10, costmaps 20, plan 30, scan 40, TF 45, odom 46, goal 50, default 60, robot 80). `bounds()` → `{minX, minY, maxX, maxY}` is what `Fit` fits |
+| `addOverlay({key, label, color, visible, tool, order, order3d, bounds(), draw2d(ctx, {worldToScreen, screenToWorld, scale, view, width, height}), draw3d(ctx, {project3d, camera, width, height})})` → dispose function | Draw over the 2D and 3D map. `key` makes it switchable and `tool` gives it a button above the view (always give one with `visible: false`, else nothing can switch it on); a key with no draw is a plain toggle others read via `settings`. Smaller `order` draws first (map 10, costmaps 20, plan 30, scan 40, TF 45, odom 46, goal 50, default 60, robot 80). `bounds()` → `{minX, minY, maxX, maxY}` is what `Fit` fits |
 | `captureMapClick(cb)` | Receive left clicks on the 2D map as `cb({x, y}, event)`; `null` releases |
 | `addMapTool({active(), down(world, e), move(world, e), up(world, e), cancel()})` → dispose function | Press-drag-release on the 2D map while `active()` is true (srf-nav goal / Initialpose Estimate / waypoints) |
 | `add3dTool({active(), down(pointer, e) → bool, move(pointer, e), up(pointer, e), cancel()})` → dispose function | Press-drag-release on the 3D view: a tool whose `down` returns true takes the drag (otherwise orbit / pan). `pointer` = `{x, y, onPlane(z) → {x, y} \| null, heightAt(x, y) → z \| null}` (srf-nav 3D goal) |
@@ -330,7 +331,7 @@ A plugin that only needs its JS (no topics, RPCs or folder of its own) is regist
 | `urdfPrimitives(filter, visual)`, `urdfMeshItems(filter, visual)`, `urdfBoxes(filter)`, `urdfLinkFrames()`, `urdfLinkTransform(name)`, `urdfJointAxes()`, `urdfArmOrigin()`, `urdfWorkspace(pitch, q1)`, `armPoints()`, `isArmLink(name)`, `mat4Apply(m, p)` | URDF information |
 | `urdfVisuals(transforms?)` · `urdfPosedLinks(path)` | What the robot looks like: `[{name, transform, triangles, color}]` for every `<visual>` (mesh, or its shape), base_link frame — draw it with `draw.mesh3d`, or in a plugin's own canvas with `drawParts(context2d, items, { camera, width, height }, { frame, color, alpha })` from `../mesh3d.js`. `transforms` = `Map(link → 4x4)` draws only those links there; `urdfPosedLinks(moveit_arm)` gives the links of the planned arm pose |
 | `draw.arrow2d`, `draw.grid2d(msgOrTopic, builder, alpha)`, `draw.grid3d`, `draw.box3d`, `draw.primitive3d`, `draw.mesh3d` | Drawing helpers for `draw2d` / `draw3d` |
-| `fitMap()`, `toast(text, ms, ok)`, `settings` | Fit the view to the displays' `bounds()`, notification (red for a failure, green when `ok` is true), Displays settings object |
+| `fitMap()`, `toast(text, ms, ok)`, `settings` | Fit the view to the displays' `bounds()`, notification (red for a failure, green when `ok` is true), settings object of the displays |
 | `setArmTorque(on)`, `stopArm()`, `resetArm(target)`, `beep(freq, dur)` | Arm and buzzer RPCs (`arm/*`, `buzzer` — work only in projects that register those RPCs) |
 
 Inside `draw3d`, `info.app` is the tag of the App being drawn and `info.drawPoints(points)` draws large point sets on the GPU (WebGL) with `points = {key, xyz: Float32Array, color: Uint8Array, channels: 3|4, count, frame: {x, y, z, yaw}, size: [k, min, max], solid}`. `key` is unique per plugin buffer; point size is `clamp(k / depth, min, max)` px; points after the first `solid` ones are drawn as soft translucent haze. It returns `false` when WebGL is unavailable, so the plugin must then draw with Canvas 2D.

@@ -361,8 +361,8 @@ struct Browser {
     bytes += body.size();
     return body;
   }
-  void say(const std::string& text) {
-    std::string frame{static_cast<char>(0x81), static_cast<char>(0x80 | 126), static_cast<char>(text.size() >> 8), static_cast<char>(text.size() & 255), 0, 0, 0, 0};
+  void say(const std::string& text, int first = 0x81) {  // first: 끝 표시 (0x80) 와 opcode
+    std::string frame{static_cast<char>(first), static_cast<char>(0x80 | 126), static_cast<char>(text.size() >> 8), static_cast<char>(text.size() & 255), 0, 0, 0, 0};
     frame += text;
     assert(::send(fd, frame.data(), frame.size(), 0) == static_cast<ssize_t>(frame.size()));
   }
@@ -425,6 +425,22 @@ void slow_browser_loses_no_part_with_parts() {
   auto got = browser.gather();
   std::erase_if(got, [](const std::string& one) { return one.starts_with("imu"); });
   assert(got == sent);
+}
+
+// 크롬은 128 KB 넘는 메시지를 나눠 보낸다: 이어서 하나로 받고 (사이에 핑이 끼어도), 차례가 틀리면 끊는다
+void a_message_in_pieces_arrives_whole() {
+  std::string got;
+  HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {}, {}, [&got](const std::string& text, HttpServer::TextReply reply, HttpServer::BinaryReply) { got = text, reply("{}"); });
+  server.start();
+  Browser browser(server.port());
+  const std::string a(60000, 'a'), b(60000, 'b'), c(60000, 'c');
+  browser.say(a, 0x01), browser.say(b, 0x00), browser.say("ping", 0x89), browser.say(c, 0x80);
+  assert(browser.next() == "ping" && browser.next() == "{}" && got == a + b + c);
+  browser.say("whole");
+  assert(browser.next() == "{}" && got == "whole");
+  browser.say("no start", 0x80);
+  browser.wait(2000);
+  assert(browser.take(1).empty() && got == "whole");
 }
 
 // 큰 답 (add_message): 부른 브라우저에게만, 그동안 다른 명령은 기다리지 않는다. 실패는 까닭과 함께 글로
@@ -587,6 +603,7 @@ void big_message_lets_small_topics_through() {
 
 int main() {
   slow_browser_loses_no_part_with_parts();
+  a_message_in_pieces_arrives_whole();
   a_big_answer_reaches_only_the_browser_that_asked();
   on_demand_topic_reaches_only_the_browsers_that_listen();
   big_message_lets_small_topics_through();
