@@ -234,7 +234,7 @@ WebSocket 하나(`/ws`)에 **바이너리**와 **글** 프레임이 함께 흐�
 
 플러그인은 `configure()`에서 자기 method를 더한다 — 예: srf-nav의 `nav/*`(navigate_to_pose, compute_path_to_pose, navigate_through_poses, compute_path_through_poses, cancel)와 `map/*`(load, save, delete, unload, slam_mode, image, image_put). [srf-nav](https://github.com/dooboostore-robotics/srf-nav/blob/main/README_KO.md#뷰어-플러그인) 참고.
 
-요청에 `app`(`name#id`)을 실으면 그 App에만 간다. 요청은 많아야 1 MiB이고, 큐 둘은 저마다 256개를 갖는다(넘치면 가장 오래된 것을 버린다). 브라우저 쪽의 기본 제한 시간은 10초다.
+요청에 `app`(`name#id`)을 실으면 그 App에만 간다. 노드까지 적으면(`pak:arm`) 까닭을 말하고 거절한다. 요청은 많아야 1 MiB이고, 큐 둘은 저마다 256개를 갖는다(넘치면 가장 오래된 것을 버린다). 브라우저 쪽의 기본 제한 시간은 10초다.
 
 ## 늘리기 — 플러그인
 

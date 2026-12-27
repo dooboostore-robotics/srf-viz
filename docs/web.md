@@ -234,7 +234,7 @@ Low-rate commands (maps, parameters, actions) go as JSON RPC in text frames. The
 
 Plugins add their own methods in `configure()` — e.g. srf-nav's `nav/*` (navigate_to_pose, compute_path_to_pose, navigate_through_poses, compute_path_through_poses, cancel) and `map/*` (load, save, delete, unload, slam_mode, image, image_put); see [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins).
 
-A request may carry `app` (`name#id`): the call goes to that App only. Requests are limited to 1 MiB; each of the two queues holds 256 (oldest dropped on overflow). The default response timeout on the browser side is 10 s.
+A request may carry `app` (`name#id`): the call goes to that App only; with a node (`pak:arm`) it is refused with the reason. Requests are limited to 1 MiB; each of the two queues holds 256 (oldest dropped on overflow). The default response timeout on the browser side is 10 s.
 
 ## Extending — plugins
 
