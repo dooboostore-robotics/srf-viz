@@ -273,14 +273,33 @@ if(SRF_BUILD_VIZ_WEB)
   if(NODE_EXECUTABLE AND PNPM_EXECUTABLE AND EXISTS "${web}/../../../dooboostore-develop/packages/@dooboostore/simple-web-component/src/index.ts")
     get_filename_component(node_dir "${NODE_EXECUTABLE}" DIRECTORY)
     get_filename_component(pnpm_dir "${PNPM_EXECUTABLE}" DIRECTORY)
+    set(SRF_VIZ_WEB_BUILD "${CMAKE_COMMAND}" -E env "PATH=${node_dir}:${pnpm_dir}:$ENV{PATH}" "${web}/build.sh" CACHE INTERNAL "")
     add_custom_target(srf_viz_web_page  # looked at in every build: test_built.py compares contents, so a pull or a change in the same second is seen too
       COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_built.py" -q BuiltTest.test_built_from_these_sources 2> "${CMAKE_CURRENT_BINARY_DIR}/web_page.log"
-              || ${CMAKE_COMMAND} -E env "PATH=${node_dir}:${pnpm_dir}:$ENV{PATH}" "${web}/build.sh" --prefer-offline
+              || ${SRF_VIZ_WEB_BUILD} --prefer-offline
       COMMENT "Web viewer page (artifacts/web/dist)" VERBATIM)
     add_dependencies(srf_viz_web_core srf_viz_web_page)
   else()
     message(STATUS "srf_viz: no Node, pnpm or packages checkout, the web viewer serves the committed artifacts/web/dist")
   endif()
+
+  # srf_viz_web_library(<target>): the panels of a library, <library>/viz/web/*.ts → <library>/artifacts/viz/web/<library>.js. Made again and tested like the page. Called in <library>/viz
+  function(srf_viz_web_library target)
+    cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH library)
+    set(built python3 "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/web/test_built.py" --library "${library}")
+    if(TARGET srf_viz_web_page)
+      get_property(others GLOBAL PROPERTY srf_viz_web_libraries)
+      add_custom_target(${target}_page
+        COMMAND ${built} -q LibraryTest.test_built_from_these_sources 2> "${CMAKE_CURRENT_BINARY_DIR}/web_page.log" || ${SRF_VIZ_WEB_BUILD} --library "${library}" --prefer-offline
+        COMMENT "Web panels of ${library}" VERBATIM)
+      add_dependencies(${target}_page srf_viz_web_page ${others})  # one after the other: they share node_modules
+      set_property(GLOBAL APPEND PROPERTY srf_viz_web_libraries ${target}_page)
+      add_dependencies(${target} ${target}_page)
+    endif()
+    if(SRF_BUILD_TESTS)
+      add_test(NAME ${target}_built COMMAND ${built})
+    endif()
+  endfunction()
 
   # Core web viewer: the gateway with the built-in panels only.
   add_executable(srf_viz_web src/web/main.cpp)

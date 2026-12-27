@@ -238,9 +238,56 @@ A request may carry `app` (`name#id`): the call goes to that App only. Requests 
 
 ## Extending — plugins
 
+### The panels of a library, in TypeScript
+
+A library keeps the sources of its web panels in `viz/web/` (next to the C++ side) and the result, **one** file, in `artifacts/viz/web/<library>.js` (`srf-scheduler` → `srf_scheduler.js`). It is committed, so a robot without Node serves it as it is. The file holds only the callbacks, one for each panel: the page calls `plugins[name](host, entry)` with the name in `/plugins.json` (the id in the registry). [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler/tree/main/viz/web) is a complete one.
+
+`viz/web/index.ts` (the start; more files next to it as you like):
+
+```ts
+import { elementDefine, innerText, onConnectedBody } from '@dooboostore/simple-web-component';
+import { t } from 'srf-viz/i18n';
+
+interface Battery extends HTMLElement { show(volts: number): void }
+
+const defineBattery = (w: Window) => {
+  const tagName = 'my-battery';
+  if (w.customElements.get(tagName)) return tagName;
+
+  @elementDefine(tagName, { window: w })
+  class BatteryImpl extends w.HTMLElement implements Battery {
+    @onConnectedBody
+    render() { return `<div class="field"><label>${t('my-battery.voltage')}</label><div class="value">-</div></div>`; }
+
+    @innerText('.value')
+    show(volts: number) { return `${volts.toFixed(2)} V`; }
+  }
+  return tagName;
+};
+
+export const plugins = {
+  battery(host: { onTopic(name: 'battery_status', callback: (message: { data: string }) => void, options: SrfViz.TopicOptions): () => void } & SrfViz.Host) {
+    const battery = host.addPanel(t('my-battery.battery')).appendChild(document.createElement(defineBattery(window)) as Battery);
+    host.onTopic('battery_status', (message) => battery.show(JSON.parse(message.data).voltage), { kind: 2, qos: 'latched' });
+  },
+};
+```
+
+The other file it needs is `viz/web/tsconfig.json`, for the editor and the type check:
+
+```json
+{ "extends": "../../../srf-viz/artifacts/web/tsconfig.json", "include": [".", "../../../srf-viz/artifacts/web/src/types"] }
+```
+
+- What srf-viz serves is imported and not copied into the file: SWC as `@dooboostore/simple-web-component`, the parts as `srf-viz/i18n`, `srf-viz/util`, `srf-viz/points3d`, `srf-viz/mesh3d`, `srf-viz/splats3d`, `srf-viz/fill_choice` …. SWC runs once for the page and all plugins (`/swc.js`).
+- `SrfViz.Host` (`artifacts/web/src/types/window.d.ts`) is the type of `host`. A name that srf-viz no longer has fails the build.
+- Build: `srf-viz/artifacts/web/build.sh --library <folder of the library>` (srf-viz and the packages checkout next to it). With `srf_viz_web_library(<web target>)` in its `viz/CMakeLists.txt` CMake does it when a `.ts` changed, where Node, `pnpm` and the packages checkout are there, and `ctest` (`<web target>_built`) fails when the committed file is not from these sources.
+- The C++ side gives `artifacts/viz/web` to `add_www` and names `/<library>.js` as the module, the same for every panel of the library.
+- A library has no `package.json`, lock file or `node_modules`. Only one that needs an npm package of its own would get a `package.json` (none does yet, and `build.sh --library` does not install it).
+
 ### Writing a JS plugin
 
-`www/plugins/battery.js`:
+A plain `.js` file needs no build. It exports `init`. `www/plugins/battery.js`:
 
 ```js
 import { row, setLevel } from './util.js';
@@ -267,7 +314,7 @@ export function init(host, entry) {
 }
 ```
 
-The browser fetches `/plugins.json`, `import()`s each `module` and calls `init(host, entry)`. `/plugins.json` lists only what the gateway main put into the registry.
+The browser fetches `/plugins.json`, `import()`s each `module` and calls `plugins[name](host, entry)` when the module has it, else `init(host, entry)`. `/plugins.json` lists only what the gateway main put into the registry.
 
 ### The C++ side — `VizWebPlugin`
 
@@ -413,7 +460,7 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 - Pages are sent with `Content-Security-Policy: script-src 'self'`: only `.js` files that this gateway serves run. A `<script>` or `onclick="…"` inside HTML text, `eval` and `new Function` do not run, so text from outside (an App name, a topic name) cannot become a program. Use `addEventListener` and `textContent`. A Worker may also come from a `blob:`.
 - `tests/web/host_names.json` holds the names of the host object. A test in a real Chrome (`srf_viz_web_host` in `ctest`, skipped without Chrome) fails when one goes away. After adding one: `node tests/web/test_host.mjs <srf_viz_web> --write`.
 - Before and after changing the page itself, with a recording: `tests/web/inventory.mjs` lists every text, tooltip and button in all views and tabs (English, Korean, wide, phone) and names those that are gone; `tests/web/speed.mjs` measures the first picture and the 3D frames.
-- The page is made in `artifacts/web`: `src/` (TypeScript, SWC elements and `index.html`) and `assets/` (`style.css`, `pin.html`, `vendor/`) → `build.sh` → `dist/`, which is committed and is the only folder the viewer serves. Building the web viewer with CMake runs `build.sh` by itself when the sources changed, if Node, `pnpm` and the packages checkout are there. `artifacts/web/build.sh --watch` builds again at every save (reload the page to see it; types are checked only by `build.sh` and CMake). Without them (a robot) the committed `dist/` is served as it is; `ctest` (`srf_viz_web_built`) fails when it is not from these sources. After merging two branches, build again instead of merging `dist`. The modules that plugins import keep their address (`/i18n.js`, `/mesh3d.js`, `/plugins/util.js`, …). Plugins of projects stay plain `.js` files.
+- The page is made in `artifacts/web`: `src/` (TypeScript, SWC elements and `index.html`) and `assets/` (`style.css`, `pin.html`, `vendor/`) → `build.sh` → `dist/`, which is committed and is the only folder the viewer serves. Building the web viewer with CMake runs `build.sh` by itself when the sources changed, if Node, `pnpm` and the packages checkout are there. `artifacts/web/build.sh --watch` builds again at every save (reload the page to see it; types are checked only by `build.sh` and CMake). Without them (a robot) the committed `dist/` is served as it is; `ctest` (`srf_viz_web_built`) fails when it is not from these sources. After merging two branches, build again instead of merging `dist`. The modules that plugins import keep their address (`/swc.js`, `/i18n.js`, `/mesh3d.js`, `/plugins/util.js`, …).
 
 ## Caveats and limits
 
@@ -436,5 +483,5 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 - [`src/web/main.cpp`](../src/web/main.cpp) — `srf_viz_web`
 - [`include/srf_viz/web/`](../include/srf_viz/web/) — `viz_web.hpp` (VizWeb, VizWebOptions), `viz_web_cli.hpp`, `viz_web_plugins.hpp`, `context_link.hpp`, `web_rpc.hpp`, `http_server.hpp`, `web_auth.hpp` (PIN, sessions, Host / Origin checks), `websocket.hpp`
 - [`src/web/`](../src/web/) — implementation (`viz_web.cpp` default topic list, `web_rpc.cpp` default RPCs, `http_server.cpp` caching and thinning)
-- [`artifacts/web/src/`](../artifacts/web/src/) — `index.html` and `index.ts` (where the page starts: services, the app on `<body>`, its elements), `VizAppBody.ts` (the app, holds the language), `pages/` (`index.ts`: the one page, only the query changes), `components/`, `styles/GlobalStyle.ts` (of the texts of `t('key')`, which stand on the page in every language, it shows one), `types/` (`window.d.ts`, `SrfViz.Host`: what every plugin gets; a plugin adds its own with `&`), `utils/` (what is not seen: the connection, messages, coordinates; `viewer.js`: the host API), `draw/` (WebGL), `plugins/` (`apps.ts`, `diagnostics.ts`: the plugins that ship with the viewer), `plugin-parts/` (not plugins: the parts that plugins share, served as `/plugins/util.js` …). [`assets/`](../artifacts/web/assets/) — `style.css`, `vendor/`, `pin.html` (the only file served before login)
+- [`artifacts/web/src/`](../artifacts/web/src/) — `index.html` and `index.ts` (where the page starts: services, the app on `<body>`, its elements), `swc.ts` (`/swc.js`, SWC for the page and the plugins), `VizAppBody.ts` (the app, holds the language), `pages/` (`index.ts`: the one page, only the query changes), `components/`, `styles/GlobalStyle.ts` (of the texts of `t('key')`, which stand on the page in every language, it shows one), `types/` (`window.d.ts`, `SrfViz.Host`: what every plugin gets; a plugin adds its own with `&`), `utils/` (what is not seen: the connection, messages, coordinates; `viewer.js`: the host API), `draw/` (WebGL), `plugins/` (`apps.ts`, `diagnostics.ts`: the plugins that ship with the viewer), `plugin-parts/` (not plugins: the parts that plugins share, served as `/plugins/util.js` …). [`assets/`](../artifacts/web/assets/) — `style.css`, `vendor/`, `pin.html` (the only file served before login)
 - [`net_protocol.hpp`](https://github.com/dooboostore-robotics/srf-engine/blob/main/include/srf_engine/net/net_protocol.hpp) (srf-engine) — frame types and kind numbers

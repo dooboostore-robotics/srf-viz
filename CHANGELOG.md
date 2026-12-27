@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Web panels of a library in TypeScript with SWC: `viz/web/*.ts` → one file, `artifacts/viz/web/<library>.js`, that exports `plugins`, a callback for each panel. `artifacts/web/build.sh --library <folder>` builds it, `srf_viz_web_library(<target>)` in CMake builds it when it changed and tests that the committed file is current ([how](docs/web.md#the-panels-of-a-library-in-typescript)). SWC is served as `/swc.js`, one copy for the page and the plugins. Plain `.js` plugins with `init(host, entry)` work as before.
 - Web: on a narrow screen (a phone) the middle fills the whole page when both side menus are folded (`?left=0&right=0`).
 - Apps panel: the names of the servers an App is attached to, its fallbacks, and where it is now when one took over; the relay filter with servers. `network.relay` of the `--config` file goes before what `--peer-port` turns on.
 - `[` and `]` fold the left and right side in the web and Qt viewers, as in the terminal viewer. `Ctrl+[` and `Ctrl+]` still work in Qt.

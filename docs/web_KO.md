@@ -238,9 +238,56 @@ WebSocket 하나(`/ws`)에 **바이너리**와 **글** 프레임이 함께 흐�
 
 ## 늘리기 — 플러그인
 
+### 라이브러리의 패널, TypeScript 로
+
+라이브러리는 웹 패널의 소스를 `viz/web/` (C++ 쪽 옆)에, 결과인 파일 **하나**를 `artifacts/viz/web/<라이브러리>.js`에 둔다(`srf-scheduler` → `srf_scheduler.js`). 결과는 저장소에 올려서 Node가 없는 로봇은 그대로 내준다. 파일에는 패널마다 콜백 하나씩만 들어 있다. 페이지는 `/plugins.json`의 이름(등록부의 id)으로 골라 `plugins[이름](host, entry)`를 부른다. 다 갖춘 예는 [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler/tree/main/viz/web)다.
+
+`viz/web/index.ts` (시작하는 곳. 파일은 옆에 얼마든지 나눠도 된다):
+
+```ts
+import { elementDefine, innerText, onConnectedBody } from '@dooboostore/simple-web-component';
+import { t } from 'srf-viz/i18n';
+
+interface Battery extends HTMLElement { show(volts: number): void }
+
+const defineBattery = (w: Window) => {
+  const tagName = 'my-battery';
+  if (w.customElements.get(tagName)) return tagName;
+
+  @elementDefine(tagName, { window: w })
+  class BatteryImpl extends w.HTMLElement implements Battery {
+    @onConnectedBody
+    render() { return `<div class="field"><label>${t('my-battery.voltage')}</label><div class="value">-</div></div>`; }
+
+    @innerText('.value')
+    show(volts: number) { return `${volts.toFixed(2)} V`; }
+  }
+  return tagName;
+};
+
+export const plugins = {
+  battery(host: { onTopic(name: 'battery_status', callback: (message: { data: string }) => void, options: SrfViz.TopicOptions): () => void } & SrfViz.Host) {
+    const battery = host.addPanel(t('my-battery.battery')).appendChild(document.createElement(defineBattery(window)) as Battery);
+    host.onTopic('battery_status', (message) => battery.show(JSON.parse(message.data).voltage), { kind: 2, qos: 'latched' });
+  },
+};
+```
+
+파일이 하나 더 필요하다. 편집기와 타입 검사가 쓰는 `viz/web/tsconfig.json`:
+
+```json
+{ "extends": "../../../srf-viz/artifacts/web/tsconfig.json", "include": [".", "../../../srf-viz/artifacts/web/src/types"] }
+```
+
+- srf-viz가 내주는 것은 import만 하고 파일에 넣지 않는다: SWC는 `@dooboostore/simple-web-component`, 부품은 `srf-viz/i18n`, `srf-viz/util`, `srf-viz/points3d`, `srf-viz/mesh3d`, `srf-viz/splats3d`, `srf-viz/fill_choice` …. SWC는 페이지와 모든 플러그인에 한 벌만 돈다(`/swc.js`).
+- `host`의 타입은 `SrfViz.Host`(`artifacts/web/src/types/window.d.ts`)다. srf-viz에서 없어진 이름을 쓰면 빌드가 떨어진다.
+- 빌드: `srf-viz/artifacts/web/build.sh --library <라이브러리 폴더>` (srf-viz와 packages 저장소가 옆에 있어야 한다). `viz/CMakeLists.txt`에 `srf_viz_web_library(<웹 타깃>)` 한 줄이 있으면 `.ts`가 바뀌었을 때 CMake가 알아서 짓고(Node, `pnpm`, packages 저장소가 있을 때), 올려 둔 파일이 지금 소스로 만든 것이 아니면 `ctest`의 `<웹 타깃>_built`가 떨어진다.
+- C++ 쪽은 `add_www`에 `artifacts/viz/web`을 주고 모듈로 `/<라이브러리>.js`를 적는다. 한 라이브러리의 패널은 모두 같은 파일이다.
+- 라이브러리에는 `package.json`, 잠금 파일, `node_modules`를 두지 않는다. 자기만 쓰는 npm 패키지가 필요한 라이브러리에만 `package.json`을 둔다(아직 없고, `build.sh --library`는 그것을 설치하지 않는다).
+
 ### JS 플러그인 만들기
 
-`www/plugins/battery.js`:
+보통 `.js` 파일은 빌드가 필요 없고 `init`을 export한다. `www/plugins/battery.js`:
 
 ```js
 import { row, setLevel } from './util.js';
@@ -267,7 +314,7 @@ export function init(host, entry) {
 }
 ```
 
-브라우저가 `/plugins.json`을 가져와 저마다의 `module`을 `import()`하고 `init(host, entry)`를 부른다. `/plugins.json`에는 게이트웨이의 main이 등록부에 넣은 것만 있다.
+브라우저가 `/plugins.json`을 가져와 저마다의 `module`을 `import()`하고, 모듈에 `plugins[이름](host, entry)`가 있으면 그것을, 없으면 `init(host, entry)`를 부른다. `/plugins.json`에는 게이트웨이의 main이 등록부에 넣은 것만 있다.
 
 ### C++ 쪽 — `VizWebPlugin`
 
@@ -413,7 +460,7 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 - 페이지는 `Content-Security-Policy: script-src 'self'` 와 함께 나간다: 이 게이트웨이가 내주는 `.js` 파일만 돈다. HTML 글 안의 `<script>` · `onclick="…"`, `eval`, `new Function` 은 돌지 않으니, 바깥에서 온 글(앱 이름, 토픽 이름)이 프로그램이 될 수 없다. `addEventListener` 와 `textContent` 를 쓴다. Worker 는 `blob:` 로도 만들 수 있다.
 - `tests/web/host_names.json` 에 host 객체의 이름이 있다. 하나라도 없어지면 진짜 Chrome 으로 도는 시험(`ctest` 의 `srf_viz_web_host`, Chrome 이 없으면 건너뜀)이 떨어진다. 이름을 더한 뒤에는 `node tests/web/test_host.mjs <srf_viz_web> --write`.
 - 화면 자체를 고치기 전과 뒤에, 녹화 하나로: `tests/web/inventory.mjs` 는 모든 뷰와 탭의 글 · 도움말 · 단추를(영어, 한국어, 넓은 화면, 휴대폰) 적고 없어진 것을 알려 준다. `tests/web/speed.mjs` 는 첫 그림까지의 시간과 3D 의 초당 그림 수를 잰다.
-- 화면은 `artifacts/web` 에서 만든다: `src/` (TypeScript, SWC 요소와 `index.html`) 와 `assets/` (`style.css`, `pin.html`, `vendor/`) → `build.sh` → `dist/`. `dist/` 는 저장소에 넣어 두며 뷰어가 내주는 폴더는 이것뿐이다. CMake 로 웹 뷰어를 빌드하면 원본이 바뀌었을 때 `build.sh` 가 저절로 돈다 (Node, `pnpm`, packages 저장소가 있을 때). `artifacts/web/build.sh --watch` 는 저장할 때마다 다시 빌드한다 (화면은 새로고침. 타입 검사는 `build.sh` 와 CMake 에서만 한다). 없으면 (로봇) 저장소에 든 `dist/` 를 그대로 내준다. `dist/` 가 지금 원본으로 만든 것이 아니면 `ctest` 의 `srf_viz_web_built` 가 떨어진다. 두 가지를 합친 뒤에는 `dist` 를 손으로 합치지 말고 다시 빌드한다. 플러그인이 import 하는 모듈의 주소는 그대로다 (`/i18n.js`, `/mesh3d.js`, `/plugins/util.js` …). 프로젝트의 플러그인은 지금처럼 보통 `.js` 파일이다.
+- 화면은 `artifacts/web` 에서 만든다: `src/` (TypeScript, SWC 요소와 `index.html`) 와 `assets/` (`style.css`, `pin.html`, `vendor/`) → `build.sh` → `dist/`. `dist/` 는 저장소에 넣어 두며 뷰어가 내주는 폴더는 이것뿐이다. CMake 로 웹 뷰어를 빌드하면 원본이 바뀌었을 때 `build.sh` 가 저절로 돈다 (Node, `pnpm`, packages 저장소가 있을 때). `artifacts/web/build.sh --watch` 는 저장할 때마다 다시 빌드한다 (화면은 새로고침. 타입 검사는 `build.sh` 와 CMake 에서만 한다). 없으면 (로봇) 저장소에 든 `dist/` 를 그대로 내준다. `dist/` 가 지금 원본으로 만든 것이 아니면 `ctest` 의 `srf_viz_web_built` 가 떨어진다. 두 가지를 합친 뒤에는 `dist` 를 손으로 합치지 말고 다시 빌드한다. 플러그인이 import 하는 모듈의 주소는 그대로다 (`/swc.js`, `/i18n.js`, `/mesh3d.js`, `/plugins/util.js` …).
 
 ## 주의할 점과 한계
 
@@ -436,5 +483,5 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 - [`src/web/main.cpp`](../src/web/main.cpp) — `srf_viz_web`
 - [`include/srf_viz/web/`](../include/srf_viz/web/) — `viz_web.hpp` (VizWeb, VizWebOptions), `viz_web_cli.hpp`, `viz_web_plugins.hpp`, `context_link.hpp`, `web_rpc.hpp`, `http_server.hpp`, `web_auth.hpp` (PIN, 세션, Host / Origin 검사), `websocket.hpp`
 - [`src/web/`](../src/web/) — 구현 (`viz_web.cpp` 기본 토픽 목록, `web_rpc.cpp` 기본 RPC, `http_server.cpp` 갖고 있기와 솎기)
-- [`artifacts/web/src/`](../artifacts/web/src/) — `index.html` 과 `index.ts` (화면의 시작점: 서비스, `<body>` 의 앱, 요소들), `VizAppBody.ts` (앱 본체, 언어를 가진다), `pages/` (`index.ts`: 하나뿐인 페이지, 쿼리만 바뀐다), `components/`, `styles/GlobalStyle.ts` (`t('키')` 의 글은 모든 언어로 화면에 있고, 이것이 하나만 보인다), `types/` (`window.d.ts`, `SrfViz.Host`: 모든 플러그인이 받는 것. 플러그인은 자기 것을 `&` 로 더한다), `utils/` (화면이 아닌 것: 연결, 메시지, 좌표. `viewer.js`: host API), `draw/` (WebGL), `plugins/` (`apps.ts`, `diagnostics.ts`: 뷰어에 딸려 오는 플러그인), `plugin-parts/` (플러그인이 아니라 플러그인들이 같이 쓰는 부품. 주소는 `/plugins/util.js` …). [`assets/`](../artifacts/web/assets/) — `style.css`, `vendor/`, `pin.html` (들어오기 전에 내주는 단 하나의 파일)
+- [`artifacts/web/src/`](../artifacts/web/src/) — `index.html` 과 `index.ts` (화면의 시작점: 서비스, `<body>` 의 앱, 요소들), `swc.ts` (`/swc.js`, 페이지와 플러그인이 같이 쓰는 SWC), `VizAppBody.ts` (앱 본체, 언어를 가진다), `pages/` (`index.ts`: 하나뿐인 페이지, 쿼리만 바뀐다), `components/`, `styles/GlobalStyle.ts` (`t('키')` 의 글은 모든 언어로 화면에 있고, 이것이 하나만 보인다), `types/` (`window.d.ts`, `SrfViz.Host`: 모든 플러그인이 받는 것. 플러그인은 자기 것을 `&` 로 더한다), `utils/` (화면이 아닌 것: 연결, 메시지, 좌표. `viewer.js`: host API), `draw/` (WebGL), `plugins/` (`apps.ts`, `diagnostics.ts`: 뷰어에 딸려 오는 플러그인), `plugin-parts/` (플러그인이 아니라 플러그인들이 같이 쓰는 부품. 주소는 `/plugins/util.js` …). [`assets/`](../artifacts/web/assets/) — `style.css`, `vendor/`, `pin.html` (들어오기 전에 내주는 단 하나의 파일)
 - [`net_protocol.hpp`](https://github.com/dooboostore-robotics/srf-engine/blob/main/include/srf_engine/net/net_protocol.hpp) (srf-engine) — 프레임 종류와 kind 번호

@@ -39,11 +39,26 @@ export function init(host) {
   seen.looks = { bad: look('span', 'value bad', 'color'), warn: look('span', 'value warn', 'color'), primary: look('button', 'primary', 'backgroundColor'), field: look('div', 'field', 'display') };
 }`;
 
+// and this is what a library ships: one file with a callback for each of its panels
+const LIBRARY = `
+import { elementDefine, onConnectedBody } from '/swc.js';
+let calls = 0;
+export const plugins = {
+  probe_a(host, entry) { return [entry.name, ++calls]; },
+  probe_b(host, entry) {
+    class Probe extends HTMLElement { render() { return '<b>made</b>'; } }
+    onConnectedBody(Probe.prototype, 'render', Object.getOwnPropertyDescriptor(Probe.prototype, 'render'));
+    elementDefine('probe-element', { window })(Probe);
+    const element = host.addPanel('B').appendChild(document.createElement('probe-element'));
+    return [entry.name, ++calls, element];
+  },
+};`;
+
 const server = await gateway(process.argv[2], { www: WWW });
 let page;
 try {
   const manifest = await (await fetch(server.url + 'plugins.json')).json();
-  page = await open(server.url + '?debug', { files: { '/plugins.json': JSON.stringify([...manifest, { name: 'probe', title: 'Probe', module: '/plugins/probe_test.js' }]), '/plugins/probe_test.js': PROBE } });
+  page = await open(server.url + '?debug', { files: { '/plugins.json': JSON.stringify([...manifest, ...['probe_a', 'probe_b'].map((name) => ({ name, title: name, module: '/probe_library.js' })), { name: 'probe', title: 'Probe', module: '/plugins/probe_test.js' }]), '/plugins/probe_test.js': PROBE, '/probe_library.js': LIBRARY } });
   for (let i = 0; i < 100 && !await page.evaluate('Boolean(globalThis.probe && globalThis.srfViz?.host.plugin("probe"))'); ++i) await sleep(100);
   const { names, router, panel, row, view, looks } = await page.evaluate('(({ active, said, option, ...rest }) => rest)(probe)');
 
@@ -52,6 +67,8 @@ try {
   assert.ok(router, 'host.router is the router of the page');
   assert.ok(panel && row && view, 'addPanel, addRow and addView give their element at once, in the page');
   assert.deepEqual(looks, { bad: true, warn: true, primary: true, field: true }, 'classes of style.css');
+
+  assert.deepEqual(await page.evaluate("(({ plugin }) => [plugin('probe_a').api, plugin('probe_b').api.slice(0, 2), plugin('probe_b').api[2].textContent, plugin('probe_a').tab])(srfViz.host)"), [['probe_a', 1], ['probe_b', 2], 'made', null], 'a library: the callback of its id, one module for both');
 
   await page.evaluate('srfViz.host.view("probe").activate()');
   assert.equal(await page.evaluate('probe.active()'), true, 'the view that is shown has the class active');

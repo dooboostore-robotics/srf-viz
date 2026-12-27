@@ -1,5 +1,3 @@
-import 'reflect-metadata';
-import '@ungap/custom-elements';  // Safari has no is="". Bundled, not from a CDN: a viewer next to a robot may have no internet
 import type { SwcAppInterface } from '@dooboostore/simple-web-component';
 import { serviceFactories } from './services/index.ts';
 import { pageFactories } from './pages/index.ts';

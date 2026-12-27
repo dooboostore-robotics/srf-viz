@@ -2475,7 +2475,8 @@ async function loadPlugins() {
     try {
       const module = await import(entry.module);
       registered.module = module;
-      if (typeof module.init === 'function') registered.api = (await module.init(host, entry)) ?? null;
+      const init = module.plugins?.[entry.name] ?? module.init;  // a library is one file with a callback for each of its panels
+      if (typeof init === 'function') registered.api = (await init(host, entry)) ?? null;
       pluginRegistry.set(entry.name, registered);
     } catch (error) {
       console.error(`plugin ${entry.name}`, error);
