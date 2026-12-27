@@ -76,12 +76,12 @@ TEST(tui_log_alert_cell_opens_log_and_filters) {
   for (int i = 0; i < 3 && app.window().focus() != tui::Window::Focus::States; ++i) drive.press("tab");
   CHECK(app.window().focus() == tui::Window::Focus::States);
   drive.press("right").press("enter");  // 칸 순서: 보는 로봇 (줄 0) → 경고 (줄 1)
-  CHECK(drive.shows("Main › Log (All levels · all robots)"));
+  CHECK(drive.shows("Main › Log (All levels · all apps)"));
   CHECK(drive.shows("INFO  [this app] nav: planner up  planner.cpp:42"));
   CHECK(drive.shows("WARN  [pak] nav: pak slow"));
   CHECK(!drive.shows("✗ 1 errors"));  // 봤다 — 칸이 꺼진다
   drive.press("w");  // 항목 키 = 바로 실행
-  CHECK(drive.shows("Main › Log (WARN and above · all robots)"));
+  CHECK(drive.shows("Main › Log (WARN and above · all apps)"));
   CHECK(!drive.shows("planner up"));
   CHECK(drive.shows("local boom"));
   app.robots().set_focus("pak");

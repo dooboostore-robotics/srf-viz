@@ -86,32 +86,15 @@ try {
   await evaluate('list.show(topics.slice(0, 1))');
   assert.deepEqual(await evaluate('rows()'), ['b 9.9 kind received 5']);
 
-  // <srf-display-list>
-  await evaluate(`(() => {
-    globalThis.asked = [];
-    globalThis.shown = document.createElement('srf-display-list');
-    globalThis.boxes = () => [...shown.querySelectorAll('label')].map((line) => [line.textContent, line.querySelector('input').checked]);
-    shown.page = { set: (key, on) => asked.push([key, on]) };
-    document.body.append(shown);
-    shown.add({ key: 'grid', label: 'Grid', color: 'rgb(1, 2, 3)' }, true);
-    shown.add({ key: ${JSON.stringify(NAME)}, label: ${JSON.stringify(NAME)} }, false);
-  })()`);
-  await sleep(300);
-  assert.deepEqual(await evaluate('boxes()'), [['Grid', true], [NAME, false]]);
-  assert.deepEqual(await evaluate("[...shown.querySelectorAll('.swatch')].map((node) => node.style.backgroundColor)"), ['rgb(1, 2, 3)', '']);
-  await evaluate("shown.querySelectorAll('label')[1].click(); shown.querySelector('input').click()");  // the name switches it too
-  assert.deepEqual(await evaluate('asked'), [[NAME, true], ['grid', false]]);
-  await evaluate("asked = []; shown.mark('grid', true); shown.mark('not listed', true)");  // from outside: shown, not asked again
-  assert.deepEqual(await evaluate('[boxes(), asked]'), [[['Grid', true], [NAME, true]], []]);
-  // and in the page itself: the box, the button above the map and the address say the same
-  const grid = "[document.querySelector('#displays input[data-key=grid]').checked, document.querySelector('.view-tool[data-setting=grid]').classList.contains('active'), location.search.includes('displays=-grid')]";
-  assert.deepEqual(await evaluate(grid), [true, true, false]);
-  await evaluate("document.querySelector('#displays input[data-key=grid]').click()");
-  await sleep(500);
-  assert.deepEqual(await evaluate(grid), [false, false, true]);
+  // the grid: the button above the map and the address say the same
+  const grid = "[document.querySelector('.view-tool[data-setting=grid]').classList.contains('active'), location.search.includes('displays=-grid')]";
+  assert.deepEqual(await evaluate(grid), [true, false]);
   await evaluate("document.querySelector('.view-tool[data-setting=grid]').click()");
   await sleep(500);
-  assert.deepEqual(await evaluate(grid), [true, true, false]);
+  assert.deepEqual(await evaluate(grid), [false, true]);
+  await evaluate("document.querySelector('.view-tool[data-setting=grid]').click()");
+  await sleep(500);
+  assert.deepEqual(await evaluate(grid), [true, false]);
 
   // <srf-view-tabs>
   await evaluate(`(() => {
@@ -294,5 +277,5 @@ try {
   await evaluate("(() => { try { new Function('1')(); } catch { /* swallowed, like in SWC */ } })()");  // the list above would have told
   await sleep(200);
   assert.ok(page.troubles.some((text) => text.includes('the script policy stopped eval')), 'nobody watches for eval');
-  console.log('parts: topic window, topic list, display list, view tabs, view tools, toast, time chart, attitude, diagnostics');
+  console.log('parts: topic window, topic list, view tabs, view tools, toast, time chart, attitude, diagnostics');
 } finally { await page.close(); await server.stop(); }

@@ -16,7 +16,7 @@ export default (w: Window) => {
           <button id="toggle-left" class="pane-toggle" type="button" aria-pressed="true">◧</button>
           <div class="brand">srf <span>web</span></div>
           <div class="status"><span id="ws-dot" class="dot"></span><span id="ws-text">websocket</span></div>
-          <div id="app-status" class="status"><span id="app-dot" class="dot"></span><span id="app-text">robot</span></div>
+          <div id="app-status" class="status"><span id="app-dot" class="dot"></span><span id="app-text">${t('srf-viz.common.robot_2')}</span></div>
           <div class="spacer"></div>
           <div id="target-picker" class="target-picker" hidden>
             <button id="target-button" type="button" aria-haspopup="listbox" aria-expanded="false">${t('srf-viz.common.targets')} <span id="target-text" class="target-text"></span> ▾</button>

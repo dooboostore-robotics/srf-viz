@@ -73,8 +73,8 @@ try {
   const params = (name) => page.evaluate(`new URLSearchParams(location.search).getAll(${JSON.stringify(name)})`);
   await go('/?token=abc&PIN=1&lang=ko&view=probe&displays=-grid&off.pak=scan&off.pak=map');
   assert.deepEqual([await params('token'), await params('PIN'), await params('lang'), await params('view'), await params('displays'), await params('off.pak')], [[], [], ['ko'], ['probe'], ['-grid'], ['scan', 'map']]);
-  assert.deepEqual(await page.evaluate("[document.documentElement.lang, document.querySelector('#displays input[data-key=grid]').checked, document.querySelector('.view-tab.active').dataset.view]"), ['ko', false, 'probe']);
-  await page.evaluate("globalThis.kept = document.querySelector('srf-viewer-page'); document.querySelector('#displays input[data-key=grid]').click()");
+  assert.deepEqual(await page.evaluate("[document.documentElement.lang, document.querySelector('.view-tool[data-setting=grid]').classList.contains('active'), document.querySelector('.view-tab.active').dataset.view]"), ['ko', false, 'probe']);
+  await page.evaluate("globalThis.kept = document.querySelector('srf-viewer-page'); document.querySelector('.view-tool[data-setting=grid]').click()");
   assert.deepEqual([await params('displays'), await page.evaluate("kept === document.querySelector('srf-viewer-page')")], [[], true]);
   assert.ok(!(await page.evaluate("localStorage.getItem('srf.view')")).includes('abc'));
   await go('/');

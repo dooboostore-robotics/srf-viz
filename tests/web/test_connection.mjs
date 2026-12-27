@@ -64,7 +64,7 @@ try {
   await evaluate("last().say(cut(0, 400, 2)); last().say(cut(600, whole.length, 2)); last().say(frame('words\\0pak#12ab34', 'anew')); last().say(cut(400, whole.length, 2)); 0");
   assert.deepEqual(await evaluate("[heard.splice(0), host.receivingText('words')]"), [[['anew', 'pak#12ab34']], '']);
   await evaluate("last().say({ type: 'incoming', items: [{ topic: 'words', origin: 'pak#12ab34', part: 0.5 }] }); 0");
-  assert.equal(await evaluate("host.receivingText('words', 'pak#12ab34').in.en"), 'from the robot: 50 %');
+  assert.equal(await evaluate("host.receivingText('words', 'pak#12ab34').in.en"), 'from the app: 50 %');
   await evaluate("last().say({ type: 'incoming', items: [] }); 0");
 
   // topics listened to only while somebody wants them

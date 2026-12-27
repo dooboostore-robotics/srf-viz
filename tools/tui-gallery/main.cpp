@@ -27,7 +27,7 @@ using namespace std::chrono_literals;
 namespace {
 class GalleryPage final : public tui::Page {
  public:
-  explicit GalleryPage(tui::App& app) : Page("부품"), view_(app) {}
+  explicit GalleryPage(tui::App& app) : Page("Parts"), view_(app) {}
   tui::Component* main_view() override { return &view_; }
   bool focus_main_on_enter() const override { return true; }
   void tick() override { view_.tick(); }
@@ -38,10 +38,10 @@ class GalleryPage final : public tui::Page {
 
 class GalleryPlugin final : public tui::Plugin {
  public:
-  tui::PluginInfo info() const override { return {"gallery", "부품"}; }
+  tui::PluginInfo info() const override { return {"gallery", "Parts"}; }
   void install(tui::App& app) override {
     app.navigator().route("gallery", [&app](const core::Params&) { return std::make_unique<GalleryPage>(app); });
-    app.window().main_menu().add<tui::GoMenu>("v", "부품", app.window(), [&app] { return app.navigator().make("gallery"); });
+    app.window().main_menu().add<tui::GoMenu>("v", "Parts", app.window(), [&app] { return app.navigator().make("gallery"); });
   }
 };
 
@@ -91,8 +91,8 @@ int dump(const tui::LaunchOptions& options, const std::filesystem::path& dir, do
     std::size_t bytes = 0;
   };
   // gallery_view.cpp 의 배치: 줄 0 · 7 · 29, 칸 40
-  std::vector<Part> areas = {{"큰 숫자 + 선 (Hz)", 0, 0, 40, 7}, {"큰 숫자 + 선 (지연)", 40, 0, 40, 7}, {"막대", 80, 0, 40, 7}, {"할 일", 120, 0, 40, 7}, {"토픽 목록", 0, 7, 40, 22}, {"TF 노선도", 40, 7, 40, 22},
-                             {"App · 돌이", 80, 7, 40, 22}, {"둘레", 120, 7, 40, 22}, {"열 띠", 0, 29, 40, 19}, {"색 카메라", 40, 29, 40, 19}, {"깊이", 80, 29, 40, 19}, {"지도 + costmap", 120, 29, 40, 19}};
+  std::vector<Part> areas = {{"big number + line (Hz)", 0, 0, 40, 7}, {"big number + line (delay)", 40, 0, 40, 7}, {"bars", 80, 0, 40, 7}, {"steps", 120, 0, 40, 7}, {"Topic list", 0, 7, 40, 22}, {"TF lines", 40, 7, 40, 22},
+                             {"app · spinners", 80, 7, 40, 22}, {"surroundings", 120, 7, 40, 22}, {"heat strips", 0, 29, 40, 19}, {"color camera", 40, 29, 40, 19}, {"depth", 80, 29, 40, 19}, {"map + costmap", 120, 29, 40, 19}};
   const auto start = std::chrono::steady_clock::now();
   const auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(); };
   while (elapsed() < seconds) {
@@ -113,7 +113,7 @@ int dump(const tui::LaunchOptions& options, const std::filesystem::path& dir, do
     }
     std::this_thread::sleep_for(100ms);
   }
-  for (const auto& page : pages) std::printf("%s: 바뀐 칸만 쓴 바이트 %.0f B/s\n", page.name, static_cast<double>(page.bytes) / kMeasure);
+  for (const auto& page : pages) std::printf("%s: bytes written for changed cells only %.0f B/s\n", page.name, static_cast<double>(page.bytes) / kMeasure);
   for (const auto& a : areas) std::printf("  %s: %.0f B/s\n", a.name, static_cast<double>(a.bytes) / kMeasure);
 
   const auto save = [&](const std::string& name, const ftxui::Screen& screen, tui::TerminalLook look = {}) {
@@ -127,7 +127,7 @@ int dump(const tui::LaunchOptions& options, const std::filesystem::path& dir, do
     for (const auto& [cols, rows] : {std::pair{80, 24}, std::pair{160, 48}}) {
       std::string score;
       save(std::string("map-") + name, draw(cols, rows, view.map(dots, cols, rows, false, &score)));
-      std::printf("지도 %s %dx%d: %s\n", name, cols, rows, score.c_str());
+      std::printf("map %s %dx%d: %s\n", name, cols, rows, score.c_str());
       save(std::string("cost-") + name, draw(cols, rows, view.map(dots, cols, rows, true)));
     }
   }

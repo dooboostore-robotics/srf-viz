@@ -950,14 +950,17 @@ void SceneView::paintEvent(QPaintEvent* event) {
     draw_costmap(painter, model_.local_costmap(), local_costmap_image_, local_costmap_cached_, "local costmap");
     draw_voxels(painter, model_.local_costmap_voxels(), local_voxels_);
   }
-  if (const auto map = map_in_fixed(); map && !underlays_.empty()) {
+  if (const auto map = map_in_fixed()) {
     QMatrix4x4 pose;
     pose.translate(static_cast<float>(map->translation.x), static_cast<float>(map->translation.y), static_cast<float>(map->translation.z));
     pose.rotate(QQuaternion(static_cast<float>(map->rotation.w), static_cast<float>(map->rotation.x), static_cast<float>(map->rotation.y), static_cast<float>(map->rotation.z)));
-    for (const auto& underlay : underlays_) {
-      painter.save();
-      underlay(painter, matrix_ * pose);
-      painter.restore();
+    for (const SceneView* view : {shown_.data(), static_cast<const SceneView*>(this)}) {
+      if (view == nullptr) continue;
+      for (const auto& underlay : view->underlays_) {
+        painter.save();
+        underlay(painter, matrix_ * pose);
+        painter.restore();
+      }
     }
   }
   if (enabled("plan")) {
@@ -986,16 +989,19 @@ void SceneView::paintEvent(QPaintEvent* event) {
   draw_odometry_arrows(painter);
   draw_waypoints(painter);
   draw_goal(painter);
-  if (const auto map = map_in_fixed(); map && !overlays_.empty()) {
+  if (const auto map = map_in_fixed()) {
     const auto at = [this, &map](double x, double y, double z) -> std::optional<QPointF> {
       const srf_engine::msgs::Vector3 p = srf_engine::math::apply(*map, srf_engine::msgs::Vector3{x, y, z});
       const Projected projected = project(QVector3D(static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z)));
       return projected.visible ? std::optional<QPointF>(projected.point) : std::nullopt;
     };
-    for (const auto& overlay : overlays_) {
-      painter.save();
-      overlay(painter, at);
-      painter.restore();
+    for (const SceneView* view : {shown_.data(), static_cast<const SceneView*>(this)}) {
+      if (view == nullptr) continue;
+      for (const auto& overlay : view->overlays_) {
+        painter.save();
+        overlay(painter, at);
+        painter.restore();
+      }
     }
   }
   draw_tool_preview(painter);

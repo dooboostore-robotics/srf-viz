@@ -1,5 +1,7 @@
 #include "srf_viz/qt/point_cloud_view.hpp"
 
+#include <QVector>
+#include <QHash>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QHBoxLayout>
@@ -41,6 +43,23 @@ QImage to_image(const core::PointCanvas& canvas, QRgb background) {
 }
 
 }  // namespace
+
+void draw_points(QPainter& painter, const std::function<std::optional<QPointF>(double, double, double)>& at, const core::ColorPoints& points) {
+  constexpr std::size_t kPainted = 30000;
+  const QRectF window = painter.window();
+  std::vector<std::pair<QPointF, std::uint32_t>> seen;
+  for (std::size_t i = 0; i < points.count(); ++i) {
+    if (!std::isfinite(points.xyz[i * 3 + 2])) continue;  // 깊이가 없는 픽셀
+    const auto p = at(points.xyz[i * 3], points.xyz[i * 3 + 1], points.xyz[i * 3 + 2]);
+    if (p && window.contains(*p)) seen.emplace_back(*p, points.rgb[i] & 0xf0f0f0u);
+  }
+  QHash<std::uint32_t, QVector<QPointF>> buckets;
+  for (std::size_t i = 0; i < seen.size(); i += seen.size() / kPainted + 1) buckets[seen[i].second].push_back(seen[i].first);
+  for (auto it = buckets.cbegin(); it != buckets.cend(); ++it) {
+    painter.setPen(QPen(QColor::fromRgb(it.key() | 0x080808u), 2));
+    painter.drawPoints(it.value().constData(), static_cast<int>(it.value().size()));
+  }
+}
 
 PointCloudView::PointCloudView(QWidget* parent) : QWidget(parent), still_(new QTimer(this)) {
   setMinimumSize(320, 240);

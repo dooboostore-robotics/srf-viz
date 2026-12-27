@@ -69,7 +69,7 @@ TEST(tui_main_menu_lists_items_and_status) {
   CHECK(f.drive.shows(" c 카운터"));  // 플러그인 항목 = 오른쪽 위 탭 (개요 메뉴에는 안 나온다)
   CHECK(!f.drive.shows("c) 카운터"));
   CHECK(f.drive.shows("Summary"));
-  CHECK(f.drive.shows("No robot: this app only"));
+  CHECK(f.drive.shows("No other app: this app only"));
   CHECK(f.drive.shows("local"));  // 연결 칸 (peer 없음)
   CHECK(f.drive.shows("? help"));
 }

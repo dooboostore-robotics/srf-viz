@@ -1151,6 +1151,16 @@ const host = {
     box3d: draw3dBox,
     primitive3d: draw3dPrimitive,  // urdfPrimitives 한 개를 base 변환 {x, y, yaw} 에
     mesh3d: draw3dMesh,  // urdfVisuals · urdfMeshItems 를 base 변환에 ({color: [r, g, b], alpha})
+    // 3D 화면의 표시 몇 개 (addOverlay 의 key) 를 자기 캔버스 · 카메라를 가진 탭에도: 켜고 끄기 · 모양은 3D 화면과 같다. frame = 그 카메라가 재는 자리 (평평하게 놓인 base_link …)
+    layers3d(ctx, keys, { camera, width, height }, frame) {
+      const at = frameTransform(frame);
+      if (!at) return;
+      const c = Math.cos(at.yaw), s = Math.sin(at.yaw);
+      const info = { width, height, camera: { ...camera, yaw: camera.yaw + at.yaw, tx: at.x + c * camera.tx - s * camera.ty, ty: at.y + s * camera.tx + c * camera.ty, tz: (at.z || 0) + (camera.tz || 0) } };
+      info.app = state.drawing?.origin ?? state.focus;
+      info.drawPoints = (points) => drawPoints(ctx, points, { ...info, pointScale });
+      for (const overlay of sortedOverlays('order3d')) if (keys.includes(overlay.key) && state.settings[overlay.key]) overlay.draw3d?.(ctx, info);
+    },
   },
   armPoints,
   urdfJointAxes,

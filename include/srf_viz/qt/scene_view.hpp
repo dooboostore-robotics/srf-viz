@@ -3,6 +3,7 @@
 #include <QElapsedTimer>
 #include <QImage>
 #include <QMatrix4x4>
+#include <QPointer>
 #include <QPointF>
 #include <QVector3D>
 #include <QWidget>
@@ -81,6 +82,8 @@ class SceneView : public QWidget {
   // 지도처럼 화면을 덮는 그림: 바닥 지도 바로 위 · 경로와 로봇 아래에 그린다. map_to_clip = 지도 좌표 → OpenGL 클립 좌표
   using Underlay = std::function<void(QPainter& painter, const QMatrix4x4& map_to_clip)>;
   void add_underlay(Underlay underlay);
+  // 다른 장면에 플러그인이 더한 그림 (3D 지도 · 카메라 점 …) 을 이 장면에도 그린다: 자기 탭에 SceneView 를 둔 플러그인이 host.scene() 을 준다
+  void show_drawings_of(const SceneView& scene) { shown_ = &scene; }
   // 바닥 한 점 찍기: 다음 왼쪽 클릭이 닿은 바닥의 map 좌표를 한 번 넘긴다. Esc · 새 pick 이면 취소 (nullopt)
   using Pick = std::function<void(std::optional<QPointF> map_point)>;
   void pick_point(Pick pick);
@@ -201,6 +204,7 @@ class SceneView : public QWidget {
   std::optional<QVector3D> tool_start_ground_;
   std::optional<QVector3D> tool_current_ground_;
   std::vector<Overlay> overlays_;
+  QPointer<const SceneView> shown_;
   std::vector<Underlay> underlays_;
   Pick pick_;
 };

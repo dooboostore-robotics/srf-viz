@@ -41,7 +41,7 @@ std::string number(double value, const char* format = "%.1f") {
 
 Element fixed(Element e, int width, int height) { return e | size(WIDTH, EQUAL, width) | size(HEIGHT, EQUAL, height); }
 
-Element missing(const std::string& what) { return text(" " + what + " 없음") | dim; }
+Element missing(const std::string& what) { return text(" " + what + ": none") | dim; }
 
 // 큰 숫자 + 흐르는 선. 모르면 "-"
 Element vital(double value, const std::vector<double>& past, int width, int height, Tone tone, const char* unit, const char* format = "%.1f") {
@@ -127,9 +127,9 @@ Element picture(const msgs::Image& image, int cols, int rows) {
 }  // namespace
 
 GalleryView::GalleryView(tui::App& app)
-    : app_(app), apps_(app.store(), app.bus()), model_(app.store()), steps_{{"App 에 붙기", core::TaskState::Running}, {"토픽 목록"}, {"첫 스캔"}, {"첫 TF"}, {"첫 지도"}} {
+    : app_(app), apps_(app.store(), app.bus()), model_(app.store()), steps_{{"Connect to the app", core::TaskState::Running}, {"Topic list"}, {"First scan"}, {"First TF"}, {"First map"}} {
   core::MapLayerSet{}.install(scene_, app.store(), app.frames());
-  scene_.add_layer<core::PathLayer>("plan", "경로", app.store().topic<msgs::Path>("plan"), app.frames(), core::palette::kPlan);
+  scene_.add_layer<core::PathLayer>("plan", "path", app.store().topic<msgs::Path>("plan"), app.frames(), core::palette::kPlan);
   scene_.set_crosshair(false);
   app.store().topic<msgs::OccupancyGrid>(kCostmap, srf_engine::QOS_LATCHED);
   app.store().topic<msgs::Image>(kColor, srf_engine::QOS_SENSOR_DATA);
@@ -172,7 +172,7 @@ Element GalleryView::map(bool dots, int cols, int rows, bool costmap, std::strin
     if (layer->visible() && layer->id() != "map" && layer->id() != "costmap") over.push_back(layer.get());
   }
   const core::Layer* const ground = scene_.layer("map");
-  if (!ground->bounds()) return missing("지도");
+  if (!ground->bounds()) return missing("map");
   core::Viewport view;
   view.resize(cols * 2.0, dots ? rows * 4.0 : rows * 2.0);
   view.fit(*ground->bounds());
@@ -182,7 +182,7 @@ Element GalleryView::map(bool dots, int cols, int rows, bool costmap, std::strin
       const auto message = app_.store().topic<msgs::OccupancyGrid>("map", srf_engine::QOS_LATCHED).latest();
       const auto s = tui::map_score(core::MapGrid(*message), view, painter.element(), cols, rows, dot_height);
       char line[300];
-      std::snprintf(line, sizeof(line), "벽 칸 %d 중 사라짐 %d · 빈 칸 %d 중 끊김 %d · 모르는 칸 %d 중 빈 곳으로 보임 %d · 벽 두께 ×%.2f · 색 점 %.3f × %.3f m", s.walls, s.lost, s.rooms, s.cut_off, s.unknown, s.hidden, s.ink, view.scale(),
+      std::snprintf(line, sizeof(line), "wall cells %d, lost %d · free cells %d, cut off %d · unknown cells %d, shown as free %d · wall thickness ×%.2f · color dot %.3f × %.3f m", s.walls, s.lost, s.rooms, s.cut_off, s.unknown, s.hidden, s.ink, view.scale(),
                     view.scale() * dot_height);
       *score = line;
     }
@@ -217,12 +217,12 @@ Element GalleryView::render(const tui::RenderContext& context) {
   int done = 0;
   for (const auto& s : steps_) done += s.state == core::TaskState::Done;
   Element first = hbox({
-      boxed(quarter, top, {.title = "스캔"}, vital(hz("scan"), model_.trail("scan"), quarter, top, Tone::Good, "Hz")),
-      boxed(quarter, top, {.title = "지연 " + (link != nullptr ? link->app : std::string())},
+      boxed(quarter, top, {.title = "scan"}, vital(hz("scan"), model_.trail("scan"), quarter, top, Tone::Good, "Hz")),
+      boxed(quarter, top, {.title = "delay " + (link != nullptr ? link->app : std::string())},
             vital(link != nullptr ? link->rtt_ms : std::nan(""), link != nullptr ? link->rtt_history : std::vector<double>{}, quarter, top, Tone::Info, "ms", "%.2f")),
-      boxed(quarter, top, {.title = "오간 양", .note = link != nullptr ? number(link->rate_history.empty() ? 0.0 : link->rate_history.back() / 1e6, "%.2f MB/s") : ""},
+      boxed(quarter, top, {.title = "traffic", .note = link != nullptr ? number(link->rate_history.empty() ? 0.0 : link->rate_history.back() / 1e6, "%.2f MB/s") : ""},
             tui::column_chart(link != nullptr ? link->rate_history : std::vector<double>{}, quarter - 2, top - 2, Tone::Info)),
-      boxed(width - quarter * 3, top, {.title = "시작 차례", .note = std::to_string(done) + "/" + std::to_string(steps_.size()), .progress = static_cast<double>(done) / static_cast<double>(steps_.size())},
+      boxed(width - quarter * 3, top, {.title = "start-up", .note = std::to_string(done) + "/" + std::to_string(steps_.size()), .progress = static_cast<double>(done) / static_cast<double>(steps_.size())},
             tui::task_list(steps_, width - quarter * 3 - 2)),
   });
 
@@ -249,14 +249,14 @@ Element GalleryView::render(const tui::RenderContext& context) {
   }
   const int apps_height = std::min(middle / 2, 8);
   Element second = hbox({
-      boxed(quarter, middle, {.title = "토픽", .focused = context.focused}, tui::filter_list(topics_, quarter - 2, middle - 2, context.focused, "치면 걸러집니다", "맞는 것이 없습니다")),
-      boxed(quarter, middle, {.title = "좌표계", .note = std::to_string(frames.size())}, frames.empty() ? missing("TF") : tui::route_map(frames, quarter - 2, middle - 2)),
-      vbox({boxed(quarter, apps_height, {.title = "App 연결", .note = std::to_string(cards.size())}, links.empty() ? missing("App") : tui::route_map(links, quarter - 2, apps_height - 2)),
-            boxed(quarter, middle - apps_height, {.title = "기다리는 모양"},
-                  vbox({hbox({text(tui::spinner(tui::Busy::Connecting)) | color(Color::Cyan), text("  붙는 중")}), hbox({text(tui::spinner(tui::Busy::Searching)) | color(Color::Cyan), text("  찾는 중")}),
-                        hbox({text(tui::spinner(tui::Busy::Saving)) | color(Color::Cyan), text("  저장 중")}), hbox({text(tui::spinner(tui::Busy::Waiting)) | color(Color::Cyan), text("  답 기다림")})}))}),
-      boxed(width - quarter * 3, middle, {.title = "둘레", .note = points.empty() ? "-" : std::to_string(points.size()) + "점 · 고리 1 m"},
-            points.empty() ? missing("스캔") : tui::radar(points, width - quarter * 3 - 2, middle - 2, 4.0)),
+      boxed(quarter, middle, {.title = "topics", .focused = context.focused}, tui::filter_list(topics_, quarter - 2, middle - 2, context.focused, "type to filter", "nothing matches")),
+      boxed(quarter, middle, {.title = "frames", .note = std::to_string(frames.size())}, frames.empty() ? missing("TF") : tui::route_map(frames, quarter - 2, middle - 2)),
+      vbox({boxed(quarter, apps_height, {.title = "apps", .note = std::to_string(cards.size())}, links.empty() ? missing("App") : tui::route_map(links, quarter - 2, apps_height - 2)),
+            boxed(quarter, middle - apps_height, {.title = "waiting"},
+                  vbox({hbox({text(tui::spinner(tui::Busy::Connecting)) | color(Color::Cyan), text("  connecting")}), hbox({text(tui::spinner(tui::Busy::Searching)) | color(Color::Cyan), text("  searching")}),
+                        hbox({text(tui::spinner(tui::Busy::Saving)) | color(Color::Cyan), text("  saving")}), hbox({text(tui::spinner(tui::Busy::Waiting)) | color(Color::Cyan), text("  waiting for the answer")})}))}),
+      boxed(width - quarter * 3, middle, {.title = "surroundings", .note = points.empty() ? "-" : std::to_string(points.size()) + "points · rings 1 m"},
+            points.empty() ? missing("scan") : tui::radar(points, width - quarter * 3 - 2, middle - 2, 4.0)),
   });
 
   // ── 셋째 줄: 색
@@ -266,22 +266,22 @@ Element GalleryView::render(const tui::RenderContext& context) {
     const auto& past = model_.trail(topic);
     const double now = hz(topic), most = past.empty() ? 0.0 : *std::max_element(past.begin(), past.end());
     const std::string value = std::isfinite(now) ? number(now) : "-";
-    const std::string state = !std::isfinite(now) ? "모름" : now > 0.0 ? "옴" : "끊김";
+    const std::string state = !std::isfinite(now) ? "unknown" : now > 0.0 ? "arriving" : "stopped";
     Element label = text(state) | (glow_.fresh(topic, state) ? inverted : nothing) | color(now > 0.0 ? Color::Green : Color::Red);
     strips.push_back(hbox({text(topic) | size(WIDTH, EQUAL, 13), tui::heat_strip(past, std::max(1, quarter - 27), most), text(value) | align_right | size(WIDTH, EQUAL, 7), text(" "), label}));
   }
   const auto shot = [&](const char* topic) {
     const auto image = store.topic<msgs::Image>(topic, srf_engine::QOS_SENSOR_DATA).latest();
     Element drawn = image ? picture(image->encoding == "jpeg" ? rgb_of_jpeg(*image) : *image, quarter - 2, bottom - 2) : nullptr;
-    return drawn ? drawn | hcenter : missing(image ? image->encoding : "그림");
+    return drawn ? drawn | hcenter : missing(image ? image->encoding : "picture");
   };
   std::string score;
   Element small = map(true, width - quarter * 3 - 2, bottom - 2, true);
   Element third = hbox({
-      boxed(quarter, bottom, {.title = "빈도 1분", .note = "Hz"}, vbox(std::move(strips))),
-      boxed(quarter, bottom, {.title = "색 카메라"}, shot(kColor)),
-      boxed(quarter, bottom, {.title = "깊이", .note = "밝음 0 → 어두움 4 m"}, shot(kDepth)),
-      boxed(width - quarter * 3, bottom, {.title = "지도 + costmap"}, small),
+      boxed(quarter, bottom, {.title = "rate, 1 min", .note = "Hz"}, vbox(std::move(strips))),
+      boxed(quarter, bottom, {.title = "color camera"}, shot(kColor)),
+      boxed(quarter, bottom, {.title = "depth", .note = "bright 0 → dark 4 m"}, shot(kDepth)),
+      boxed(width - quarter * 3, bottom, {.title = "map + costmap"}, small),
   });
   return vbox({first, second, third});
 }

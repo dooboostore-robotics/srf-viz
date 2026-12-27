@@ -275,7 +275,7 @@ TEST(apps_last_seen_and_overview_rows) {
   MainMenuModel model(context, apps);
   CHECK(model.take_changed());  // 처음은 늘 만든다
   auto rows = model.entries();
-  CHECK(rows.size() == 1 && !rows[0].action && rows[0].label().find("No robot") == 0);
+  CHECK(rows.size() == 1 && !rows[0].action && rows[0].label().find("No other app") == 0);
   CHECK(!apps.last_seen_sec("pak"));
   apps.seen("pak");
   dispatcher.drain();

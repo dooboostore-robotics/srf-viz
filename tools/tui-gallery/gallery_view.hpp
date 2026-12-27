@@ -23,7 +23,7 @@ class GalleryView final : public tui::Component {
 
   void tick();
   [[nodiscard]] bool focusable() const override { return true; }
-  [[nodiscard]] std::string hints() const override { return "글자 = 토픽 거르기 · ↑↓ 고르기 · Ctrl+U 지우기"; }
+  [[nodiscard]] std::string hints() const override { return "letters = filter topics · ↑↓ choose · Ctrl+U clear"; }
   bool on_key(const core::Key& key) override { return topics_.on_key(key); }
   [[nodiscard]] ftxui::Element render(const tui::RenderContext& context) override;
 
