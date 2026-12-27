@@ -1,14 +1,20 @@
 #include "srf_viz/core/models/apps/app_card.hpp"
+#include "srf_engine/net/net_peer.hpp"
 #include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {
 
 std::string relay_text(const srf_engine::Json& intro) {
-  if (!intro["relay"].as_bool(true)) return tr("srf-viz.common.no_relay");
-  std::string out;
-  if (intro["relay_filter"].is_array())
-    for (const auto& app : intro["relay_filter"].as_array()) out += (out.empty() ? "" : ", ") + app.as_string();
-  return i18n::text("srf-viz.common.relays", out.empty() ? tr("srf-viz.common.all") : out.c_str());
+  if (!intro["relay"]["enabled"].as_bool(true)) return tr("srf-viz.common.no_relay");
+  const std::string filter = srf_engine::net::relay_filter_text(intro["relay"]);
+  return i18n::text("srf-viz.common.relays", filter.empty() ? tr("srf-viz.common.all") : filter.c_str());
+}
+
+std::vector<std::string> servers_text(const srf_engine::Json& intro) {
+  std::vector<std::string> out;
+  for (const auto& server : intro["servers"].as_array())
+    if (server["connect"].as_bool()) out.push_back(srf_engine::net::server_text(server));
+  return out;
 }
 
 std::optional<AppCard> AppCard::parse(std::string_view text) {
@@ -23,9 +29,7 @@ std::optional<AppCard> AppCard::parse(std::string_view text) {
   card.authenticated = j["authenticated"].as_bool();
   card.receives = j["receives"].as_int(1) > 0;
   card.relay = relay_text(j);
-  if (j["servers"].is_array()) {
-    for (const auto& s : j["servers"].as_array()) card.servers.push_back(s.as_string());
-  }
+  card.servers = servers_text(j);
   if (j["links"].is_array()) {
     for (const auto& l : j["links"].as_array()) {
       AppLink link;

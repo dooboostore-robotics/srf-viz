@@ -11,8 +11,10 @@
 
 namespace srf_viz::core {
 
-// 그 App 이 붙은 App 들 사이를 잇는가: "중계 모두" · "중계 viz" (relay_filter) · "중계 안 함"
+// 그 App 이 붙은 App 들 사이를 잇는가: "중계 모두" · "중계 viz" (relay.filter) · "중계 안 함"
 [[nodiscard]] std::string relay_text(const srf_engine::Json& intro);
+// 그 App 이 붙어 가는 서버들 (net::server_text): 예비로 옮겼으면 어디로인지도
+[[nodiscard]] std::vector<std::string> servers_text(const srf_engine::Json& intro);
 
 // 한 연결 (그 App 에서 본 것). dir "out" = 이 App 이 붙었다, "in" = 상대가 붙었다
 struct AppLink {

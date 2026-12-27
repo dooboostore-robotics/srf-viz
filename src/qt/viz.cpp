@@ -41,7 +41,7 @@ srf_engine::net::PeerNetworkOptions peer_network_options(const VizOptions& optio
   network.trust_known_apps = true;  // 보기만 하는 App: 이 viz 에 목록 (clients) 이 있어도, 공개키를 아는 로봇의 지도 · 스캔을 받는다
   network.name = "srf_viz";
   network.secret_key = options.secret_key;
-  network.relay = options.peer_port != 0;  // 다른 앱이 이 Viz 를 거쳐 붙을 때만 중계 — 아니면 로봇끼리 토픽을 넘기는 허브가 된다
+  network.relay.enabled = options.peer_port != 0;  // 다른 앱이 이 Viz 를 거쳐 붙을 때만 중계 — 아니면 로봇끼리 토픽을 넘기는 허브가 된다
   if (!options.server.empty()) {
     const ServerAddress address = parse_server(options.server);
     network.add_server(address.host, address.port, options.server_key);

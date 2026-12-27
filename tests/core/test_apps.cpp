@@ -27,7 +27,7 @@ constexpr const char* kPa23 = "bbbbbbbbbbbbbbbb";
 
 std::string report(const std::string& app, const std::string& id, const std::string& peer_app, const std::string& peer_id,
                    const std::string& dir, double rtt, long long dropped) {
-  return "{\"app\":\"" + app + "\",\"id\":\"" + id + "\",\"protocol\":3,\"listen\":7400,\"authenticated\":true,\"servers\":[\"10.0.0.2:7400\"]," +
+  return "{\"app\":\"" + app + "\",\"id\":\"" + id + "\",\"protocol\":3,\"listen\":7400,\"authenticated\":true,\"servers\":[{\"name\":\"leader1\",\"address\":\"10.0.0.2:7400\",\"connect\":true,\"attached\":true}]," +
          "\"links\":[{\"app\":\"" + peer_app + "\",\"id\":\"" + peer_id + "\",\"endpoint\":\"10.0.0.3:7400\",\"dir\":\"" + dir +
          "\",\"rtt_ms\":" + std::to_string(rtt) + ",\"tx_rate\":1024,\"rx_rate\":2048,\"tx_bytes\":1,\"rx_bytes\":2,\"queued\":1," +
          "\"queued_bytes\":512,\"dropped\":" + std::to_string(dropped) + "}]}";
@@ -51,7 +51,7 @@ TEST(apps_card_parse_and_history) {
   CHECK(!AppCard::parse("not json"));
   CHECK(!AppCard::parse("{\"app\":\"x\"}"));  // id 없음
   auto card = AppCard::parse(report("pak", kPak, "pa23", kPa23, "out", 12.0, 0));
-  CHECK(card && card->label() == "pak#aaaaaa" && card->listen == 7400 && card->authenticated && card->servers.size() == 1);
+  CHECK(card && card->label() == "pak#aaaaaa" && card->listen == 7400 && card->authenticated && card->servers.size() == 1 && card->servers[0].find("10.0.0.2:7400") != std::string::npos);
   CHECK(card->links.size() == 1 && card->links[0].rtt_ms == 12.0 && card->links[0].queued == 1);
 
   LinkHistory history;

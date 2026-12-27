@@ -678,6 +678,12 @@ srf-diagnostics { display: grid; gap: 6px; }  /* like .panel .body, in which its
   #right-resizer { top: var(--stage-height); }
   #left-resizer { top: calc(var(--stage-height) + var(--right-height)); }
 }
+/* 좁은 화면에서 좌 · 우 메뉴를 모두 접으면 가운데가 화면을 다 쓴다 */
+@media (max-width: 980px) {
+  body.hide-left.hide-right { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+  body.hide-left.hide-right main { flex: 1; min-height: 0; }
+  body.hide-left.hide-right #stage { flex: 1; height: auto; min-height: 0; }
+}
 
 /* 왼쪽 Robots: 로봇마다 보이기 · 표시 켜고 끄기 · 토픽 Hz (멀티 로봇) */
 .app-panel { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 6px; }

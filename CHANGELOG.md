@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Web: on a narrow screen (a phone) the middle fills the whole page when both side menus are folded (`?left=0&right=0`).
+- Apps panel: the names of the servers an App is attached to, its fallbacks, and where it is now when one took over; the relay filter with servers. `network.relay` of the `--config` file goes before what `--peer-port` turns on.
 - `[` and `]` fold the left and right side in the web and Qt viewers, as in the terminal viewer. `Ctrl+[` and `Ctrl+]` still work in Qt.
 - The three viewers speak English and Korean. Qt and terminal: `--lang en|ko`, else the system language. Web: `?lang=`, else the browser's language, with an `EN`/`KO` select box at the top right. The page changes it at once, without loading again: `t('key')` and `say(node, text)` from `/i18n.js` put every language on the page and CSS shows one, a plugin hears of it with `host.app.observeMessage('viz:lang-changed')`; `tr` is only for a canvas and `confirm()`. Plugins: `t` from `/i18n.js`, `QObject::tr` in Qt, `srf_viz::i18n::tr` elsewhere, keys in the source and the texts in the repository's `artifacts/lang/`, one file per language ([how](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/translations.md)).
 

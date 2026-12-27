@@ -75,7 +75,7 @@ std::vector<AppCard> AppsView::snapshot(Clock::time_point now) {
     card.listen = static_cast<int>((*json)["listen"].as_int());
     card.authenticated = (*json)["authenticated"].as_bool();
     card.relay = core::relay_text(*json);
-    card.servers = strings((*json)["servers"]);
+    card.servers = core::servers_text(*json);
     card.clock = core::AppClock::find(node_.context(), clocks, card.id);
     card.age_sec = age;
     card.stale = age > kStaleSec;

@@ -67,7 +67,7 @@ int dump(const tui::LaunchOptions& options, const std::filesystem::path& dir, do
   ftxui::Terminal::SetColorSupport(ftxui::Terminal::Color::TrueColor);
   srf_engine::net::PeerNetworkOptions network;
   network.name = "tui_gallery";
-  network.relay = false;
+  network.relay.enabled = false;
   for (const auto& server : options.servers) network.servers.emplace_back(server, "");
   srf_engine::App engine(nullptr, network);
   tui::App app(engine.context(), {.title = "srf viz"});

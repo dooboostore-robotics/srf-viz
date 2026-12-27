@@ -33,13 +33,13 @@ int main(int argc, char** argv) {
     network.add_server(options.robot_host, options.robot_port, options.server_key);
   }
   network.secret_key = options.secret_key;
+  network.relay.enabled = options.peer_port != 0;  // 다른 앱이 이 viz 를 거쳐 붙을 때만 중계 (--config 의 network.relay 가 있으면 그것)
   try {
     (options.config.empty() ? srf_engine::AppConfig() : srf_engine::AppConfig::load(options.config)).add_tool_network(network, options.peer_port != 0, options.security);  // security · key_file · clients · servers · apps
   } catch (const std::exception& exception) {
     std::fprintf(stderr, "[viz-web] %s\n", srf_viz::i18n::local_message(exception).c_str());
     return 1;
   }
-  network.relay = options.peer_port != 0;  // 다른 앱이 이 viz 를 거쳐 붙을 때만 중계
   if (options.peer_port != 0) {  // 다른 srf 앱이 이 게이트웨이를 거쳐 로봇에 붙는다 (--config 의 network.clients 에 적은 것만, security: false 면 누구나)
     network.host = "0.0.0.0";
     network.port = options.peer_port;

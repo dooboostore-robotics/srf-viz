@@ -54,13 +54,17 @@ interface AppId { app: string; id: string }
 interface AppInfo extends AppId {
   protocol: number;
   listen?: number;
-  servers?: string[];
+  servers?: { name: string; address: string; connect: boolean; at?: string; fallback?: { servers: string[] } }[];
   authenticated?: boolean;
-  relay?: boolean;
-  relay_filter?: string[];
+  relay?: { enabled: boolean; filter: { apps: string[]; servers: string[] | true } };
   links?: Link[];
   clocks?: { id: string; text: string; off?: boolean }[];
 }
+// 붙어 가는 서버들 · 중계의 거르기를 글로 (srf-engine 의 net::server_text · relay_filter_text 와 같은 꼴)
+const serversOf = (info: AppInfo) => (info.servers ?? []).filter((server) => server.connect).map((server) =>
+  (server.name === server.address ? server.address : `${server.name} ${server.address}`) + (server.at && server.at !== server.address ? ` → ${server.at}` : '') +
+  (server.fallback ? ` (${server.fallback.servers.join(', ')})` : '')).join(', ');
+const filterOf = ({ filter }: NonNullable<AppInfo['relay']>) => [...filter.apps, ...(filter.servers === true ? ['servers'] : filter.servers.map((name) => `server ${name}`))].join(', ');
 // srf/apps/<id> 의 답
 interface AppDetail extends AppInfo { publishes?: string[]; subscribes?: string[]; services?: string[] }
 interface Discovered { port?: number; self?: string; self_id?: string; apps?: { name: string; host: string; port: number; auth?: boolean }[] }
@@ -260,10 +264,10 @@ export function init(host: AppsHost) {
       if (target) head.append(element('span', 'target', reference ? t('srf-viz.apps.reference_target') : t('srf-viz.common.target')));
       const meta = element('div', 'meta', t((tr) => [
         info.listen ? tr('srf-viz.apps.listens_on', info.listen) : tr('srf-viz.common.does_not_listen'),
-        info.servers?.length ? tr('srf-viz.common.connects_to', info.servers.join(', ')) : '',
+        serversOf(info) ? tr('srf-viz.common.connects_to', serversOf(info)) : '',
         info.authenticated ? tr('srf-viz.common.checks_keys') : tr('srf-viz.common.open_to_anyone'),
         `v${info.protocol}`,
-        info.relay === false ? tr('srf-viz.common.no_relay') : tr('srf-viz.common.relays', info.relay_filter?.length ? info.relay_filter.join(', ') : tr('srf-viz.common.all')),
+        info.relay?.enabled ? tr('srf-viz.common.relays', filterOf(info.relay) || tr('srf-viz.common.all')) : tr('srf-viz.common.no_relay'),
       ].filter(Boolean).join(' · ')));
       const heard = element('div', live ? 'heard' : 'heard apps-bad',
         t('srf-viz.common.last_heard', t((tr) => `${age < 1000 ? tr('srf-viz.common.just_now') : tr('srf-viz.common.s_ago_2', (age / 1000).toFixed(age < 10000 ? 1 : 0))} (${new Date(at).toLocaleTimeString(language)})`)));
@@ -335,7 +339,7 @@ export function init(host: AppsHost) {
       return;
     }
     const others = [...details.entries()].filter(([id]) => id !== selected).map(([, json]) => json);
-    detail.append(element('div', 'apps-summary', t((tr) => [short(info), tr('srf-viz.apps.protocol', info.protocol), info.authenticated ? tr('srf-viz.apps.only_listed_apps') : tr('srf-viz.common.open_to_anyone'), ...(info.servers?.length ? [tr('srf-viz.common.connects_to', info.servers.join(', '))] : [])].join(' · '))));
+    detail.append(element('div', 'apps-summary', t((tr) => [short(info), tr('srf-viz.apps.protocol', info.protocol), info.authenticated ? tr('srf-viz.apps.only_listed_apps') : tr('srf-viz.common.open_to_anyone'), ...(serversOf(info) ? [tr('srf-viz.common.connects_to', serversOf(info))] : [])].join(' · '))));
     const section = (title: SrfViz.Said, items: string[], mark: (name: string) => string[]) => {
       detail.append(element('h3', '', t((tr) => `${tr(title)} (${items.length})`)));
       for (const name of items) {
