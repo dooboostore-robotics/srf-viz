@@ -26,6 +26,7 @@ class DialogModel {
 
   virtual Outcome on_key(const Key& key) = 0;
   virtual void on_tick() {}
+  [[nodiscard]] virtual bool takes_text() const { return false; }  // "!" 도 글자다. 아니면 창이 떠 있어도 ! 는 E-STOP
   [[nodiscard]] virtual std::string footer() const { return {}; }
   [[nodiscard]] virtual int preferred_width() const { return 56; }  // 글자 수
   [[nodiscard]] virtual Tone frame_tone() const { return Tone::Accent; }

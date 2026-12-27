@@ -170,7 +170,8 @@ struct WebRpc::Impl {
   std::mutex queue_mutex;
   std::condition_variable queue_cv;
   std::deque<Task> queue, slow_queue;  // 오래 걸리는 것은 따로: 그동안 다른 명령이 기다리지 않게
-  std::thread worker, slow_worker;
+  std::deque<Task> e_stop_queue;       // "e_stop/…" 은 아무것도 기다리지 않는다
+  std::thread worker, slow_worker, e_stop_worker;
   std::atomic<bool> stopping{false};
   bool started = false;
 
@@ -182,6 +183,7 @@ struct WebRpc::Impl {
     stopping.store(false);
     worker = std::thread([this] { loop(queue); });
     slow_worker = std::thread([this] { loop(slow_queue); });
+    e_stop_worker = std::thread([this] { loop(e_stop_queue); });
   }
 
   void shutdown() {
@@ -190,7 +192,7 @@ struct WebRpc::Impl {
       stopping.store(true);
     }
     queue_cv.notify_all();
-    for (auto* thread : {&worker, &slow_worker})
+    for (auto* thread : {&worker, &slow_worker, &e_stop_worker})
       if (thread->joinable()) thread->join();
   }
 
@@ -326,11 +328,11 @@ void WebRpc::handle(const std::string& text, Reply reply, Send send) {
       std::lock_guard<std::mutex> methods(impl_->methods_mutex);
       slow = impl_->slow_methods.count(task.method) != 0;
     }
-    auto& queue = slow ? impl_->slow_queue : impl_->queue;
+    auto& queue = task.method.starts_with("e_stop/") ? impl_->e_stop_queue : slow ? impl_->slow_queue : impl_->queue;
     if (queue.size() >= 256) queue.pop_front();
     queue.push_back(std::move(task));
   }
-  impl_->queue_cv.notify_all();  // 줄이 둘이다
+  impl_->queue_cv.notify_all();  // 줄이 셋이다
 }
 
 void register_default_web_rpc(WebRpc& rpc, srf_engine::Context& context) {

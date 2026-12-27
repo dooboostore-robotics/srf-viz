@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "srf_engine/context.hpp"
+#include "srf_viz/core/models/e_stop/e_stop_model.hpp"
 #include "srf_viz/qt/app_overlays.hpp"
 #include "srf_viz/qt/scene_view.hpp"
 #include "srf_viz/qt/viz_model.hpp"
@@ -19,7 +20,9 @@ class QCheckBox;
 class QAction;
 class QComboBox;
 class QDockWidget;
+class QFrame;
 class QLabel;
+class QPushButton;
 class QTableWidget;
 class QTabWidget;
 class QTimer;
@@ -89,6 +92,7 @@ class VizWindow : public QMainWindow, public VizHost {
   std::vector<QPointer<QLabel>> route_lines_;  // 패널 머리 줄 "→ ★ … +1" (웹 .panel-route)
   QToolButton* target_button_ = nullptr;      // 머리 줄 오른쪽 끝 대상 고르기 (◨ 왼쪽)
   QAction* follow_action_ = nullptr;          // 3D 도구 줄 follow (F)
+  core::EStopModel e_stop_;                   // 대상 고르기 창의 단추 (웹 srf-e-stop)
   void open_targets();
   void refresh_targets();  // 1 초마다 · 고름이 바뀔 때: 버튼 글 · 패널 줄 · QSettings
   std::unique_ptr<AppOverlays> app_overlays_;

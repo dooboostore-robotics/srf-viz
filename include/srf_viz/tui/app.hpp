@@ -1,7 +1,9 @@
 #pragma once
 // 조립 루트 (Composition Root · Facade): Store · Bus · Robots · Frames · 지도 · Navigator · Window · Ui · 플러그인을 만들고 잇는다.
 // 플러그인에 주는 유일한 입구. 멤버 순서가 곧 수명 순서다 (뒤에 것이 먼저 사라진다).
+#include <cstdint>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -10,6 +12,7 @@
 #include "srf_viz/core/queue_dispatcher.hpp"
 #include "srf_viz/core/frames.hpp"
 #include "srf_viz/core/map/map_scene.hpp"
+#include "srf_viz/core/models/e_stop/e_stop_model.hpp"
 #include "srf_viz/core/robots.hpp"
 #include "srf_viz/core/store.hpp"
 #include "srf_viz/tui/plugin.hpp"
@@ -47,9 +50,9 @@ class App {
 
   // 화면 스레드에서 자주 (0.1 s): peer 목록 · 쌓인 알림 · 화면 tick
   void tick();
-  // 대상 고르기 창 (머리 줄 대상 칸 Enter · t 키 · 텔레옵의 t). 지금은 여러 개 고르기 창 (Space 대상 · Enter 확인) —
+  // 대상 고르기 창 (t 키 · 텔레옵의 t): Space 대상 · Enter 확인 · 줄마다 E-STOP 과 풀기.
   //   ★ 기준은 Apps (Enter → ★ 기준으로) · 왼쪽 개요 Enter 로 바꾼다
-  //   shortcut: 웹 · Qt 의 줄마다 ★ · rtt · 마지막 수신 · 열린 동안 갱신은 아직 없다 — core TargetsDialogModel 로 올릴 것
+  //   shortcut: 웹 · Qt 의 줄마다 ★ · rtt · 마지막 수신은 아직 없다 — core TargetsDialogModel 에 더할 것
   void open_targets();
   // 언어 고르기 창 (L 키). 이 실행에만: 다음에는 --lang 이나 시스템의 언어로 뜬다
   void open_languages();
@@ -61,6 +64,9 @@ class App {
   core::Store store_;
   core::Frames frames_;
   core::Bus bus_;
+  core::EStopModel e_stop_;
+  DialogId targets_ = 0;           // 대상 고르기 창 (닫혔으면 find 가 없다고 한다)
+  std::set<std::uint64_t> resets_;  // 풀라고 했고 아직 풀리지 않은 로봇
   core::MapScene map_;
   Navigator navigator_;
   Window window_;

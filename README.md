@@ -235,6 +235,24 @@ Every feature is a plugin: `map`, `topics`, `log`, `diagnostics`, `apps`; librar
 
 *Attached to the multi-control-ws simulator.*
 
+### E-STOP (Qt · terminal · web)
+
+The buttons are in the window that chooses the apps, at the top right. A press stops the whole robot: wheels stop, the arm holds, everything the robot was doing is canceled, and it takes no command until a person resets it. It works for robots that serve `hardware/e_stop_trigger` ([opencr-srf `EStopNode`](https://github.com/dooboostore-robotics/opencr-srf#e-stop)); the line of any other app says **No E-STOP**.
+
+| | Web · Qt | Terminal |
+|---|---|---|
+| Open the window | the **Targets** button | `t` |
+| Every connected robot, chosen or not | **E-STOP all** under the list, or `!` | `!`, also without the window |
+| One robot | **E-STOP** at the end of its line, or `e` | `e` |
+| Reset, robot by robot | **Reset** in its line, or `r` | `r` |
+
+Which robots are chosen as targets does not matter, and a press does not change it. A press on one robot is for that app, by its id. If its app starts again within 10 s of the press, the new one is stopped too; "E-STOP all" also stops every robot that starts within 10 s. Qt and the terminal have one line per name: with two robots of one name, the button in that line stops both.
+
+- The state shown is the one the robot reports, never a guess from the click. A robot that went silent is **unknown**, with its last state; one that did not answer the press says to switch it off at its power switch. The button is software and needs the network.
+- The state is only in that window. `!` in the terminal opens it, so you see what the robots answered.
+- A robot that has an E-STOP but is not connected to this viewer is **unknown**, and one that just attached is **not known yet**; its button is grey. An App without an E-STOP says so.
+- "팔 멈추기" (stop arm) and "주행 멈추기" (stop driving) in the panels stop only that motion and lock nothing.
+
 ### Diagnostics panel (Qt · terminal · web)
 
 ![Web viewer diagnostics panel: overall state and every node](docs/images/web-diagnostics.jpg)

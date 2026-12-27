@@ -4,7 +4,9 @@
 #include <cctype>
 #include <cstdio>
 
+#include "srf_viz/tui/bars/state/text_state.hpp"
 #include "srf_viz/tui/bars/state/top_state_bar.hpp"
+#include "srf_viz/tui/dialog/targets_dialog.hpp"
 #include "srf_viz/tui/menus/go_menu.hpp"
 #include "srf_viz/tui/pages/main_menu.hpp"
 #include "srf_viz/tui/views/map_view.hpp"
@@ -25,6 +27,7 @@ App::App(srf_engine::Context& context, AppOptions options)
       store_(context, dispatcher_, apps_),
       frames_(store_, apps_),
       bus_(context, dispatcher_, apps_),
+      e_stop_(context),
       window_(navigator_, options.title, std::make_unique<MainMenu>(context, apps_, [this] { return window_.state_bar().lines(); }),
               std::make_unique<TopStateBar>(context, store_, apps_, [this] { open_targets(); }), std::make_unique<MapView>(map_)),
       ui_(window_) {
@@ -40,6 +43,11 @@ App::App(srf_engine::Context& context, AppOptions options)
   window_.set_global_key([this](const core::Key& key) {
     if (key == "t") {
       open_targets();
+      return true;
+    }
+    if (key == "!") {
+      e_stop_.press_all();
+      if (window_.find(targets_) == nullptr) open_targets();  // 로봇의 답은 그 창의 줄에 있다
       return true;
     }
     if (key == "L") {
@@ -72,25 +80,11 @@ std::vector<PluginInfo> App::plugins() const {
 }
 
 void App::open_targets() {
-  const auto rows = apps_.rows();
-  if (rows.empty()) {
+  if (apps_.rows().empty()) {
     ui_.toast(tr("srf-viz.app.no_app_connected"), core::Tone::Info);
     return;
   }
-  std::vector<std::string> options;
-  std::vector<bool> checked;
-  for (const auto& row : rows) {
-    options.push_back(std::string(row.reference ? "★ " : "  ") + (row.live ? "● " : "○ ") + row.label);
-    checked.push_back(row.targeted);
-  }
-  ui_.choose_many(tr("srf-viz.app.targets_receive_the_commands_reference"), std::move(options), std::move(checked),
-                  [this, rows](std::optional<std::vector<std::size_t>> picked) {
-                    if (!picked || picked->empty()) return;  // 대상은 1 개 이상
-                    for (std::size_t i : *picked) apps_.set_targeted(rows[i].name, true);
-                    for (std::size_t i = 0; i < rows.size(); ++i) {
-                      if (std::find(picked->begin(), picked->end(), i) == picked->end()) apps_.set_targeted(rows[i].name, false);
-                    }
-                  });
+  targets_ = window_.open(std::make_unique<TargetsDialog>(apps_, e_stop_, [this](std::uint64_t id) { resets_.insert(id); }));  // the robot may refuse: tick() tells when it is off
 }
 
 void App::open_languages() {
@@ -107,6 +101,10 @@ void App::tick() {
   apps_.refresh();
   dispatcher_.drain();
   window_.tick();
+  e_stop_.tick();
+  if (resets_.empty()) return;
+  for (const auto& row : e_stop_.rows())
+    if (!row.on && !row.unknown && resets_.erase(row.id) != 0) ui_.toast(tr("srf-viz.e_stop.takes_commands_again"), core::Tone::Normal);
 }
 
 }  // namespace srf_viz::tui

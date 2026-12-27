@@ -28,6 +28,7 @@ class FormDialogModel final : public DialogModel {
   void focus_field(std::size_t i);
 
   Outcome on_key(const Key& key) override;
+  [[nodiscard]] bool takes_text() const override { return true; }
   [[nodiscard]] std::string footer() const override;
   [[nodiscard]] int preferred_width() const override { return 64; }
 

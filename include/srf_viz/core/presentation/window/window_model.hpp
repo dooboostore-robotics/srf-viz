@@ -234,7 +234,8 @@ class WindowModel {
   // ---- 키 · 시간 ----
   void on_key(const Key& key) {
     if (!dialogs_.empty()) {
-      // 창이 떠 있으면 모든 키는 창이 받는다 (전역 키 X)
+      // 창이 떠 있으면 모든 키는 창이 받는다 (전역 키 X). ! (E-STOP) 만은 글을 적는 창이 아니면 언제나 듣는다: 텔레옵 창에서 가장 급하다
+      if (key == "!" && !dialogs_.back().dialog->takes_text() && frontend_.global_key && frontend_.global_key(key)) return;
       const DialogId id = dialogs_.back().id;
       if (dialogs_.back().dialog->handle(key) == DialogModel::Outcome::Close) close(id);
       apply_pending();

@@ -2,6 +2,7 @@ import AppHeader from './AppHeader.ts';
 import AppServers from './AppServers.ts';
 import Attitude from './Attitude.ts';
 import Diagnostics from './Diagnostics.ts';
+import EStop from './EStop.ts';
 import TimeChart from './TimeChart.ts';
 import Toast from './Toast.ts';
 import TopicList from './TopicList.ts';
@@ -10,4 +11,4 @@ import TopicWindow from './TopicWindow.ts';
 import ViewTabs from './ViewTabs.ts';
 import ViewTools from './ViewTools.ts';
 
-export const componentFactories = [AppHeader, AppServers, Attitude, Diagnostics, TimeChart, Toast, TopicList, TopicPicker, TopicWindow, ViewTabs, ViewTools];
+export const componentFactories = [AppHeader, AppServers, Attitude, Diagnostics, EStop, TimeChart, Toast, TopicList, TopicPicker, TopicWindow, ViewTabs, ViewTools];

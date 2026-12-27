@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "srf_viz/core/models/e_stop/e_stop_model.hpp"
 #include "srf_viz/web/context_link.hpp"
 #include "srf_viz/web/viz_web_plugins.hpp"
 #include "srf_viz/web/web_rpc.hpp"
@@ -88,6 +89,7 @@ class VizWeb final : private VizWebHost {
   void shutdown();
   void show_pin() const;
   void register_topic_rpc();
+  void register_e_stop_rpc();
   bool register_topic(const ContextLink::TopicSpec& spec, const std::string& source,
                       bool subscribe, std::string& error);
   bool set_topic_subscription(const std::string& name, bool subscribe, std::string& error);
@@ -101,6 +103,7 @@ class VizWeb final : private VizWebHost {
   srf_engine::Context* context_ = nullptr;
   std::unique_ptr<ContextLink> link_;
   std::unique_ptr<HttpServer> server_;
+  core::EStopModel e_stop_;  // rpc_ 보다 먼저: 처리기가 쓴다
   std::unique_ptr<WebRpc> rpc_;
   mutable std::mutex topics_mutex_;
   std::map<std::string, TopicEntry> topics_;

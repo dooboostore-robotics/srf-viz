@@ -2,9 +2,11 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QSettings>
 #include <QSpinBox>
 #include <QTabBar>
@@ -258,6 +260,102 @@ TEST(window_view_tabs_close_and_reopen) {
     CHECK(menu_titles(window.findChild<QToolButton*>("viewAdd")) == QStringList({"Map"}));
   }
   QSettings("srf", "viz").remove("closed_views");
+}
+
+TEST(window_of_the_targets_stops_a_robot_and_resets_it) {
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  srf_engine::Context::Options at;
+  at.name = at.network.name = "pak";
+  at.network.host = "127.0.0.1", at.network.port = 9641, at.network.announce = false, at.network.security = false;
+  srf_engine::Context robot_context(at);
+  srf_engine::Node robot(robot_context, "robot");
+  std::atomic<bool> on{false};
+  const auto serve = [&](const char* service, bool wanted) {
+    robot.create_service<srf_engine::msgs::TriggerRequest, srf_engine::msgs::TriggerResponse>(service, [&on, wanted](const srf_engine::msgs::TriggerRequest&) {
+      on = wanted;
+      return srf_engine::msgs::TriggerResponse{true, ""};
+    });
+  };
+  serve("hardware/e_stop_trigger", true);
+  std::atomic<bool> named{false}, refuse{true};
+  robot.create_service<srf_engine::msgs::String, srf_engine::msgs::TriggerResponse>("hardware/e_stop_reset", [&](const srf_engine::msgs::String& press) {
+    if (refuse) return srf_engine::msgs::TriggerResponse{false, "still ending: drive"};
+    on = false, named = press.data == "press-1";
+    return srf_engine::msgs::TriggerResponse{true, ""};
+  });
+  robot.subscribe<srf_engine::msgs::Twist>("cmd_vel", [](const srf_engine::msgs::Twist&) {});  // takes commands: the window makes it the target
+  robot.create_timer(0.1, [&] { robot.publish("hardware/e_stop_press", srf_engine::msgs::String{"press-1"}, srf_engine::QOS_LATCHED), robot.publish("hardware/e_stop", srf_engine::msgs::Bool{on}, srf_engine::QOS_LATCHED); });
+  srf_engine::Context::Options viewer;
+  viewer.name = viewer.network.name = "viz";
+  viewer.network.announce = false, viewer.network.security = false;
+  viewer.network.add_server("127.0.0.1", 9641);
+  srf_engine::Context context(viewer);
+  srf_viz::qt::VizWindow window(context);
+  window.show();
+  const auto until = [&](auto done) {  // the window asks the model every 0.3 s
+    for (int i = 0; i < 5 && !wait_for([&] { app.processEvents(); return done(); }); ++i) {}
+    return done();
+  };
+  auto* open = window.findChild<QToolButton*>("targetButton");
+  CHECK(open != nullptr);
+  CHECK(until([&] { return open->isVisible(); }) && open->toolTip().contains("E-STOP"));
+  open->click();
+  auto* menu = window.findChild<QWidget*>("targetMenu");
+  CHECK(menu != nullptr);
+  auto* all = menu->findChild<QPushButton*>("eStopAll");
+  auto* one = menu->findChild<QPushButton*>("eStopRow");
+  auto* reset = menu->findChild<QPushButton*>("eStopReset");
+  CHECK(all != nullptr && one != nullptr && reset != nullptr);
+  CHECK(until([&] { return one->isEnabled(); }) && all->isVisible() && !reset->isVisible());
+  const QPoint finger = one->geometry().center();
+  one->click(), one->click();  // twice, as a person in a hurry
+  CHECK(until([&] { return on.load() && reset->isVisible() && one->isEnabled(); }));
+  CHECK(!reset->geometry().contains(finger) && one->geometry().contains(finger));  // the reset is not where the finger is
+  if (const char* path = std::getenv("SRF_E_STOP_SHOT")) menu->grab().save(path);
+  refuse = false;
+  reset->click();
+  CHECK(until([&] { return !on.load() && one->isEnabled(); }));
+  const auto key = [&](Qt::Key which, const char* text) {
+    QKeyEvent press(QEvent::KeyPress, which, Qt::NoModifier, text);
+    QApplication::sendEvent(menu, &press);
+  };
+  key(Qt::Key_E, "e");
+  CHECK(until([&] { return on.load() && reset->isVisible(); }));
+  key(Qt::Key_R, "r");
+  CHECK(until([&] { return !on.load() && one->isEnabled(); }));
+  refuse = true, named = false;
+  all->click();
+  auto* state = menu->findChild<QLabel*>("eStopState");
+  CHECK(state != nullptr);
+  const auto says = [&](const char* text) { return state->text().contains(QString::fromUtf8(text)); };
+  CHECK(until([&] { return on.load() && reset->isVisible() && state->text() == "on"; }));
+  reset->click();
+  CHECK(until([&] { return says("still ending: drive"); }));  // refused: says why, in the language of the reader
+  srf_viz::i18n::set_language("ko");
+  CHECK(until([&] { return says("아직 끝나는 중: drive"); }));
+  srf_viz::i18n::set_language("en");
+  CHECK(on.load());
+  refuse = false;
+  reset->click();
+  CHECK(until([&] { return !on.load() && state->text().isEmpty(); }));
+  CHECK(named.load());
+
+  // a robot that only pak is connected to: "E-STOP all" does not stop it, so a line says so
+  srf_engine::Context::Options beyond;
+  beyond.name = beyond.network.name = "pa23";
+  beyond.network.announce = false, beyond.network.security = false;
+  beyond.network.add_server("127.0.0.1", 9641);
+  srf_engine::Context pa23(beyond);
+  srf_engine::Node other(pa23, "robot");
+  other.create_service<srf_engine::msgs::TriggerRequest, srf_engine::msgs::TriggerResponse>("hardware/e_stop_trigger", [](const srf_engine::msgs::TriggerRequest&) { return srf_engine::msgs::TriggerResponse{true, ""}; });
+  CHECK(until([&] {
+    const auto states = menu->findChildren<QLabel*>("eStopState");
+    return states.size() == 2 && states[1]->text() == "unknown: this viewer is not connected to it" && !menu->findChildren<QPushButton*>("eStopRow")[1]->isEnabled();
+  }));
 }
 
 TEST(point_cloud_view_remembers_style_and_draws_boxes) {

@@ -84,6 +84,7 @@ add_library(srf_viz_core STATIC
   src/core/presentation/dialogs/input_dialog_model.cpp
   src/core/presentation/dialogs/select_dialog_model.cpp
   src/core/presentation/dialogs/multi_select_dialog_model.cpp
+  src/core/presentation/dialogs/targets_dialog_model.cpp
   src/core/presentation/dialogs/pager_dialog_model.cpp
   src/core/presentation/dialogs/form_dialog_model.cpp
   src/core/presentation/figure.cpp
@@ -113,7 +114,8 @@ add_library(srf_viz_core STATIC
   src/core/models/apps/link_history.cpp
   src/core/models/apps/app_detail.cpp
   src/core/models/apps/apps_format.cpp
-  src/core/models/apps/apps_model.cpp)
+  src/core/models/apps/apps_model.cpp
+  src/core/models/e_stop/e_stop_model.cpp)
 add_library(srf_viz::core ALIAS srf_viz_core)
 srf_engine_translations(srf_viz_core)  # artifacts/lang: Qt · TUI · 웹이 같이 쓴다
 target_include_directories(srf_viz_core PUBLIC ${SRF_VIZ_INCLUDE})
@@ -123,7 +125,7 @@ target_compile_options(srf_viz_core PRIVATE -Wall -Wextra -Wpedantic)
 set_source_files_properties(src/core/hole_fill.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)  # ARM 의 FMA 는 끝자리를 바꾼다: 웹과 같은 삼각형이 되게
 install(TARGETS srf_viz_core ARCHIVE DESTINATION lib)
 if(SRF_BUILD_TESTS)
-  add_executable(srf_viz_core_tests tests/core/test_core.cpp tests/core/test_map.cpp tests/core/test_point_boxes.cpp tests/core/test_block_mesh.cpp tests/core/test_splats.cpp tests/core/test_hole_fill.cpp tests/core/test_fill_choice.cpp tests/core/test_presentation.cpp tests/core/test_time_chart.cpp tests/core/test_topics.cpp tests/core/test_log.cpp tests/core/test_diagnostics.cpp tests/core/test_apps.cpp tests/core/main.cpp)
+  add_executable(srf_viz_core_tests tests/core/test_core.cpp tests/core/test_map.cpp tests/core/test_point_boxes.cpp tests/core/test_block_mesh.cpp tests/core/test_splats.cpp tests/core/test_hole_fill.cpp tests/core/test_fill_choice.cpp tests/core/test_presentation.cpp tests/core/test_time_chart.cpp tests/core/test_topics.cpp tests/core/test_log.cpp tests/core/test_diagnostics.cpp tests/core/test_apps.cpp tests/core/test_e_stop.cpp tests/core/main.cpp)
   target_include_directories(srf_viz_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
   target_link_libraries(srf_viz_core_tests PRIVATE srf_viz::core)
   add_test(NAME srf_viz_core_tests COMMAND srf_viz_core_tests)
@@ -384,6 +386,7 @@ if(SRF_BUILD_VIZ_TUI)
     src/tui/dialog/input_dialog.cpp
     src/tui/dialog/select_dialog.cpp
     src/tui/dialog/multi_select_dialog.cpp
+    src/tui/dialog/targets_dialog.cpp
     src/tui/dialog/pager_dialog.cpp
     src/tui/dialog/busy_dialog.cpp
     src/tui/dialog/form_dialog.cpp
@@ -427,7 +430,7 @@ if(SRF_BUILD_VIZ_TUI)
   if(SRF_BUILD_TESTS)
     # map_score · tui_map_painter (옛 지도 그림) 는 지도가 정보를 잃는지 견주는 데만 쓴다
     add_executable(srf_viz_tui_tests tests/tui/test_framework.cpp tests/tui/test_figures.cpp tests/tui/test_launch.cpp tests/tui/test_expressions.cpp tests/tui/test_screen_facts.cpp
-      tools/tui-gallery/map_score.cpp src/tui/painter/tui_map_painter.cpp tests/tui/test_map.cpp tests/tui/test_topics.cpp tests/tui/test_log.cpp tests/tui/test_diagnostics.cpp tests/tui/test_apps.cpp tests/core/main.cpp)
+      tools/tui-gallery/map_score.cpp src/tui/painter/tui_map_painter.cpp tests/tui/test_map.cpp tests/tui/test_topics.cpp tests/tui/test_log.cpp tests/tui/test_diagnostics.cpp tests/tui/test_apps.cpp tests/tui/test_e_stop.cpp tests/core/main.cpp)
     target_include_directories(srf_viz_tui_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/tools/tui-gallery)
     target_link_libraries(srf_viz_tui_tests PRIVATE srf_viz::tui srf_viz::features_tui)
     add_test(NAME srf_viz_tui_tests COMMAND srf_viz_tui_tests)

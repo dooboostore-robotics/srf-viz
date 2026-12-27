@@ -559,7 +559,7 @@ function openTargetMenu() {
   const keys = document.createElement('span');
   keys.className = 'muted';
   say(keys, t('srf-viz.common.space_target_enter_reference_esc'));
-  foot.append(all, none, keys);
+  foot.append(all, none, $('e-stop').all(), keys);  // 줄의 오른쪽 끝: 골랐는지와 상관없이 붙어 있는 로봇 모두. 글쇠 설명은 그 아래 줄
   const servers = document.createElement('srf-app-servers');
   servers.apps = allApps;
   menu.append(head, list, foot, servers);
@@ -584,6 +584,8 @@ function openTargetMenu() {
     if (event.key === 'Escape') { event.preventDefault(); closeTargetMenu(); button.focus(); }
     else if (event.key === 'ArrowDown') { event.preventDefault(); focusRow(active + 1); }
     else if (event.key === 'ArrowUp') { event.preventDefault(); focusRow(active - 1); }
+    // e · r · ! 는 단추를 누른 것과 같다 (Qt · 터미널과 같은 글쇠)
+    else if (['e', 'r', '!'].includes(event.key)) { event.preventDefault(); (event.key === '!' ? menu : event.target.closest('.target-row'))?.querySelector({ e: '.e-stop button.e-stop-press', r: '.e-stop-reset', '!': '.e-stop-all' }[event.key])?.click(); }
     else if (event.key === ' ' && origin) { event.preventDefault(); setTargeted(origin, !targetNames.has(originName(origin))); }
     else if ((event.key === '*' || event.key === 'Enter') && origin) { event.preventDefault(); setFocusApp(origin); }
   });
@@ -640,7 +642,11 @@ function renderTargetMenu() {
       rtt.className = 'target-rtt muted';
       const age = document.createElement('span');
       age.className = 'target-age muted';
-      row.append(check, star, dot, name, rtt, age);
+      const stop = document.createElement('span');  // 맨 끝: 이 App 만의 E-STOP (components/EStop.ts)
+      stop.className = 'e-stop';
+      stop.addEventListener('click', (event) => event.stopPropagation());  // 이 칸은 줄을 고르지 않는다. 비켜 눌러도
+      stop.addEventListener('keydown', (event) => { if (event.key === ' ' || event.key === 'Enter') event.stopPropagation(); });  // 단추의 글쇠다: 대상 · 기준을 바꾸지 않는다
+      row.append(check, star, dot, name, rtt, age, stop);
       row.addEventListener('click', (event) => { if (event.target !== check && event.target !== star) selectOnlyTarget(app.origin); });  // 몸체 = 그놈만 대상 + ★
       return row;
     }));
@@ -649,6 +655,7 @@ function renderTargetMenu() {
   for (const row of list.querySelectorAll('.target-row')) {
     const app = apps.get(row.dataset.origin);
     if (!app) continue;
+    $('e-stop').fill(row.lastElementChild, app.id);
     const [check, star, dot, name, rtt, age] = row.children;
     const targeted = targetNames.has(app.name) && originOfName(app.name) === app.origin;
     const reference = app.origin === state.focus;
@@ -840,6 +847,8 @@ setInterval(() => {
 function toast(message, ms = 4000, ok = false) {  // ok: 됐다는 말 · 알림 (초록), 아니면 안 됐다는 말 (빨강)
   $('toast').show(message, ms, ok);  // components/Toast.ts
 }
+
+$('e-stop').page = { toast, changed: renderTargetMenu };  // components/EStop.ts
 
 let currentPluginView = null;
 const viewRegistry = new Map();

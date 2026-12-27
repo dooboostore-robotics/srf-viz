@@ -19,6 +19,7 @@ class Dialog : public Component {
   // Window 가 부른다
   Outcome handle(const core::Key& key) { return model_.on_key(key); }
   void on_tick() { model_.on_tick(); }
+  [[nodiscard]] bool takes_text() const { return model_.takes_text(); }
   [[nodiscard]] ftxui::Element render(const RenderContext& context) final;
 
  protected:

@@ -9,6 +9,7 @@ std::string key_help(std::string_view extra_line, std::string_view focused_hints
            tr("srf-viz.key_help.screen_left_topics_apps_map"),
            tr("srf-viz.key_help.anywhere_tab_shift_tab_left"),
            tr("srf-viz.key_help.fold_the_left_right_side"),
+           tr("srf-viz.key_help.e_stop_of_every_robot"),
            tr("srf-viz.key_help.ctrl_l_draw_everything_again"),
            tr("srf-viz.key_help.ctrl_w_close_the_view"),
            tr("srf-viz.key_help.left_move_enter_open_topic"),

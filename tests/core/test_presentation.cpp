@@ -261,6 +261,7 @@ struct FakePage {
 };
 
 struct FakeDialog {
+  [[nodiscard]] bool takes_text() const { return false; }
   std::string title;
   int ticks = 0;
   std::vector<std::string> got;
