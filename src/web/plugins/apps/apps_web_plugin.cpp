@@ -50,6 +50,8 @@ void AppsWebPlugin::configure(VizWebHost& host) {
         entry["host"] = found.host;
         entry["port"] = static_cast<double>(found.port);
         entry["auth"] = found.auth;
+        std::snprintf(id, sizeof(id), "%016llx", static_cast<unsigned long long>(found.id));
+        entry["id"] = std::string(id);
         list.push(std::move(entry));
       }
     }

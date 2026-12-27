@@ -522,9 +522,9 @@ function renderTargetButton() {
   const picker = $('target-picker');
   if (!picker) return;
   const has = allApps().length > 0;
-  picker.hidden = !has;
+  picker.hidden = false;  // 붙은 App 이 없어도: 여기서 첫 App 을 더한다
   $('app-status').hidden = has;  // App 이 붙어 있으면 연결 상태는 층의 점이 보인다
-  if (has) $('target-text').textContent = targetsText();
+  $('target-text').textContent = has ? targetsText() : '';
 }
 let targetMenu = null;
 function closeTargetMenu() {
@@ -560,7 +560,7 @@ function openTargetMenu() {
   keys.className = 'muted';
   say(keys, t('srf-viz.common.space_target_enter_reference_esc'));
   foot.append(all, none, keys);
-  menu.append(head, list, foot);
+  menu.append(head, list, foot, document.createElement('srf-app-servers'));
   const rect = button.getBoundingClientRect();
   menu.style.right = `${Math.max(4, window.innerWidth - rect.right)}px`;  // 헤더 오른쪽 끝: 단추 오른쪽에 맞춰 아래로 (화면 밖으로 안 나가게)
   menu.style.top = `${rect.bottom + 4}px`;
@@ -576,6 +576,7 @@ function openTargetMenu() {
   };
   menu.addEventListener('keydown', (event) => {
     event.stopPropagation();  // 층이 열린 동안 WASD · F 같은 지도 키가 먹지 않게
+    if (event.key !== 'Escape' && !list.contains(event.target) && event.target !== menu) return;  // 서버를 적는 칸 · 단추의 글쇠다
     const row = rows()[active];
     const origin = row?.dataset.origin;
     if (event.key === 'Escape') { event.preventDefault(); closeTargetMenu(); button.focus(); }

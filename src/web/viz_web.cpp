@@ -6,8 +6,13 @@
 #include <net/if.h>
 #include <unistd.h>
 
+#include <filesystem>
 #include <map>
 
+#include "srf_engine/app_config.hpp"
+#include "srf_engine/net/keys.hpp"
+#include "srf_engine/net/net_peer.hpp"
+#include "srf_viz/core/models/apps/app_servers.hpp"
 #include "srf_viz/core/models/topics/stats_text.hpp"
 #include "srf_viz/core/models/topics/topic_detail.hpp"
 
@@ -243,8 +248,62 @@ void VizWeb::register_topic_rpc() {
     std::snprintf(id, sizeof(id), "%016llx", static_cast<unsigned long long>(context_->id()));
     out["name"] = context_->name();
     out["id"] = std::string(id);
+    // App 더하기 창: 열쇠를 물을지, 상대에게 줄 이 viz 의 공개키, 남길 설정 파일의 이름 (폴더는 말하지 않는다)
+    const auto* network = context_->peer_network();
+    out["security"] = network != nullptr && network->security();
+    if (out["security"].as_bool()) {
+      try {
+        srf_engine::net::PeerNetworkOptions mine;
+        mine.secret_key = options_.secret_key;
+        if (!options_.config.empty()) srf_engine::AppConfig::load(options_.config).add_tool_network(mine, options_.peer_port != 0, options_.security);
+        out["public_key"] = srf_engine::net::public_key_of(mine.secret_key);
+      } catch (const std::exception&) {  // 켠 뒤에 파일이 달라졌다: 공개키를 보이지 않을 뿐이다
+      }
+    }
+    out["config"] = std::filesystem::path(options_.config).filename().string();
     return out;
   });
+  // 켜진 채로 이 viz 가 붙어 가는 서버를 바꾼다 (PeerNetwork 의 같은 이름). 붙을 때까지 3 초를 기다리니 slow
+  //   keep: 설정 파일에도 남긴다. 붙은 뒤에 파일을 못 고쳤으면 답의 not_kept 에 까닭 (서버는 더해졌다)
+  const auto network = [this]() -> srf_engine::net::PeerNetwork& {
+    if (auto* found = context_->peer_network()) return *found;
+    throw i18n::Error("srf-viz.viz_web.this_viz_has_no_network");
+  };
+  const auto in_file = [this](srf_engine::Json& out, const auto& change) {
+    if (options_.config.empty()) return;
+    try {
+      change();
+    } catch (const std::exception& error) {
+      out["not_kept"] = i18n::local_message(error);
+    }
+  };
+  rpc_->add("app/add_server", [this, network, in_file](const srf_engine::Json& params, const WebRpc::Notify&) {
+    std::string address = params["address"].as_string();
+    if (!address.empty() && address.find(':') == std::string::npos) address += ":9000";
+    srf_engine::net::PeerServer server(address, params["public_key"].as_string());
+    server.name = params["name"].as_string();
+    server.connect = params["connect"].as_bool(true);
+    if (server.name.size() > 255 || address.size() > 262) throw i18n::Error("srf-viz.viz_web.too_long");
+    network().add_server(server);
+    srf_engine::Json out = srf_engine::Json::object();
+    if (params["keep"].as_bool()) in_file(out, [&] { core::keep_server(options_.config, server); });
+    return out;
+  }, true);
+  rpc_->add("app/remove_server", [this, network, in_file](const srf_engine::Json& params, const WebRpc::Notify&) {
+    const std::string name = params["name"].as_string();
+    network().remove_server(name);
+    srf_engine::Json out = srf_engine::Json::object();
+    in_file(out, [&] { (void)core::forget_server(options_.config, name); });
+    return out;
+  }, true);
+  rpc_->add("app/connect_server", [network](const srf_engine::Json& params, const WebRpc::Notify&) {
+    network().connect_server(params["name"].as_string());
+    return srf_engine::Json::object();
+  }, true);
+  rpc_->add("app/disconnect_server", [network](const srf_engine::Json& params, const WebRpc::Notify&) {
+    network().disconnect_server(params["name"].as_string());
+    return srf_engine::Json::object();
+  }, true);
 
   rpc_->add("topic/register", [this](const srf_engine::Json& params, const WebRpc::Notify&) {
     ContextLink::TopicSpec spec;

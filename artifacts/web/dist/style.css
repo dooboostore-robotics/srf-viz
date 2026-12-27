@@ -761,6 +761,25 @@ srf-diagnostics { display: grid; gap: 6px; }  /* like .panel .body, in which its
 .target-rtt, .target-age { text-align: right; white-space: nowrap; }
 .target-menu-foot { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-top: 1px solid var(--line); }
 .target-menu-foot .muted { margin-left: auto; font-size: 11px; }
+srf-app-servers { display: block; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
+srf-app-servers [hidden] { display: none !important; }
+srf-app-servers .title { color: var(--muted); margin-bottom: 4px; }
+srf-app-servers .server { display: grid; grid-template-columns: 14px minmax(60px, auto) minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px; padding: 3px 0; }
+srf-app-servers .where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+srf-app-servers .add { width: 100%; margin-top: 6px; padding: 6px; }
+srf-app-servers form { display: grid; gap: 6px; margin-top: 8px; }
+srf-app-servers form label { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; }
+srf-app-servers form .keep { grid-template-columns: auto minmax(0, 1fr); justify-content: start; }
+srf-app-servers form input:not([type="checkbox"]) { width: 100%; min-width: 0; }
+srf-app-servers .found { display: flex; flex-wrap: wrap; gap: 4px; color: var(--muted); }
+srf-app-servers .mine { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 6px; align-items: center; color: var(--muted); }
+srf-app-servers .mine span { grid-column: 1 / -1; }
+srf-app-servers .mine code { overflow-wrap: anywhere; user-select: all; color: var(--text); font-size: 11px; }
+srf-app-servers .said { overflow-wrap: anywhere; }
+srf-app-servers .said.bad { color: var(--bad); }
+srf-app-servers .buttons { display: flex; gap: 6px; }
+.target-menu { max-height: calc(100vh - 60px); overflow: auto; }
+.target-dot.trying { color: var(--warn); }
 .panel-route { font-size: 11px; color: #9fdcb9; margin: -2px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .view-follow { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .status[hidden] { display: none; }

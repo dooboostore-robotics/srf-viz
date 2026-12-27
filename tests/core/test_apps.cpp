@@ -1,13 +1,20 @@
 // Apps 모델: srf/apps 파싱 · 연결 추이 · 멈춤/잊기 · 상세 (작업 스레드 서비스 + 겹침)
+#include <unistd.h>
+
 #include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <thread>
 
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/node.hpp"
+#include "srf_engine/util/yaml.hpp"
 #include "srf_viz/core/bus.hpp"
 #include "srf_viz/core/models/apps/app_detail.hpp"
+#include "srf_viz/core/models/apps/app_servers.hpp"
 #include "srf_viz/core/models/apps/apps_format.hpp"
 #include "srf_viz/core/models/apps/apps_model.hpp"
 #include "srf_viz/core/models/apps/link_history.hpp"
@@ -79,6 +86,24 @@ TEST(apps_detail_overlap_rules) {
   CHECK(AppDetail::compose("cccccccccccccccc", replies).error == "No answer (disconnected)");
   CHECK(AppDetail::compose("cccccccccccccccc", replies, "시간 초과").error == "시간 초과");
   CHECK(!AppInterfaces::parse(kPak, "[1,2"));
+}
+
+// 켜진 채로 더한 서버를 설정 파일에 남긴다: 사람이 적은 주석 · 다른 칸은 그대로
+TEST(apps_servers_are_kept_in_the_config_file) {
+  const auto path = (std::filesystem::temp_directory_path() / ("srf_viz_servers_" + std::to_string(::getpid()) + ".yaml")).string();
+  const std::string before = "network:  # mine\n  security: false\n  servers:\n    leader1: {host: 10.0.0.1, port: 9000, connect: true}  # the first\n";
+  std::ofstream(path) << before;
+  keep_server(path, {"10.0.0.2:9001"});
+  srf_engine::net::PeerServer named("10.0.0.3:9000", "srf-key:x");
+  named.name = "arm";
+  keep_server(path, named);
+  auto servers = srf_engine::yaml::load(path)["network"]["servers"];
+  CHECK(servers["10.0.0.2:9001"]["host"].as_string() == "10.0.0.2" && servers["10.0.0.2:9001"]["port"].as_int() == 9001 && servers["10.0.0.2:9001"]["connect"].as_bool());
+  CHECK(servers["arm"]["public_key"].as_string() == "srf-key:x");
+  CHECK(forget_server(path, "10.0.0.2:9001") && forget_server(path, "arm") && !forget_server(path, "arm"));
+  std::ifstream file(path);
+  CHECK(std::string(std::istreambuf_iterator<char>(file), {}) == before);
+  std::filesystem::remove(path);
 }
 
 TEST(apps_format_text) {
