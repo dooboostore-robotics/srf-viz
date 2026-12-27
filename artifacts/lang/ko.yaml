@@ -1,4 +1,4 @@
-extends: default.yaml
+extends: ./default.yaml
 translation:
   "srf-viz.app.language": "언어"
   "srf-viz.app.language_l": "언어 %s (L)"
