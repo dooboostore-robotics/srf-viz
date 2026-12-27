@@ -8,8 +8,11 @@
 #include <optional>
 #include <thread>
 
+#include "srf_engine/app.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
+#include "srf_engine/net/keys.hpp"
+#include "srf_engine/net/origin.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_engine/util/yaml.hpp"
 #include "srf_viz/core/bus.hpp"
@@ -104,6 +107,38 @@ TEST(apps_servers_are_kept_in_the_config_file) {
   std::ifstream file(path);
   CHECK(std::string(std::istreambuf_iterator<char>(file), {}) == before);
   std::filesystem::remove(path);
+}
+
+// "나에게 붙어 줘": viz 가 붙어 간 App 이 거꾸로 viz 로 붙어 오고, viz 가 붙어 가던 것은 떼어진다
+TEST(apps_are_asked_to_connect_to_the_viz) {
+  using namespace srf_engine::net;
+  const std::string viz_key = new_secret_key(), app_key = new_secret_key();
+  const auto options = [](const char* name, const std::string& key, const char* lets, const std::string& let_key) {
+    PeerNetworkOptions out;
+    out.name = name, out.host = "127.0.0.1", out.announce = false, out.security = true, out.secret_key = key, out.trust_known_apps = true;
+    out.add_client(lets, public_key_of(let_key));
+    return out;
+  };
+  srf_engine::App pak(nullptr, options("pak", app_key, "viz", viz_key));
+  auto mine = options("viz", viz_key, "pak", app_key);
+  mine.add_server("127.0.0.1", pak.context().peer_network()->port(), public_key_of(app_key));
+  srf_engine::App viz(nullptr, mine);
+  auto& network = *viz.context().peer_network();
+  const auto soon = [](auto done) {
+    for (int i = 0; i < 400 && !done(); ++i) std::this_thread::sleep_for(20ms);
+    return done();
+  };
+  const std::string tag = app_tag("pak", pak.context().id(), 16);
+  std::string address, why;
+  CHECK(soon([&] {  // 막 붙어 서비스 목록이 아직 안 왔을 수 있다
+    try { address = ask_to_connect(viz.context(), tag, public_key_of(viz_key)); } catch (const std::exception& error) { why = error.what(); }
+    return !address.empty();
+  }));
+  CHECK(address == "127.0.0.1:" + std::to_string(network.port()));
+  CHECK(soon([&] { const auto peers = network.peers(); return peers.size() == 1 && peers[0].name == "pak" && peers[0].endpoint != "127.0.0.1:" + std::to_string(pak.context().peer_network()->port()); }));
+  why.clear();
+  try { (void)ask_to_connect(viz.context(), tag, public_key_of(viz_key)); } catch (const std::exception& error) { why = error.what(); }
+  CHECK(!why.empty());  // 이미 붙어 있다
 }
 
 TEST(apps_format_text) {

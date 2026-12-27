@@ -15,6 +15,7 @@ declare global {
   }
 
   interface HTMLElementTagNameMap {
+    'srf-app-servers': import('../components/AppServers.ts').AppServers;
     'srf-attitude': import('../components/Attitude.ts').Attitude;
     'srf-diagnostics': import('../components/Diagnostics.ts').Diagnostics;
     'srf-time-chart': import('../components/TimeChart.ts').TimeChart;

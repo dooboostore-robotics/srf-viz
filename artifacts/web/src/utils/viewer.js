@@ -560,7 +560,9 @@ function openTargetMenu() {
   keys.className = 'muted';
   say(keys, t('srf-viz.common.space_target_enter_reference_esc'));
   foot.append(all, none, keys);
-  menu.append(head, list, foot, document.createElement('srf-app-servers'));
+  const servers = document.createElement('srf-app-servers');
+  servers.apps = allApps;
+  menu.append(head, list, foot, servers);
   const rect = button.getBoundingClientRect();
   menu.style.right = `${Math.max(4, window.innerWidth - rect.right)}px`;  // 헤더 오른쪽 끝: 단추 오른쪽에 맞춰 아래로 (화면 밖으로 안 나가게)
   menu.style.top = `${rect.bottom + 4}px`;

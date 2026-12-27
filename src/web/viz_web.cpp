@@ -241,8 +241,14 @@ void VizWeb::register_topic_rpc() {
     }
     return out;
   });
+  const auto public_key = [this] {
+    srf_engine::net::PeerNetworkOptions mine;
+    mine.secret_key = options_.secret_key;
+    if (!options_.config.empty()) srf_engine::AppConfig::load(options_.config).add_tool_network(mine, options_.peer_port != 0, options_.security);
+    return srf_engine::net::public_key_of(mine.secret_key);
+  };
   // 이 viz 자신의 App (이름 · id): 브라우저가 viz 가 낸 것 (출처 없는 메시지) 을 이 App 의 것으로 보고, App 목록 · 패널 대상에 넣는다
-  rpc_->add("viz/self", [this](const srf_engine::Json&, const WebRpc::Notify&) {
+  rpc_->add("viz/self", [this, public_key](const srf_engine::Json&, const WebRpc::Notify&) {
     srf_engine::Json out = srf_engine::Json::object();
     char id[17];
     std::snprintf(id, sizeof(id), "%016llx", static_cast<unsigned long long>(context_->id()));
@@ -253,13 +259,11 @@ void VizWeb::register_topic_rpc() {
     out["security"] = network != nullptr && network->security();
     if (out["security"].as_bool()) {
       try {
-        srf_engine::net::PeerNetworkOptions mine;
-        mine.secret_key = options_.secret_key;
-        if (!options_.config.empty()) srf_engine::AppConfig::load(options_.config).add_tool_network(mine, options_.peer_port != 0, options_.security);
-        out["public_key"] = srf_engine::net::public_key_of(mine.secret_key);
+        out["public_key"] = public_key();
       } catch (const std::exception&) {  // 켠 뒤에 파일이 달라졌다: 공개키를 보이지 않을 뿐이다
       }
     }
+    out["port"] = static_cast<int>(network != nullptr ? network->port() : 0);  // 다른 App 이 이 viz 로 붙어 오는 자리 (0 = 열지 않았다)
     out["config"] = std::filesystem::path(options_.config).filename().string();
     return out;
   });
@@ -303,6 +307,14 @@ void VizWeb::register_topic_rpc() {
   rpc_->add("app/disconnect_server", [network](const srf_engine::Json& params, const WebRpc::Notify&) {
     network().disconnect_server(params["name"].as_string());
     return srf_engine::Json::object();
+  }, true);
+
+  // "나에게 붙어 줘": params.app = 꼬리표 "이름#id"
+  rpc_->add("app/ask_to_connect", [this, public_key](const srf_engine::Json& params, const WebRpc::Notify&) {
+    const auto* own = context_->peer_network();
+    srf_engine::Json out = srf_engine::Json::object();
+    out["address"] = core::ask_to_connect(*context_, params["app"].as_string(), own != nullptr && own->security() ? public_key() : std::string());
+    return out;
   }, true);
 
   rpc_->add("topic/register", [this](const srf_engine::Json& params, const WebRpc::Notify&) {
