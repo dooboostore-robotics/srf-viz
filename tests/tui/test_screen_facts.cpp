@@ -52,7 +52,7 @@ const std::vector<ScreenFacts>& screens() {
   static const std::vector<ScreenFacts> kScreens = {
       {"overview", {"m"}, {{"경로", "Main"}, {"연결 상태", "● "}, {"대상 (머리)", "Targets ★ pak#aaaaaa (t)"}, {"진단 요약", "Diagnostics: 1 errors · 1 warnings"}, {"로그 요약", "✗ 1 errors · ⚠ 1 warnings"}, {"고르개: 대상 · 기준", "☑ ★"}, {"고르개: 대상 아님", "☐"}, {"App 의 소식", "just now", {"a"}},
                              {"탭 키", "m Overview"}, {"탭 키", "g Map"}, {"탭 키", "t Topics"}, {"탭 키", "l Log"}, {"탭 키", "h Diagnostics"}, {"탭 키", "a Apps"}, {"보기 탭", "2D map"}, {"닫은 보기", "+ ▾ ^T"}, {"키 안내", "↑↓ move · Enter run"}, {"키 안내", "? help · q quit"}, {"요약", "Summary"}}},
-      {"left", {"m"}, {{"왼쪽: App 수", "Apps 2", {"shift+tab", "shift+tab"}}, {"왼쪽: 토픽 묶음", "Topics 2", {"shift+tab", "shift+tab"}}, {"왼쪽: 겹침 묶음", "Displays 5", {"shift+tab", "shift+tab"}}}},
+      {"left", {"m"}, {{"왼쪽: App 수", "Apps 2", {"shift+tab", "shift+tab"}}, {"왼쪽: 토픽 묶음", "Topics 7", {"shift+tab", "shift+tab"}}, {"왼쪽: 겹침 묶음", "Displays 5", {"shift+tab", "shift+tab"}}}},
       {"map", {"g"}, {{"경로", "Main › Map"}, {"가운데 좌표", "+ 3.00, 1.50"}, {"축척 · 단위", "cell 0."}, {"따라가기", "following"}, {"도구", "View"}, {"로봇", "●"}, {"겹침 1 (키 · 켜짐)", "1 ● Occupancy map"}, {"겹침 2", "2 ● Laser scan"}, {"겹침 3 (꺼짐)", "3 ○ Origin of"},
                        {"키: 확대", "+) Zoom in"}, {"키: 축소", "-) Zoom out"}, {"키: 모두", "f) Fit"}, {"키: 따라가기", "Follow the app (r)"}, {"키 안내", "↑↓←→ move · +/- zoom · f fit · r follow · digits layers"}}},
       {"topics", {"t"}, {{"토픽 이름", "cmd_vel"}, {"고르는 번호", "1) "}, {"받는지 (안 받음)", "○ "}, {"토픽 수", "Topics: "}, {"형식", "geometry_msgs/Twist"}}},
@@ -138,7 +138,8 @@ void check_screens(int width, int height) {
   for (const auto& screen : screens()) {
     srf_engine::Context context;
     srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
-    other.publish("cmd_vel", msgs::Twist{});  // 뷰어가 뜰 때 이미 있는 토픽
+    // 토픽을 모두 뷰어보다 먼저 낸다: 목록은 2 초마다 다시 보므로, 나중에 내면 시험이 도는 빠르기에 따라 토픽 수가 다르다
+    publish_all(other), say(other, 20, "ready");
     tui::App app(context, {.title = "t"});
     tui::PluginRegistry registry;
     features::DefaultTuiPlugins::add_to(registry);
