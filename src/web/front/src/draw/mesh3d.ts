@@ -341,7 +341,8 @@ function partChunk(triangles: Triangles): Chunk {
   const known = parts.get(triangles);
   if (known) return known;
   const position = triangles.fine ?? Float32Array.from(triangles.flat(2)), count = position.length / 3, normal = new Int8Array(count * 4);
-  for (let i = 0; i < position.length; i += 9) {  // 삼각형마다 한 법선 (꺾인 모서리가 뭉개지지 않는다)
+  if (triangles.normals) for (let i = 0; i < count; ++i) for (let k = 0; k < 3; ++k) normal[i * 4 + k] = Math.round(triangles.normals[i * 3 + k] * 127);
+  else for (let i = 0; i < position.length; i += 9) {  // 삼각형마다 한 법선 (꺾인 모서리가 뭉개지지 않는다)
     const [ux, uy, uz, vx, vy, vz] = [3, 4, 5, 6, 7, 8].map((k) => position[i + k] - position[i + k % 3]);
     const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], length = Math.hypot(...n) || 1;
     for (let corner = 0; corner < 3; ++corner) for (let k = 0; k < 3; ++k) normal[(i / 3 + corner) * 4 + k] = Math.round(n[k] / length * 127);

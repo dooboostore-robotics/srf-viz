@@ -14,7 +14,7 @@ export const packages = resolve(here, '../../../../dooboostore-develop/packages'
 export const MODULES = new Map([
   ['swc', 'swc'],
   ['utils/i18n', 'i18n'],
-  ...['mesh3d', 'points3d', 'splats3d', 'hole_fill', 'point_boxes'].map((name) => ['draw/' + name, name]),
+  ...['mesh3d', 'points3d', 'splats3d', 'hole_fill', 'mesh_read', 'point_boxes'].map((name) => ['draw/' + name, name]),
   ...['fill_choice', 'util'].map((name) => ['plugin-parts/' + name, 'plugins/' + name]),
   ...['apps', 'diagnostics'].map((name) => ['plugins/' + name, 'plugins/' + name]),
 ]);

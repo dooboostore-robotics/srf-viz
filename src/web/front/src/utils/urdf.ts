@@ -1,6 +1,6 @@
 // 로봇의 모양 (robot_description = URDF) 을 관절값 (joint_states) 대로: 링크의 자리, 겉모습, 충돌 도형. 지금 그리는 App 의 것 (state.ts)
 import { mat4Apply, mat4Identity, mat4Multiply, mat4RotAxis, mat4Rpy, mat4Translate, type Matrix4 } from '../draw/mat4.ts';
-import { isStl, parseStl, rootLink, shapeTriangles, type Triangles, visualColor } from '../draw/urdf_mesh.ts';
+import { meshParser, type MeshPart, rootLink, shapeTriangles, type Triangles, visualColor } from '../draw/urdf_mesh.ts';
 import { say, t, type Said, type Tr } from './i18n.ts';
 import type { Messages } from './messages.ts';
 import { latest } from './state.ts';
@@ -14,7 +14,7 @@ type Item = { origin: Origin; color: number[]; triangles?: Triangles } & Geometr
 type MeshItem = Item & Mesh;
 interface Joint { name: string; type: string; parent: string; child: string; origin: Origin; axis: number[]; lower: number; upper: number; mimic: string | null; multiplier: number }
 interface Model { links: Map<string, { collisions: Item[]; visuals: Item[] }>; joints: Joint[] }
-interface StlFile { filename: string; triangles: Triangles; error: Said | null }
+interface MeshFile { filename: string; parts: MeshPart[]; error: Said | null }
 type Filter = (link: string) => boolean;
 export interface Visual { name: string; transform: Matrix4; triangles: Triangles; color?: number[] }
 export type Primitive = { name: string } & ({ type: 'box'; corners: number[][] } | { type: 'cylinder'; transform: Matrix4; radius: number; length: number } | { type: 'sphere'; center: number[]; radius: number });
@@ -221,8 +221,20 @@ export function urdfLinkFrames() {
   return frames;
 }
 
-// URDF 메시 (STL): 파일마다 한 번만 받고 모든 화면이 같이 쓴다. 못 읽은 것은 error 에 까닭을 남기고 화면에 적는다 (noteMeshErrors)
-const stlCache = new Map<string, StlFile>();
+// URDF 메시: 파일마다 한 번만 받고 모든 화면이 같이 쓴다. 못 읽은 것은 error 에 까닭을 남기고 화면에 적는다 (noteMeshErrors)
+const meshCache = new Map<string, MeshFile>();
+let reader: Worker | null = null, reading: Promise<unknown> = Promise.resolve();
+// 파일 하나를 Worker 가 푼다, 온 차례대로 하나씩
+function readMesh(url: string, buffer: ArrayBuffer, scale: number[]): Promise<MeshPart[]> {
+  const turn = reading.catch(() => {}).then(() => new Promise<MeshPart[]>((resolve, reject) => {
+    reader ??= new Worker(new URL('./mesh_read.js', import.meta.url), { type: 'module' });
+    reader.onmessage = ({ data }: MessageEvent<{ parts?: MeshPart[]; error?: string }>) => (data.parts ? resolve(data.parts) : reject(new Error(data.error)));
+    reader.onerror = (event) => { reader = null; reject(new Error(event.message || 'mesh_read.js')); };
+    reader.postMessage({ url, buffer, scale }, [buffer]);
+  }));
+  reading = turn;
+  return turn;
+}
 
 // package://<패키지>/<경로> → /package/<패키지>/<경로> — 서버가 viz App 의 packages 표 (app.yaml) 로 푼다
 function packageMeshUrl(filename: string) {
@@ -230,20 +242,20 @@ function packageMeshUrl(filename: string) {
   return match ? `/package/${match[1]}/${match[2]}` : '';
 }
 
-function loadStlMesh(item: MeshItem) {
+function loadMesh(item: MeshItem) {
   const url = packageMeshUrl(item.filename);
   const key = `${item.filename}|${item.scale.join(',')}`;
-  let entry = stlCache.get(key);
+  let entry = meshCache.get(key);
   if (!entry) {
-    const file: StlFile = entry = { filename: item.filename, triangles: [], error: null };
-    stlCache.set(key, file);
-    const failed = (error: StlFile['error']) => { file.error = error; };
+    const file: MeshFile = entry = { filename: item.filename, parts: [], error: null };
+    meshCache.set(key, file);
+    const failed = (error: MeshFile['error']) => { file.error = error; };
     (async () => {
       if (!url) return failed(t('srf-viz.urdf.not_package_package_path'));
-      if (!isStl(url)) return failed('not a binary STL');  // .dae 는 못 읽는다: 큰 파일을 받지 않는다
+      if (!meshParser(url)) return failed('not STL or COLLADA');
       const response = await fetch(url);
       if (!response.ok) return failed(t('srf-viz.urdf.check_that_the_package_is', response.status));
-      file.triangles = parseStl(await response.arrayBuffer(), item.scale);
+      file.parts = await readMesh(url, await response.arrayBuffer(), item.scale);
     })().catch((error: Error) => failed(error.message)).then(noteMeshErrors);
   }
   return entry;
@@ -251,14 +263,14 @@ function loadStlMesh(item: MeshItem) {
 
 // 못 읽은 메시를 화면 아래에 한 줄로 (누르면 다시 받는다)
 function noteMeshErrors() {
-  const failed = [...stlCache].filter(([, { error }]) => error);
+  const failed = [...meshCache].filter(([, { error }]) => error);
   const note = document.getElementById('mesh-note')!;
   note.hidden = failed.length === 0;
   if (failed.length === 0) return;
   const lines = (tr: Tr) => failed.map(([, { filename, error }]) => `${filename}: ${tr(error!)}`);
   say(note, t((tr) => tr('srf-viz.urdf.robot_meshes_not_loaded_drawn', failed.length, lines(tr)[0])));
   say(note, t((tr) => lines(tr).join('\n')), 'title');
-  note.onclick = () => { for (const [key] of failed) stlCache.delete(key); note.hidden = true; };
+  note.onclick = () => { for (const [key] of failed) meshCache.delete(key); note.hidden = true; };
 }
 
 function urdfItemTransform(linkTransform: Matrix4, item: Item) {
@@ -281,16 +293,17 @@ export function urdfVisuals(transforms = urdfTransforms()) {
     for (const item of link.visuals) {
       if (item.type === 'none') continue;
       if (item.type !== 'mesh') { addShape(item); continue; }
-      const { triangles, error } = loadStlMesh(item);
-      if (triangles.length > 0) add(item, triangles); else missing = item, broken ||= error !== null;
+      const { parts, error } = loadMesh(item);
+      // 파일이 정한 색이 먼저다. 새까만 것은 조금 띄운다: 0 에는 빛이 안 비쳐 모양이 안 보인다
+      for (const { triangles, color } of parts) add(item, triangles, color ? visualColor(name, color).map((value) => Math.max(value, 40)) : item.color);
+      if (!parts.length) missing = item, broken ||= error !== null;
     }
     if (!missing) continue;
     const drawn = items.length;
     for (const item of link.collisions) {
       if (item.type === 'none') continue;
       if (item.type !== 'mesh') { addShape(item, missing.color); continue; }
-      const { triangles } = broken ? loadStlMesh(item) : { triangles: [] };
-      if (triangles.length > 0) add(item, triangles, missing.color);
+      if (broken) for (const { triangles } of loadMesh(item).parts) add(item, triangles, missing.color);
     }
     if (items.length === drawn) add(missing, shapeTriangles({ type: 'box', size: [0.03, 0.03, 0.03] }));
   }
@@ -403,10 +416,8 @@ export function urdfMeshItems(filter?: Filter | null, useVisual = true) {
     const source = useVisual ? link.visuals : link.collisions;
     for (const item of source) {
       if (item.type !== 'mesh' || !item.filename) continue;
-      const entry = loadStlMesh(item);
-      if (!entry || entry.triangles.length === 0) continue;
       const transform = urdfItemTransform(linkTransform, item);
-      items.push({ name, transform, triangles: entry.triangles });
+      for (const { triangles } of loadMesh(item).parts) items.push({ name, transform, triangles });
     }
   }
   return items;

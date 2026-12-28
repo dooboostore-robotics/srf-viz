@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Web: COLLADA meshes (`.dae`) of a URDF, with the colours of their materials. Large meshes are read off the page's thread, and their round faces are smooth.
 - Web: a robot without `base_link` (an arm on a stand, its root `world`) is drawn from the root of its URDF. Web and Qt: a visual mesh that cannot be read (`.dae`) is drawn by the collision mesh of its link, before the 3 cm box.
 - The window of a topic shows a node with its id, `lidar_front#3f2a1c`. A page can send a message to one node, `pak:base`.
 - Web panels of a library in TypeScript with SWC: `viz/web/front/*.ts` → one file, `artifacts/viz/web/<library>.js`, that exports `plugins`, a callback for each panel. `src/web/front/build.sh --library <folder>` builds it, `srf_viz_web_library(<target>)` in CMake builds it when it changed and tests that the committed file is current ([how](docs/web.md#the-panels-of-a-library-in-typescript)). SWC is served as `/swc.js`, one copy for the page and the plugins. Plain `.js` plugins with `init(host, entry)` work as before. A name that is not in `plugins` is an error in the console.
