@@ -32,15 +32,16 @@ srf_engine::Context::Options options(const std::string& name, std::uint16_t port
 struct Robot {
   srf_engine::Context context;
   srf_engine::Node node;
-  std::atomic<bool> on{false}, answers{true}, commanded{false};
+  std::atomic<bool> on{false}, hold{false}, answers{true}, commanded{false};
   std::atomic<int> presses{0};
   Robot(const std::string& name, std::uint16_t port, bool with_e_stop = true) : context(options(name, port)), node(context, "e_stop") {
     if (with_e_stop) add_e_stop();
   }
   std::string press_name() const { return context.name() + "-" + std::to_string(presses); }
   void add_e_stop() {
-    node.create_service<msgs::TriggerRequest, msgs::TriggerResponse>("hardware/e_stop_trigger", [this](const msgs::TriggerRequest&) {
+    node.create_service<msgs::String, msgs::TriggerResponse>("hardware/e_stop_trigger", [this](const msgs::String& level) {
       if (!answers) throw std::runtime_error("broken");
+      hold = level.data == "1" && (!on || hold);
       ++presses, on = true;
       return msgs::TriggerResponse{true, ""};
     });
@@ -51,7 +52,7 @@ struct Robot {
       on = false;
       return msgs::TriggerResponse{true, ""};
     });
-    node.create_timer(0.1, [this] { node.publish("hardware/e_stop_press", msgs::String{press_name()}, srf_engine::QOS_LATCHED), node.publish("hardware/e_stop", msgs::Bool{on}, srf_engine::QOS_LATCHED); });
+    node.create_timer(0.1, [this] { node.publish("hardware/e_stop_press", msgs::String{press_name()}, srf_engine::QOS_LATCHED), node.publish("hardware/e_stop_level", msgs::String{on ? hold ? "1" : "0" : ""}, srf_engine::QOS_LATCHED); });
   }
 };
 
@@ -100,7 +101,7 @@ TEST(e_stop_model_asks_the_chosen_robots_and_tells_the_truth) {
   srf_engine::Context viz(viewer);
   EStopModel model(viz);
   // A recording that is played publishes the topic too, but it is not a robot
-  viz.topics().publish("hardware/e_stop", msgs::Bool{true}, srf_engine::QOS_LATCHED);
+  viz.topics().publish("hardware/e_stop_level", msgs::String{"0"}, srf_engine::QOS_LATCHED);
   CHECK(wait_for([&] { return row(model, "pak").text == "off" && row(model, "pa23").text == "off"; }));
   CHECK(robots(model) == 2);
 
@@ -115,7 +116,7 @@ TEST(e_stop_model_asks_the_chosen_robots_and_tells_the_truth) {
   const auto line = [&](const char* name) { return EStopModel::cell(model.rows(), name); };
   CHECK(wait_for([&] { return line("drone").text.empty() && line("drone").tooltip == "No E-STOP"; }) && line("drone").ids.empty());
   CHECK(line("new").ids.empty() && line("new").text == "not known yet");  // just attached: nobody has said that it has none
-  CHECK(line("pak").ids.size() == 1 && line("pak").text == "on" && line("pak").reset == pak->context.id());
+  CHECK(line("pak").ids.size() == 1 && line("pak").text == "no torque" && line("pak").reset == pak->context.id());
   CHECK(line("pa23").ids == std::vector{pa23.context.id()} && line("pa23").text.empty() && line("pa23").reset == 0);
 
   model.press_all();
@@ -167,6 +168,37 @@ TEST(e_stop_model_two_robots_with_one_name) {
   CHECK(wait_for([&] { return row(model, tag_one).text == "off"; }));
   std::this_thread::sleep_for(300ms);
   CHECK(!one.on && two.on);
+}
+
+// E-PAUSE is the same stop with another number: its own button is lit, and it does not take the place of an E-STOP
+TEST(e_stop_model_e_pause_keeps_the_torque) {
+  Robot pak("pak", 9636);
+  auto viewer = options("viz", 0);
+  viewer.network.add_server("127.0.0.1", 9636);
+  srf_engine::Context viz(viewer);
+  EStopModel model(viz);
+  using EStop = EStopModel::EStop;
+  const auto line = [&] { return EStopModel::cell(model.rows(), "pak"); };
+  CHECK(wait_for([&] { return row(model, "pak").text == "off"; }) && !line().on);
+  CHECK(model.press(pak.context.id(), EStop::HoldTorque));
+  CHECK(wait_for([&] { return line().on == EStop::HoldTorque && line().text == "paused"; }) && line().reset == pak.context.id());
+  model.press_all();
+  CHECK(wait_for([&] { return line().on == EStop::ReleaseTorque && line().text == "no torque"; }));
+  model.press_all(EStop::HoldTorque);
+  CHECK(wait_for([&] { return pak.presses == 3; }) && !pak.hold);
+}
+
+// Pressed E-STOP, then E-PAUSE, while the app starts again: it gets both, so it ends without torque
+TEST(e_stop_model_e_pause_does_not_replace_a_waiting_e_stop) {
+  Robot pak("pak", 9638, false);
+  auto viewer = options("viz", 0);
+  viewer.network.add_server("127.0.0.1", 9638);
+  srf_engine::Context viz(viewer);
+  EStopModel model(viz);
+  CHECK(wait_for([&] { return viz.peer_network()->peers().size() == 1; }));
+  model.press_all(), model.press_all(EStopModel::EStop::HoldTorque);
+  pak.add_e_stop();
+  CHECK(wait_for([&] { model.tick(); return pak.presses == 2; }) && pak.on && !pak.hold);
 }
 
 // The app of the robot is killed and started again, and the press still names the old one: the new one stops, or the screen says that it did not
@@ -234,7 +266,7 @@ TEST(e_stop_model_names_a_robot_out_of_reach) {
   beyond.network.add_server("127.0.0.1", 9662);
   srf_engine::Context pa23(beyond);
   srf_engine::Node node(pa23, "e_stop");
-  node.create_service<msgs::TriggerRequest, msgs::TriggerResponse>("hardware/e_stop_trigger", [](const msgs::TriggerRequest&) { return msgs::TriggerResponse{true, ""}; });
+  node.create_service<msgs::String, msgs::TriggerResponse>("hardware/e_stop_trigger", [](const msgs::String&) { return msgs::TriggerResponse{true, ""}; });
   node.subscribe<msgs::Twist>("cmd_vel", [](const msgs::Twist&) {});
   node.publish("odom", msgs::Odometry{});
   auto viewer = options("viz", 9664);
@@ -306,7 +338,7 @@ TEST(e_stop_model_press_ends_with_the_reset) {
 TEST(e_stop_model_goes_while_states_come) {
   srf_engine::Context viz(options("viz", 0));
   std::atomic<bool> stop{false};
-  std::thread states([&] { while (!stop) viz.topics().publish("hardware/e_stop", msgs::Bool{true}); });
+  std::thread states([&] { while (!stop) viz.topics().publish("hardware/e_stop_level", msgs::String{"0"}); });
   for (int i = 0; i < 300; ++i) EStopModel model(viz);
   stop = true, states.join();
 }
@@ -325,7 +357,7 @@ TEST(e_stop_model_translates_the_answer_of_the_robot) {
   CHECK(wait_for([&] { return row(model, "pak").press == pak.press_name(); }));
   const auto seen = row(model, "pak");
   press(model, "pak");  // somebody presses again before the reset arrives
-  CHECK(wait_for([&] { return pak.presses == 2 && row(model, "pak").text == "걸림"; }));
+  CHECK(wait_for([&] { return pak.presses == 2 && row(model, "pak").text == "토크 풀림"; }));
   model.reset(seen.id, seen.press);
   CHECK(wait_for([&] { return row(model, "pak").text == "그사이 E-STOP이 다시 눌렸다"; }));
   CHECK(pak.on);
@@ -341,7 +373,7 @@ TEST(e_stop_model_translates_the_answer_of_the_robot) {
 TEST(e_stop_model_does_not_wait_for_a_slow_robot) {
   Robot one("one", 9621), two("two", 9622);
   srf_engine::Context stuck(options("a_stuck", 9623));
-  auto blocked = stuck.services().create_service<msgs::TriggerRequest, msgs::TriggerResponse>("hardware/e_stop_trigger", [](const msgs::TriggerRequest&) {
+  auto blocked = stuck.services().create_service<msgs::String, msgs::TriggerResponse>("hardware/e_stop_trigger", [](const msgs::String&) {
     std::this_thread::sleep_for(1500ms);
     return msgs::TriggerResponse{true, ""};
   });

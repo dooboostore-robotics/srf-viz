@@ -1,6 +1,6 @@
 #pragma once
 // 대상 고르기 창의 모델: 여러 개 고르기 (Space · a · Enter 확인 · Esc 취소) + 줄 끝의 E-STOP. 줄은 열린 동안에도 새로 고친다 (다시 켠 로봇의 새 id).
-//   e 그 줄의 로봇을 바로 멈춘다 · r 푼다 (화면에 보인 누름만). 고르기와 상관없고 확인을 기다리지 않는다. 모두 멈추는 ! 는 전역 키
+//   e 그 줄의 로봇을 바로 멈춘다 (E-STOP) · p 토크를 쥔 채 멈춘다 (E-PAUSE) · P 붙은 로봇 모두 E-PAUSE · r 푼다 (화면에 보인 누름만). 고르기와 상관없고 확인을 기다리지 않는다. 모두 멈추는 ! 는 전역 키
 #include <functional>
 #include <map>
 #include <string>
@@ -28,7 +28,7 @@ class TargetsDialogModel final : public DialogModel {
 
   Outcome on_key(const Key& key) override;
   [[nodiscard]] std::string footer() const override { return tr("srf-viz.targets_dialog_model.keys"); }
-  [[nodiscard]] int preferred_width() const override { return 84; }
+  [[nodiscard]] int preferred_width() const override { return 96; }
 
  private:
   Robots& robots_;

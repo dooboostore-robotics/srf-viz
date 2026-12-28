@@ -22,23 +22,20 @@ TEST(tui_e_stop_key_state_and_reset) {
   robot_options.network.host = "127.0.0.1", robot_options.network.port = 9631, robot_options.network.announce = false, robot_options.network.security = false;
   srf_engine::Context robot_context(robot_options);
   srf_engine::Node robot(robot_context, "robot");
-  std::atomic<bool> on{false};
-  const auto serve = [&](const char* service, bool wanted) {
-    robot.create_service<msgs::TriggerRequest, msgs::TriggerResponse>(service, [&on, wanted](const msgs::TriggerRequest&) {
-      on = wanted;
-      return msgs::TriggerResponse{true, ""};
-    });
-  };
-  serve("hardware/e_stop_trigger", true);
+  std::atomic<bool> on{false}, paused{false};
+  robot.create_service<msgs::String, msgs::TriggerResponse>("hardware/e_stop_trigger", [&](const msgs::String& level) {
+    (level.data == "1" ? paused : on) = true;
+    return msgs::TriggerResponse{true, ""};
+  });
   std::atomic<bool> named{false}, refuse{true};
   std::atomic<const char*> why{"still ending: drive"};
   robot.create_service<msgs::String, msgs::TriggerResponse>("hardware/e_stop_reset", [&](const msgs::String& press) {
     if (refuse) return msgs::TriggerResponse{false, why.load()};
-    on = false, named = press.data == "press-1";
+    on = paused = false, named = press.data == "press-1";
     return msgs::TriggerResponse{true, ""};
   });
   robot.publish("hardware/e_stop_press", msgs::String{"press-1"}, srf_engine::QOS_LATCHED);
-  robot.create_timer(0.1, [&] { robot.publish("hardware/e_stop", msgs::Bool{on}, srf_engine::QOS_LATCHED); });
+  robot.create_timer(0.1, [&] { robot.publish("hardware/e_stop_level", msgs::String{on ? "0" : paused ? "1" : ""}, srf_engine::QOS_LATCHED); });
 
   srf_engine::Context::Options options;
   options.name = options.network.name = "viz";
@@ -54,6 +51,10 @@ TEST(tui_e_stop_key_state_and_reset) {
     }
     return false;
   };
+  const auto wait_for = [](auto done) {
+    for (int i = 0; i < 500 && !done(); ++i) std::this_thread::sleep_for(10ms);
+    return done();
+  };
   app.robots().seen("pak");
   CHECK(!drive.shows("E-STOP"));  // nothing outside the window while none is on
   drive.press("t");
@@ -62,7 +63,7 @@ TEST(tui_e_stop_key_state_and_reset) {
   CHECK(shows("[r Reset]"));
   drive.press("e");  // a second press does nothing else
   CHECK(on && drive.shows("Targets: "));
-  CHECK(shows("● pak") && shows("  on"));
+  CHECK(shows("● pak") && shows("no torque"));
   drive.press("r");
   CHECK(shows("still ending: drive"));  // refused: says why, in the language of the reader, and not that it takes commands again
   CHECK(on && !drive.shows("Takes commands again"));
@@ -77,6 +78,16 @@ TEST(tui_e_stop_key_state_and_reset) {
   drive.press("r");
   CHECK(shows("Takes commands again"));
   CHECK(!on && named);
+  // E-PAUSE of this line
+  drive.press("p");
+  CHECK(shows("paused") && shows("[r Reset]") && paused && !on);
+  drive.press("r");
+  CHECK(wait_for([&] { return !paused; }));
+  drive.press("P");
+  CHECK(wait_for([&] { return paused.load(); }) && !on);
+  CHECK(shows("[r Reset]"));
+  drive.press("r");
+  CHECK(wait_for([&] { return !paused; }));
   drive.press("esc");
   CHECK(!drive.shows("! E-STOP all"));
 

@@ -19,7 +19,7 @@ namespace srf_viz::core {
 using srf_engine::i18n::tr_later;
 
 namespace {
-constexpr const char* kStateTopic = "hardware/e_stop";
+constexpr const char* kStateTopic = "hardware/e_stop_level";
 constexpr const char* kPressTopic = "hardware/e_stop_press";
 constexpr const char* kTriggerService = "hardware/e_stop_trigger";
 constexpr const char* kResetService = "hardware/e_stop_reset";
@@ -37,12 +37,12 @@ double seconds(EStopModel::Clock::time_point from, EStopModel::Clock::time_point
 }  // namespace
 
 EStopModel::EStopModel(srf_engine::Context& context) : context_(context), line_(std::make_shared<srf_engine::Strand>(context.executor())) {
-  states_ = context.topics().subscribe<srf_engine::msgs::Bool>(kStateTopic, [this](const srf_engine::msgs::Bool& message) {
+  states_ = context.topics().subscribe<srf_engine::msgs::String>(kStateTopic, [this](const srf_engine::msgs::String& message) {
     const auto origin = srf_engine::net::message_origin();
     std::lock_guard<std::mutex> lock(mutex_);
     Robot& robot = robots_[origin.remote() ? origin.id : context_.id()];
-    robot.heard = true, robot.on = message.data, robot.at = Clock::now();
-    if (robot.on && !robot.answered) robot.error.clear();
+    robot.heard = true, robot.level = message.data.empty() ? std::nullopt : std::optional(srf_engine::hardware::e_stop_from(message.data)), robot.at = Clock::now();
+    if (robot.level && !robot.answered) robot.error.clear();
   }, srf_engine::QoS{32, srf_engine::Durability::TransientLocal}, line_);  // one topic for all robots: depth 1 would keep only the newest robot's state
   presses_ = context.topics().subscribe<srf_engine::msgs::String>(kPressTopic, [this](const srf_engine::msgs::String& message) {
     const auto origin = srf_engine::net::message_origin();
@@ -63,15 +63,18 @@ bool EStopModel::silent(const Robot& robot, Clock::time_point now) { return !rob
 void EStopModel::look_for_robots(Clock::time_point now) {
   // first: an old press must not stop a robot that starts later
   std::erase_if(pressed_, [&](const auto& pressed) { return seconds(pressed.second.at, now) > kNoteSec; });
-  if (pressed_all_ && seconds(pressed_all_->at, now) > kNoteSec) pressed_all_.reset();
+  std::erase_if(pressed_all_, [&](const auto& pressed) { return seconds(pressed.second.at, now) > kNoteSec; });
   for (const std::uint64_t id : context_.services().owners(kTriggerService)) robots_[id].has_service = true;
   for (auto& [id, robot] : robots_) {
     robot.name = id == context_.id() ? context_.name() : srf_engine::net::app_name(id);
     if (!robot.has_service) continue;
-    const auto one = pressed_.find(robot.name);
-    bool due = one != pressed_.end() && one->second.called.insert(id).second;
-    if (pressed_all_ && pressed_all_->called.insert(id).second) due = true;
-    if (due) call(id, Asked::Press);
+    for (const EStop level : {EStop::ReleaseTorque, EStop::HoldTorque}) {
+      const auto one = pressed_.find({robot.name, level});
+      const auto all = pressed_all_.find(level);
+      bool due = one != pressed_.end() && one->second.called.insert(id).second;
+      if (all != pressed_all_.end() && all->second.called.insert(id).second) due = true;
+      if (due) call(id, level == EStop::ReleaseTorque ? Asked::Press : Asked::Pause);
+    }
   }
 }
 
@@ -112,7 +115,7 @@ void EStopModel::look_for_others(Clock::time_point now) {
   others_ = std::move(present);
 }
 
-bool EStopModel::press(std::uint64_t id) {
+bool EStopModel::press(std::uint64_t id, EStop level) {
   std::lock_guard<std::mutex> lock(mutex_);
   look_for_robots();
   const auto robot = robots_.find(id);
@@ -121,14 +124,14 @@ bool EStopModel::press(std::uint64_t id) {
   if (!silent(robot->second, pressed.at))  // a silent one may have started again under a new id: then every robot of that name
     for (const auto& [other, one] : robots_)
       if (other != id && one.name == robot->second.name) pressed.called.insert(other);
-  pressed_[robot->second.name] = std::move(pressed);
+  pressed_[{robot->second.name, level}] = std::move(pressed);
   look_for_robots();  // calls it
   return true;
 }
 
-void EStopModel::press_all() {
+void EStopModel::press_all(EStop level) {
   std::lock_guard<std::mutex> lock(mutex_);
-  pressed_all_ = Pressed{Clock::now(), {}};
+  pressed_all_[level] = Pressed{Clock::now(), {}};
   look_for_robots();  // calls them
 }
 
@@ -136,14 +139,14 @@ bool EStopModel::reset(std::uint64_t id, const std::string& press) {
   std::lock_guard<std::mutex> lock(mutex_);
   const auto robot = robots_.find(id);
   if (robot == robots_.end() || !robot->second.has_service) return false;
-  pressed_.erase(robot->second.name);  // what comes after this is not stopped by the old press
+  for (const EStop level : {EStop::ReleaseTorque, EStop::HoldTorque}) pressed_.erase({robot->second.name, level});  // what comes after this is not stopped by the old press
   call(id, Asked::Reset, press);
   return true;
 }
 
 void EStopModel::call(std::uint64_t id, Asked what, const std::string& press) {
   Robot& asked = robots_[id];
-  if (asked.asked == what) return;  // already on its way
+  if (what == Asked::Reset && asked.asked == what) return;  // already on its way. A press always goes: somebody may have reset the one that is on its way
   asked.asked = what, asked.error.clear();
   std::erase_if(calls_, [](const std::future<void>& call) { return call.wait_for(std::chrono::seconds(0)) == std::future_status::ready; });
   calls_.push_back(std::async(std::launch::async, [this, id, what, press] {
@@ -152,12 +155,12 @@ void EStopModel::call(std::uint64_t id, Asked what, const std::string& press) {
     try {
       using srf_engine::msgs::TriggerResponse;
       const auto app = srf_engine::net::app_id(id);
-      const auto reply = what == Asked::Press ? context_.services().call<srf_engine::msgs::TriggerRequest, TriggerResponse>(kTriggerService, {}, app)
-                                              : context_.services().call<srf_engine::msgs::String, TriggerResponse>(kResetService, {press}, app);
+      const auto reply = what == Asked::Reset ? context_.services().call<srf_engine::msgs::String, TriggerResponse>(kResetService, {press}, app)
+                                              : context_.services().call<srf_engine::msgs::String, TriggerResponse>(kTriggerService, {srf_engine::hardware::to_number(what == Asked::Pause ? EStop::HoldTorque : EStop::ReleaseTorque)}, app);
       if (!reply.success) error = reply.message;
     } catch (const std::exception&) {
       answered = false;
-      error = what == Asked::Press ? tr_later("srf-viz.e_stop.no_answer_switch_it_off") : tr_later("srf-viz.e_stop.no_answer");  // translated where it is shown
+      error = what != Asked::Reset ? tr_later("srf-viz.e_stop.no_answer_switch_it_off") : tr_later("srf-viz.e_stop.no_answer");  // translated where it is shown
     }
     std::lock_guard<std::mutex> lock(mutex_);
     Robot& robot = robots_[id];
@@ -188,18 +191,20 @@ std::vector<EStopModel::Row> EStopModel::rows(Clock::time_point now) {
     Row row;
     row.id = id, row.name = robot.name, row.label = srf_engine::net::app_tag(robot.name, id);
     const bool unknown = silent(robot, now);
-    row.on = robot.on && !unknown;
+    row.level = robot.level;
+    row.on = robot.level && !unknown;
     row.unknown = unknown;
-    row.resettable = robot.on, row.press = robot.press;
-    if (robot.asked == Asked::Press) row.text = tr("srf-viz.e_stop.stopping"), row.tone = Tone::Warn, row.alarm = true;
+    row.resettable = robot.level.has_value(), row.press = robot.press;
+    if (robot.asked == Asked::Press || robot.asked == Asked::Pause) row.text = tr("srf-viz.e_stop.stopping"), row.tone = Tone::Warn, row.alarm = true;
     else if (robot.asked == Asked::Reset) row.text = tr("srf-viz.e_stop.resetting"), row.tone = Tone::Warn, row.alarm = true;
     else if (!robot.error.empty() && (unknown || seconds(robot.error_at, now) < kNoteSec)) row.text = translated(robot.error), row.tone = Tone::Error, row.alarm = true;
     else if (unknown && !robot.heard) row.text = tr("srf-viz.e_stop.unknown"), row.tone = Tone::Warn;
     else if (unknown) {
       const double age = seconds(robot.at, now);
-      row.text = robot.on ? i18n::text("srf-viz.e_stop.unknown_last_on", age) : i18n::text("srf-viz.e_stop.unknown_last_off", age);
-      row.tone = Tone::Warn, row.alarm = robot.on;
-    } else if (robot.on) row.text = tr("srf-viz.e_stop.on"), row.tone = Tone::Error, row.alarm = true;
+      row.text = robot.level ? i18n::text("srf-viz.e_stop.unknown_last_on", age) : i18n::text("srf-viz.e_stop.unknown_last_off", age);
+      row.tone = Tone::Warn, row.alarm = robot.level.has_value();
+    } else if (robot.level == EStop::HoldTorque) row.text = tr("srf-viz.e_pause.on"), row.tone = Tone::Warn, row.alarm = true;
+    else if (robot.level) row.text = tr("srf-viz.e_stop.on"), row.tone = Tone::Error, row.alarm = true;
     else row.text = tr("srf-viz.e_stop.off");
     out.push_back(std::move(row));
   }
@@ -211,28 +216,28 @@ std::vector<EStopModel::Row> EStopModel::rows(Clock::time_point now) {
   return out;
 }
 
-std::string EStopModel::what_it_stops(const std::vector<Row>& rows) {
+std::string EStopModel::what_it_stops(const std::vector<Row>& rows, EStop level) {
   std::string labels;
   for (const auto& row : rows)
     if (row.reachable) labels += (labels.empty() ? "" : ", ") + row.label;
-  return labels.empty() ? std::string(tr("srf-viz.e_stop.none")) : i18n::text("srf-viz.e_stop.stops", labels.c_str());
+  return labels.empty() ? std::string(tr("srf-viz.e_stop.none")) : i18n::text(level == EStop::HoldTorque ? "srf-viz.e_pause.stops" : "srf-viz.e_stop.stops", labels.c_str());
 }
 
 EStopModel::Cell EStopModel::cell(const std::vector<Row>& rows, const std::string& name) {
   std::vector<Row> mine;
   std::copy_if(rows.begin(), rows.end(), std::back_inserter(mine), [&](const Row& row) { return row.name == name; });
-  if (mine.empty()) return {.text = tr("srf-viz.e_stop.not_yet"), .tone = Tone::Warn, .tooltip = tr("srf-viz.e_stop.not_yet")};
+  if (mine.empty()) return {.text = tr("srf-viz.e_stop.not_yet"), .tone = Tone::Warn, .tooltip = tr("srf-viz.e_stop.not_yet"), .pause_tooltip = tr("srf-viz.e_stop.not_yet")};
   if (std::any_of(mine.begin(), mine.end(), [](const Row& row) { return !row.none; })) std::erase_if(mine, [](const Row& row) { return row.none; });
-  else return {.tooltip = tr("srf-viz.e_stop.not_here")};
+  else return {.tooltip = tr("srf-viz.e_stop.not_here"), .pause_tooltip = tr("srf-viz.e_stop.not_here")};
   const bool reachable = std::any_of(mine.begin(), mine.end(), [](const Row& row) { return row.reachable; });
-  Cell out{.tooltip = reachable ? what_it_stops(mine) : mine.front().text};
+  Cell out{.tooltip = reachable ? what_it_stops(mine) : mine.front().text, .pause_tooltip = reachable ? what_it_stops(mine, EStop::HoldTorque) : mine.front().text};
   for (const auto& row : mine) {
     if (row.reachable) out.ids.push_back(row.id);  // also while it is on: another press does no harm
     if (row.alarm || row.unknown) {
       out.text += (out.text.empty() ? "" : " · ") + (mine.size() > 1 ? row.label + ": " : std::string()) + row.text;
       out.tone = row.tone;
     }
-    if (row.resettable && out.reset == 0) out.reset = row.id, out.press = row.press;
+    if (row.resettable && (out.reset == 0 || (out.on == EStop::HoldTorque && row.level == EStop::ReleaseTorque))) out.reset = row.id, out.press = row.press, out.on = row.level;  // of two robots, first the one without torque
   }
   return out;
 }

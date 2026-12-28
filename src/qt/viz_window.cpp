@@ -23,6 +23,9 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -66,6 +69,87 @@ namespace srf_viz::qt {
 
 namespace {
 
+using EStop = core::EStopModel::EStop;
+
+// E-STOP · E-PAUSE 단추 (웹 components/EStop.ts 와 같다). 줄의 것은 토글이다: 칠해짐 = 걸림. 누르면 걸려 있어도 언제나 멈춤이고, 걸린 것을 1 초 누르고 있어야 풀린다:
+//   걸린 줄 모르고 급하게 누른 것이 팔에 토크를 돌려주지 않게
+class StopButton final : public QPushButton {
+ public:
+  static constexpr int kHoldMs = 1000, kTickMs = 30;
+  StopButton(EStop level, QWidget* parent) : QPushButton(level == EStop::HoldTorque ? "E-PAUSE" : "E-STOP", parent), pause_(level == EStop::HoldTorque) {
+    setProperty("stop", pause_ ? "e_pause" : "e_stop");
+    setFocusPolicy(Qt::NoFocus);  // Space · Enter 로 잘못 눌리지 않게
+    connect(&tick_, &QTimer::timeout, this, [this] {
+      if (!isDown()) return tick_.stop(), update();  // 손가락이 벗어났다
+      if (++ticks_ * kTickMs >= kHoldMs) {  // counted, not by the clock: a window that hangs for a second must not turn a short press into a reset
+        tick_.stop(), held_ = true;
+        on_hold(held_cell_);
+      }
+      update();
+    });
+    draw_icon();
+  }
+  std::function<void(const core::EStopModel::Cell&)> on_hold;
+
+  void show_cell(const core::EStopModel::Cell& cell) {
+    cell_ = cell;
+    setEnabled(!cell.ids.empty());
+    const bool on = lit(cell);
+    setToolTip(on ? QObject::tr("srf-viz.e_stop.hold_to_reset") + ". " + (pause_ ? QString() : QObject::tr("srf-viz.e_stop.torque_comes_back") + ". ") + QObject::tr("srf-viz.e_stop.takes_commands_again") : QString::fromStdString(pause_ ? cell.pause_tooltip : cell.tooltip));
+    if (property("on").toBool() == on && icon_enabled_ == isEnabled()) return;
+    setProperty("on", on);
+    style()->unpolish(this), style()->polish(this);
+    draw_icon();
+  }
+
+ protected:
+  void mousePressEvent(QMouseEvent* event) override {
+    QPushButton::mousePressEvent(event);
+    held_ = false;
+    if (event->button() == Qt::LeftButton && lit(cell_)) held_cell_ = cell_, ticks_ = 0, tick_.start(kTickMs);  // 이 사람이 본 누름을 푼다
+  }
+  void mouseReleaseEvent(QMouseEvent* event) override {
+    tick_.stop();
+    if (held_) setDown(false);  // 길게 누른 것의 끝은 누름이 아니다
+    QPushButton::mouseReleaseEvent(event);
+    held_ = false;
+    update();
+  }
+  void paintEvent(QPaintEvent* event) override {
+    QPushButton::paintEvent(event);
+    if (!tick_.isActive()) return;
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    QPainterPath shape;
+    shape.addRoundedRect(rect(), 7, 7);
+    painter.setClipPath(shape);
+    painter.fillRect(QRectF(0, 0, width() * std::min(1.0, ticks_ * kTickMs / static_cast<double>(kHoldMs)), height()), QColor(255, 255, 255, 97));
+  }
+
+ private:
+  bool lit(const core::EStopModel::Cell& cell) const { return cell.on == (pause_ ? EStop::HoldTorque : EStop::ReleaseTorque); }
+  void draw_icon() {
+    icon_enabled_ = isEnabled();
+    const bool on = property("on").toBool();
+    QPixmap image(32, 32);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(!isEnabled() ? QColor("#667286") : pause_ ? QColor(on ? "#1a1204" : "#e0a030") : QColor(on ? "#ffffff" : "#e5484d"));
+    if (pause_) painter.drawRoundedRect(8, 6, 6, 20, 2, 2), painter.drawRoundedRect(18, 6, 6, 20, 2, 2);
+    else painter.drawPolygon(QPolygonF({{10.6, 3.6}, {21.4, 3.6}, {28.4, 10.6}, {28.4, 21.4}, {21.4, 28.4}, {10.6, 28.4}, {3.6, 21.4}, {3.6, 10.6}}));
+    painter.end();
+    setIcon(QIcon(image));
+    setIconSize({14, 14});
+  }
+  const bool pause_;
+  bool held_ = false, icon_enabled_ = true;
+  core::EStopModel::Cell cell_, held_cell_;
+  int ticks_ = 0;
+  QTimer tick_;
+};
+
 // 헤더 대상 고르기 (웹 #target-menu 와 같다): 로봇 App 줄마다 ☑ 대상 · ★ 기준 · ●/○ 연결 · 이름#id · rtt · 마지막 수신.
 //   바깥 클릭 · Esc 로 닫힌다 (Qt::Popup). ↑↓ 줄 · Space 대상 · * / Enter 기준. 열린 동안 0.5 초마다 줄을 고친다
 class TargetMenu final : public QFrame {
@@ -74,11 +158,14 @@ class TargetMenu final : public QFrame {
     setObjectName("targetMenu");
     setFrameShape(QFrame::StyledPanel);
     setFocusPolicy(Qt::StrongFocus);
-    setStyleSheet("#targetMenu { background: #121821; border: 1px solid #33415a; border-radius: 6px; } QLabel { color: #cdd6e4; }"
+    setStyleSheet("#targetMenu { background: #121821; border: 1px solid #33415a; border-radius: 6px; } QLabel { color: #cdd6e4; background: transparent; }"
                   " QToolButton { border: none; color: #8e9bb0; font-size: 15px; } QToolButton[ref=\"true\"] { color: #54d18c; }"
                   " QWidget[cur=\"true\"] { background: #1d2635; }"
-                  " QPushButton[eStop=\"true\"] { background: #d32222; border: 1px solid #ffd166; border-radius: 4px; color: #ffffff; font-weight: 700; padding: 3px 10px; }"
-                  " QPushButton[eStop=\"true\"]:hover { background: #ef3030; } QPushButton[eStop=\"true\"]:disabled { background: transparent; border-color: #2a3850; color: #667286; font-weight: 400; }");
+                  " QPushButton[stop=\"e_stop\"] { background: rgba(229, 72, 77, 26); border: 1px solid rgba(229, 72, 77, 130); border-radius: 7px; color: #e5484d; font-weight: 600; padding: 5px 12px; }"
+                  " QPushButton[stop=\"e_pause\"] { background: rgba(224, 160, 48, 26); border: 1px solid rgba(224, 160, 48, 130); border-radius: 7px; color: #e0a030; font-weight: 600; padding: 5px 12px; }"
+                  " QPushButton[stop=\"e_stop\"]:hover { border-color: #e5484d; } QPushButton[stop=\"e_pause\"]:hover { border-color: #e0a030; }"
+                  " QPushButton[stop=\"e_stop\"][on=\"true\"] { background: #e5484d; border-color: #e5484d; color: #ffffff; } QPushButton[stop=\"e_pause\"][on=\"true\"] { background: #e0a030; border-color: #e0a030; color: #1a1204; }"
+                  " QPushButton[stop]:disabled { background: transparent; border-color: #2a3850; color: #667286; font-weight: 400; }");
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(8, 8, 8, 8);
     layout->setSpacing(2);
@@ -99,14 +186,17 @@ class TargetMenu final : public QFrame {
       footer->addWidget(button);
     }
     footer->addStretch(1);
-    // 줄의 오른쪽 끝: 붙어 있는 로봇 모두. App 줄마다 맨 끝에 그 로봇만. 키보드로는 ! · e · r (Space · Enter 로 잘못 눌리지 않게 포커스를 갖지 않는다)
-    e_stop_all_ = say(new QPushButton(this), "srf-viz.e_stop.all");
-    e_stop_all_->setObjectName("eStopAll");
-    e_stop_all_->setProperty("eStop", true);
-    e_stop_all_->setFocusPolicy(Qt::NoFocus);
-    e_stop_all_->setMinimumHeight(32);
-    connect(e_stop_all_, &QPushButton::clicked, this, [this] { e_stop_.press_all(), update_rows(); });
-    footer->addWidget(e_stop_all_);
+    // 줄의 오른쪽 끝: 붙어 있는 로봇 모두. App 줄마다 맨 끝에 그 로봇만. 키보드로는 ! · P · e · p · r (Space · Enter 로 잘못 눌리지 않게 포커스를 갖지 않는다)
+    for (const EStop level : {EStop::HoldTorque, EStop::ReleaseTorque}) {
+      const bool pause = level == EStop::HoldTorque;
+      auto*& all = pause ? e_pause_all_ : e_stop_all_;
+      all = new StopButton(level, this);
+      say(all, pause ? i18n::tr_later("srf-viz.e_pause.all") : i18n::tr_later("srf-viz.e_stop.all"));
+      all->setObjectName(pause ? "ePauseAll" : "eStopAll");
+      all->setMinimumHeight(36);
+      connect(all, &QPushButton::clicked, this, [this, level] { e_stop_.press_all(level), update_rows(); });
+      footer->addWidget(all);
+    }
     layout->addLayout(footer);
     auto* hint = say(new QLabel(this), "srf-viz.common.space_target_enter_reference_esc");
     hint->setStyleSheet("color: #667286; font-size: 11px;");
@@ -120,6 +210,7 @@ class TargetMenu final : public QFrame {
   void update_rows() {
     const auto e_stops = e_stop_.rows();
     e_stop_all_->setToolTip(QString::fromStdString(core::EStopModel::what_it_stops(e_stops)));
+    e_pause_all_->setToolTip(QString::fromStdString(core::EStopModel::what_it_stops(e_stops, EStop::HoldTorque)));
     auto list = model_.robot_rows();
     // 이 창에 붙어 있지 않지만 E-STOP 이 있는 로봇: 전체 E-STOP 이 못 세우니 줄로 말한다 (웹 · 터미널은 들은 앱을 모두 적는다)
     for (const auto& one : e_stops)
@@ -144,13 +235,13 @@ class TargetMenu final : public QFrame {
       const double age = model_.app_age(row.name);
       r.age->setText(age < 0.0 ? QString("-") : age < 1.0 ? QObject::tr("srf-viz.common.just_now") : QObject::tr("srf-viz.common.s_ago").arg(age, 0, 'f', age < 10.0 ? 1 : 0));
       r.cell = core::EStopModel::cell(e_stops, row.name);
-      r.state->setText(QString::fromStdString(r.cell.text));
-      r.state->setToolTip(QString::fromStdString(r.cell.text));
-      r.state->setStyleSheet(r.cell.tone == core::Tone::Error ? "color: #ff7b7b;" : "color: #ffd166;");
-      r.reset->setVisible(r.cell.reset != 0);
-      r.press->setEnabled(!r.cell.ids.empty());  // 늘 있고 자리도 같다: 두 번 누른 것이 [풀기] 에 닿지 않게
-      r.press->setText(r.cell.ids.empty() && r.cell.text.empty() ? QObject::tr("srf-viz.e_stop.not_here") : QString("E-STOP"));
-      r.press->setToolTip(QString::fromStdString(r.cell.tooltip));
+      const bool none = r.cell.ids.empty() && r.cell.text.empty();
+      const QString said = none ? QObject::tr("srf-viz.e_stop.not_here") : QString::fromStdString(r.cell.text) + (r.cell.on ? " · " + QObject::tr("srf-viz.e_stop.hold_to_reset") : QString());
+      r.state->setText(said);
+      r.state->setToolTip(said);
+      r.state->setStyleSheet(none ? "color: #667286;" : r.cell.on == EStop::ReleaseTorque ? "color: #ff8a80;" : "color: #f2c063;");
+      r.pause->show_cell(r.cell);  // 늘 있고 자리도 같다
+      r.stop->show_cell(r.cell);
       r.widget->setProperty("cur", static_cast<int>(i) == current_);
       r.widget->style()->unpolish(r.widget);
       r.widget->style()->polish(r.widget);
@@ -172,8 +263,12 @@ class TargetMenu final : public QFrame {
       case Qt::Key_Asterisk:
       case Qt::Key_Return:
       case Qt::Key_Enter: if (current_ >= 0) make_reference(rows[current_].name); break;
-      case Qt::Key_E: if (current_ >= 0) press(rows[current_]); break;
-      case Qt::Key_R: if (current_ >= 0) reset(rows[current_]); break;
+      case Qt::Key_P:
+        if (event->text() == "P") e_stop_.press_all(EStop::HoldTorque);
+        else if (current_ >= 0) press(rows[current_].cell, EStop::HoldTorque);
+        break;
+      case Qt::Key_E: if (current_ >= 0) press(rows[current_].cell, EStop::ReleaseTorque); break;
+      case Qt::Key_R: if (current_ >= 0) reset(rows[current_].cell); break;
       case Qt::Key_Escape: close(); return;
       default: return QFrame::keyPressEvent(event);
     }
@@ -191,8 +286,8 @@ class TargetMenu final : public QFrame {
     QLabel* rtt = nullptr;
     QLabel* age = nullptr;
     QLabel* state = nullptr;
-    QPushButton* reset = nullptr;
-    QPushButton* press = nullptr;
+    StopButton* pause = nullptr;
+    StopButton* stop = nullptr;
     core::EStopModel::Cell cell;  // 지금 보이는 것: 누르면 이것에 한다
   };
   Row make_row() {
@@ -225,30 +320,25 @@ class TargetMenu final : public QFrame {
     r.state->setFixedSize(260, 2 * r.state->fontMetrics().lineSpacing());  // 크기가 바뀌면 단추가 손가락 밑에서 움직인다. 두 줄에도 안 들어가는 글은 toolTip 에
     r.state->setWordWrap(true);
     r.state->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    r.reset = say(new QPushButton(r.widget), "srf-viz.e_stop.reset");
-    r.reset->setObjectName("eStopReset");
-    say(r.reset, "srf-viz.e_stop.takes_commands_again", "toolTip");
-    auto keeps_its_place = r.reset->sizePolicy();
-    keeps_its_place.setRetainSizeWhenHidden(true);
-    r.reset->setSizePolicy(keeps_its_place);
-    r.press = new QPushButton("E-STOP", r.widget);
-    r.press->setObjectName("eStopRow");
-    r.press->setProperty("eStop", true);
-    r.press->setFixedWidth(100);
-    for (auto* button : {r.reset, r.press}) button->setFocusPolicy(Qt::NoFocus);
-    line->addWidget(r.state), line->addWidget(r.reset), line->addSpacing(8), line->addWidget(r.press);
-    connect(r.reset, &QPushButton::clicked, this, [this, index] { reset(rows[index]), update_rows(); });
-    connect(r.press, &QPushButton::clicked, this, [this, index] { press(rows[index]), update_rows(); });
+    r.pause = new StopButton(EStop::HoldTorque, r.widget);
+    r.pause->setObjectName("ePauseRow");
+    r.stop = new StopButton(EStop::ReleaseTorque, r.widget);
+    r.stop->setObjectName("eStopRow");
+    line->addWidget(r.state), line->addSpacing(8);
+    for (auto* button : {r.pause, r.stop}) button->setFixedWidth(112), line->addWidget(button);
+    connect(r.pause, &QPushButton::clicked, this, [this, index] { press(rows[index].cell, EStop::HoldTorque), update_rows(); });
+    connect(r.stop, &QPushButton::clicked, this, [this, index] { press(rows[index].cell, EStop::ReleaseTorque), update_rows(); });
+    r.pause->on_hold = r.stop->on_hold = [this](const core::EStopModel::Cell& cell) { reset(cell); };
     connect(r.check, &QCheckBox::clicked, this, [this, index] { current_ = index; toggle(rows[index].name); update_rows(); });
     connect(r.star, &QToolButton::clicked, this, [this, index] { current_ = index; make_reference(rows[index].name); update_rows(); });
     rows_->addWidget(r.widget);
     return r;
   }
-  void press(const Row& row) {
-    for (const std::uint64_t id : row.cell.ids) e_stop_.press(id);
+  void press(const core::EStopModel::Cell& cell, EStop level) {
+    for (const std::uint64_t id : cell.ids) e_stop_.press(id, level);
   }
-  void reset(const Row& row) {
-    if (row.cell.reset != 0) e_stop_.reset(row.cell.reset, row.cell.press);
+  void reset(const core::EStopModel::Cell& cell) {
+    if (cell.reset != 0) e_stop_.reset(cell.reset, cell.press);
   }
   void toggle(const std::string& name) {
     model_.set_targeted(name, !model_.targeted(name));
@@ -262,7 +352,7 @@ class TargetMenu final : public QFrame {
   VizModel& model_;
   core::EStopModel& e_stop_;
   std::function<void()> changed_;
-  QPushButton* e_stop_all_ = nullptr;
+  StopButton *e_stop_all_ = nullptr, *e_pause_all_ = nullptr;
   QVBoxLayout* rows_ = nullptr;
   std::vector<Row> rows;
   int current_ = 0;

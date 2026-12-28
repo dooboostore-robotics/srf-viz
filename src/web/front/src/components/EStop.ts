@@ -1,12 +1,16 @@
-// <srf-e-stop>: the E-STOP. The buttons are in the window that chooses the apps (utils/viewer.js): one for all robots under the list (all()), one at the end of
-// every line (fill()), which also tells the state and has the reset.
+// <srf-e-stop>: one E-STOP with two buttons: E-STOP (all torque goes) and E-PAUSE (stops, keeps its torque). The buttons are in the window that chooses the apps (utils/viewer.js): one for all robots under the list (all()), one at the end of
+// every line (fill()), which also tells the state. The buttons of a line are switches: filled = on. A press always stops, also while it is on; holding one that is on for a second
+// resets it. So nobody who presses in a hurry, not knowing that it is on already, gives the arm its torque back.
 // The gateway keeps the state (core EStopModel), so every browser, Qt and the terminal say the same. No question before the press, and a press waits behind no other work.
 import { createElement, elementDefine, setInterval } from '@dooboostore/simple-web-component';
 import { rpc } from '../utils/gateway.ts';
 import { say, t, type Said } from '../utils/i18n.ts';
 
-interface Robot { id: string; label: string; text: string; tooltip: string; press: string; on: boolean; alarm: boolean; unknown: boolean; resettable: boolean; reachable: boolean; none: boolean }
-interface State { tooltip: string; robots: Robot[] }
+interface Robot { id: string; label: string; text: string; tooltip: string; press: string; pause_tooltip: string; level: '' | '0' | '1'; on: boolean; alarm: boolean; unknown: boolean; resettable: boolean; reachable: boolean; none: boolean }
+interface State { tooltip: string; pause_tooltip: string; robots: Robot[] }
+type Kind = 'e_stop' | 'e_pause';
+const LEVEL = { e_stop: '0', e_pause: '1' } as const;  // EStop::ReleaseTorque, EStop::HoldTorque of srf-engine
+const TOOLTIP = { e_stop: 'tooltip', e_pause: 'pause_tooltip' } as const;
 
 /** What it asks of the page (utils/viewer.js) */
 export interface EStopPage {
@@ -16,11 +20,20 @@ export interface EStopPage {
 }
 export interface EStop extends HTMLElement {
   page: EStopPage;
-  /** the button that stops every connected robot, chosen or not */
-  all(): HTMLElement;
-  /** the end of the line of the app with this id: its state, reset and E-STOP, or a button that says that it has none */
+  /** the buttons for every connected robot, chosen or not: E-PAUSE, E-STOP */
+  all(): HTMLElement[];
+  /** the end of the line of the app with this id: its state and its two switches, or a button that says that it has none */
   fill(cell: HTMLElement, id: string): void;
+  /** the key r */
+  reset(id: string): void;
 }
+
+const HOLD_MS = 1000;  // the same in the style sheet
+const ICONS = {
+  e_pause: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="3" height="10" rx="1"/><rect x="9" y="3" width="3" height="10" rx="1"/></svg>',
+  e_stop: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.3 1.8h5.4l3.5 3.5v5.4l-3.5 3.5H5.3l-3.5-3.5V5.3z"/></svg>',
+};
+const NAMES = { e_pause: 'E-PAUSE', e_stop: 'E-STOP' };
 
 export default (w: Window) => {
   const tagName = 'srf-e-stop';
@@ -29,38 +42,43 @@ export default (w: Window) => {
   @elementDefine(tagName, { window: w })
   class EStopImpl extends w.HTMLElement implements EStop {
     page: EStopPage = { toast: () => {}, changed: () => {} };
-    private robots: Robot[] = [];
-    private tooltip = '';
+    private stops: State = { tooltip: '', pause_tooltip: '', robots: [] };
     private silent = false;  // the gateway does not answer
 
     all() {
-      const all = this.button('e-stop-press e-stop-all', t('srf-viz.e_stop.all'), () => this.press({ all: true }));
-      all.title = this.tooltip;
-      return all;
+      return (['e_pause', 'e_stop'] as const).map((kind) => {
+        const all = this.stopButton(kind, t(`srf-viz.${kind}.all`), () => this.press(kind, { all: true }));
+        all.classList.add('all');
+        all.title = this.stops[TOOLTIP[kind]];
+        return all;
+      });
     }
 
     fill(cell: HTMLElement, id: string) {
-      const robot = this.robots.find((one) => one.id && one.id === id);
-      const shape = JSON.stringify(robot ? [id, robot.resettable, robot.press, robot.reachable, robot.none] : id);  // no robot: not known yet
-      if (cell.dataset.shape !== shape) {  // built only when a button comes or goes: a click must not lose its button
+      const robot = this.find(id), none = robot?.none;
+      const shape = JSON.stringify(robot ? [id, robot.level, robot.press, robot.reachable, none] : id);  // no robot: not known yet
+      if (cell.dataset.shape !== shape) {  // built only when a button changes: a click must not lose its button (the list is not drawn at all under a finger)
         const focused = cell.contains(w.document.activeElement);
         cell.dataset.shape = shape;
-        // E-STOP is always there and always in the same place, so the second click of a double click does not land on the reset
-        cell.replaceChildren(...(robot?.none ? [this.noButton()] : [
-          createElement(w, 'span', { attrs: { class: 'e-stop-text' } }),
-          ...(robot?.resettable ? [this.resetButton(robot)] : []),
-          robot?.reachable ? this.button('e-stop-press', 'E-STOP', () => this.press({ id })) : this.noButton('E-STOP', robot?.text ?? t('srf-viz.e_stop.not_yet')),
-        ]));
+        cell.replaceChildren(...(none ? [this.noButton(t('srf-viz.e_stop.not_here'))] : [createElement(w, 'span', { attrs: { class: 'e-stop-text' } }), this.toggle('e_pause', robot), this.toggle('e_stop', robot)]));
         cell.title = '';
         if (focused) cell.closest<HTMLElement>('[tabindex]')?.focus();  // the button under the keyboard is gone: stay in the line
       }
-      if (robot?.none) return;
-      cell.title = robot?.tooltip ?? '';
+      if (none) return;
       const text = cell.querySelector('.e-stop-text') as HTMLElement;
+      text.className = `e-stop-text${!robot?.level ? '' : robot.level === LEVEL.e_pause ? ' e_pause' : ' e_stop'}`;
       if (this.silent) say(text, t('srf-viz.e_stop.unknown'));
-      else say(text, !robot ? t('srf-viz.e_stop.not_yet') : robot.alarm || robot.unknown ? robot.text : '');
+      else if (!robot) say(text, t('srf-viz.e_stop.not_yet'));
+      else say(text, t((tr) => [...(robot.alarm || robot.unknown ? [robot.text] : []), ...(robot.level ? [tr('srf-viz.e_stop.hold_to_reset')] : [])].join(' · ')));
       text.title = text.textContent ?? '';
     }
+
+    reset(id: string) {
+      const robot = this.find(id);
+      if (robot?.resettable) this.askReset(robot);
+    }
+
+    private find(id: string) { return this.stops.robots.find((one) => one.id && one.id === id); }
 
     @setInterval(500)
     refresh() {
@@ -70,34 +88,55 @@ export default (w: Window) => {
       });
     }
 
-    private press(whom: { id: string } | { all: true }) { this.ask('e_stop/press', whom, (why) => t('srf-viz.e_stop.not_sent', why)); }
+    private press(kind: Kind, whom: { id: string } | { all: true }) { this.ask('e_stop/press', { ...whom, level: LEVEL[kind] }, (why) => t(`srf-viz.${kind}.not_sent`, why)); }
 
     // The gateway answers at once. If it does not, the press did not go out: say so and what is left to do
     private ask(method: string, params: object, failed: (why: string) => Said) {
       rpc(method, params, 2000).then((state: State) => this.show(state), (error: Error) => this.page.toast(failed(error.message)));
     }
 
-    private button(name: string, text: Said, onclick: () => void) {
-      return say(createElement<HTMLButtonElement>(w, 'button', { attrs: { type: 'button', class: name }, property: { onclick } }), text);
-    }
-
-    // not there, or (E-STOP) there but out of reach
-    private noButton(text: Said = t('srf-viz.e_stop.not_here'), why = text) {
-      const none = this.button('e-stop-none', text, () => {});
-      none.disabled = true;
-      return say(none, why, 'title');
-    }
-
     // press: the one this person saw. The robot refuses when somebody pressed again
-    private resetButton({ id, press }: Robot) {
-      const reset = this.button('e-stop-reset', t('srf-viz.e_stop.reset'), () => this.ask('e_stop/reset', { id, press }, (why) => why));
-      return say(reset, t('srf-viz.e_stop.takes_commands_again'), 'title');
+    private askReset({ id, press }: Robot) { this.ask('e_stop/reset', { id, press }, (why) => why); }
+
+    private stopButton(kind: Kind, text: Said, onclick: (event: MouseEvent) => void) {
+      const button = createElement<HTMLButtonElement>(w, 'button', { attrs: { type: 'button', class: `stop-toggle ${kind}` }, property: { onclick, innerHTML: ICONS[kind] } });
+      button.append(say(createElement(w, 'span'), text));
+      return button;
+    }
+
+    private toggle(kind: Kind, robot?: Robot) {
+      if (!robot?.reachable) {
+        const none = this.stopButton(kind, NAMES[kind], () => {});
+        none.disabled = true;
+        return say(none, robot?.text ?? t('srf-viz.e_stop.not_yet'), 'title');
+      }
+      let hold = 0, held = false;
+      // detail 0: a key or click(), nobody holds it. The click at the end of a hold is not a press
+      const button = this.stopButton(kind, NAMES[kind], (event) => { if (!(held && event.detail > 0)) this.press(kind, { id: robot.id }); });
+      const on = robot.level === LEVEL[kind];
+      button.setAttribute('aria-pressed', String(on));
+      button.title = robot[TOOLTIP[kind]];
+      if (!on) return button;
+      say(button, t((tr) => [tr('srf-viz.e_stop.hold_to_reset'), ...(kind === 'e_stop' ? [tr('srf-viz.e_stop.torque_comes_back')] : []), tr('srf-viz.e_stop.takes_commands_again')].join('. ')), 'title');
+      const end = () => { w.clearTimeout(hold); button.classList.remove('held'); };
+      button.addEventListener('pointerdown', (event) => {
+        held = false;
+        if (event.button !== 0) return;
+        button.classList.add('held');
+        hold = w.setTimeout(() => { held = true; end(); this.askReset(robot); }, HOLD_MS);
+      });
+      for (const name of ['pointerup', 'pointerleave', 'pointercancel']) button.addEventListener(name, end);
+      button.addEventListener('contextmenu', (event) => event.preventDefault());  // a long touch
+      return button;
+    }
+
+    private noButton(text: Said) {
+      return say(createElement<HTMLButtonElement>(w, 'button', { attrs: { type: 'button', class: 'e-stop-none' }, property: { disabled: true } }), text);
     }
 
     private show(state: State) {
       this.silent = false;
-      this.robots = state.robots;
-      this.tooltip = state.tooltip;
+      this.stops = state;
       this.page.changed();
     }
   }

@@ -235,16 +235,25 @@ Every feature is a plugin: `map`, `topics`, `log`, `diagnostics`, `apps`; librar
 
 *Attached to the multi-control-ws simulator.*
 
-### E-STOP (Qt · terminal · web)
+### E-STOP and E-PAUSE (Qt · terminal · web)
 
-The buttons are in the window that chooses the apps, at the top right. A press stops the whole robot: wheels stop, the arm holds, everything the robot was doing is canceled, and it takes no command until a person resets it. It works for robots that serve `hardware/e_stop_trigger` ([opencr-srf `EStopNode`](https://github.com/dooboostore-robotics/opencr-srf#e-stop)); the line of any other app says **No E-STOP**.
+The buttons are in the window that chooses the apps, at the top right. Both stop the whole robot, cancel everything it was doing, and let it take no command until a person resets it.
+
+- **E-STOP** takes all torque away: the arm falls, the gripper lets go, the wheels roll freely. The reset gives the torque back at the pose the robot has then.
+- **E-PAUSE** keeps the torque: the robot stops where it is and holds the arm and what is in the gripper.
+
+It is one stop with two levels: an E-STOP goes over an E-PAUSE, and an E-PAUSE does nothing while the E-STOP is on.
+
+They call `hardware/e_stop_trigger` with `0` (E-STOP) or `1` (E-PAUSE), and work for robots that serve it ([opencr-srf `EStopNode`](https://github.com/dooboostore-robotics/opencr-srf#e-stop)); the line of any other app says **No E-STOP**.
 
 | | Web · Qt | Terminal |
 |---|---|---|
 | Open the window | the **Targets** button | `t` |
-| Every connected robot, chosen or not | **E-STOP all** under the list, or `!` | `!`, also without the window |
-| One robot | **E-STOP** at the end of its line, or `e` | `e` |
-| Reset, robot by robot | **Reset** in its line, or `r` | `r` |
+| Every connected robot, chosen or not | **E-STOP all** · **E-PAUSE all** under the list, or `!` · `P` | `!`, also without the window · `P` |
+| One robot | **E-STOP** · **E-PAUSE** at the end of its line, or `e` · `p` | `e` · `p` |
+| Reset, robot by robot | hold the filled button for 1 s, or `r` | `r` |
+
+A filled button is on. A short press always stops, also while it is on already: who presses in a hurry never gives the arm its torque back.
 
 Which robots are chosen as targets does not matter, and a press does not change it. A press on one robot is for that app, by its id. If its app starts again within 10 s of the press, the new one is stopped too; "E-STOP all" also stops every robot that starts within 10 s. Qt and the terminal have one line per name: with two robots of one name, the button in that line stops both.
 

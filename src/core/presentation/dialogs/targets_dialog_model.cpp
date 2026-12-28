@@ -44,12 +44,16 @@ DialogModel::Outcome TargetsDialogModel::on_key(const Key& key) {
     for (const auto& line : lines_) checked_[line.name] = !all;
   } else if (key == "e") {
     for (const std::uint64_t id : current->e_stop.ids) e_stop_.press(id);
+  } else if (key == "p") {
+    for (const std::uint64_t id : current->e_stop.ids) e_stop_.press(id, EStopModel::EStop::HoldTorque);
+  } else if (key == "P") {
+    e_stop_.press_all(EStopModel::EStop::HoldTorque);
   } else if (key == "r" && current->e_stop.reset != 0) {
     e_stop_.reset(current->e_stop.reset, current->e_stop.press);
     if (on_reset_) on_reset_(current->e_stop.reset);
     return Outcome::Continue;  // draw() 전까지는 그린 그대로
   }
-  if (!(key == "e")) (void)draw();
+  if (!(key == "e" || key == "p" || key == "P")) (void)draw();
   return Outcome::Continue;
 }
 

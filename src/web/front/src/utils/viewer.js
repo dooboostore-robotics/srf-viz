@@ -561,7 +561,7 @@ function openTargetMenu() {
   const keys = document.createElement('span');
   keys.className = 'muted';
   say(keys, t('srf-viz.common.space_target_enter_reference_esc'));
-  foot.append(all, none, $('e-stop').all(), keys);  // 줄의 오른쪽 끝: 골랐는지와 상관없이 붙어 있는 로봇 모두. 글쇠 설명은 그 아래 줄
+  foot.append(all, none, ...$('e-stop').all(), keys);  // 줄의 오른쪽 끝: 골랐는지와 상관없이 붙어 있는 로봇 모두. 글쇠 설명은 그 아래 줄
   const servers = document.createElement('srf-app-servers');
   servers.apps = allApps;
   menu.append(head, list, foot, servers);
@@ -586,8 +586,8 @@ function openTargetMenu() {
     if (event.key === 'Escape') { event.preventDefault(); closeTargetMenu(); button.focus(); }
     else if (event.key === 'ArrowDown') { event.preventDefault(); focusRow(active + 1); }
     else if (event.key === 'ArrowUp') { event.preventDefault(); focusRow(active - 1); }
-    // e · r · ! 는 단추를 누른 것과 같다 (Qt · 터미널과 같은 글쇠)
-    else if (['e', 'r', '!'].includes(event.key)) { event.preventDefault(); (event.key === '!' ? menu : event.target.closest('.target-row'))?.querySelector({ e: '.e-stop button.e-stop-press', r: '.e-stop-reset', '!': '.e-stop-all' }[event.key])?.click(); }
+    // e · p · ! · P 는 단추를 누른 것과 같다. r 은 풀기 (Qt · 터미널과 같은 글쇠)
+    else if (['e', 'p', 'r', '!', 'P'].includes(event.key)) { event.preventDefault(); if (event.key === 'r') $('e-stop').reset(apps.get(origin)?.id); else (['!', 'P'].includes(event.key) ? menu.querySelector('.target-menu-foot') : event.target.closest('.target-row'))?.querySelector(`.stop-toggle.${['e', '!'].includes(event.key) ? 'e_stop' : 'e_pause'}`)?.click(); }
     else if (event.key === ' ' && origin) { event.preventDefault(); setTargeted(origin, !targetNames.has(originName(origin))); }
     else if ((event.key === '*' || event.key === 'Enter') && origin) { event.preventDefault(); setFocusApp(origin); }
   });
@@ -616,6 +616,7 @@ function openTargetMenu() {
 function renderTargetMenu() {
   if (!targetMenu) return;
   const { list } = targetMenu;
+  if (list.querySelector('button:active')) return;  // 손가락이 눌린 동안은 그대로: 단추를 새로 만들면 그 누름 (E-STOP) 이 사라진다
   const appsNow = allApps();
   const signature = appsNow.map((app) => app.origin).join('|');
   if (list.dataset.signature !== signature) {

@@ -273,23 +273,20 @@ TEST(window_of_the_targets_stops_a_robot_and_resets_it) {
   at.network.host = "127.0.0.1", at.network.port = 9641, at.network.announce = false, at.network.security = false;
   srf_engine::Context robot_context(at);
   srf_engine::Node robot(robot_context, "robot");
-  std::atomic<bool> on{false};
-  const auto serve = [&](const char* service, bool wanted) {
-    robot.create_service<srf_engine::msgs::TriggerRequest, srf_engine::msgs::TriggerResponse>(service, [&on, wanted](const srf_engine::msgs::TriggerRequest&) {
-      on = wanted;
-      return srf_engine::msgs::TriggerResponse{true, ""};
-    });
-  };
-  serve("hardware/e_stop_trigger", true);
+  std::atomic<bool> on{false}, paused{false};
+  robot.create_service<srf_engine::msgs::String, srf_engine::msgs::TriggerResponse>("hardware/e_stop_trigger", [&](const srf_engine::msgs::String& level) {
+    (level.data == "1" ? paused : on) = true;
+    return srf_engine::msgs::TriggerResponse{true, ""};
+  });
   std::atomic<bool> named{false}, refuse{true};
   std::atomic<const char*> why{"still ending: drive"};
   robot.create_service<srf_engine::msgs::String, srf_engine::msgs::TriggerResponse>("hardware/e_stop_reset", [&](const srf_engine::msgs::String& press) {
     if (refuse) return srf_engine::msgs::TriggerResponse{false, why.load()};
-    on = false, named = press.data == "press-1";
+    on = paused = false, named = press.data == "press-1";
     return srf_engine::msgs::TriggerResponse{true, ""};
   });
   robot.subscribe<srf_engine::msgs::Twist>("cmd_vel", [](const srf_engine::msgs::Twist&) {});  // takes commands: the window makes it the target
-  robot.create_timer(0.1, [&] { robot.publish("hardware/e_stop_press", srf_engine::msgs::String{"press-1"}, srf_engine::QOS_LATCHED), robot.publish("hardware/e_stop", srf_engine::msgs::Bool{on}, srf_engine::QOS_LATCHED); });
+  robot.create_timer(0.1, [&] { robot.publish("hardware/e_stop_press", srf_engine::msgs::String{"press-1"}, srf_engine::QOS_LATCHED), robot.publish("hardware/e_stop_level", srf_engine::msgs::String{on ? "0" : paused ? "1" : ""}, srf_engine::QOS_LATCHED); });
   srf_engine::Context::Options viewer;
   viewer.name = viewer.network.name = "viz";
   viewer.network.announce = false, viewer.network.security = false;
@@ -309,42 +306,62 @@ TEST(window_of_the_targets_stops_a_robot_and_resets_it) {
   CHECK(menu != nullptr);
   auto* all = menu->findChild<QPushButton*>("eStopAll");
   auto* one = menu->findChild<QPushButton*>("eStopRow");
-  auto* reset = menu->findChild<QPushButton*>("eStopReset");
-  CHECK(all != nullptr && one != nullptr && reset != nullptr);
-  CHECK(until([&] { return one->isEnabled(); }) && all->isVisible() && !reset->isVisible());
-  const QPoint finger = one->geometry().center();
-  one->click(), one->click();  // twice, as a person in a hurry
-  CHECK(until([&] { return on.load() && reset->isVisible() && one->isEnabled(); }));
-  CHECK(!reset->geometry().contains(finger) && one->geometry().contains(finger));  // the reset is not where the finger is
-  if (const char* path = std::getenv("SRF_E_STOP_SHOT")) menu->grab().save(path);
+  auto* pause = menu->findChild<QPushButton*>("ePauseRow");
+  CHECK(all != nullptr && one != nullptr && pause != nullptr && menu->findChild<QPushButton*>("ePauseAll") != nullptr);
+  CHECK(until([&] { return one->isEnabled(); }) && all->isVisible() && pause->isEnabled() && one->property("stop") == "e_stop" && pause->property("stop") == "e_pause");
+  const auto lit = [&] { return one->property("on").toBool(); };
+  const auto after = [&](int ms) {
+    const auto start = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - start < std::chrono::milliseconds(ms)) app.processEvents(), std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    return on.load();
+  };
+  const auto hold = [&](int ms) {  // a finger on the button
+    const auto mouse = [&](QEvent::Type type, Qt::MouseButtons buttons) {
+      QMouseEvent event(type, one->rect().center(), one->mapToGlobal(one->rect().center()), Qt::LeftButton, buttons, Qt::NoModifier);
+      QApplication::sendEvent(one, &event);
+    };
+    mouse(QEvent::MouseButtonPress, Qt::LeftButton);
+    after(ms);
+    mouse(QEvent::MouseButtonRelease, Qt::NoButton);
+  };
   refuse = false;
-  reset->click();
-  CHECK(until([&] { return !on.load() && one->isEnabled(); }));
+  hold(20), hold(20);  // twice, as a person in a hurry
+  CHECK(until([&] { return on.load() && lit(); }));
+  hold(600);  // too short: one more press
+  CHECK(after(800));
+  if (const char* path = std::getenv("SRF_E_STOP_SHOT")) menu->grab().save(path);
+  hold(1300);
+  CHECK(until([&] { return !on.load() && !lit(); }));
+  CHECK(!after(800));  // its release was no press
   const auto key = [&](Qt::Key which, const char* text) {
     QKeyEvent press(QEvent::KeyPress, which, Qt::NoModifier, text);
     QApplication::sendEvent(menu, &press);
   };
   key(Qt::Key_E, "e");
-  CHECK(until([&] { return on.load() && reset->isVisible(); }));
+  CHECK(until([&] { return on.load() && lit(); }));
   key(Qt::Key_R, "r");
   CHECK(until([&] { return !on.load() && one->isEnabled(); }));
+  pause->click();
+  CHECK(until([&] { return paused.load() && !on && pause->property("on").toBool() && !lit(); }));
+  key(Qt::Key_R, "r");
+  CHECK(until([&] { return !paused.load() && !pause->property("on").toBool(); }));
   refuse = true, named = false;
   all->click();
   auto* state = menu->findChild<QLabel*>("eStopState");
   CHECK(state != nullptr);
   const auto says = [&](const char* text) { return state->text().contains(QString::fromUtf8(text)); };
-  CHECK(until([&] { return on.load() && reset->isVisible() && state->text() == "on"; }));
-  reset->click();
+  CHECK(until([&] { return on.load() && lit() && state->text() == "no torque · hold 1 s to reset"; }));
+  key(Qt::Key_R, "r");
   CHECK(until([&] { return says("still ending: drive"); }));  // refused: says why, in the language of the reader
   srf_viz::i18n::set_language("ko");
   CHECK(until([&] { return says("아직 끝나는 중: drive"); }));
   why = "still commanded: arm_joint_command";
-  reset->click();
+  key(Qt::Key_R, "r");
   CHECK(until([&] { return says("아직 명령이 들어온다: arm_joint_command. 손을 떼고 2초 뒤 다시 푸세요"); }));
   srf_viz::i18n::set_language("en");
   CHECK(on.load());
   refuse = false;
-  reset->click();
+  key(Qt::Key_R, "r");
   CHECK(until([&] { return !on.load() && state->text().isEmpty(); }));
   CHECK(named.load());
 

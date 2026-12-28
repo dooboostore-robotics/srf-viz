@@ -218,12 +218,14 @@ void VizWeb::add_www(const std::string& folder) {
   }
 }
 
-// 대상 고르기 층의 E-STOP: press {id} 는 그 로봇, press {all: true} 는 붙어 있는 로봇 모두, reset {id, press}. 바로 답한다 (로봇의 답은 다음 state 에). 브라우저가 0.5 초마다 state 를 묻는다
+// 대상 고르기 층의 E-STOP: press {id, level} 는 그 로봇, press {all: true, level} 는 붙어 있는 로봇 모두, reset {id, press}. level 은 토픽과 같은 글 ("0" · "1", 걸리지 않았으면 ""). 바로 답한다 (로봇의 답은 다음 state 에). 브라우저가 0.5 초마다 state 를 묻는다
 void VizWeb::register_e_stop_rpc() {
+  using EStop = core::EStopModel::EStop;
   const auto state = [this] {
     const auto rows = e_stop_.rows();
     srf_engine::Json out = srf_engine::Json::object();
     out["tooltip"] = core::EStopModel::what_it_stops(rows);
+    out["pause_tooltip"] = core::EStopModel::what_it_stops(rows, EStop::HoldTorque);
     auto list = srf_engine::Json::array();
     for (const auto& row : rows) {
       srf_engine::Json one = srf_engine::Json::object();
@@ -231,7 +233,9 @@ void VizWeb::register_e_stop_rpc() {
       one["label"] = row.label;
       one["text"] = row.text;
       one["tooltip"] = row.reachable ? core::EStopModel::what_it_stops({row}) : row.text;
+      one["pause_tooltip"] = row.reachable ? core::EStopModel::what_it_stops({row}, EStop::HoldTorque) : row.text;
       one["press"] = row.press;
+      one["level"] = row.level ? srf_engine::hardware::to_number(*row.level) : "";
       one["on"] = row.on;
       one["alarm"] = row.alarm;
       one["reachable"] = row.reachable;
@@ -246,8 +250,9 @@ void VizWeb::register_e_stop_rpc() {
   const auto id = [](const srf_engine::Json& params) { return std::strtoull(params["id"].as_string().c_str(), nullptr, 16); };
   rpc_->add("e_stop/state", [state](const srf_engine::Json&, const WebRpc::Notify&) { return state(); });
   rpc_->add("e_stop/press", [this, state, id](const srf_engine::Json& params, const WebRpc::Notify&) {
-    if (params["all"].as_bool()) e_stop_.press_all();
-    else if (!e_stop_.press(id(params))) throw srf_engine::i18n::Error("srf-viz.e_stop.gone");
+    const EStop level = srf_engine::hardware::e_stop_from(params["level"].as_string());
+    if (params["all"].as_bool()) e_stop_.press_all(level);
+    else if (!e_stop_.press(id(params), level)) throw srf_engine::i18n::Error("srf-viz.e_stop.gone");
     return state();
   });
   rpc_->add("e_stop/reset", [this, state, id](const srf_engine::Json& params, const WebRpc::Notify&) {
