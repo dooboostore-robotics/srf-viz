@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[2]
-WEB = HERE / "src-web"
+WEB = HERE / "src/web/front"
 BUILT = HERE / "artifacts" / "web"
 LIBRARY = Path(sys.argv.pop(2)).resolve() if sys.argv[1:2] == ["--library"] else None
 if LIBRARY:
@@ -30,9 +30,9 @@ class BuiltTest(unittest.TestCase):
     def test_built_from_these_sources(self):
         note = json.loads((BUILT / "build.json").read_text())
         for part in ("src", "assets"):
-            self.assertEqual(note[part], digest(files(WEB / part)), f"src-web/{part} changed: run src-web/build.sh")
-        self.assertEqual(note["build"], digest([("build.mjs", WEB / "build.mjs")]), "src-web/build.mjs changed: run src-web/build.sh")
-        self.assertEqual(note["built"], digest(files(BUILT, ["build.json"])), "artifacts/web was not made by src-web/build.sh")
+            self.assertEqual(note[part], digest(files(WEB / part)), f"src/web/front/{part} changed: run src/web/front/build.sh")
+        self.assertEqual(note["build"], digest([("build.mjs", WEB / "build.mjs")]), "src/web/front/build.mjs changed: run src/web/front/build.sh")
+        self.assertEqual(note["built"], digest(files(BUILT, ["build.json"])), "artifacts/web was not made by src/web/front/build.sh")
         self.assertRegex(note["packages"], r"^[0-9a-f]{40}$", "built from a packages checkout with changes")
 
     def test_features_of_swc_we_do_not_use(self):
@@ -55,7 +55,7 @@ class LibraryTest(unittest.TestCase):
 
     def test_built_from_these_sources(self):
         first, js = (LIBRARY / "artifacts" / "viz" / "web" / (LIBRARY.name.replace("-", "_") + ".js")).read_bytes().split(b"\n", 1)
-        again = f"run srf-viz/src-web/build.sh --library {LIBRARY.name}"
+        again = f"run srf-viz/src/web/front/build.sh --library {LIBRARY.name}"
         self.assertIn(f"src {digest(self.sources())} ", first.decode(), f"viz/web changed: {again}")
         self.assertTrue(first.decode().endswith(f"js {hashlib.sha256(js).hexdigest()}"), f"not made by build.sh: {again}")
 

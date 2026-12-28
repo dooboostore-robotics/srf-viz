@@ -1,4 +1,4 @@
-// The SWC elements of src-web/src in a real Chrome, with a page made up here: node test_parts.mjs <srf_viz_web>
+// The SWC elements of src/web/front/src in a real Chrome, with a page made up here: node test_parts.mjs <srf_viz_web>
 import assert from 'node:assert/strict';
 import { hasChrome, open, sleep } from './browser.mjs';
 import { gateway } from './gateway.mjs';

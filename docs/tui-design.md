@@ -5,7 +5,7 @@ English · [한국어](tui-design_KO.md)
 How the three viewers are split today: [architecture.md](architecture.md). How to use this one: [tui.md](tui.md).
 
 This is the design that rebuilt the **TUI (terminal)** of srf-viz on the structure of an older CLI (Lv2_bee_Assignment tools/cli). Any C++ screen can use core (models and presentation models that know no screen), but
-**Qt and Web keep their existing screens (the old Qt window · src-web)**, and Qt gains features with the web viewer as the reference (decided 2026-12-21). The terminal viewer has the same three columns as the web viewer (lists on the left, view tabs in the middle, plugin tabs on the right). Where Qt or Web appears below, it means "it can use the same core".
+**Qt and Web keep their existing screens (the old Qt window · src/web/front)**, and Qt gains features with the web viewer as the reference (decided 2026-12-21). The terminal viewer has the same three columns as the web viewer (lists on the left, view tabs in the middle, plugin tabs on the right). Where Qt or Web appears below, it means "it can use the same core".
 The three screens have the same class names with the same responsibilities, and follow the same key and flow conventions. Only the drawing differs.
 
 Modelled on: the Component · Window · Bar · State · Dialog · View · Page · Menu · StateStore · Bus structure of an operator CLI (visualkhh/Lv2_bee_Assignment `lv2_module6/tools/cli`).
@@ -47,7 +47,7 @@ Modelled on: the Component · Window · Bar · State · Dialog · View · Page �
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-Web uses the existing web page (`src-web`) and gateway (C++ `srf_viz::web`) as they are.
+Web uses the existing web page (`src/web/front`) and gateway (C++ `srf_viz::web`) as they are.
 
 ## 3. Shared classes (core)
 
@@ -156,7 +156,7 @@ The model holds the subscriptions, commands and math; the screen side holds only
 Small value structs used only by that class (Spec · Options · Item · Event) stay in its file.
 The only exception is an **umbrella header** that includes several headers at once, such as `layers.hpp` · `tools.hpp` (it defines no class).
 
-> Scope: what was rewritten with this object model (Component · Window · Dialog · Page …) is the **TUI**. Qt and Web keep the look of the old screens (the old Qt window · src-web).
+> Scope: what was rewritten with this object model (Component · Window · Dialog · Page …) is the **TUI**. Qt and Web keep the look of the old screens (the old Qt window · src/web/front).
 > Rules that do not depend on the look (dialog keys · menu movement · key dispatch of the frame · plugin registry) are in `core/presentation`, ready for another screen that needs the same rules.
 
 ```text

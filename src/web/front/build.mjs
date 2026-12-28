@@ -1,4 +1,4 @@
-// src and assets → ../artifacts/web: the whole page that the viewer serves (committed, so building and running a viewer needs no Node).
+// src and assets → artifacts/web: the whole page that the viewer serves (committed, so building and running a viewer needs no Node).
 //   src/index.html   → index.html, with the line that loads app.js
 //   src/index.ts     → app.js, with everything that only the page uses
 //   src/swc.ts       → swc.js, SWC, for the page and the plugins
@@ -14,8 +14,8 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url)), src = join(here, 'src'), assets = join(here, 'assets');
 const library = process.argv[2] === '--library' ? resolve(process.argv[3]) : '';
-const out = library ? join(library, 'artifacts/viz/web') : resolve(process.argv[2] ?? join(here, '../artifacts/web'));
-const packages = resolve(here, '../../dooboostore-develop/packages');
+const out = library ? join(library, 'artifacts/viz/web') : resolve(process.argv[2] ?? join(here, '../../../artifacts/web'));
+const packages = resolve(here, '../../../../dooboostore-develop/packages');
 
 // Plugins of other repositories import these by their address, workers load two of them and /plugins.json names the last two: never a second copy inside another file
 const MODULES = new Map([
@@ -79,7 +79,7 @@ const { outputFiles } = await esbuild.build({
 if (library) {
   const [{ path, text }] = outputFiles, web = join(library, 'viz/web');
   mkdirSync(out, { recursive: true });
-  writeFileSync(path, `// made from viz/web by srf-viz/src-web/build.sh --library · src ${sha(web, files(web).filter((name) => name.endsWith('.ts')))} · js ${createHash('sha256').update(text).digest('hex')}\n${text}`);
+  writeFileSync(path, `// made from viz/web by srf-viz/src/web/front/build.sh --library · src ${sha(web, files(web).filter((name) => name.endsWith('.ts')))} · js ${createHash('sha256').update(text).digest('hex')}\n${text}`);
   process.exit();
 }
 

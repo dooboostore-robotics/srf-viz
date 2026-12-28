@@ -34,7 +34,7 @@ jobs:
       - run: cmake --build build
       - run: ctest --test-dir build --output-on-failure
 
-  # artifacts/web: the committed build is what src-web/src and assets give with the packages commit it names
+  # artifacts/web: the committed build is what src/web/front/src and assets give with the packages commit it names
   web:
     runs-on: ubuntu-latest
     steps:
@@ -46,5 +46,5 @@ jobs:
         with: { repository: dooboostore-develop/packages, ref: "${{ steps.packages.outputs.commit }}", path: libs/dooboostore-develop/packages }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
-      - run: npm install -g pnpm@12.11.2 && libs/srf-viz/src-web/build.sh
+      - run: npm install -g pnpm@12.11.2 && libs/srf-viz/src/web/front/build.sh
       - run: git -C libs/srf-viz diff --exit-code

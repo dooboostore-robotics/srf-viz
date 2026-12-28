@@ -1,6 +1,6 @@
-// URDF 메시 단순화 (src-web/src/draw/urdf_mesh.ts): 작은 부품이 사라지지 않고, 큰 메시는 줄고, 깨진 파일은 까닭을 낸다. node 로 돌린다
+// URDF 메시 단순화 (src/web/front/src/draw/urdf_mesh.ts): 작은 부품이 사라지지 않고, 큰 메시는 줄고, 깨진 파일은 까닭을 낸다. node 로 돌린다
 import assert from 'node:assert/strict';
-import { isStl, parseStl, rootLink, shapeTriangles, visualColor } from '../src-web/src/draw/urdf_mesh.ts';
+import { isStl, parseStl, rootLink, shapeTriangles, visualColor } from '../src/web/front/src/draw/urdf_mesh.ts';
 
 function stl(triangles) {
   const view = new DataView(new ArrayBuffer(84 + triangles.length * 50));
