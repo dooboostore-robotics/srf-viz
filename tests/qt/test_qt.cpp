@@ -4,6 +4,7 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QMenu>
+#include <QPlainTextEdit>
 #include <QSettings>
 #include <QSpinBox>
 #include <QTabBar>
@@ -29,6 +30,7 @@
 #include "srf_engine/node.hpp"
 #include "srf_viz/qt/point_cloud_view.hpp"
 #include "srf_viz/qt/robot_model.hpp"
+#include "srf_viz/qt/topic_dialog.hpp"
 #include "srf_viz/qt/topic_echo.hpp"
 #include "srf_viz/qt/topic_picker.hpp"
 #include "srf_viz/qt/viz_model.hpp"
@@ -400,6 +402,29 @@ TEST(closing_the_window_ends_callbacks_before_plugins) {
   busy.join();
   CHECK(seen->closed && seen->after == 0);
   CHECK(wait_for([&] { return stops == 1; }));
+}
+
+TEST(topic_dialog_shows_the_newest_of_two_nodes) {  // 남아 있던 값 (latched) 둘이 한꺼번에 온다: 옛것이 남지 않는다
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  srf_engine::Context context;
+  srf_viz::qt::VizModel model(context);
+  srf_engine::Node first(context, "one"), second(context, "two");
+  first.publish("goal_status", srf_engine::msgs::String{"older"}, srf_engine::QOS_LATCHED);
+  second.publish("goal_status", srf_engine::msgs::String{"newer"}, srf_engine::QOS_LATCHED);
+  CHECK(wait_for([&] { return model.goal_status() && model.goal_status()->data == "newer"; }));
+  auto* dialog = new srf_viz::qt::TopicDialog(model, "goal_status");
+  auto* echo = dialog->findChild<QPlainTextEdit*>("topicEcho");
+  for (int i = 0; i < 200 && !echo->toPlainText().contains("newer"); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    QCoreApplication::processEvents();
+  }
+  CHECK(echo->toPlainText().contains("newer"));
+  delete dialog;
 }
 
 TEST(topic_picker_lists_remembers_and_says_what_is_missing) {

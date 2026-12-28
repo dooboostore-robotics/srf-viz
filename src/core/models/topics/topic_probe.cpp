@@ -24,7 +24,8 @@ std::shared_ptr<TopicProbe> TopicProbe::open(srf_engine::Context& context, Dispa
     probe->subscription_ = codec->subscribe(
         context.topics(), probe->name(),
         [weak](const void* message) {
-          if (const auto live = weak.lock()) live->accept(srf_engine::net::message_origin().name, message);
+          const auto from = srf_engine::net::message_origin();
+          if (const auto live = weak.lock()) live->accept(from.name, from.node, message);
         },
         srf_engine::QOS_DEFAULT);
   } catch (const std::exception& e) {
@@ -41,7 +42,7 @@ void TopicProbe::stop() {
 
 bool TopicProbe::has_json() const { return codec_ != nullptr && codec_->to_json != nullptr; }
 
-void TopicProbe::accept(const std::string& origin, const void* message) {
+void TopicProbe::accept(const std::string& origin, const std::string& node, const void* message) {
   apps_.seen(origin);
   const auto now = Clock::now();
   bool sample = false;
@@ -52,8 +53,9 @@ void TopicProbe::accept(const std::string& origin, const void* message) {
     entry.sequence = ++sequence_;
     // shortcut: 잴 차례가 아닌 메시지는 내용을 버린다 — 마지막 메시지가 kSampleEvery 안에 왔다 끊기면 그 앞 것이 남는다.
     //   늘 최신이 필요해지면 코덱에 복사 (clone) 를 더해 마지막 것을 쥐었다가 화면이 읽을 때 바꾼다
-    if (now - entry.sampled >= kSampleEvery) {
-      entry.sampled = now;
+    //   노드마다 잰다: latched 는 두 노드의 것이 한꺼번에 온다 (map_server 와 cartographer 의 map) — 옛것을 두고 새것을 버리지 않게
+    if (Clock::time_point& sampled = entry.sampled[node]; now - sampled >= kSampleEvery) {
+      sampled = now;
       sample = true;
     }
   }

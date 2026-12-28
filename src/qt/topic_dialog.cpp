@@ -118,8 +118,9 @@ void TopicDialog::watch(bool on) {
         if (!model.from_focus()) return;  // 웹 모달처럼 보는 로봇의 것만
         const double now = now_sec();
         std::lock_guard<std::mutex> lock(echo->mutex);
-        if (now - echo->sampled < 0.1) return;  // 빠르고 큰 토픽에서도 가볍게
-        echo->sampled = now;
+        double& sampled = echo->sampled[srf_engine::net::message_origin().node];  // 노드마다: latched 는 두 노드의 것이 한꺼번에 온다 — 옛것을 두고 새것을 버리지 않게
+        if (now - sampled < 0.1) return;  // 빠르고 큰 토픽에서도 가볍게
+        sampled = now;
         std::string json;
         codec->to_json(json, message);
         echo->json = std::move(json);

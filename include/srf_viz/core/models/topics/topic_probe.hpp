@@ -1,6 +1,6 @@
 #pragma once
 // 형식을 이름으로만 아는 토픽 하나를 형식 없이 구독한다 (net::find_topic_type 의 코덱). 로봇별 빈도 · 크기 · 개수 · 마지막 JSON.
-// 크기 · JSON 은 로봇마다 kSampleEvery 에 한 번만 만든다 (빠르고 큰 토픽에서도 가볍게). changed 는 SlotBase 처럼 몰아서 한 번.
+// 크기 · JSON 은 로봇의 노드마다 kSampleEvery 에 한 번만 만든다 (빠르고 큰 토픽에서도 가볍게). changed 는 SlotBase 처럼 몰아서 한 번.
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -63,13 +63,13 @@ class TopicProbe final : public SlotBase {
     Rate rate;
     std::size_t bytes = 0;
     std::string json;
-    Clock::time_point sampled{};
+    std::map<std::string, Clock::time_point> sampled;  // 낸 노드마다
     std::uint64_t sequence = 0;
   };
 
   TopicProbe(std::string name, std::string type, Dispatcher& dispatcher, Robots& apps, const srf_engine::net::TopicType* codec);
   // 구독 콜백 (엔진 스레드)
-  void accept(const std::string& origin, const void* message);
+  void accept(const std::string& origin, const std::string& node, const void* message);
 
   const srf_engine::net::TopicType* codec_;
   std::string error_;

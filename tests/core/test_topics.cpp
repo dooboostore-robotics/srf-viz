@@ -147,6 +147,19 @@ TEST(topic_probe_without_codec_does_not_subscribe) {
   CHECK(probe->robots().empty());
 }
 
+TEST(topic_probe_shows_the_newest_of_two_nodes) {  // 한꺼번에 와도 (latched) 앞 노드의 것이 남지 않는다
+  srf_engine::Context context;
+  QueueDispatcher dispatcher;
+  Robots apps(context, dispatcher);
+  srf_engine::Node first(context, "map_server"), second(context, "cartographer_node");
+  auto probe = TopicProbe::open(context, dispatcher, apps, "cmd_vel", "geometry_msgs/Twist");
+  first.publish("cmd_vel", twist(1.5));
+  second.publish("cmd_vel", twist(7.5));
+  CHECK(pump_until(dispatcher, [&] { return probe->count() == 2; }));
+  const auto shown = probe->sample_from("");
+  CHECK(shown && shown->json.find("7.5") != std::string::npos);
+}
+
 TEST(topics_model_subscribes_only_the_chosen_topic) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
