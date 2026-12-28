@@ -235,7 +235,7 @@ if(SRF_BUILD_VIZ)
     endif()
 
     add_executable(srf_viz_app src/qt/main.cpp)
-    set_target_properties(srf_viz_app PROPERTIES AUTOMOC ON RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qt")
+    set_target_properties(srf_viz_app PROPERTIES OUTPUT_NAME srf_viz_qt AUTOMOC ON RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qt")
     target_link_libraries(srf_viz_app PRIVATE srf_viz::qt srf_viz::qt_plugins)
 
     # Project viewer plugins / app (e.g. default-ws/viz/qt): the project brings its own main.
@@ -436,7 +436,7 @@ if(SRF_BUILD_VIZ_TUI)
     add_test(NAME srf_viz_tui_tests COMMAND srf_viz_tui_tests)
   endif()
   # 터미널 뷰어 (srf-viz 기본 기능만): 프로젝트 viz 는 자기 main 에서 registry 에 플러그인을 더한다
-  add_executable(srf_viz_tui_app src/tui/launch/main.cpp)
+  add_executable(srf_viz_tui_app src/tui/main.cpp)
   set_target_properties(srf_viz_tui_app PROPERTIES OUTPUT_NAME srf_viz_tui RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/tui")
   target_link_libraries(srf_viz_tui_app PRIVATE srf_viz::features_tui)
   install(TARGETS srf_viz_tui_app RUNTIME DESTINATION bin)

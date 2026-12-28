@@ -71,7 +71,7 @@ lines.push_back({.text = tr("Battery"), .figure = core::Progress{0.73}, .value =
 
 ### 프로젝트 앱에 더하기
 
-프로젝트가 자기 `main`을 갖는다: 실행기 + 기본 플러그인 + 자기 것 (`src/tui/launch/main.cpp`처럼).
+프로젝트가 자기 `main`을 갖는다: 실행기 + 기본 플러그인 + 자기 것 (`src/tui/main.cpp`처럼).
 
 ```cpp
 #include <iostream>

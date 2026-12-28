@@ -4,7 +4,7 @@ English · [한국어](qt-plugins_KO.md)
 
 Core Viz panels are not hardcoded into `VizWindow`. You pick and attach only the plugins you need.
 
-Implemented in srf-viz (`srf_viz::qt::register_qt_plugins(registry, {...})` takes these ids; `srf_viz_app` enables `diagnostics,apps` by default, `--plugins` changes that):
+Implemented in srf-viz (`srf_viz::qt::register_qt_plugins(registry, {...})` takes these ids; `srf_viz_qt` enables `diagnostics,apps` by default, `--plugins` changes that):
 
 - `diagnostics` — overall state and statuses (`src/qt/plugins/diagnostics/`)
 - `apps` — the Apps dashboard: one card per App that publishes `srf/apps`, with its topics and services (`src/qt/plugins/apps/`)

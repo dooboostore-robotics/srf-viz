@@ -26,7 +26,7 @@ done
 
 # terminal 1: a robot drives for 10 minutes, and the desktop window
 ./srf-simulator/build/srf_simulator --headless --port 9000 --duration 600 &
-./srf-viz/build/qt/srf_viz_app --server 127.0.0.1:9000
+./srf-viz/build/qt/srf_viz_qt --server 127.0.0.1:9000
 
 # terminal 2: the same robot in text
 ./srf-viz/build/tui/srf_viz_tui --server 127.0.0.1:9000
@@ -98,7 +98,7 @@ srf-viz needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine): 
 
 | Option | Default | Builds |
 |---|---|---|
-| `SRF_BUILD_VIZ` | ON | Qt viewer → `build/qt/srf_viz_app` (skipped with a message if Qt6 is not found) |
+| `SRF_BUILD_VIZ` | ON | Qt viewer → `build/qt/srf_viz_qt` (skipped with a message if Qt6 is not found) |
 | `SRF_BUILD_VIZ_WEB` | ON | Web viewer → `build/web/srf_viz_web` |
 | `SRF_BUILD_VIZ_TUI` | ON | Terminal viewer → `build/tui/srf_viz_tui` |
 
@@ -129,7 +129,7 @@ It prints `[viz-web] http://localhost:8080/  (server 127.0.0.1:9000)`. Open <htt
 ./build/web/srf_viz_web --server 127.0.0.1:9000 --port 8080      # here
 ```
 
-The terminal viewer attaches the same way (`./build/tui/srf_viz_tui --server 127.0.0.1:9000`, `q` quits), and so does the Qt viewer if it was built (`./build/qt/srf_viz_app --server 127.0.0.1:9000`).
+The terminal viewer attaches the same way (`./build/tui/srf_viz_tui --server 127.0.0.1:9000`, `q` quits), and so does the Qt viewer if it was built (`./build/qt/srf_viz_qt --server 127.0.0.1:9000`).
 
 ### 7. Use it in your project
 
@@ -178,10 +178,10 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 Desktop viewer (Qt6 Widgets): TF, URDF meshes, map/costmap, scans, paths, logs, plugin panels (`diagnostics`, `apps` — the default list; `teleop` from [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop), `resources` from [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent), `slam` and `navigation` from [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins), `moveit` and `manipulator` from [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation#viewer-plugins)), remote mode.
 
 ```bash
-./build/qt/srf_viz_app --server 127.0.0.1:9000     # attach to an App; --plugins a,b,… · --tab 3d|map|moveit
+./build/qt/srf_viz_qt --server 127.0.0.1:9000     # attach to an App; --plugins a,b,… · --tab 3d|map|moveit
 ```
 
-Also: `--lang en|ko` (else the choice made in the `EN`/`KO` box at the top right, which changes the open window at once, else the system language), `--fixed-frame F` (`odom`), `--no-plugins`, `--distance M` (3D camera), `--screenshot FILE` with `--duration SECONDS` (saves the window after that time and quits), `--peer-port PORT`. An unknown option is ignored.
+Also: `--lang en|ko` (else the choice made in the `EN`/`KO` box at the top right, which changes the open window at once, else the system language), `--fixed-frame F` (`odom`), `--no-plugins`, `--distance M` (3D camera), `--screenshot FILE` with `--duration SECONDS` (saves the window after that time and quits), `--peer-port PORT`. An unknown option is an error.
 
 | Input | Action |
 |---|---|

@@ -71,7 +71,7 @@ lines.push_back({.text = tr("Battery"), .figure = core::Progress{0.73}, .value =
 
 ### Adding to a project app
 
-The project owns its `main`: the launcher + the default plugins + its own (like `src/tui/launch/main.cpp`).
+The project owns its `main`: the launcher + the default plugins + its own (like `src/tui/main.cpp`).
 
 ```cpp
 #include <iostream>
