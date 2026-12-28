@@ -29,6 +29,7 @@ export function init(host) {
   seen.said = say(say(body.appendChild(document.createElement('p')), t((tr) => tr(grid) + ' <b>')), grid, 'title');
   seen.option = say(body.appendChild(document.createElement('select')).appendChild(new Option()), grid);
   host.app.observeMessage('viz:lang-changed').subscribe(({ data }) => { seen.heard = data; });
+  seen.reference = () => host.reference();
   seen.active = () => view.panel.classList.contains('active');
 
   // the look that plugins take from style.css: the class changes the element
@@ -60,7 +61,7 @@ try {
   const manifest = await (await fetch(server.url + 'plugins.json')).json();
   page = await open(server.url + '?debug', { files: { '/plugins.json': JSON.stringify([...manifest, ...['probe_a', 'probe_b', 'probe_c'].map((name) => ({ name, title: name, module: '/probe_library.js' })), { name: 'probe', title: 'Probe', module: '/plugins/probe_test.js' }]), '/plugins/probe_test.js': PROBE, '/probe_library.js': LIBRARY } });
   for (let i = 0; i < 100 && !await page.evaluate('Boolean(globalThis.probe && globalThis.srfViz?.host.plugin("probe"))'); ++i) await sleep(100);
-  const { names, router, panel, row, view, looks } = await page.evaluate('(({ active, said, option, ...rest }) => rest)(probe)');
+  const { names, router, panel, row, view, looks } = await page.evaluate('(({ active, reference, said, option, ...rest }) => rest)(probe)');
 
   if (process.argv.includes('--write')) writeFileSync(NAMES, JSON.stringify(names, null, 1) + '\n');
   assert.deepEqual(JSON.parse(readFileSync(NAMES, 'utf8')).filter((name) => !names.includes(name)), [], 'names that went away from the host object');
@@ -110,6 +111,8 @@ try {
   await sleep(300);
   assert.equal(await page.evaluate("globalThis.same && document.documentElement.lang"), 'en');
 
+  // the page chooses its first ★ up to a second after it is loaded: that is not an event of the lost connection
+  for (let i = 0; i < 100 && !await page.evaluate('probe.reference()'); ++i) await sleep(100);
   await page.evaluate('probe.events.length = 0');
   await server.stop();
   for (let i = 0; i < 30 && !await page.evaluate('probe.events.length'); ++i) await sleep(100);
