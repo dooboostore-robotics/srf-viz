@@ -240,7 +240,7 @@ A request may carry `app` (`name#id`): the call goes to that App only; with a no
 
 ### The panels of a library, in TypeScript
 
-A library keeps the sources of its web panels in `viz/web/` (next to the C++ side) and the result, **one** file, in `artifacts/viz/web/<library>.js` (`srf-scheduler` → `srf_scheduler.js`). It is committed, so a robot without Node serves it as it is. The file holds only the callbacks, one for each panel: the page calls `plugins[name](host, entry)` with the name in `/plugins.json` (the id in the registry). [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler/tree/main/viz/web) is a complete one.
+A library keeps the sources of its web panels in `viz/web/front/` (the C++ side stands in `viz/web/`) and the result, **one** file, in `artifacts/viz/web/<library>.js` (`srf-scheduler` → `srf_scheduler.js`). It is committed, so a robot without Node serves it as it is. The file holds only the callbacks, one for each panel: the page calls `plugins[name](host, entry)` with the name in `/plugins.json` (the id in the registry). [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler/tree/main/viz/web/front) is a complete one.
 
 `viz/web/front/index.ts` (the start; more files next to it as you like):
 
@@ -422,7 +422,7 @@ int main(int argc, char** argv) {
   std::string error;
   if (!srf_viz::web::parse_viz_web_options(argc, argv, options, help, error)) return 1;
   if (help) return 0;
-  options.overlay_root = MY_WWW_DIR;     // look in my www first (before plugin folders and the core www)
+  options.overlay_root = MY_APP_DIR "/artifacts/viz/web";  // my_app.js, built from viz/web/front/*.ts. Looked in first, before plugin folders and the core www
   options.forward_topics.push_back({"battery_status", srf_engine::net::Kind::String, srf_engine::QOS_LATCHED});
 
   srf_viz::web::VizWebPluginRegistry registry;
@@ -431,7 +431,7 @@ int main(int argc, char** argv) {
   srf_teleop::viz::register_web_plugins(registry, {"teleop"});            // srf-teleop (link srf_teleop::viz_web)
   srf_viz::web::register_web_plugins(registry, {"diagnostics", "apps"});
   srf_map::viz::register_web_plugins(registry, {"markers"});              // srf-map (link srf_map::viz_web)
-  registry.add("battery", "Battery", "/plugins/battery.js");
+  registry.add("battery", "Battery", "/my_app.js");
 
   srf_engine::net::PeerNetworkOptions network;
   network.name = "my_viz_web";
@@ -447,6 +447,8 @@ int main(int argc, char** argv) {
   return web.run();
 }
 ```
+
+The panels of an app are made like those of a library ([above](#the-panels-of-a-library-in-typescript)): sources in `viz/web/front/`, one file in `artifacts/viz/web/`. In CMake an app gives its folder: `srf_viz_web_library(my_viz_web "${CMAKE_CURRENT_SOURCE_DIR}")`.
 
 ```bash
 cmake -S srf-viz -B build -DSRF_VIZ_WEB_PROJECT_DIR=/path/to/my-ws/viz/web   # the CMakeLists.txt in that folder builds the app

@@ -240,7 +240,7 @@ WebSocket 하나(`/ws`)에 **바이너리**와 **글** 프레임이 함께 흐�
 
 ### 라이브러리의 패널, TypeScript 로
 
-라이브러리는 웹 패널의 소스를 `viz/web/` (C++ 쪽 옆)에, 결과인 파일 **하나**를 `artifacts/viz/web/<라이브러리>.js`에 둔다(`srf-scheduler` → `srf_scheduler.js`). 결과는 저장소에 올려서 Node가 없는 로봇은 그대로 내준다. 파일에는 패널마다 콜백 하나씩만 들어 있다. 페이지는 `/plugins.json`의 이름(등록부의 id)으로 골라 `plugins[이름](host, entry)`를 부른다. 다 갖춘 예는 [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler/tree/main/viz/web)다.
+라이브러리는 웹 패널의 소스를 `viz/web/front/` (C++ 쪽은 `viz/web/`)에, 결과인 파일 **하나**를 `artifacts/viz/web/<라이브러리>.js`에 둔다(`srf-scheduler` → `srf_scheduler.js`). 결과는 저장소에 올려서 Node가 없는 로봇은 그대로 내준다. 파일에는 패널마다 콜백 하나씩만 들어 있다. 페이지는 `/plugins.json`의 이름(등록부의 id)으로 골라 `plugins[이름](host, entry)`를 부른다. 다 갖춘 예는 [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler/tree/main/viz/web/front)다.
 
 `viz/web/front/index.ts` (시작하는 곳. 파일은 옆에 얼마든지 나눠도 된다):
 
@@ -422,7 +422,7 @@ int main(int argc, char** argv) {
   std::string error;
   if (!srf_viz::web::parse_viz_web_options(argc, argv, options, help, error)) return 1;
   if (help) return 0;
-  options.overlay_root = MY_WWW_DIR;     // look in my www first (before plugin folders and the core www)
+  options.overlay_root = MY_APP_DIR "/artifacts/viz/web";  // my_app.js, built from viz/web/front/*.ts. Looked in first, before plugin folders and the core www
   options.forward_topics.push_back({"battery_status", srf_engine::net::Kind::String, srf_engine::QOS_LATCHED});
 
   srf_viz::web::VizWebPluginRegistry registry;
@@ -431,7 +431,7 @@ int main(int argc, char** argv) {
   srf_teleop::viz::register_web_plugins(registry, {"teleop"});            // srf-teleop (link srf_teleop::viz_web)
   srf_viz::web::register_web_plugins(registry, {"diagnostics", "apps"});
   srf_map::viz::register_web_plugins(registry, {"markers"});              // srf-map (link srf_map::viz_web)
-  registry.add("battery", "Battery", "/plugins/battery.js");
+  registry.add("battery", "Battery", "/my_app.js");
 
   srf_engine::net::PeerNetworkOptions network;
   network.name = "my_viz_web";
@@ -447,6 +447,8 @@ int main(int argc, char** argv) {
   return web.run();
 }
 ```
+
+앱의 패널도 라이브러리와 같게 만든다: 소스는 `viz/web/front/`, 결과는 `artifacts/viz/web/` 의 파일 하나. CMake 에서 앱은 자기 폴더를 넘긴다: `srf_viz_web_library(my_viz_web "${CMAKE_CURRENT_SOURCE_DIR}")`.
 
 ```bash
 cmake -S srf-viz -B build -DSRF_VIZ_WEB_PROJECT_DIR=/path/to/my-ws/viz/web   # the CMakeLists.txt in that folder builds the app
