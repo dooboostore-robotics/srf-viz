@@ -15,7 +15,7 @@ namespace {
 
 void print_usage(const std::string& program) {
   std::printf(
-      "usage: %s [--server HOST:PORT] [--key-file FILE] [--server-key KEY] [--security on|off] [--port PORT] [--bind ADDRESS] [--peer-port PORT] [--www DIR] [--config APP_YAML] [--lang en|ko]\n  %s\n",
+      "usage: %s [--server HOST:PORT] [--secret-key-file FILE] [--server-public-key KEY] [--security on|off] [--port PORT] [--bind ADDRESS] [--peer-port PORT] [--www DIR] [--config APP_YAML] [--lang en|ko]\n  %s\n",
       program.c_str(), i18n::tr("srf-viz.common.server_app_to_connect_to"));
 }
 
@@ -51,9 +51,9 @@ bool parse_viz_web_options(int argc, char** argv, VizWebOptions& options, bool& 
       help = true;
       return true;
     }
-    options.secret_key = srf_engine::net::key_argument(args);
+    options.secret_key = srf_engine::net::secret_key_argument(args);
     options.security = srf_engine::net::security_argument(args);
-    options.server_key = args.get("--server-key", options.server_key);
+    options.server_public_key = args.get("--server-public-key", options.server_public_key);
     if (const auto app = args.value("--server")) parse_server(*app, options);
     const int port = args.get("--port", static_cast<int>(options.port));
     if (port <= 0 || port > 65535) {

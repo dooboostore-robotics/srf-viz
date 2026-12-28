@@ -43,7 +43,7 @@ CommandLine::Result CommandLine::parse(int argc, const char* const* argv) {
       return r;
     }
     if (i + 1 >= argc) {
-      r.error = i18n::text("srf-viz.command_line.a_value_is_missing_after", arg.c_str());
+      r.error = i18n::text("srf-viz.command_line.a_value_is_missing_after", arg.substr(0, arg.find('=')).c_str());
       return r;
     }
     const std::string value = argv[++i];
@@ -64,15 +64,15 @@ CommandLine::Result CommandLine::parse(int argc, const char* const* argv) {
         return r;
       }
       r.options.servers.push_back(host + ":" + std::to_string(*port));
-    } else if (arg == "--key-file" || arg == "--token" || arg == "--token-file" || arg == "--peer-token-file") {
+    } else if (arg == "--secret-key-file" || arg == "--token" || arg == "--token-file" || arg == "--peer-token-file") {
       try {
-        r.options.secret_key = srf_engine::net::key_argument(srf_engine::Args({arg, value}));  // 없앤 토큰 옵션이면 까닭을 말한다
+        r.options.secret_key = srf_engine::net::secret_key_argument(srf_engine::Args({arg, value}));  // 없앤 토큰 옵션이면 까닭을 말한다
       } catch (const std::exception& error) {
         r.error = srf_viz::i18n::local_message(error);
         return r;
       }
-    } else if (arg == "--server-key") {
-      r.options.server_key = value;
+    } else if (arg == "--server-public-key") {
+      r.options.server_public_key = value;
     } else if (arg == "--config") {
       r.options.config = value;
     } else if (arg == "--peer-port") {
@@ -89,17 +89,17 @@ CommandLine::Result CommandLine::parse(int argc, const char* const* argv) {
     } else if (arg == "--fixed-frame") {
       r.options.fixed_frame = value;
     } else {
-      r.error = i18n::text("srf-viz.common.unknown_option", arg.c_str());
+      r.error = i18n::text("srf-viz.common.unknown_option", arg.substr(0, arg.find('=')).c_str());  // 값은 뺀다: 비밀을 적었을 수 있다
       return r;
     }
   }
-  if (!r.options.server_key.empty() && r.options.servers.size() > 1) r.error = tr("srf-viz.command_line.server_key_is_the_public");
+  if (!r.options.server_public_key.empty() && r.options.servers.size() > 1) r.error = tr("srf-viz.command_line.server_key_is_the_public");
   return r;
 }
 
 std::string CommandLine::usage(const std::string& program) {
   return "usage: " + program +
-         " [--server HOST[:PORT]]... [--key-file FILE] [--server-key KEY] [--security on|off] [--config APP_YAML] [--peer-port PORT] [--plugins a,b] [--title T] [--fixed-frame F] [--lang en|ko]\n"
+         " [--server HOST[:PORT]]... [--secret-key-file FILE] [--server-public-key KEY] [--security on|off] [--config APP_YAML] [--peer-port PORT] [--plugins a,b] [--title T] [--fixed-frame F] [--lang en|ko]\n"
          "  " + tr("srf-viz.common.server_app_to_connect_to") + "\n  " + tr("srf-viz.command_line.repeat_server_to_connect_to") + "\n";
 }
 

@@ -36,7 +36,7 @@ int main(int argc, char** argv) {
   // 원격 Viz도 별도 net::Client 대신 App + PeerNetwork를 쓴다.
   auto network = srf_viz::qt::peer_network_options(options);
   try {
-    (options.config.empty() ? srf_engine::AppConfig() : srf_engine::AppConfig::load(options.config)).add_tool_network(network, options.peer_port != 0, options.security);  // security · key_file · clients · servers · apps
+    (options.config.empty() ? srf_engine::AppConfig() : srf_engine::AppConfig::load(options.config)).add_tool_network(network, options.peer_port != 0, options.security);  // security · secret_key_file · clients · servers · apps
   } catch (const std::exception& exception) {
     std::fprintf(stderr, "[viz] %s\n", srf_viz::i18n::local_message(exception).c_str());
     return 1;

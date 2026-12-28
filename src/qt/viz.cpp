@@ -44,7 +44,7 @@ srf_engine::net::PeerNetworkOptions peer_network_options(const VizOptions& optio
   network.relay.enabled = options.peer_port != 0;  // 다른 앱이 이 Viz 를 거쳐 붙을 때만 중계 — 아니면 로봇끼리 토픽을 넘기는 허브가 된다
   if (!options.server.empty()) {
     const ServerAddress address = parse_server(options.server);
-    network.add_server(address.host, address.port, options.server_key);
+    network.add_server(address.host, address.port, options.server_public_key);
   }
   if (options.peer_port != 0) {  // 다른 srf 앱이 이 Viz 를 거쳐 로봇에 붙는다 (--config 의 network.clients 에 적은 것만, security: false 면 누구나) — 로봇은 한 번만 보낸다
     network.host = "0.0.0.0";

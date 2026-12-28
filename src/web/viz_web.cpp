@@ -49,7 +49,7 @@ std::vector<ContextLink::TopicSpec> default_forward_topics() {
       {"tf_static", Kind::TF, srf_engine::QOS_TF_STATIC},
       {"robot_description", Kind::String, srf_engine::QOS_LATCHED},
       {"joint_states", Kind::JointState, srf_engine::QOS_DEFAULT},
-      {"diagnostics", Kind::Diagnostics, srf_engine::QOS_DEFAULT},
+      {"diagnostics", Kind::Diagnostics, srf_engine::QOS_DIAGNOSTICS},
       {"rosout", Kind::Log, srf_engine::QOS_DEFAULT},
   };
   return topics;

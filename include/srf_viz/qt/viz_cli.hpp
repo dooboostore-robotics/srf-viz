@@ -11,7 +11,7 @@ struct VizCliDefaults {
   std::string fixed_frame = "odom";
   std::string tab = "3d";
   std::string plugins = "slam,maps,navigation,resources";
-  std::string usage_extra;  // 앱 전용 옵션 설명 (예: "[--moveit|--no-moveit]")
+  std::string usage_extra;  // 앱 전용 옵션 설명 (예: "[--moveit|--no-moveit]"). 여기에도 없는 '--…' 는 오류다
 };
 
 // argc/argv에서 Viz 실행 옵션만 파싱한다.

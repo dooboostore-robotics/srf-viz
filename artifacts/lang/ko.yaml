@@ -126,7 +126,7 @@ translation:
   "srf-viz.command_line.a_value_is_missing_after": "값이 없다: %s"
   "srf-viz.command_line.peer_port_takes_a_port": "--peer-port에는 포트(1–65535)를 쓰세요. 받은 값: %s"
   "srf-viz.command_line.repeat_server_to_connect_to": "--server를 되풀이하면 여러 앱에 연결한다"
-  "srf-viz.command_line.server_key_is_the_public": "--server-key는 앱 하나의 공개 열쇠다. 앱이 여럿이면 --config의 network.servers에 앱마다 쓰세요"
+  "srf-viz.command_line.server_key_is_the_public": "--server-public-key는 앱 하나의 공개 열쇠다. 앱이 여럿이면 --config의 network.servers에 앱마다 쓰세요"
   "srf-viz.command_line.server_takes_host_port_got": "--server에는 HOST[:PORT]를 쓰세요. 받은 값: %s"
   "srf-viz.common.2d_map": "2D 지도"
   "srf-viz.common.all": "모두"

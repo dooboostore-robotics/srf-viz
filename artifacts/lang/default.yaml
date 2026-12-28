@@ -126,7 +126,7 @@ translation:
   "srf-viz.command_line.a_value_is_missing_after": "A value is missing after %s"
   "srf-viz.command_line.peer_port_takes_a_port": "--peer-port takes a port (1 to 65535), got %s"
   "srf-viz.command_line.repeat_server_to_connect_to": "Repeat --server to connect to several apps"
-  "srf-viz.command_line.server_key_is_the_public": "--server-key is the public key of one app. For several apps, write one for each in network.servers of --config"
+  "srf-viz.command_line.server_key_is_the_public": "--server-public-key is the public key of one app. For several apps, write one for each in network.servers of --config"
   "srf-viz.command_line.server_takes_host_port_got": "--server takes HOST[:PORT], got %s"
   "srf-viz.common.2d_map": "2D map"
   "srf-viz.common.all": "all"

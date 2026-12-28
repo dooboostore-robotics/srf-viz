@@ -5,7 +5,7 @@ English · [한국어](tui_KO.md)
 A viewer you can use over SSH on the robot, or on a device without a desktop. It is built on [FTXUI](https://github.com/ArthurSonzogni/FTXUI) with the OOP framework described in [tui-design.md](tui-design.md) (App · Window · Page · Menu · Dialog · View), and **every feature is a plugin**.
 
 ```bash
-./build/tui/srf_viz_tui --server 127.0.0.1:9000 [--server HOST:PORT]... [--key-file FILE] [--server-key KEY] [--config APP_YAML] [--plugins map,topics,log] [--title T] [--fixed-frame F] [--lang en|ko]
+./build/tui/srf_viz_tui --server 127.0.0.1:9000 [--server HOST:PORT]... [--secret-key-file FILE] [--server-public-key KEY] [--config APP_YAML] [--plugins map,topics,log] [--title T] [--fixed-frame F] [--lang en|ko]
 ```
 
 `?` shows the keys of the current screen; `q` · Ctrl+C quits (engine logs go to `$TMPDIR/srf_viz_tui.log` while it runs). `Ctrl+L` redraws everything if the terminal got garbled. `--server` defaults to `127.0.0.1:9000`, `--title` to `srf viz`, `--fixed-frame` to `map`; `--lang en|ko` sets the language of the screen (else the system language: `LC_ALL`, `LC_MESSAGES`, `LANG`), and the `L` key changes it at once until you quit; `--peer-port PORT` opens a port for other srf apps to attach through this viewer.

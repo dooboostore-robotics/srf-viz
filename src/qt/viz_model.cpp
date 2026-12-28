@@ -50,7 +50,7 @@ VizModel::VizModel(srf_engine::Context& context)
   }
   node_.subscribe<srf_engine::msgs::DiagnosticArray>(
       "diagnostics", [this](const srf_engine::msgs::DiagnosticArray& message) { store_diagnostics(message); },
-      srf_engine::QOS_DEFAULT);
+      srf_engine::QOS_DIAGNOSTICS);
   subscribe_latest<srf_engine::msgs::String>(srf_engine::ROBOT_DESCRIPTION_TOPIC_NAME, robot_description_, srf_engine::QOS_LATCHED);
   subscribe_latest<srf_engine::msgs::String>("map_list", map_list_, srf_engine::QOS_LATCHED);
   subscribe_latest<srf_engine::msgs::String>("map_status", map_status_, srf_engine::QOS_LATCHED);

@@ -9,7 +9,7 @@ namespace msgs = srf_engine::msgs;
 
 DiagnosticsModel::DiagnosticsModel(Store& store, Robots& apps)
     : apps_(apps),
-      raw_(store.topic<msgs::DiagnosticArray>(srf_engine::DIAGNOSTICS_TOPIC_NAME)),
+      raw_(store.topic<msgs::DiagnosticArray>(srf_engine::DIAGNOSTICS_TOPIC_NAME, srf_engine::QOS_DIAGNOSTICS)),
       aggregated_(store.topic<msgs::DiagnosticArray>(srf_engine::DIAGNOSTICS_AGG_TOPIC_NAME)),
       toplevel_(store.topic<msgs::DiagnosticStatus>(srf_engine::DIAGNOSTICS_TOPLEVEL_STATE_TOPIC_NAME)),
       raw_changed_(raw_.slot().changed.connect([this] { collect(); })),

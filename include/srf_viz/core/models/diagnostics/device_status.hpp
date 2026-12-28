@@ -30,7 +30,7 @@ class DeviceStatus {
       : apps_(store.robots()),
         name_(std::move(name)),
         fresh_(fresh),
-        inbox_(store.topic<srf_engine::msgs::DiagnosticArray>(srf_engine::DIAGNOSTICS_TOPIC_NAME)),
+        inbox_(store.topic<srf_engine::msgs::DiagnosticArray>(srf_engine::DIAGNOSTICS_TOPIC_NAME, srf_engine::QOS_DIAGNOSTICS)),
         changed_(inbox_.slot().changed.connect([this] { collect(); })) {}
   DeviceStatus(const DeviceStatus&) = delete;
   DeviceStatus& operator=(const DeviceStatus&) = delete;

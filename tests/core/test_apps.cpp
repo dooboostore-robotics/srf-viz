@@ -97,12 +97,12 @@ TEST(apps_servers_are_kept_in_the_config_file) {
   const std::string before = "network:  # mine\n  security: false\n  servers:\n    leader1: {host: 10.0.0.1, port: 9000, connect: true}  # the first\n";
   std::ofstream(path) << before;
   keep_server(path, {"10.0.0.2:9001"});
-  srf_engine::net::PeerServer named("10.0.0.3:9000", "srf-key:x");
+  srf_engine::net::PeerServer named("10.0.0.3:9000", "x");
   named.name = "arm";
   keep_server(path, named);
   auto servers = srf_engine::yaml::load(path)["network"]["servers"];
   CHECK(servers["10.0.0.2:9001"]["host"].as_string() == "10.0.0.2" && servers["10.0.0.2:9001"]["port"].as_int() == 9001 && servers["10.0.0.2:9001"]["connect"].as_bool());
-  CHECK(servers["arm"]["public_key"].as_string() == "srf-key:x");
+  CHECK(servers["arm"]["public_key"].as_string() == "x");
   CHECK(forget_server(path, "10.0.0.2:9001") && forget_server(path, "arm") && !forget_server(path, "arm"));
   std::ifstream file(path);
   CHECK(std::string(std::istreambuf_iterator<char>(file), {}) == before);

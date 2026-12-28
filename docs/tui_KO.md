@@ -5,7 +5,7 @@
 로봇에 SSH로 들어가서, 또는 데스크톱이 없는 장치에서 쓰는 뷰어다. [FTXUI](https://github.com/ArthurSonzogni/FTXUI) 위에, [tui-design.md](tui-design_KO.md)에 적힌 객체 짜임(App · Window · Page · Menu · Dialog · View)으로 만들었고 **모든 기능이 플러그인이다**.
 
 ```bash
-./build/tui/srf_viz_tui --server 127.0.0.1:9000 [--server HOST:PORT]... [--key-file FILE] [--server-key KEY] [--config APP_YAML] [--plugins map,topics,log] [--title T] [--fixed-frame F] [--lang en|ko]
+./build/tui/srf_viz_tui --server 127.0.0.1:9000 [--server HOST:PORT]... [--secret-key-file FILE] [--server-public-key KEY] [--config APP_YAML] [--plugins map,topics,log] [--title T] [--fixed-frame F] [--lang en|ko]
 ```
 
 `?`는 지금 화면의 키를 보여 준다. `q` · Ctrl+C로 끝낸다(도는 동안 엔진 로그는 `$TMPDIR/srf_viz_tui.log`로 간다). 터미널이 깨져 보이면 `Ctrl+L`로 모두 다시 그린다. `--server`의 기본은 `127.0.0.1:9000`, `--title`은 `srf viz`, `--fixed-frame`은 `map`이다. `--lang en|ko`로 화면의 언어를 고른다(없으면 시스템 언어: `LC_ALL`, `LC_MESSAGES`, `LANG`). `L` 키로 도중에 바로 바꿀 수 있고, 끌 때까지 간다. `--peer-port PORT`는 다른 srf 앱이 이 뷰어를 거쳐 붙도록 포트를 연다.

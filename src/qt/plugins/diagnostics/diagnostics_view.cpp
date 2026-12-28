@@ -40,7 +40,7 @@ DiagnosticsView::DiagnosticsView(srf_engine::Node& node) {
           if (status.message == srf_engine::DIAGNOSTIC_OFF) raw_.erase(prefix + status.name);  // 껐거나 노드가 끝났다: STALE 로 남기지 않는다
           else raw_[prefix + status.name] = Raw{status, Clock::now()};
         }
-      });
+      }, srf_engine::QOS_DIAGNOSTICS);
   aggregated_subscription_ = node.subscribe<srf_engine::msgs::DiagnosticArray>(
       srf_engine::DIAGNOSTICS_AGG_TOPIC_NAME, [this](const srf_engine::msgs::DiagnosticArray& array) {
         std::lock_guard<std::mutex> lock(mutex_);

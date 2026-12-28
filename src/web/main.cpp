@@ -30,12 +30,12 @@ int main(int argc, char** argv) {
   network.trust_known_apps = true;  // 보기만 하는 App: 이 viz 에 목록 (clients) 이 있어도, 공개키를 아는 로봇의 지도 · 스캔을 받는다
   network.name = "srf_viz_web";
   if (!options.robot_host.empty()) {
-    network.add_server(options.robot_host, options.robot_port, options.server_key);
+    network.add_server(options.robot_host, options.robot_port, options.server_public_key);
   }
   network.secret_key = options.secret_key;
   network.relay.enabled = options.peer_port != 0;  // 다른 앱이 이 viz 를 거쳐 붙을 때만 중계 (--config 의 network.relay 가 있으면 그것)
   try {
-    (options.config.empty() ? srf_engine::AppConfig() : srf_engine::AppConfig::load(options.config)).add_tool_network(network, options.peer_port != 0, options.security);  // security · key_file · clients · servers · apps
+    (options.config.empty() ? srf_engine::AppConfig() : srf_engine::AppConfig::load(options.config)).add_tool_network(network, options.peer_port != 0, options.security);  // security · secret_key_file · clients · servers · apps
   } catch (const std::exception& exception) {
     std::fprintf(stderr, "[viz-web] %s\n", srf_viz::i18n::local_message(exception).c_str());
     return 1;
