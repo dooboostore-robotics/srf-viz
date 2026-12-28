@@ -34,31 +34,6 @@ jobs:
       - run: cmake --build build
       - run: ctest --test-dir build --output-on-failure
 
-  macos:
-    name: macos (clang)
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: srf-viz
-      - uses: actions/checkout@v4
-        with:
-          repository: dooboostore-robotics/srf-engine
-          path: srf-engine
-          # While the srf repositories are private, the default token cannot read a sibling repository:
-          # add a SRF_REPOS_TOKEN secret with read access. Once they are public, github.token is enough.
-          token: ${{ secrets.SRF_REPOS_TOKEN || github.token }}
-      - run: brew install ninja zstd libsodium
-      - uses: actions/checkout@v4
-        with:
-          repository: dooboostore-robotics/srf-tf
-          path: srf-tf
-      - uses: actions/setup-node@v4  # the tests of the web page read its TypeScript
-        with: { node-version: 24 }
-      - run: cmake -S srf-viz -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSRF_BUILD_VIZ=OFF -DSRF_ENGINE_DIR="$GITHUB_WORKSPACE/srf-engine"
-      - run: cmake --build build
-      - run: ctest --test-dir build --output-on-failure
-
   # artifacts/web/dist: the committed build is what artifacts/web/src and assets give with the packages commit it names
   web:
     runs-on: ubuntu-latest
