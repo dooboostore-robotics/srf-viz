@@ -254,6 +254,14 @@ TEST(apps_targets_and_reference) {
   chosen.set_focus("a");  // 고르면 저장한 ★ 은 끝: 나중에 붙어도 다음 명령이 그 로봇으로 가지 않는다
   chosen.seen("c");
   CHECK(chosen.focus() == "a" && chosen.targeted("c"));
+
+  Robots moved(context, dispatcher);  // ★ 을 대상에서 빼서 옮긴 것도 고른 것이다
+  moved.prefer({"b", "c"}, "c");
+  moved.seen("a");
+  moved.seen("b");
+  moved.set_targeted("a", false);
+  moved.seen("c");
+  CHECK(moved.focus() == "b");
   dispatcher.drain();
 }
 

@@ -371,6 +371,7 @@ function viewAppColumns() {
 }
 setInterval(renderViewApps, 500);
 function setFocusApp(key = '') {
+  if (!choosingTargets) savedReference = '';  // 이제 고른 것이 ★: 저장해 둔 로봇이 나중에 붙어도 바꾸지 않는다
   const origin = resolveApp(key);
   if (origin === state.focus) return;
   state.focus = origin;
@@ -417,6 +418,7 @@ setInterval(forgetRestartedApps, 1000);
 //   사람이 고른 것만 이름으로 주소에 적는다 (targets=기준&targets=나머지…). 저절로 고른 것은 적지 않는다
 const targetNames = new Set();
 const savedTargets = kept('targets');
+let savedReference = savedTargets[0];
 let choosingTargets = false;  // 저절로 고르는 중 (ensureTargets)
 const savedApplied = new Set();  // 저장한 고름을 이미 적용한 이름 (붙을 때 한 번)
 const liveApp = (app) => performance.now() - app.at < 5000;
@@ -454,7 +456,7 @@ function chooseTargets() {
     if (savedApplied.has(app.name)) continue;
     savedApplied.add(app.name);
     if (savedTargets.includes(app.name)) targetNames.add(app.name);
-    if (savedTargets[0] === app.name) reference = app.origin;
+    if (savedReference === app.name) reference = app.origin;
   }
   // 대상이 없거나 저절로 고를 것이 아닌 App 뿐이면: 고를 만한 App 중 첫째 (없으면 아무 App — core::Robots 와 같다).
   //   고를 것이 아닌 것 = 받는 것 (구독 · 서비스) 이 없는 App (중계만 하는 router), 이 viz 자신 (사람이 골라 주소에 적힌 것이면 둔다):

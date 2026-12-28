@@ -119,11 +119,11 @@ void Robots::set_targeted(const std::string& name, bool on) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (on) {
       if (!targets_.insert(name).second) return;
-      if (focus_.empty()) focus_ = name;
+      if (focus_.empty()) focus_ = name, wanted_focus_.clear();
     } else {
       if (targets_.count(name) == 0 || targets_.size() == 1) return;  // 마지막 대상은 남긴다
       targets_.erase(name);
-      if (focus_ == name) focus_ = *targets_.begin();
+      if (focus_ == name) focus_ = *targets_.begin(), wanted_focus_.clear();
     }
   }
   notify();
