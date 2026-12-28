@@ -284,6 +284,7 @@ export const plugins = {
 - `SrfViz.Host` (`src/web/front/src/types/window.d.ts`) is the type of `host`. A name that srf-viz no longer has fails the build.
 - Build: `pnpm install`, then `pnpm build` in `viz/web/` (srf-viz and the packages checkout next to the library). `build.mjs` there bundles `index.ts` into one file with the esbuild of the library. Its plugin `srfViz`, from `srf-viz/src/web/front/esbuild_plugin.mjs`, checks the types and keeps out what srf-viz serves. With `srf_viz_web_library(<web target>)` in its `viz/CMakeLists.txt` CMake does it when a `.ts` changed, where Node, `pnpm` and the packages checkout are there, and `ctest` (`<web target>_built`) fails when the committed file is not from these sources.
 - The C++ side gives `artifacts/viz/web` to `add_www` and names `/<library>.js` as the module, the same for every panel of the library.
+- The panels of an app are made the same way, in its `viz/web/`: `srf_viz_web_library(<web target> <folder of the app>)` in CMake, `options.overlay_root` = its `artifacts/viz/web`, and `/<app>.js` as the module ([multi-control-ws](https://github.com/dooboostore-robotics/srf-examples/tree/main/examples/multi-control-ws/viz/web)).
 - An npm package that only this library needs: `pnpm add <package>` in its `viz/web/`. It goes into the file of the library.
 
 ### Writing a JS plugin

@@ -285,9 +285,13 @@ if(SRF_BUILD_VIZ_WEB)
     message(STATUS "srf_viz: no Node, pnpm or packages checkout, the web viewer serves the committed artifacts/web")
   endif()
 
-  # srf_viz_web_library(<target>): the panels of a library, <library>/viz/web/*.ts → <library>/artifacts/viz/web/<library>.js. Made again and tested like the page. Called in <library>/viz
+  # srf_viz_web_library(<target>): the panels of a library, <library>/viz/web/*.ts → <library>/artifacts/viz/web/<library>.js. Made again and tested like the page. Called in <library>/viz; an app gives its folder: srf_viz_web_library(<target> <folder>)
   function(srf_viz_web_library target)
-    cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH library)
+    if(ARGC GREATER 1)
+      set(library "${ARGV1}")
+    else()
+      cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH library)
+    endif()
     set(built python3 "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/web/test_built.py" --library "${library}")
     if(TARGET srf_viz_web_page)
       add_custom_target(${target}_page

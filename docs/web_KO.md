@@ -284,6 +284,7 @@ export const plugins = {
 - `host`의 타입은 `SrfViz.Host`(`src/web/front/src/types/window.d.ts`)다. srf-viz에서 없어진 이름을 쓰면 빌드가 떨어진다.
 - 빌드: `viz/web/`에서 `pnpm install` 뒤에 `pnpm build` (srf-viz와 packages 저장소가 라이브러리 옆에 있어야 한다). 그 폴더의 `build.mjs`가 그 라이브러리의 esbuild로 `index.ts`를 한 파일로 묶는다. 거기서 쓰는 플러그인 `srfViz`(`srf-viz/src/web/front/esbuild_plugin.mjs`)가 타입을 검사하고, srf-viz가 내주는 것을 파일에서 뺀다. `viz/CMakeLists.txt`에 `srf_viz_web_library(<웹 타깃>)` 한 줄이 있으면 `.ts`가 바뀌었을 때 CMake가 알아서 짓고(Node, `pnpm`, packages 저장소가 있을 때), 올려 둔 파일이 지금 소스로 만든 것이 아니면 `ctest`의 `<웹 타깃>_built`가 떨어진다.
 - C++ 쪽은 `add_www`에 `artifacts/viz/web`을 주고 모듈로 `/<라이브러리>.js`를 적는다. 한 라이브러리의 패널은 모두 같은 파일이다.
+- 앱의 패널도 앱의 `viz/web/`에서 똑같이 만든다: CMake에 `srf_viz_web_library(<웹 타깃> <앱 폴더>)`, `options.overlay_root`에 앱의 `artifacts/viz/web`, 모듈은 `/<앱>.js` ([multi-control-ws](https://github.com/dooboostore-robotics/srf-examples/tree/main/examples/multi-control-ws/viz/web)).
 - 그 라이브러리만 쓰는 npm 패키지는 `viz/web/`에서 `pnpm add <패키지>`로 넣는다. 그 라이브러리의 파일 안에 들어간다.
 
 ### JS 플러그인 만들기

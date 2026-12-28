@@ -1,5 +1,5 @@
 // What esbuild has to know about srf-viz: which imports are served by the viewer and stay outside of a file, and where the sources of SWC are.
-// build.mjs here (the page) and viz/web/build.mjs of every library (its panels) use it
+// build.mjs here (the page) and viz/web/build.mjs of every library and app (its panels) use it
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -20,8 +20,8 @@ export const MODULES = new Map([
 ]);
 const addressOf = (file) => MODULES.get(relative(src, file).replaceAll('\\', '/').replace(/\.ts$/, ''));
 
-// library: its folder, '' for the page
-export const resolver = (library = '') => ({
+// library: true for the panels of a library or an app
+export const resolver = (library = false) => ({
   name: 'srf-viz',
   setup(build) {
     build.onResolve({ filter: /^\/vendor\// }, ({ path }) => ({ path, external: true }));  // served as they are: a panel loads xterm when its terminal opens
@@ -35,8 +35,8 @@ export const resolver = (library = '') => ({
       return name ? { path: `/${name}.js`, external: true } : { errors: [{ text: `srf-viz serves no ${path}` }] };
     });
     // what another library exports: srf-map → its file, served by the same viewer
-    build.onResolve({ filter: /^srf-[^/]+$/ }, ({ path }) => (library && existsSync(join(library, '..', path, 'viz/web/index.ts'))
-      ? { path: `/${path.replaceAll('-', '_')}.js`, external: true } : { errors: [{ text: `no ${path}/viz/web/index.ts next to the library` }] }));
+    build.onResolve({ filter: /^srf-[^/]+$/ }, ({ path }) => (library && existsSync(join(here, '../../../..', path, 'viz/web/index.ts'))
+      ? { path: `/${path.replaceAll('-', '_')}.js`, external: true } : { errors: [{ text: `no ${path}/viz/web/index.ts next to srf-viz` }] }));
     // SWC is compiled into swc.js from the sources of the packages checkout next to srf-viz: nothing is built or installed in it
     build.onResolve({ filter: /^@dooboostore\// }, ({ path, importer }) => {
       const [, name, ...rest] = path.split('/');
@@ -58,13 +58,13 @@ export const files = (folder) => readdirSync(folder, { recursive: true, withFile
 // tests/web/test_built.py works these out again without Node
 export const sha = (folder, names) => names.reduce((hash, name) => hash.update(name + '\n').update(readFileSync(join(folder, name))), createHash('sha256')).digest('hex');
 
-// For viz/web/build.mjs of a library: checks the types, and writes the file with the hashes that tests/web/test_built.py reads
+// For viz/web/build.mjs of a library or an app: checks the types, and writes the file with the hashes that tests/web/test_built.py reads
 export const srfViz = {
   name: 'srf-viz-library',
   setup(build) {
     const web = build.initialOptions.absWorkingDir;
     build.initialOptions.write = false;
-    resolver(join(web, '../..')).setup(build);
+    resolver(true).setup(build);
     build.onStart(() => {
       const { error, stdout } = spawnSync(process.execPath, [createRequire(join(web, 'package.json')).resolve('typescript/bin/tsc'), '--noEmit'], { cwd: web, encoding: 'utf8' });
       if (error) throw error;
