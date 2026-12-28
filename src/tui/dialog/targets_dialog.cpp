@@ -12,7 +12,7 @@ std::vector<Element> TargetsDialog::content(int) {
   std::vector<Element> rows;
   for (const auto& line : model_.draw()) {
     Element name = text(std::string(line.current ? "❯ " : "  ") + line.text);
-    Elements row{line.current ? name | inverted | color(Color::Cyan) : name, text("  "), text(line.e_stop.text) | tone_style(line.e_stop.tone) | flex_shrink, filler()};
+    Elements row{line.current ? name | inverted | color(Color::Cyan) : name, text("  "), paragraph(line.e_stop.text) | tone_style(line.e_stop.tone) | flex};
     if (line.e_stop.reset != 0) row.push_back(text(std::string(" [r ") + tr("srf-viz.e_stop.reset") + "]") | bold);
     row.push_back(text("  "));
     row.push_back((line.e_stop.ids.empty() ? text(std::string(" ") + (line.e_stop.text.empty() ? tr("srf-viz.e_stop.not_here") : "E-STOP")) | dim : button("e E-STOP")) | size(WIDTH, EQUAL, 12));

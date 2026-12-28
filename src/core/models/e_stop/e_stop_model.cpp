@@ -26,8 +26,10 @@ constexpr const char* kResetService = "hardware/e_stop_reset";
 constexpr const char* kAppService = "srf/apps/";  // + app id, 16 digits
 [[maybe_unused]] const char* const kRobotReplies[] = {tr_later("srf-viz.e_stop.pressed_again"), tr_later("srf-viz.e_stop.say_which_press"), tr_later("srf-viz.e_stop.no_board")};  // sent in English by opencr-srf EStopNode: translated() finds them by that text
 std::string translated(const std::string& reply) {
-  constexpr std::string_view kEnding = "still ending: ";  // + the names of the actions
-  return reply.rfind(kEnding, 0) == 0 ? i18n::text("srf-viz.e_stop.still_ending", reply.c_str() + kEnding.size()) : std::string(tr(reply.c_str()));
+  constexpr std::string_view kEnding = "still ending: ", kCommanded = "still commanded: ";  // + the names of the actions, of the topics
+  if (reply.rfind(kEnding, 0) == 0) return i18n::text("srf-viz.e_stop.still_ending", reply.c_str() + kEnding.size());
+  if (reply.rfind(kCommanded, 0) == 0) return i18n::text("srf-viz.e_stop.still_commanded", reply.c_str() + kCommanded.size());
+  return tr(reply.c_str());
 }
 constexpr double kNoteSec = 10.0;  // how long a press goes to robots that start, and how long the answer to a press or a reset stays
 

@@ -255,6 +255,7 @@ translation:
   "srf-viz.e_stop.reset": "Reset"
   "srf-viz.e_stop.resetting": "resetting…"
   "srf-viz.e_stop.say_which_press": "say which press to reset: hardware/e_stop_press tells it"
+  "srf-viz.e_stop.still_commanded": "still commanded: %s. Let go of it, then reset again after 2 s"
   "srf-viz.e_stop.still_ending": "still ending: %s"
   "srf-viz.e_stop.stopping": "stopping…"
   "srf-viz.e_stop.stops": "Stops %s: wheels, arm and everything it was doing. No command is taken until the reset"

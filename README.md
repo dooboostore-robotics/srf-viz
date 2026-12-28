@@ -249,6 +249,7 @@ The buttons are in the window that chooses the apps, at the top right. A press s
 Which robots are chosen as targets does not matter, and a press does not change it. A press on one robot is for that app, by its id. If its app starts again within 10 s of the press, the new one is stopped too; "E-STOP all" also stops every robot that starts within 10 s. Qt and the terminal have one line per name: with two robots of one name, the button in that line stops both.
 
 - The state shown is the one the robot reports, never a guess from the click. A robot that went silent is **unknown**, with its last state; one that did not answer the press says to switch it off at its power switch. The button is software and needs the network.
+- A reset is refused while the robot still ends a goal, or while something still commands a motion (a slider that is held, a stick, another program). The line says which: let go, and reset again after 2 s.
 - The state is only in that window. `!` in the terminal opens it, so you see what the robots answered.
 - A robot that has an E-STOP but is not connected to this viewer is **unknown**, and one that just attached is **not known yet**; its button is grey. An App without an E-STOP says so.
 - "팔 멈추기" (stop arm) and "주행 멈추기" (stop driving) in the panels stop only that motion and lock nothing.

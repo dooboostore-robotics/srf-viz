@@ -31,8 +31,9 @@ TEST(tui_e_stop_key_state_and_reset) {
   };
   serve("hardware/e_stop_trigger", true);
   std::atomic<bool> named{false}, refuse{true};
+  std::atomic<const char*> why{"still ending: drive"};
   robot.create_service<msgs::String, msgs::TriggerResponse>("hardware/e_stop_reset", [&](const msgs::String& press) {
-    if (refuse) return msgs::TriggerResponse{false, "still ending: drive"};
+    if (refuse) return msgs::TriggerResponse{false, why.load()};
     on = false, named = press.data == "press-1";
     return msgs::TriggerResponse{true, ""};
   });
@@ -67,6 +68,9 @@ TEST(tui_e_stop_key_state_and_reset) {
   CHECK(on && !drive.shows("Takes commands again"));
   srf_viz::i18n::set_language("ko");
   CHECK(shows("아직 끝나는 중: drive"));
+  why = "still commanded: arm_joint_command, cmd_vel_teleop";
+  drive.press("r");
+  CHECK(shows("아직 명령이 들어온다:") && shows("arm_joint_command,") && shows("cmd_vel_teleop.") && shows("푸세요"));  // all of it, on more than one line
   srf_viz::i18n::set_language("en");
   refuse = false;
   CHECK(shows("[r Reset]"));

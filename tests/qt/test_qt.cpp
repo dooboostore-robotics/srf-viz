@@ -282,8 +282,9 @@ TEST(window_of_the_targets_stops_a_robot_and_resets_it) {
   };
   serve("hardware/e_stop_trigger", true);
   std::atomic<bool> named{false}, refuse{true};
+  std::atomic<const char*> why{"still ending: drive"};
   robot.create_service<srf_engine::msgs::String, srf_engine::msgs::TriggerResponse>("hardware/e_stop_reset", [&](const srf_engine::msgs::String& press) {
-    if (refuse) return srf_engine::msgs::TriggerResponse{false, "still ending: drive"};
+    if (refuse) return srf_engine::msgs::TriggerResponse{false, why.load()};
     on = false, named = press.data == "press-1";
     return srf_engine::msgs::TriggerResponse{true, ""};
   });
@@ -337,6 +338,9 @@ TEST(window_of_the_targets_stops_a_robot_and_resets_it) {
   CHECK(until([&] { return says("still ending: drive"); }));  // refused: says why, in the language of the reader
   srf_viz::i18n::set_language("ko");
   CHECK(until([&] { return says("아직 끝나는 중: drive"); }));
+  why = "still commanded: arm_joint_command";
+  reset->click();
+  CHECK(until([&] { return says("아직 명령이 들어온다: arm_joint_command. 손을 떼고 2초 뒤 다시 푸세요"); }));
   srf_viz::i18n::set_language("en");
   CHECK(on.load());
   refuse = false;

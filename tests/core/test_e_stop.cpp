@@ -32,7 +32,7 @@ srf_engine::Context::Options options(const std::string& name, std::uint16_t port
 struct Robot {
   srf_engine::Context context;
   srf_engine::Node node;
-  std::atomic<bool> on{false}, answers{true};
+  std::atomic<bool> on{false}, answers{true}, commanded{false};
   std::atomic<int> presses{0};
   Robot(const std::string& name, std::uint16_t port, bool with_e_stop = true) : context(options(name, port)), node(context, "e_stop") {
     if (with_e_stop) add_e_stop();
@@ -47,6 +47,7 @@ struct Robot {
     node.create_service<msgs::String, msgs::TriggerResponse>("hardware/e_stop_reset", [this](const msgs::String& press) {
       if (!answers) throw std::runtime_error("broken");
       if (press.data != press_name()) return msgs::TriggerResponse{false, "E-STOP was pressed again"};
+      if (commanded) return msgs::TriggerResponse{false, "still commanded: arm_joint_command"};
       on = false;
       return msgs::TriggerResponse{true, ""};
     });
@@ -327,6 +328,11 @@ TEST(e_stop_model_translates_the_answer_of_the_robot) {
   CHECK(wait_for([&] { return pak.presses == 2 && row(model, "pak").text == "걸림"; }));
   model.reset(seen.id, seen.press);
   CHECK(wait_for([&] { return row(model, "pak").text == "그사이 E-STOP이 다시 눌렸다"; }));
+  CHECK(pak.on);
+  pak.commanded = true;
+  CHECK(wait_for([&] { return row(model, "pak").press == pak.press_name(); }));
+  model.reset(seen.id, pak.press_name());
+  CHECK(wait_for([&] { return row(model, "pak").text == "아직 명령이 들어온다: arm_joint_command. 손을 떼고 2초 뒤 다시 푸세요"; }));
   CHECK(pak.on);
   srf_viz::i18n::set_language("en");
 }
