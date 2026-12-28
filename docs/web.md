@@ -373,7 +373,7 @@ A plugin that only needs its JS (no topics, RPCs or folder of its own) is regist
 | `setMapSource(source)` · `mapSource()` · `addSceneControl(element, mode)` · `setViewAppExtra(fn)` | The floor map of the multi-robot views, the bottom-right box (`mode` `'3d'` = the point-size row of the 3D view instead, shown without robots too), and a note with its tone per robot row (see above) |
 | `onEvent(name, cb)` → dispose function | Receive events during RPC processing |
 | `getParameters(node, names)`, `setParameters(node, params)`, `describeParameters(node, names)` | `params/get` · `params/set` · `params/describe` |
-| `sendTwist(topic, linear, angular, lateral = 0, vertical = 0, to?)`, `sendJointState(topic, names, positions)` | Publish from the browser. `sendTwist` goes to every header target (`to` = a list of tags overrides, e.g. stop-all) |
+| `sendTwist(topic, linear, angular, lateral = 0, vertical = 0, to?)`, `sendJointState(topic, names, positions)` | Publish from the browser. `sendTwist` goes to every header target (`to` = a list of tags overrides, e.g. stop-all; `pak:base` reaches only that node, [how to write it](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#choosing-apps-and-nodes)) |
 | `addHint(text)` | Adds a text to the help line at the bottom left of the 2D and 3D views (e.g. `WASD teleop`) |
 | `topicInfo(name)` | `{name, kind, qos, source, subscribed}` as the gateway knows it |
 | `sendString(topic, text)` | Publish a `std_msgs/String` (up to 65,535 bytes) |

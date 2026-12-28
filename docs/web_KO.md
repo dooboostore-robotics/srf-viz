@@ -373,7 +373,7 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 | `setMapSource(source)` · `mapSource()` · `addSceneControl(element, mode)` · `setViewAppExtra(fn)` | 로봇 여러 대 화면의 바닥 지도, 오른쪽 아래 상자(`mode` `'3d'` = 대신 3D 화면의 점 크기 줄, 로봇이 없어도 보인다), 로봇 줄마다의 메모와 색 (위 참고) |
 | `onEvent(name, cb)` → 없애는 함수 | RPC를 처리하는 동안의 이벤트를 받는다 |
 | `getParameters(node, names)`, `setParameters(node, params)`, `describeParameters(node, names)` | `params/get` · `params/set` · `params/describe` |
-| `sendTwist(topic, linear, angular, lateral = 0, vertical = 0, to?)`, `sendJointState(topic, names, positions)` | 브라우저에서 낸다. `sendTwist`는 머리 줄의 모든 대상에 간다 (`to` = 표시 목록이면 그것을 쓴다, 예: 모두 멈춤) |
+| `sendTwist(topic, linear, angular, lateral = 0, vertical = 0, to?)`, `sendJointState(topic, names, positions)` | 브라우저에서 낸다. `sendTwist`는 머리 줄의 모든 대상에 간다 (`to` = 표시 목록이면 그것을 쓴다, 예: 모두 멈춤. `pak:base`는 그 노드에게만 간다, [적는 법](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#app--노드-고르기)) |
 | `addHint(text)` | 2D와 3D 화면 왼쪽 아래 도움말 줄에 글을 더한다 (예: `WASD teleop`) |
 | `topicInfo(name)` | 게이트웨이가 아는 `{name, kind, qos, source, subscribed}` |
 | `sendString(topic, text)` | `std_msgs/String`을 낸다 (65,535바이트까지) |
