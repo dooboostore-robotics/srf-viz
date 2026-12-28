@@ -583,6 +583,7 @@ void VizModel::set_focus_robot(const std::string& name) {
   {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!name.empty()) targets_.insert(name);  // ★ 은 늘 대상 안
+    wanted_focus_.clear();                     // 이제 고른 것이 ★: 저장해 둔 로봇이 나중에 붙어도 바꾸지 않는다
     if (focus_ == name) {
       return;
     }
@@ -783,7 +784,7 @@ void VizModel::prefer_targets(std::vector<std::string> names, const std::string&
 bool VizModel::ensure_targets() {
   const auto rows = robot_rows();
   if (rows.empty()) return false;
-  std::string want_focus;
+  std::string want_focus, wanted;
   bool changed = false;
   {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -800,9 +801,12 @@ bool VizModel::ensure_targets() {
       else if (targets_.empty()) targets_.insert(rows.front().name), changed = true;
     }
     if (want_focus.empty() && (focus_.empty() || targets_.count(focus_) == 0)) want_focus = *targets_.begin();
+    if (want_focus != wanted_focus_) wanted = wanted_focus_;
   }
   if (!want_focus.empty() && want_focus != focus_robot()) {
     set_focus_robot(want_focus);
+    std::lock_guard<std::mutex> lock(mutex_);
+    wanted_focus_ = wanted;  // 사람이 고른 것이 아니다: 저장해 둔 로봇을 계속 기다린다
     changed = true;
   }
   return changed;

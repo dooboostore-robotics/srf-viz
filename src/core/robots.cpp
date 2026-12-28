@@ -96,6 +96,7 @@ std::string Robots::shown() const {
 void Robots::set_focus(const std::string& name) {
   {
     std::lock_guard<std::mutex> lock(mutex_);
+    wanted_focus_.clear();  // 이제 고른 것이 ★: 저장해 둔 로봇이 나중에 붙어도 바꾸지 않는다
     if (focus_ == name && (name.empty() || targets_.count(name) != 0)) return;
     focus_ = name;
     if (!name.empty()) targets_.insert(name);

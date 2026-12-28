@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Qt, terminal: the reference App ★ chosen by hand stays when the App remembered from the last time connects later. It took the ★ back, and the next goal or command went to it.
 - Qt: a ★ App that does not answer no longer holds up the window. `run_in_background` carries the reference App over to its thread, so what a panel asks there goes to the App the user sees; the topic dialog and the Apps panel use it too. Closing the window wakes the calls that still wait and ends them before the plugins go (was: up to 5 seconds). The chosen Apps are written to the settings when they change, not every second (each write held up the window for 20 – 100 ms).
 - Web viewer: `tf` is no longer thinned. When several nodes of an App sent theirs at the same moment only one got through, and the robot could stand at the origin for seconds.
 - Web viewer: a display switched on with the button above the view also subscribes to its topics. It stayed empty when they had been switched off in the topic list.

@@ -247,6 +247,13 @@ TEST(apps_targets_and_reference) {
   CHECK(later.targeted("c") && later.focus() == "c");
   later.prefer({"a"}, "a");  // 이미 붙은 로봇에는 바로
   CHECK(later.targets() == (std::vector<std::string>{"a"}) && later.focus() == "a");
+
+  Robots chosen(context, dispatcher);
+  chosen.prefer({"c"}, "c");
+  chosen.seen("a");
+  chosen.set_focus("a");  // 고르면 저장한 ★ 은 끝: 나중에 붙어도 다음 명령이 그 로봇으로 가지 않는다
+  chosen.seen("c");
+  CHECK(chosen.focus() == "a" && chosen.targeted("c"));
   dispatcher.drain();
 }
 
