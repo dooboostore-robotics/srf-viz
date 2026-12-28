@@ -31,7 +31,7 @@ class BuiltTest(unittest.TestCase):
         note = json.loads((BUILT / "build.json").read_text())
         for part in ("src", "assets"):
             self.assertEqual(note[part], digest(files(WEB / part)), f"src/web/front/{part} changed: run src/web/front/build.sh")
-        self.assertEqual(note["build"], digest([("build.mjs", WEB / "build.mjs")]), "src/web/front/build.mjs changed: run src/web/front/build.sh")
+        self.assertEqual(note["build"], digest([(name, WEB / name) for name in ("build.mjs", "esbuild_plugin.mjs")]), "src/web/front/build.mjs or esbuild_plugin.mjs changed: run src/web/front/build.sh")
         self.assertEqual(note["built"], digest(files(BUILT, ["build.json"])), "artifacts/web was not made by src/web/front/build.sh")
         self.assertRegex(note["packages"], r"^[0-9a-f]{40}$", "built from a packages checkout with changes")
 
@@ -51,13 +51,13 @@ class LibraryTest(unittest.TestCase):
     check_features = BuiltTest.check_features
 
     def sources(self):
-        return [(name, path) for name, path in files(LIBRARY / "viz" / "web") if name.endswith(".ts")]
+        return [(name, path) for name, path in files(LIBRARY / "viz" / "web") if name.endswith(".ts") or name == "build.mjs"]
 
     def test_built_from_these_sources(self):
         first, js = (LIBRARY / "artifacts" / "viz" / "web" / (LIBRARY.name.replace("-", "_") + ".js")).read_bytes().split(b"\n", 1)
-        again = f"run srf-viz/src/web/front/build.sh --library {LIBRARY.name}"
+        again = f"run pnpm build in {LIBRARY.name}/viz/web"
         self.assertIn(f"src {digest(self.sources())} ", first.decode(), f"viz/web changed: {again}")
-        self.assertTrue(first.decode().endswith(f"js {hashlib.sha256(js).hexdigest()}"), f"not made by build.sh: {again}")
+        self.assertTrue(first.decode().endswith(f"js {hashlib.sha256(js).hexdigest()}"), f"not made by build.mjs: {again}")
 
     def test_features_of_swc_we_do_not_use(self):
         self.check_features(self.sources())

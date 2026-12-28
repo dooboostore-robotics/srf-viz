@@ -273,7 +273,7 @@ export const plugins = {
 };
 ```
 
-`viz/web/` is a `pnpm` project of its own: `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` (copy the three from another library and change the name) and `tsconfig.json`, for the editor and the type check:
+`viz/web/` is a `pnpm` project of its own: `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` and `build.mjs`, which runs esbuild (copy the four from another library and change the name) and `tsconfig.json`, for the editor and the type check:
 
 ```json
 { "extends": "../../../srf-viz/src/web/front/tsconfig.json", "include": [".", "../../../srf-viz/src/web/front/src/types"] }
@@ -282,7 +282,7 @@ export const plugins = {
 - What srf-viz serves is imported and not copied into the file: SWC as `@dooboostore/simple-web-component`, the parts as `srf-viz/i18n`, `srf-viz/util`, `srf-viz/points3d`, `srf-viz/mesh3d`, `srf-viz/splats3d`, `srf-viz/fill_choice` …. SWC runs once for the page and all plugins (`/swc.js`). `/vendor/…` (`/vendor/xterm/xterm.mjs`) is imported by its address.
 - What another library exports from its `viz/web/index.ts` is imported by the name of its folder and stays in its own file: `import { initialPoseButton } from 'srf-map'` → `/srf_map.js`. That folder stands next to this one, and the viewer has to serve it.
 - `SrfViz.Host` (`src/web/front/src/types/window.d.ts`) is the type of `host`. A name that srf-viz no longer has fails the build.
-- Build: `pnpm build` in `viz/web/` (srf-viz and the packages checkout next to the library). It is `srf-viz/src/web/front/build.sh --library <folder of the library>`: `pnpm install`, then the type check and the build with the TypeScript and the esbuild of the library, by the rules of `build.mjs` in srf-viz. With `srf_viz_web_library(<web target>)` in its `viz/CMakeLists.txt` CMake does it when a `.ts` changed, where Node, `pnpm` and the packages checkout are there, and `ctest` (`<web target>_built`) fails when the committed file is not from these sources.
+- Build: `pnpm install`, then `pnpm build` in `viz/web/` (srf-viz and the packages checkout next to the library). `build.mjs` there bundles `index.ts` into one file with the esbuild of the library. Its plugin `srfViz`, from `srf-viz/src/web/front/esbuild_plugin.mjs`, checks the types and keeps out what srf-viz serves. With `srf_viz_web_library(<web target>)` in its `viz/CMakeLists.txt` CMake does it when a `.ts` changed, where Node, `pnpm` and the packages checkout are there, and `ctest` (`<web target>_built`) fails when the committed file is not from these sources.
 - The C++ side gives `artifacts/viz/web` to `add_www` and names `/<library>.js` as the module, the same for every panel of the library.
 - An npm package that only this library needs: `pnpm add <package>` in its `viz/web/`. It goes into the file of the library.
 

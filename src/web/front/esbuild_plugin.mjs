@@ -1,0 +1,80 @@
+// What esbuild has to know about srf-viz: which imports are served by the viewer and stay outside of a file, and where the sources of SWC are.
+// build.mjs here (the page) and viz/web/build.mjs of every library (its panels) use it
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { basename, dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const here = dirname(fileURLToPath(import.meta.url)), src = join(here, 'src');
+export const packages = resolve(here, '../../../../dooboostore-develop/packages');
+
+// Plugins of other repositories import these by their address, workers load two of them and /plugins.json names the last two: never a second copy inside another file
+export const MODULES = new Map([
+  ['swc', 'swc'],
+  ['utils/i18n', 'i18n'],
+  ...['mesh3d', 'points3d', 'splats3d', 'hole_fill', 'point_boxes'].map((name) => ['draw/' + name, name]),
+  ...['fill_choice', 'util'].map((name) => ['plugin-parts/' + name, 'plugins/' + name]),
+  ...['apps', 'diagnostics'].map((name) => ['plugins/' + name, 'plugins/' + name]),
+]);
+const addressOf = (file) => MODULES.get(relative(src, file).replaceAll('\\', '/').replace(/\.ts$/, ''));
+
+// library: its folder, '' for the page
+export const resolver = (library = '') => ({
+  name: 'srf-viz',
+  setup(build) {
+    build.onResolve({ filter: /^\/vendor\// }, ({ path }) => ({ path, external: true }));  // served as they are: a panel loads xterm when its terminal opens
+    build.onResolve({ filter: /^\.\.?\// }, ({ path, resolveDir, kind }) => {
+      const name = addressOf(resolve(resolveDir, path));
+      if (kind !== 'entry-point' && name) return { path: `/${name}.js`, external: true };
+    });
+    // a library writes srf-viz/util, srf-viz/i18n, srf-viz/points3d … (the same names in tsconfig.json)
+    build.onResolve({ filter: /^srf-viz\// }, ({ path }) => {
+      const name = [...MODULES.values()].find((served) => basename(served) === path.slice('srf-viz/'.length));
+      return name ? { path: `/${name}.js`, external: true } : { errors: [{ text: `srf-viz serves no ${path}` }] };
+    });
+    // what another library exports: srf-map → its file, served by the same viewer
+    build.onResolve({ filter: /^srf-[^/]+$/ }, ({ path }) => (library && existsSync(join(library, '..', path, 'viz/web/index.ts'))
+      ? { path: `/${path.replaceAll('-', '_')}.js`, external: true } : { errors: [{ text: `no ${path}/viz/web/index.ts next to the library` }] }));
+    // SWC is compiled into swc.js from the sources of the packages checkout next to srf-viz: nothing is built or installed in it
+    build.onResolve({ filter: /^@dooboostore\// }, ({ path, importer }) => {
+      const [, name, ...rest] = path.split('/');
+      const inSwc = importer === join(src, 'swc.ts') || (importer.startsWith(packages) && !importer.includes('simple-web-component-library'));
+      if (!inSwc && name === 'simple-web-component') return { path: '/swc.js', external: true };
+      if (!inSwc && name.startsWith('core')) return library ? { errors: [{ text: `${path} is not served: take it from @dooboostore/simple-web-component` }] } : { path: '/swc.js', external: true };
+      const base = join(packages, '@dooboostore', name, 'src', ...rest);
+      const file = [`${base}.ts`, join(base, 'index.ts')].find(existsSync);
+      return file ? { path: file } : { errors: [{ text: `no source for ${path} in ${packages}` }] };
+    });
+    // the packages checkout has no node_modules: its only outside import comes from ours
+    build.onResolve({ filter: /^reflect-metadata$/ }, () => ({ path: join(here, 'node_modules/reflect-metadata/Reflect.js') }));
+  },
+});
+
+export const files = (folder) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name !== '.DS_Store')
+  .map((f) => relative(folder, join(f.parentPath, f.name)).replaceAll('\\', '/')).filter((name) => !name.startsWith('node_modules/')).sort();
+
+// tests/web/test_built.py works these out again without Node
+export const sha = (folder, names) => names.reduce((hash, name) => hash.update(name + '\n').update(readFileSync(join(folder, name))), createHash('sha256')).digest('hex');
+
+// For viz/web/build.mjs of a library: checks the types, and writes the file with the hashes that tests/web/test_built.py reads
+export const srfViz = {
+  name: 'srf-viz-library',
+  setup(build) {
+    const web = build.initialOptions.absWorkingDir;
+    build.initialOptions.write = false;
+    resolver(join(web, '../..')).setup(build);
+    build.onStart(() => {
+      const { error, stdout } = spawnSync(process.execPath, [createRequire(join(web, 'package.json')).resolve('typescript/bin/tsc'), '--noEmit'], { cwd: web, encoding: 'utf8' });
+      if (error) throw error;
+      return { errors: stdout.split('\n').filter((line) => /^[^ .]/.test(line)).map((text) => ({ text })) };  // what starts with ../ is not of the library
+    });
+    build.onEnd(({ errors, outputFiles }) => {
+      if (errors.length) return;
+      const [{ path, text }] = outputFiles, sources = files(web).filter((name) => name.endsWith('.ts') || name === 'build.mjs');
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, `// made from viz/web by build.mjs · src ${sha(web, sources)} · js ${createHash('sha256').update(text).digest('hex')}\n${text}`);
+    });
+  },
+};
