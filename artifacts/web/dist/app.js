@@ -71,7 +71,7 @@ var er=Object.defineProperty;var tr=Object.getOwnPropertyDescriptor;var Be=(e,t)
           <div class="found"></div>
           <label><span>${O("srf-viz.app_servers.address")}</span><input name="address" placeholder="192.168.0.20:9000" maxlength="262" required spellcheck="false"></label>
           <label><span>${O("srf-viz.app_servers.name")}</span><input name="name" placeholder="robot1" maxlength="255" spellcheck="false"></label>
-          <label class="secure"><span>${O("srf-viz.app_servers.its_public_key")}</span><input name="public_key" placeholder="srf-key:…" spellcheck="false"></label>
+          <label class="secure"><span>${O("srf-viz.app_servers.its_public_key")}</span><input name="public_key" placeholder="mC4v…8Xs=" spellcheck="false"></label>
           <label class="keep"><input name="keep" type="checkbox" checked><span class="keep-text"></span></label>
           <div class="secure mine"><span>${O("srf-viz.app_servers.give_it_this_key")}</span><code></code><button type="button" class="copy">${O("srf-viz.app_servers.copy")}</button></div>
           <div class="said" role="status"></div>

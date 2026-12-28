@@ -52,7 +52,7 @@ TopicDetail TopicDetail::ask(srf_engine::Context& context, const std::string& to
 TopicDetail TopicDetail::from(const srf_engine::net::TopicDetail& detail) {
   TopicDetail out{detail.topic, detail.type.empty() ? "?" : detail.type, {}, {}, detail.unknown};
   const auto row = [](const srf_engine::net::AppEndpoint& endpoint, std::string stats) {
-    return Endpoint{app_label(endpoint.app, endpoint.app_id), endpoint.node.empty() ? "?" : endpoint.node, endpoint.node_class.empty() ? "?" : endpoint.node_class,
+    return Endpoint{app_label(endpoint.app, endpoint.app_id), srf_engine::net::app_tag(endpoint.node.empty() ? "?" : endpoint.node, endpoint.node_id, 6), endpoint.node_class.empty() ? "?" : endpoint.node_class,
                     qos_text(endpoint.qos), std::move(stats), endpoint.stats.attention()};
   };
   for (const auto& endpoint : detail.publishers) out.publishers.push_back(row(endpoint, ""));
