@@ -13,13 +13,13 @@ if [ ! -f ../../../../dooboostore-develop/packages/@dooboostore/simple-web-compo
   exit 1
 fi
 if [ "${1:-}" = --watch ]; then exec node watch.mjs; fi
-pnpm install --frozen-lockfile "$@"
-if [ -n "$library" ]; then
-  web=$PWD
-  wrong=$(cd "$library/viz/web" && "$web/node_modules/.bin/tsc" --noEmit | grep -v '^[ .]' || true)   # what starts with ../ is not of the library
+if [ -n "$library" ]; then   # a pnpm project of its own: its esbuild and its tsc
+  (cd "$library/viz/web" && pnpm install --frozen-lockfile "$@")
+  wrong=$(cd "$library/viz/web" && node_modules/.bin/tsc --noEmit | grep -v '^[ .]' || true)   # what starts with ../ is not of the library
   [ -z "$wrong" ] || { echo "$wrong" >&2; exit 1; }
   exec node build.mjs --library "$library"
 fi
+pnpm install --frozen-lockfile "$@"
 wrong=$(node_modules/.bin/tsc --noEmit | grep '^src' || true)   # shortcut: SWC's own sources do not pass strict, only ours are looked at; drop the grep when they do
 [ -z "$wrong" ] || { echo "$wrong" >&2; exit 1; }   # artifacts/web stays as it was
 node build.mjs

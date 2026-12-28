@@ -5,9 +5,9 @@
 //   src/<MODULES>    → <name>.js, a file each. src/plugin-parts → plugins/: a plugin finds its parts next to itself (./util.js)
 //   assets/*         → as they are
 // --library <folder>: <folder>/viz/web/index.ts → <folder>/artifacts/viz/web/<library>.js, the panels of a library in one file (committed there). What srf-viz serves stays outside of it
-import * as esbuild from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url)), src = join(here, 'src'), assets = join(here, 'assets');
 const library = process.argv[2] === '--library' ? resolve(process.argv[3]) : '';
 const out = library ? join(library, 'artifacts/viz/web') : resolve(process.argv[2] ?? join(here, '../../../artifacts/web'));
+const { build } = createRequire(join(library ? join(library, 'viz/web') : here, 'package.json'))('esbuild');  // a library is a pnpm project of its own, with its own esbuild
 const packages = resolve(here, '../../../../dooboostore-develop/packages');
 
 // Plugins of other repositories import these by their address, workers load two of them and /plugins.json names the last two: never a second copy inside another file
@@ -58,12 +59,12 @@ const resolver = {
 };
 
 const files = (folder) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name !== '.DS_Store')
-  .map((f) => relative(folder, join(f.parentPath, f.name)).replaceAll('\\', '/')).sort();
+  .map((f) => relative(folder, join(f.parentPath, f.name)).replaceAll('\\', '/')).filter((name) => !name.startsWith('node_modules/')).sort();
 
 // tests/web/test_built.py works these out again without Node
 const sha = (folder, names) => names.reduce((hash, name) => hash.update(name + '\n').update(readFileSync(join(folder, name))), createHash('sha256')).digest('hex');
 
-const { outputFiles } = await esbuild.build({
+const { outputFiles } = await build({
   absWorkingDir: here,
   entryPoints: library ? [{ in: join(library, 'viz/web/index.ts'), out: basename(library).replaceAll('-', '_') }]
     : [['index', 'app'], ...MODULES].map(([source, name]) => ({ in: join(src, source + '.ts'), out: name })),

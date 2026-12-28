@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - The Qt viewer that comes with srf-viz is `build/qt/srf_viz_qt` (was `srf_viz_app`), like `srf_viz_web` and `srf_viz_tui`. The `main.cpp` of the three stand in the same place: `src/qt`, `src/web`, `src/tui` (was `src/tui/launch`).
+- `viz/web/` of a library is a `pnpm` project of its own, with its own esbuild and TypeScript: `pnpm build` there. How the panels become one file stays in `src/web/front/build.mjs`.
 - `--secret-key-file` and `--server-public-key` (were `--key-file`, `--server-key`), and `server_public_key` in `VizOptions`, `VizWebOptions` and `LaunchOptions`. The Qt viewer stops on an option that its help does not list.
 
 ### Added

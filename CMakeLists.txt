@@ -290,12 +290,9 @@ if(SRF_BUILD_VIZ_WEB)
     cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH library)
     set(built python3 "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tests/web/test_built.py" --library "${library}")
     if(TARGET srf_viz_web_page)
-      get_property(others GLOBAL PROPERTY srf_viz_web_libraries)
       add_custom_target(${target}_page
         COMMAND ${built} -q LibraryTest.test_built_from_these_sources 2> "${CMAKE_CURRENT_BINARY_DIR}/web_page.log" || ${SRF_VIZ_WEB_BUILD} --library "${library}" --prefer-offline
         COMMENT "Web panels of ${library}" VERBATIM)
-      add_dependencies(${target}_page srf_viz_web_page ${others})  # one after the other: they share node_modules
-      set_property(GLOBAL APPEND PROPERTY srf_viz_web_libraries ${target}_page)
       add_dependencies(${target} ${target}_page)
     endif()
     if(SRF_BUILD_TESTS)

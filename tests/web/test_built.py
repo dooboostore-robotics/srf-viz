@@ -16,7 +16,7 @@ if LIBRARY:
 
 
 def files(folder, leave_out=()):
-    return sorted((p.relative_to(folder).as_posix(), p) for p in folder.rglob("*") if p.is_file() and p.name not in (".DS_Store", *leave_out))
+    return sorted((p.relative_to(folder).as_posix(), p) for p in folder.rglob("*") if p.is_file() and p.name not in (".DS_Store", *leave_out) and "node_modules" not in p.relative_to(folder).parts)
 
 
 def digest(found):
