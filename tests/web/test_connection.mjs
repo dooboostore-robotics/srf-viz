@@ -96,7 +96,20 @@ try {
   await evaluate('last().open(); 0');
   assert.equal(await evaluate("texts().filter((item) => item.method === 'viz/self').length"), 1);
   assert.deepEqual(page.troubles, []);
-  console.log('connection: early messages, rpc, events, parts, on demand, robot away, reconnect');
+
+  // the reference chosen by hand stays when the one kept in the address connects later
+  const kept = await open(server.url + '?lang=en&debug&targets=robot_b', { before: "globalThis.WebSocket = class { static CONNECTING = 0; static OPEN = 1; static CLOSED = 3; readyState = 0; constructor() { globalThis.socket = this; } send() {} close() {} };" });
+  try {
+    for (let i = 0; i < 80 && !await kept.evaluate('Boolean(globalThis.srfViz)'); ++i) await sleep(100);
+    await kept.evaluate("globalThis.from = (origin) => { const w = new srfViz.host.Writer(); w.u8(1); w.str('words\\0' + origin); w.u8(2); w.str('x'); socket.onmessage({ data: w.result().buffer }); }; socket.readyState = 1; socket.onopen({}); from('robot_a#aa'); from('robot_c#cc'); 0");
+    await sleep(1200);
+    await kept.evaluate("srfViz.host.setReference('robot_c#cc'); from('robot_b#bb'); 0");
+    await sleep(1200);
+    assert.deepEqual(await kept.evaluate('[srfViz.host.reference(), srfViz.host.targets().length]'), ['robot_c#cc', 3]);
+  } finally {
+    await kept.close();
+  }
+  console.log('connection: early messages, rpc, events, parts, on demand, robot away, reconnect, reference by hand');
 } finally {
   await page.close();
   await server.stop();
