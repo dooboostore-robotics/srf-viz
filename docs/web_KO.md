@@ -280,6 +280,7 @@ export const plugins = {
 ```
 
 - srf-viz가 내주는 것은 import만 하고 파일에 넣지 않는다: SWC는 `@dooboostore/simple-web-component`, 부품은 `srf-viz/i18n`, `srf-viz/util`, `srf-viz/points3d`, `srf-viz/mesh3d`, `srf-viz/splats3d`, `srf-viz/fill_choice` …. SWC는 페이지와 모든 플러그인에 한 벌만 돈다(`/swc.js`). `/vendor/…`(`/vendor/xterm/xterm.mjs`)는 주소 그대로 import 한다.
+- 다른 라이브러리가 자기 `viz/web/index.ts`에서 내보낸 것은 폴더 이름으로 import 하고, 그 라이브러리의 파일에 그대로 남는다: `import { initialPoseButton } from 'srf-map'` → `/srf_map.js`. 그 폴더는 옆에 있어야 하고, 뷰어가 그것도 내주어야 한다.
 - `host`의 타입은 `SrfViz.Host`(`artifacts/web/src/types/window.d.ts`)다. srf-viz에서 없어진 이름을 쓰면 빌드가 떨어진다.
 - 빌드: `srf-viz/artifacts/web/build.sh --library <라이브러리 폴더>` (srf-viz와 packages 저장소가 옆에 있어야 한다). `viz/CMakeLists.txt`에 `srf_viz_web_library(<웹 타깃>)` 한 줄이 있으면 `.ts`가 바뀌었을 때 CMake가 알아서 짓고(Node, `pnpm`, packages 저장소가 있을 때), 올려 둔 파일이 지금 소스로 만든 것이 아니면 `ctest`의 `<웹 타깃>_built`가 떨어진다.
 - C++ 쪽은 `add_www`에 `artifacts/viz/web`을 주고 모듈로 `/<라이브러리>.js`를 적는다. 한 라이브러리의 패널은 모두 같은 파일이다.

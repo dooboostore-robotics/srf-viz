@@ -56,6 +56,13 @@ declare global {
       /** 토픽의 마지막 값. 표시의 draw2d · draw3d 안에서는 지금 그리는 App 의 것 (frameTransform 들도) */
       latest(name: string): unknown;
       tfFrames(): string[];
+      getParameters(node: string, names: string[]): Promise<{ values?: Record<string, unknown> }>;
+      setParameters(node: string, parameters: Record<string, unknown>): Promise<{ results?: ParameterResult[] }>;
+      /** 큰 메시지가 오는 중이면 '화면으로 40 %' */
+      receivingText(topic: string, origin?: string): Said;
+      /** payload = Writer 로 만든 바이트, kind = 종류 번호. 기준 ★ 에게 */
+      sendBinary(topic: string, kind: number, payload: Iterable<number>): boolean;
+      Writer: typeof import('../utils/messages.ts').Writer;
       // 화면
       addPanel(title: Said, options?: PanelOptions): HTMLElement;
       addView(options: ViewOptions): View;
@@ -65,7 +72,14 @@ declare global {
       addOverlay(overlay: Overlay): () => void;
       settings: Record<string, boolean>;
       drawingApp(): { origin: string; name: string; id: string } | null;
+      /** 화면 오른쪽 아래 칸 ('3d' = 3D 화면에만) */
+      addSceneControl(element: HTMLElement, mode?: '3d'): void;
+      /** 지도 · 3D 화면을 누르고 끄는 도구. 돌려주는 것을 부르면 뗀다 */
+      addMapTool(tool: MapTool): () => void;
+      add3dTool(tool: Tool3d): () => void;
       draw: {
+        grid2d(grid: string | Grid, canvasOf: (grid: Grid) => HTMLCanvasElement | null, alpha: number): void;
+        grid3d(grid: string | Grid, canvasOf: (grid: Grid) => HTMLCanvasElement | null, alpha: number): void;
         arrow2d(origin: { x: number; y: number }, yaw: number, length: number, color: string, label: string): void;
         box3d(x: number, y: number, yaw: number, width: number, length: number, height: number, color: string): void;
         primitive3d(primitive: import('../utils/urdf.ts').Primitive, base: import('../utils/transforms.ts').Flat): void;
@@ -81,6 +95,40 @@ declare global {
       appLabel(origin: string): string;
       reference(): string;
       setReference(origin: string): void;
+      /** 대상 모두에게 같은 rpc */
+      rpcTargets<T = unknown>(method: string, params?: object, timeoutMs?: number): Promise<TargetReply<T>[]>;
+      /** 기준 ★ 에게만 가는 명령을 보낼 때: 대상이 여럿이면 그렇다고 알린다 */
+      noteReferenceOnly(what: Said): void;
+    }
+
+    /** nav_msgs/OccupancyGrid 가운데 그리는 데 쓰는 것 */
+    type Grid = Omit<Messages[8], 'header' | 'map_load_time'> & { header: { frame: string } };
+
+    interface ParameterResult { successful: boolean; reason?: string }
+    /** 그 App 의 답, 못 받았으면 error */
+    interface TargetReply<T> { origin: string; value?: T; error?: Error }
+
+    interface MapTool {
+      active(): boolean;
+      down(world: { x: number; y: number }, event: PointerEvent): void;
+      move(world: { x: number; y: number }, event: PointerEvent): void;
+      up(world: { x: number; y: number }, event: PointerEvent): void;
+      cancel(): void;
+    }
+    /** x · y = 화면의 자리 */
+    interface Pointer3d {
+      x: number;
+      y: number;
+      onPlane(z: number): { x: number; y: number } | null;
+      heightAt(x: number, y: number): number | null;
+    }
+    interface Tool3d {
+      active(): boolean;
+      /** true 면 이 끌기를 가져간다 (아니면 화면 돌리기) */
+      down(pointer: Pointer3d, event: PointerEvent): boolean;
+      move(pointer: Pointer3d, event: PointerEvent): void;
+      up(pointer: Pointer3d, event: PointerEvent): void;
+      cancel(): void;
     }
 
     interface TopicOptions {
@@ -100,6 +148,11 @@ declare global {
       visible?: boolean;
       order?: number;
       order3d?: number;
+      /** 지도 표시: 고른 지도 출처의 것만 */
+      mapLayer?: boolean;
+      /** App 마다가 아니라 한 번만 */
+      once?: boolean;
+      bounds?(): { minX: number; minY: number; maxX: number; maxY: number } | null;
       draw2d?(context: CanvasRenderingContext2D, info: View2d): void;
       draw3d?(context: CanvasRenderingContext2D, info: View3d): void;
     }

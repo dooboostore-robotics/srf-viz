@@ -39,6 +39,9 @@ const resolver = {
       const name = [...MODULES.values()].find((served) => basename(served) === path.slice('srf-viz/'.length));
       return name ? { path: `/${name}.js`, external: true } : { errors: [{ text: `srf-viz serves no ${path}` }] };
     });
+    // what another library exports: srf-map → its file, served by the same viewer
+    build.onResolve({ filter: /^srf-[^/]+$/ }, ({ path }) => (library && existsSync(join(library, '..', path, 'viz/web/index.ts'))
+      ? { path: `/${path.replaceAll('-', '_')}.js`, external: true } : { errors: [{ text: `no ${path}/viz/web/index.ts next to the library` }] }));
     // SWC is compiled into swc.js from the sources of the packages checkout next to srf-viz: nothing is built or installed in it
     build.onResolve({ filter: /^@dooboostore\// }, ({ path, importer }) => {
       const [, name, ...rest] = path.split('/');

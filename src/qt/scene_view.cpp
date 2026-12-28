@@ -1093,7 +1093,7 @@ void SceneView::draw_voxels(QPainter& painter, const std::shared_ptr<const srf_e
   if (!frame) {
     return;
   }
-  // 웹 (navigation.js drawVoxels3d) 과 같은 모양: 장애물 (점의 16 번째 바이트 ≥ 254) 은 불투명한 자홍 껍질 — 지붕 (255) 은 밝게, 팽창은 그 둘레의 옅은 안개 (비용이 낮을수록 옅다).
+  // 웹 (navigation.ts drawVoxels3d) 과 같은 모양: 장애물 (점의 16 번째 바이트 ≥ 254) 은 불투명한 자홍 껍질 — 지붕 (255) 은 밝게, 팽창은 그 둘레의 옅은 안개 (비용이 낮을수록 옅다).
   // 안개를 먼저 그려 껍질이 위에 온다. shortcut: 깊이 정렬이 없어 뒤쪽 껍질이 앞 것 위에 그려질 수 있다, OpenGL 로 옮길 때 고친다
   const std::size_t step = cloud->point_step;
   if (step < 16 || cloud->data.size() < cache.points.size() * step) {

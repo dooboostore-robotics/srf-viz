@@ -67,7 +67,7 @@ export function fillControl(parent: ParentNode, label: Said, title: Said, pick: 
   return {
     line,
     busy(on: boolean) { list.disabled = size.disabled = on; if (!on) drawn = ''; },
-    render(fill: FillChoice, text: Said = '', help: Said = '') {
+    render(fill: Pick<FillChoice, 'shown' | 'diameter' | 'choices'>, text: Said = '', help: Said = '') {
       say(note, help, 'title');
       const choices = fill.choices(), value = keyOf(fill.shown()), now = JSON.stringify([choices, fill.shown(), fill.diameter()]);
       if (now !== drawn && !wrong && !list.disabled) {
