@@ -22,6 +22,7 @@
 
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
+#include "srf_engine/node.hpp"
 #include "srf_engine/net/net_protocol.hpp"
 #include "srf_engine/net/topic_codec.hpp"
 #include "srf_viz/web/context_link.hpp"
@@ -92,6 +93,9 @@ void context_link_send_reaches_only_the_chosen_app() {
   std::atomic<int> got1{0}, got2{0};
   auto s1 = r1.topics().subscribe<Twist>("cmd_vel_teleop", [&](const Twist&) { ++got1; }, srf_engine::QOS_COMMAND);
   auto s2 = r2.topics().subscribe<Twist>("cmd_vel_teleop", [&](const Twist&) { ++got2; }, srf_engine::QOS_COMMAND);
+  srf_engine::Node mux(r1, "mux");
+  std::atomic<int> got_mux{0};
+  auto s3 = mux.subscribe<Twist>("cmd_vel_teleop", [&](const Twist&) { ++got_mux; }, srf_engine::QOS_COMMAND);
   ContextLink link(viz);
   srf_engine::net::RpcWriter writer;
   Twist twist;
@@ -117,6 +121,11 @@ void context_link_send_reaches_only_the_chosen_app() {
   for (int i = 0; i < 100 && (got1 < 4 || got2 < 1); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
   std::this_thread::sleep_for(std::chrono::milliseconds(300));
   assert(got1 == 4 && got2 == 1);
+  got_mux = 0;
+  assert(link.send(frame(std::string("cmd_vel_teleop") + '\0' + "tg_r1:mux")));  // 노드 하나에게만
+  for (int i = 0; i < 100 && got_mux < 1; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  assert(got_mux == 1 && got1 == 4 && got2 == 1);
   assert(s1.base()->last_had_lifespan());  // 브라우저의 속도 명령에도 유통기한 (QOS_CMD_VEL)
 }
 
@@ -206,6 +215,7 @@ void web_rpc_app_routes_service_calls_to_that_app() {
     assert(ask("rpcapp_a").find(R"("who":"a")") != std::string::npos);
     assert(ask("rpcapp_b").find(R"("who":"b")") != std::string::npos);
   }
+  assert(ask("rpcapp_a:arm").find(R"("ok":false)") != std::string::npos);  // 노드 하나로 좁히지 않는다
   rpc.shutdown();
 }
 
