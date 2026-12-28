@@ -67,6 +67,7 @@ const { outputFiles } = await esbuild.build({
   outdir: out,
   bundle: true, format: 'esm', target: 'es2022', charset: 'utf8', legalComments: 'none', minify: true,
   tsconfigRaw: { compilerOptions: { experimentalDecorators: true, useDefineForClassFields: false } },
+  external: ['/vendor/*'],  // served as they are: a panel loads xterm when its terminal opens
   plugins: [resolver],
   logLevel: 'error',
   write: false,
