@@ -30,6 +30,9 @@ function simplify(vertices: Float32Array, grid: number): Triangles {
   return triangles;
 }
 
+// 읽을 수 있는 메시인가: 주소의 ?v=1 · #… 은 이름이 아니다
+export const isStl = (url: string) => /\.stl$/i.test(url.split(/[?#]/)[0]);
+
 export function parseStl(buffer: ArrayBuffer, scale: readonly number[] = [1, 1, 1]): Triangles {
   const view = new DataView(buffer);
   const count = view.byteLength < 84 ? 0 : view.getUint32(80, true);
@@ -48,6 +51,12 @@ export function parseStl(buffer: ArrayBuffer, scale: readonly number[] = [1, 1, 
     best = finer;
   }
   return withFine(best);
+}
+
+// 로봇을 그리는 기준 링크: base_link, 없으면 (바닥에 붙은 팔: world …) 어느 관절의 자식도 아닌 링크
+export function rootLink(links: Iterable<string>, joints: readonly { child: string }[]): string {
+  const names = [...links], children = new Set(joints.map((joint) => joint.child));
+  return names.includes('base_link') ? 'base_link' : names.find((name) => !children.has(name)) ?? 'base_link';
 }
 
 // 링크의 색 [r, g, b] (0–255): URDF 의 material, 없으면 링크 이름으로. Qt (qt/robot_model.cpp) 와 같은 색 · 같은 밝기 (QColor::lighter 165)

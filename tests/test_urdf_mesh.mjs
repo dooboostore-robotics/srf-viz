@@ -1,6 +1,6 @@
 // URDF 메시 단순화 (artifacts/web/src/draw/urdf_mesh.ts): 작은 부품이 사라지지 않고, 큰 메시는 줄고, 깨진 파일은 까닭을 낸다. node 로 돌린다
 import assert from 'node:assert/strict';
-import { parseStl, shapeTriangles, visualColor } from '../artifacts/web/src/draw/urdf_mesh.ts';
+import { isStl, parseStl, rootLink, shapeTriangles, visualColor } from '../artifacts/web/src/draw/urdf_mesh.ts';
 
 function stl(triangles) {
   const view = new DataView(new ArrayBuffer(84 + triangles.length * 50));
@@ -33,6 +33,12 @@ assert.throws(() => parseStl(new ArrayBuffer(3)), /STL/);
 assert.equal(shapeTriangles({ type: 'box', size: [1, 2, 3] }).length, 12);
 assert.ok(Math.abs(reach(shapeTriangles({ type: 'cylinder', radius: 3, length: 8 })) - 5) < 1e-9);
 assert.ok(Math.abs(reach(shapeTriangles({ type: 'sphere', radius: 2 })) - 2) < 1e-9);
+
+// 그리는 기준: base_link 가 먼저 (base_footprint 가 뿌리여도), 없으면 URDF 의 뿌리
+assert.equal(rootLink(['base_footprint', 'base_link', 'arm'], [{ child: 'base_link' }, { child: 'arm' }]), 'base_link');
+assert.equal(rootLink(['hand', 'arm', 'world'], [{ child: 'arm' }, { child: 'hand' }]), 'world');
+
+assert.deepEqual(['/p/x.stl', '/p/x.STL?v=1', '/p/x.dae', '/p/x.dae?of=x.stl'].map(isStl), [true, true, false, false]);
 
 // 색: QColor::lighter(165) 와 같은 값
 assert.deepEqual(visualColor('x', [0.8, 0, 0]), [255, 82, 82]);

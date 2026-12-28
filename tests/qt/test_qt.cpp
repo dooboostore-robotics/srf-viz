@@ -435,7 +435,8 @@ TEST(app_model_draws_each_visual_and_moves_the_links_on_the_arm) {
     <visual><geometry><box size="0.1 0.1 0.1"/></geometry></visual></link>
     <link name="arm"><visual><geometry><mesh filename="package://bot/meshes/none.stl"/></geometry></visual>
       <collision><geometry><cylinder radius="0.02" length="0.1"/></geometry></collision></link>
-    <link name="end_effector_link"/><link name="finger"/>
+    <link name="end_effector_link"/><link name="finger"><visual><geometry><mesh filename="package://bot/meshes/finger.dae"/></geometry></visual>
+      <collision><geometry><mesh filename="package://bot/meshes/part.stl" scale="0.001 0.001 0.001"/></geometry></collision></link>
     <joint name="j" type="revolute"><parent link="base_link"/><child link="arm"/><limit lower="-1" upper="1" effort="1" velocity="1"/></joint>
     <joint name="e" type="fixed"><parent link="arm"/><child link="end_effector_link"/></joint>
     <joint name="f" type="fixed"><parent link="arm"/><child link="finger"/></joint></robot>)";
@@ -443,8 +444,9 @@ TEST(app_model_draws_each_visual_and_moves_the_links_on_the_arm) {
   CHECK(wait_for([&] { return model.robot_description() != nullptr; }));
   const auto here = [](const std::string&) { return std::optional(srf_engine::msgs::Transform{}); };
   const auto parts = model.robot_model().visuals(here);
-  CHECK(parts.size() == 3);  // 메시 · 상자 (visual 마다) · 못 읽은 메시 대신 충돌 원통
-  if (parts.size() == 3) {
+  CHECK(parts.size() == 4);  // 메시 · 상자 (visual 마다) · 못 읽은 메시 대신 충돌 원통 · 충돌 메시
+  if (parts.size() == 4) {
+    CHECK(parts[3].triangles->size() == 1);
     CHECK(parts[0].triangles->size() == 1 && std::abs((*parts[0].triangles)[0][1].x() - 0.01F) < 1e-6F);
     CHECK(parts[0].solid->triangles() == 1 && parts[1].solid->triangles() == 12);
     CHECK(parts[1].triangles->size() == 12);

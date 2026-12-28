@@ -203,7 +203,7 @@ std::vector<RobotModel::Part> RobotModel::visuals(const Lookup& lookup) {
     if (missing == nullptr) continue;
     bool drew = false;
     for (const auto& item : link.collisions) {
-      if (item.geometry.type != Type::None && item.geometry.type != Type::Mesh) drew = add(item, item.geometry, missing->material) || drew;
+      if (item.geometry.type != Type::None) drew = add(item, item.geometry, missing->material) || drew;
     }
     if (!drew) {
       srf_engine::UrdfGeometry cube;

@@ -1,6 +1,6 @@
 // 로봇의 모양 (robot_description = URDF) 을 관절값 (joint_states) 대로: 링크의 자리, 겉모습, 충돌 도형. 지금 그리는 App 의 것 (state.ts)
 import { mat4Apply, mat4Identity, mat4Multiply, mat4RotAxis, mat4Rpy, mat4Translate, type Matrix4 } from '../draw/mat4.ts';
-import { parseStl, shapeTriangles, type Triangles, visualColor } from '../draw/urdf_mesh.ts';
+import { isStl, parseStl, rootLink, shapeTriangles, type Triangles, visualColor } from '../draw/urdf_mesh.ts';
 import { say, t, type Said, type Tr } from './i18n.ts';
 import type { Messages } from './messages.ts';
 import { latest } from './state.ts';
@@ -207,7 +207,7 @@ export function urdfTransforms(overrides: Map<string, number> | null = null): Ma
       visit(joint.child, mat4Multiply(transform, local), depth + 1);
     }
   };
-  visit('base_link', mat4Identity(), 0);
+  visit(rootLink(model.links.keys(), model.joints), mat4Identity(), 0);
   return transforms;
 }
 
@@ -240,6 +240,7 @@ function loadStlMesh(item: MeshItem) {
     const failed = (error: StlFile['error']) => { file.error = error; };
     (async () => {
       if (!url) return failed(t('srf-viz.urdf.not_package_package_path'));
+      if (!isStl(url)) return failed('not a binary STL');  // .dae 는 못 읽는다: 큰 파일을 받지 않는다
       const response = await fetch(url);
       if (!response.ok) return failed(t('srf-viz.urdf.check_that_the_package_is', response.status));
       file.triangles = parseStl(await response.arrayBuffer(), item.scale);
@@ -265,7 +266,7 @@ function urdfItemTransform(linkTransform: Matrix4, item: Item) {
 }
 
 // 로봇의 겉모습: visual 마다 메시면 그 메시, 아니면 그 도형 — 모두 삼각형 { name, transform (base_link 기준), triangles }. 2D · 3D · MoveIt 이 이것을 그린다.
-//   메시를 아직 못 받았거나 못 읽었으면 그 링크의 충돌 도형, 그것도 없으면 3 cm 상자.
+//   메시를 아직 못 받았거나 못 읽었으면 그 링크의 충돌 도형 (충돌 메시는 못 읽었을 때만), 그것도 없으면 3 cm 상자.
 //   transforms: 링크 → 변환 (기본: 지금 관절값). 거기 있는 링크만 그린다
 export function urdfVisuals(transforms = urdfTransforms()) {
   const model = urdfModel();
@@ -276,17 +277,22 @@ export function urdfVisuals(transforms = urdfTransforms()) {
     if (!link) continue;
     const add = (item: Item, triangles: Triangles, color: number[] | undefined = item.color) => items.push({ name, transform: urdfItemTransform(linkTransform, item), triangles, color });
     const addShape = (item: Exclude<Item, { type: 'none' }>, color?: number[]) => add(item, item.triangles ??= shapeTriangles(item), color);
-    let missing: Item | null = null;
+    let missing: Item | null = null, broken = false;
     for (const item of link.visuals) {
       if (item.type === 'none') continue;
       if (item.type !== 'mesh') { addShape(item); continue; }
-      const { triangles } = loadStlMesh(item);
-      if (triangles.length > 0) add(item, triangles); else missing = item;
+      const { triangles, error } = loadStlMesh(item);
+      if (triangles.length > 0) add(item, triangles); else missing = item, broken ||= error !== null;
     }
     if (!missing) continue;
-    const shapes = link.collisions.filter((item) => item.type !== 'none' && item.type !== 'mesh');
-    if (shapes.length > 0) shapes.forEach((item) => addShape(item, missing!.color));
-    else add(missing, shapeTriangles({ type: 'box', size: [0.03, 0.03, 0.03] }));
+    const drawn = items.length;
+    for (const item of link.collisions) {
+      if (item.type === 'none') continue;
+      if (item.type !== 'mesh') { addShape(item, missing.color); continue; }
+      const { triangles } = broken ? loadStlMesh(item) : { triangles: [] };
+      if (triangles.length > 0) add(item, triangles, missing.color);
+    }
+    if (items.length === drawn) add(missing, shapeTriangles({ type: 'box', size: [0.03, 0.03, 0.03] }));
   }
   return items;
 }

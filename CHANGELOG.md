@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Web: a robot without `base_link` (an arm on a stand, its root `world`) is drawn from the root of its URDF. Web and Qt: a visual mesh that cannot be read (`.dae`) is drawn by the collision mesh of its link, before the 3 cm box.
 - Web panels of a library in TypeScript with SWC: `viz/web/*.ts` → one file, `artifacts/viz/web/<library>.js`, that exports `plugins`, a callback for each panel. `artifacts/web/build.sh --library <folder>` builds it, `srf_viz_web_library(<target>)` in CMake builds it when it changed and tests that the committed file is current ([how](docs/web.md#the-panels-of-a-library-in-typescript)). SWC is served as `/swc.js`, one copy for the page and the plugins. Plain `.js` plugins with `init(host, entry)` work as before. A name that is not in `plugins` is an error in the console.
 - E-STOP in the window that chooses the apps, in the three viewers, for robots with `hardware/e_stop_trigger` ([opencr-srf](https://github.com/dooboostore-robotics/opencr-srf#e-stop)): "E-STOP all" under the list for every connected robot (terminal: `!`, also while a window is open), and E-STOP with its reset at the end of each line for that robot only. The line tells what the robot reports, a silent robot as unknown with its last state.
 - Web: on a narrow screen (a phone) the middle fills the whole page when both side menus are folded (`?left=0&right=0`).
