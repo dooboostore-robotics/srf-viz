@@ -427,6 +427,19 @@ void slow_browser_loses_no_part_with_parts() {
   assert(got == sent);
 }
 
+// 한 App 의 여러 노드가 같은 순간에 낸 /tf (관절 · map → odom · odom → base_footprint) 는 하나도 빠지지 않는다
+void tf_of_every_node_arrives() {
+  HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
+  server.start();
+  Browser browser(server.port());
+  Got sent;
+  for (std::uint8_t node = 1; node <= 30; ++node) {
+    publish(server, "tf", node, 200);
+    sent.push_back("tf" + std::to_string(node));
+  }
+  assert(browser.gather() == sent);
+}
+
 // 크롬은 128 KB 넘는 메시지를 나눠 보낸다: 이어서 하나로 받고 (사이에 핑이 끼어도), 차례가 틀리면 끊는다
 void a_message_in_pieces_arrives_whole() {
   std::string got;
@@ -603,6 +616,7 @@ void big_message_lets_small_topics_through() {
 
 int main() {
   slow_browser_loses_no_part_with_parts();
+  tf_of_every_node_arrives();
   a_message_in_pieces_arrives_whole();
   a_big_answer_reaches_only_the_browser_that_asked();
   on_demand_topic_reaches_only_the_browsers_that_listen();

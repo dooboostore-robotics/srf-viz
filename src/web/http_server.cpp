@@ -69,9 +69,9 @@ std::string base_topic(const std::string& wire) { return wire.substr(0, wire.fin
 
 bool latest_only(const std::string& wire) {
   const std::string topic = base_topic(wire);
-  // tf_static은 브로드캐스터마다 별도 프레임으로 오므로 합치면 안 된다
-  // (map→odom과 URDF 고정 관절이 서로 다른 메시지다).
-  return topic == "tf" || topic == "joint_states" || topic == "odom" ||
+  // tf · tf_static 은 노드마다 별도 프레임으로 오므로 합치거나 솎으면 안 된다
+  // (관절 · map→odom · URDF 고정 관절이 서로 다른 메시지다). tf 는 로봇 하나에 100 KB/s 가 안 된다.
+  return topic == "joint_states" || topic == "odom" ||
          topic == "odometry/filtered" || topic == "scan" || topic == "imu" ||
          topic == "diagnostics_agg" || topic == "diagnostics_toplevel_state" || topic == "local_plan" || topic == "moveit_state" ||
          topic == "moveit_status" || topic == "arm_status" || topic == "slam_status" ||
@@ -82,7 +82,6 @@ bool latest_only(const std::string& wire) {
 // 브라우저로 내보내는 최대 주기(ms). 0 = 제한 없음. 렌더가 60fps면 그 이상은 의미가 없다.
 int throttle_period_ms(const std::string& wire) {
   const std::string topic = base_topic(wire);
-  if (topic == "tf") return 20;                                    // 50Hz
   if (topic == "joint_states") return 33;                          // 30Hz
   if (topic == "odom" || topic == "odometry/filtered") return 50;  // 20Hz
   if (topic == "local_plan") return 100;                           // 10Hz

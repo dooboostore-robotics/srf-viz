@@ -200,7 +200,7 @@ On startup the gateway subscribes to a default list and forwards it to browsers:
 - Browser plugins can also add topics at runtime via the RPC `topic/register` (source = plugin name).
 - For **latched** QoS topics (maps, status strings, `tf_static` …) the gateway holds the last value and sends it **immediately even to browsers that connect late** (`tf_static` arrives split per publisher, so up to 64 of them are kept). The cache is cleared when the robot disconnects.
 - **`on_demand`** latched topics (the mesh and splats of a loaded map, tens of MB) go only to browsers that listen, once each: nothing is sent before the style is chosen, and coming back to it sends nothing again. The gateway subscribes at the first listener and then stays subscribed, so a changed map is fetched again even if nobody looks.
-- High-rate topics are thinned to the display rate: `tf` 50 Hz, `joint_states` 30 Hz, `odom`·`odometry/filtered` 20 Hz, `local_plan` 10 Hz. With no browser connected, frames are not even built.
+- High-rate topics are thinned to the display rate: `joint_states` 30 Hz, `odom`·`odometry/filtered` 20 Hz, `local_plan` 10 Hz. `tf` is not: each node sends its own transforms in it. With no browser connected, frames are not even built.
 
 Strings in binary payloads use a `u16` length; from 65535 bytes on, `0xFFFF` + `u32` length (same as the engine's `rpc_codec`).
 
