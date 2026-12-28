@@ -342,7 +342,7 @@ class BatteryWebPlugin final : public srf_viz::web::VizWebPlugin {
 registry.add("battery", [] { return std::make_unique<BatteryWebPlugin>(); });
 ```
 
-A plugin that only needs its JS (no topics, RPCs or folder of its own) is registered with the one-line helper `registry.add("battery", "Battery", "/plugins/battery.js")`. Registration order is the tab order; adding an id again replaces it in place. A library can ship a plugin this way — e.g. the hardware drivers [realsense-srf](https://github.com/dooboostore-robotics/realsense-srf), [lds03-srf](https://github.com/dooboostore-robotics/lds03-srf) and [opencr-srf](https://github.com/dooboostore-robotics/opencr-srf) each carry a `viz/web` plugin whose `configure()` adds the driver's own `www` folder.
+A plugin that only needs its JS (no topics, RPCs or folder of its own) is registered with the one-line helper `registry.add("battery", "Battery", "/plugins/battery.js")`. Registration order is the tab order; adding an id again replaces it in place. A library can ship a plugin this way — e.g. the hardware drivers [realsense-srf](https://github.com/dooboostore-robotics/realsense-srf), [lds03-srf](https://github.com/dooboostore-robotics/lds03-srf) and [opencr-srf](https://github.com/dooboostore-robotics/opencr-srf) each carry a `viz/web` plugin whose `configure()` adds the driver's own folder of files.
 
 ### host API
 

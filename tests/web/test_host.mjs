@@ -58,7 +58,7 @@ const server = await gateway(process.argv[2], { www: WWW });
 let page;
 try {
   const manifest = await (await fetch(server.url + 'plugins.json')).json();
-  page = await open(server.url + '?debug', { files: { '/plugins.json': JSON.stringify([...manifest, ...['probe_a', 'probe_b'].map((name) => ({ name, title: name, module: '/probe_library.js' })), { name: 'probe', title: 'Probe', module: '/plugins/probe_test.js' }]), '/plugins/probe_test.js': PROBE, '/probe_library.js': LIBRARY } });
+  page = await open(server.url + '?debug', { files: { '/plugins.json': JSON.stringify([...manifest, ...['probe_a', 'probe_b', 'probe_c'].map((name) => ({ name, title: name, module: '/probe_library.js' })), { name: 'probe', title: 'Probe', module: '/plugins/probe_test.js' }]), '/plugins/probe_test.js': PROBE, '/probe_library.js': LIBRARY } });
   for (let i = 0; i < 100 && !await page.evaluate('Boolean(globalThis.probe && globalThis.srfViz?.host.plugin("probe"))'); ++i) await sleep(100);
   const { names, router, panel, row, view, looks } = await page.evaluate('(({ active, said, option, ...rest }) => rest)(probe)');
 
@@ -69,6 +69,7 @@ try {
   assert.deepEqual(looks, { bad: true, warn: true, primary: true, field: true }, 'classes of style.css');
 
   assert.deepEqual(await page.evaluate("(({ plugin }) => [plugin('probe_a').api, plugin('probe_b').api.slice(0, 2), plugin('probe_b').api[2].textContent, plugin('probe_a').tab])(srfViz.host)"), [['probe_a', 1], ['probe_b', 2], 'made', null], 'a library: the callback of its id, one module for both');
+  assert.deepEqual(page.troubles.splice(0), ['plugin probe_c: /probe_library.js has no plugins.probe_c']);
 
   await page.evaluate('srfViz.host.view("probe").activate()');
   assert.equal(await page.evaluate('probe.active()'), true, 'the view that is shown has the class active');

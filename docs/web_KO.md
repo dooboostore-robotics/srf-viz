@@ -342,7 +342,7 @@ class BatteryWebPlugin final : public srf_viz::web::VizWebPlugin {
 registry.add("battery", [] { return std::make_unique<BatteryWebPlugin>(); });
 ```
 
-JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한 줄짜리 `registry.add("battery", "Battery", "/plugins/battery.js")`로 등록한다. 등록한 차례가 탭의 차례이고, 같은 id를 다시 더하면 그 자리에서 바뀐다. 라이브러리도 이렇게 플러그인을 실어 보낼 수 있다 — 예를 들면 하드웨어 드라이버 [realsense-srf](https://github.com/dooboostore-robotics/realsense-srf), [lds03-srf](https://github.com/dooboostore-robotics/lds03-srf), [opencr-srf](https://github.com/dooboostore-robotics/opencr-srf)에는 저마다 `viz/web` 플러그인이 있고 `configure()`가 드라이버의 `www` 폴더를 더한다.
+JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한 줄짜리 `registry.add("battery", "Battery", "/plugins/battery.js")`로 등록한다. 등록한 차례가 탭의 차례이고, 같은 id를 다시 더하면 그 자리에서 바뀐다. 라이브러리도 이렇게 플러그인을 실어 보낼 수 있다 — 예를 들면 하드웨어 드라이버 [realsense-srf](https://github.com/dooboostore-robotics/realsense-srf), [lds03-srf](https://github.com/dooboostore-robotics/lds03-srf), [opencr-srf](https://github.com/dooboostore-robotics/opencr-srf)에는 저마다 `viz/web` 플러그인이 있고 `configure()`가 드라이버의 파일 폴더를 더한다.
 
 ### host API
 
