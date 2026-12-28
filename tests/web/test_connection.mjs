@@ -4,7 +4,7 @@ import { hasChrome, open, sleep } from './browser.mjs';
 import { gateway } from './gateway.mjs';
 
 if (!hasChrome()) { console.log('skipped: no Chrome'); process.exit(77); }
-const server = await gateway(process.argv[2], { www: process.argv[3] ?? new URL('../../artifacts/web/dist', import.meta.url).pathname });
+const server = await gateway(process.argv[2], { www: process.argv[3] ?? new URL('../../artifacts/web', import.meta.url).pathname });
 const page = await open(server.url + '?lang=en&debug', { before: `
   globalThis.sockets = [];
   globalThis.WebSocket = class {

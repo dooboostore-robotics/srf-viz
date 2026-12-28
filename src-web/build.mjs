@@ -1,9 +1,9 @@
-// src and assets → dist: the whole page that the viewer serves (committed, so building and running a viewer needs no Node).
-//   src/index.html   → dist/index.html, with the line that loads app.js
-//   src/index.ts     → dist/app.js, with everything that only the page uses
-//   src/swc.ts       → dist/swc.js, SWC, for the page and the plugins
-//   src/<MODULES>    → dist/<name>.js, a file each. src/plugin-parts → dist/plugins: a plugin finds its parts next to itself (./util.js)
-//   assets/*         → dist/*, as they are
+// src and assets → ../artifacts/web: the whole page that the viewer serves (committed, so building and running a viewer needs no Node).
+//   src/index.html   → index.html, with the line that loads app.js
+//   src/index.ts     → app.js, with everything that only the page uses
+//   src/swc.ts       → swc.js, SWC, for the page and the plugins
+//   src/<MODULES>    → <name>.js, a file each. src/plugin-parts → plugins/: a plugin finds its parts next to itself (./util.js)
+//   assets/*         → as they are
 // --library <folder>: <folder>/viz/web/index.ts → <folder>/artifacts/viz/web/<library>.js, the panels of a library in one file (committed there). What srf-viz serves stays outside of it
 import * as esbuild from 'esbuild';
 import { execFileSync } from 'node:child_process';
@@ -14,8 +14,8 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url)), src = join(here, 'src'), assets = join(here, 'assets');
 const library = process.argv[2] === '--library' ? resolve(process.argv[3]) : '';
-const out = library ? join(library, 'artifacts/viz/web') : resolve(process.argv[2] ?? join(here, 'dist'));
-const packages = resolve(here, '../../../dooboostore-develop/packages');
+const out = library ? join(library, 'artifacts/viz/web') : resolve(process.argv[2] ?? join(here, '../artifacts/web'));
+const packages = resolve(here, '../../dooboostore-develop/packages');
 
 // Plugins of other repositories import these by their address, workers load two of them and /plugins.json names the last two: never a second copy inside another file
 const MODULES = new Map([
@@ -74,12 +74,12 @@ const { outputFiles } = await esbuild.build({
   plugins: [resolver],
   logLevel: 'error',
   write: false,
-}).catch(() => process.exit(1));  // esbuild has said why, and dist stays as it was
+}).catch(() => process.exit(1));  // esbuild has said why, and what was built stays as it was
 
 if (library) {
   const [{ path, text }] = outputFiles, web = join(library, 'viz/web');
   mkdirSync(out, { recursive: true });
-  writeFileSync(path, `// made from viz/web by srf-viz/artifacts/web/build.sh --library · src ${sha(web, files(web).filter((name) => name.endsWith('.ts')))} · js ${createHash('sha256').update(text).digest('hex')}\n${text}`);
+  writeFileSync(path, `// made from viz/web by srf-viz/src-web/build.sh --library · src ${sha(web, files(web).filter((name) => name.endsWith('.ts')))} · js ${createHash('sha256').update(text).digest('hex')}\n${text}`);
   process.exit();
 }
 
@@ -99,5 +99,5 @@ writeFileSync(join(out, 'swc.js.LICENSE.txt'), [
 const git = (...args) => execFileSync('git', ['-C', packages, ...args], { encoding: 'utf8' }).trim();
 writeFileSync(join(out, 'build.json'), JSON.stringify({
   packages: git('rev-parse', 'HEAD') + (git('status', '--porcelain') ? '+changes' : ''),
-  build: sha(here, ['build.mjs']), src: sha(src, files(src)), assets: sha(assets, files(assets)), dist: sha(out, files(out)),
+  build: sha(here, ['build.mjs']), src: sha(src, files(src)), assets: sha(assets, files(assets)), built: sha(out, files(out)),
 }, null, 2) + '\n');

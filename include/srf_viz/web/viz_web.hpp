@@ -15,7 +15,7 @@
 #include "srf_viz/web/web_rpc.hpp"
 
 #ifndef SRF_VIZ_WEB_ROOT
-#define SRF_VIZ_WEB_ROOT "artifacts/web/dist"
+#define SRF_VIZ_WEB_ROOT "artifacts/web"
 #endif
 
 namespace srf_engine {

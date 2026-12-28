@@ -1,4 +1,4 @@
-"""artifacts/web/dist is built with Node but kept in the repository: what is kept must be what src and assets say. Needs no Node.
+"""artifacts/web is built with Node but kept in the repository: what is kept must be what src and assets say. Needs no Node.
 test_built.py --library <folder>: the same for the panels of a library, viz/web/*.ts → artifacts/viz/web/<library>.js"""
 import hashlib
 import json
@@ -8,7 +8,8 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[2]
-WEB = HERE / "artifacts" / "web"
+WEB = HERE / "src-web"
+BUILT = HERE / "artifacts" / "web"
 LIBRARY = Path(sys.argv.pop(2)).resolve() if sys.argv[1:2] == ["--library"] else None
 if LIBRARY:
     sys.argv.pop(1)
@@ -27,11 +28,11 @@ def digest(found):
 
 class BuiltTest(unittest.TestCase):
     def test_built_from_these_sources(self):
-        note = json.loads((WEB / "dist" / "build.json").read_text())
+        note = json.loads((BUILT / "build.json").read_text())
         for part in ("src", "assets"):
-            self.assertEqual(note[part], digest(files(WEB / part)), f"artifacts/web/{part} changed: run artifacts/web/build.sh")
-        self.assertEqual(note["build"], digest([("build.mjs", WEB / "build.mjs")]), "artifacts/web/build.mjs changed: run artifacts/web/build.sh")
-        self.assertEqual(note["dist"], digest(files(WEB / "dist", ["build.json"])), "dist was not made by artifacts/web/build.sh")
+            self.assertEqual(note[part], digest(files(WEB / part)), f"src-web/{part} changed: run src-web/build.sh")
+        self.assertEqual(note["build"], digest([("build.mjs", WEB / "build.mjs")]), "src-web/build.mjs changed: run src-web/build.sh")
+        self.assertEqual(note["built"], digest(files(BUILT, ["build.json"])), "artifacts/web was not made by src-web/build.sh")
         self.assertRegex(note["packages"], r"^[0-9a-f]{40}$", "built from a packages checkout with changes")
 
     def test_features_of_swc_we_do_not_use(self):
@@ -54,7 +55,7 @@ class LibraryTest(unittest.TestCase):
 
     def test_built_from_these_sources(self):
         first, js = (LIBRARY / "artifacts" / "viz" / "web" / (LIBRARY.name.replace("-", "_") + ".js")).read_bytes().split(b"\n", 1)
-        again = f"run srf-viz/artifacts/web/build.sh --library {LIBRARY.name}"
+        again = f"run srf-viz/src-web/build.sh --library {LIBRARY.name}"
         self.assertIn(f"src {digest(self.sources())} ", first.decode(), f"viz/web changed: {again}")
         self.assertTrue(first.decode().endswith(f"js {hashlib.sha256(js).hexdigest()}"), f"not made by build.sh: {again}")
 

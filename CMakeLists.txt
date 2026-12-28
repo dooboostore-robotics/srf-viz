@@ -130,7 +130,7 @@ if(SRF_BUILD_TESTS)
   target_link_libraries(srf_viz_core_tests PRIVATE srf_viz::core)
   add_test(NAME srf_viz_core_tests COMMAND srf_viz_core_tests)
   add_test(NAME srf_viz_translations COMMAND python3 ${srf_engine_SOURCE_DIR}/tools/check_translations.py ${CMAKE_CURRENT_SOURCE_DIR})
-  find_program(NODE_EXECUTABLE node)  # 웹의 상자 셈 (artifacts/web/src/draw/point_boxes.ts) 도 같은 답인지. TypeScript 를 바로 읽는 node (22.18 부터) 가 없으면 건너뛴다
+  find_program(NODE_EXECUTABLE node)  # 웹의 상자 셈 (src-web/src/draw/point_boxes.ts) 도 같은 답인지. TypeScript 를 바로 읽는 node (22.18 부터) 가 없으면 건너뛴다
   if(NODE_EXECUTABLE)
     execute_process(COMMAND ${NODE_EXECUTABLE} -p process.features.typescript OUTPUT_VARIABLE node_reads_ts OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
   endif()
@@ -248,7 +248,7 @@ if(SRF_BUILD_VIZ)
 endif()
 
 # ---------------------------------------------------------------------------
-# Web viewer gateway (srf_viz::web + srf_viz_web) — serves artifacts/web/dist and relays topics over WebSocket.
+# Web viewer gateway (srf_viz::web + srf_viz_web) — serves artifacts/web and relays topics over WebSocket.
 if(SRF_BUILD_VIZ_WEB)
   find_package(Threads REQUIRED)
   add_library(srf_viz_web_core STATIC
@@ -265,24 +265,24 @@ if(SRF_BUILD_VIZ_WEB)
   add_library(srf_viz::web ALIAS srf_viz_web_core)
   target_include_directories(srf_viz_web_core PUBLIC ${SRF_VIZ_INCLUDE})
   target_link_libraries(srf_viz_web_core PUBLIC Threads::Threads srf_engine::srf_engine srf_viz::core)
-  target_compile_definitions(srf_viz_web_core PUBLIC SRF_VIZ_WEB_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/artifacts/web/dist")
+  target_compile_definitions(srf_viz_web_core PUBLIC SRF_VIZ_WEB_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/artifacts/web")
   target_compile_options(srf_viz_web_core PRIVATE -Wall -Wextra -Wpedantic)
 
-  # The page: made again when its sources changed. Without Node, pnpm or the packages checkout (a robot) the committed dist is served as it is
+  # The page: made again when its sources changed. Without Node, pnpm or the packages checkout (a robot) the committed artifacts/web is served as it is
   find_program(NODE_EXECUTABLE node)
   find_program(PNPM_EXECUTABLE pnpm)
-  set(web "${CMAKE_CURRENT_SOURCE_DIR}/artifacts/web")
-  if(NODE_EXECUTABLE AND PNPM_EXECUTABLE AND EXISTS "${web}/../../../dooboostore-develop/packages/@dooboostore/simple-web-component/src/index.ts")
+  set(web "${CMAKE_CURRENT_SOURCE_DIR}/src-web")
+  if(NODE_EXECUTABLE AND PNPM_EXECUTABLE AND EXISTS "${web}/../../dooboostore-develop/packages/@dooboostore/simple-web-component/src/index.ts")
     get_filename_component(node_dir "${NODE_EXECUTABLE}" DIRECTORY)
     get_filename_component(pnpm_dir "${PNPM_EXECUTABLE}" DIRECTORY)
     set(SRF_VIZ_WEB_BUILD "${CMAKE_COMMAND}" -E env "PATH=${node_dir}:${pnpm_dir}:$ENV{PATH}" "${web}/build.sh" CACHE INTERNAL "")
     add_custom_target(srf_viz_web_page  # looked at in every build: test_built.py compares contents, so a pull or a change in the same second is seen too
       COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_built.py" -q BuiltTest.test_built_from_these_sources 2> "${CMAKE_CURRENT_BINARY_DIR}/web_page.log"
               || ${SRF_VIZ_WEB_BUILD} --prefer-offline
-      COMMENT "Web viewer page (artifacts/web/dist)" VERBATIM)
+      COMMENT "Web viewer page (artifacts/web)" VERBATIM)
     add_dependencies(srf_viz_web_core srf_viz_web_page)
   else()
-    message(STATUS "srf_viz: no Node, pnpm or packages checkout, the web viewer serves the committed artifacts/web/dist")
+    message(STATUS "srf_viz: no Node, pnpm or packages checkout, the web viewer serves the committed artifacts/web")
   endif()
 
   # srf_viz_web_library(<target>): the panels of a library, <library>/viz/web/*.ts → <library>/artifacts/viz/web/<library>.js. Made again and tested like the page. Called in <library>/viz
@@ -328,7 +328,7 @@ if(SRF_BUILD_VIZ_WEB)
     add_subdirectory(${SRF_VIZ_WEB_PROJECT_DIR} ${CMAKE_CURRENT_BINARY_DIR}/web/project)
   endif()
   install(TARGETS srf_viz_web_core ARCHIVE DESTINATION lib)
-  install(DIRECTORY artifacts/web/dist/ DESTINATION share/srf/viz-web)
+  install(DIRECTORY artifacts/web/ DESTINATION share/srf/viz-web)
 endif()
 
 # ---------------------------------------------------------------------------

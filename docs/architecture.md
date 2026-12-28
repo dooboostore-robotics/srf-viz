@@ -10,7 +10,7 @@ English · [한국어](architecture_KO.md)
 flowchart LR
     R["srf-engine<br/>topics and services<br/>of the robot"]
     subgraph W["Web"]
-        G["gateway<br/>srf_viz::web"] <-->|"HTTP, /ws"| B["page in the browser<br/>artifacts/web/src/index.ts"]
+        G["gateway<br/>srf_viz::web"] <-->|"HTTP, /ws"| B["page in the browser<br/>src-web/src/index.ts"]
     end
     R <--> G
     R <--> Q["Qt viewer<br/>srf_viz::qt"]
@@ -25,10 +25,10 @@ flowchart LR
 |---|---|---|
 | core | `include/srf_viz/core`, `src/core` | What does not depend on a screen: store, commands, map calculations, menu and dialog rules, models, 3D and graph calculations |
 | web gateway | `src/web`: `VizWeb`, `ContextLink`, `HttpServer`, `WebRpc` | Serves the page, turns topics into WebSocket frames and back, turns JSON RPC into service calls. Draws nothing |
-| web page | `artifacts/web/src` | Keeps the values per robot, draws 2D · 3D, gives plugins the `host` API |
+| web page | `src-web/src` | Keeps the values per robot, draws 2D · 3D, gives plugins the `host` API |
 | Qt viewer | `src/qt`: `Viz`, `VizWindow`, `VizModel`, `MapView2D`, `SceneView` | `VizModel` subscribes and keeps the last values, the views draw them |
 | terminal viewer | `src/tui`: `App`, `Window`, `Page` | Draws with FTXUI what the core store and models hold |
-| panels | `src/{qt,web,tui}/plugins/<name>`, `artifacts/web/src/plugins/<name>.ts` | The panels that ship with srf-viz |
+| panels | `src/{qt,web,tui}/plugins/<name>`, `src-web/src/plugins/<name>.ts` | The panels that ship with srf-viz |
 
 ### What the three share
 

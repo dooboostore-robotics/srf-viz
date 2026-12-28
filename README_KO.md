@@ -257,11 +257,11 @@ costmap 표시를 켜면 `<global|local>_costmap/costmap_voxels`(`PointCloud2`)�
 
 ![웹 뷰어 진단 패널: 전체 상태와 모든 노드](docs/images/web-diagnostics.jpg)
 
-세 뷰어 모두 `diagnostics` 패널이 있다. `diagnostics_toplevel_state`(전체 수준)와 `diagnostics_agg` 의 status 를 묶어서 보여 준다 — [diagnostic_aggregator](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/diagnostic_aggregator_KO.md) 가 돌 때. 없으면 `diagnostics` 를 직접 모아 이름별 최신 값을 쓰고, 15 초 동안 갱신이 없으면 STALE 로 표시한다. 항목을 열면 값이 나온다. 노드(`node/<name>`)면 무엇을 publish·subscribe·제공·호출하는지, 액션, 파라미터 값이다. 관련 코드는 [src/qt/plugins/diagnostics](src/qt/plugins/diagnostics) (모델 `diagnostics_view.hpp` 도 여기), [src/web/plugins/diagnostics](src/web/plugins/diagnostics), [artifacts/web/src/plugins/diagnostics.ts](artifacts/web/src/plugins/diagnostics.ts), [src/tui/plugins/diagnostics](src/tui/plugins/diagnostics) 에 있다. `register_web_plugins` · `register_qt_plugins` 에 `diagnostics` 를 넘기면 켜진다.
+세 뷰어 모두 `diagnostics` 패널이 있다. `diagnostics_toplevel_state`(전체 수준)와 `diagnostics_agg` 의 status 를 묶어서 보여 준다 — [diagnostic_aggregator](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/diagnostic_aggregator_KO.md) 가 돌 때. 없으면 `diagnostics` 를 직접 모아 이름별 최신 값을 쓰고, 15 초 동안 갱신이 없으면 STALE 로 표시한다. 항목을 열면 값이 나온다. 노드(`node/<name>`)면 무엇을 publish·subscribe·제공·호출하는지, 액션, 파라미터 값이다. 관련 코드는 [src/qt/plugins/diagnostics](src/qt/plugins/diagnostics) (모델 `diagnostics_view.hpp` 도 여기), [src/web/plugins/diagnostics](src/web/plugins/diagnostics), [src-web/src/plugins/diagnostics.ts](src-web/src/plugins/diagnostics.ts), [src/tui/plugins/diagnostics](src/tui/plugins/diagnostics) 에 있다. `register_web_plugins` · `register_qt_plugins` 에 `diagnostics` 를 넘기면 켜진다.
 
 ### Apps 패널 (Qt · 터미널 · 웹)
 
-`srf/apps` 를 내는 App 마다(srf app 은 2 초마다 자기 소개를 한다) 카드 하나가 생긴다: 이름, id, 포트, 붙는 곳, 마지막 수신, 연결마다 왕복 지연, rate, 큐, 버림, 1 분 추이, 그리고 이 viz 와의 시계 차이(어긋나면 빨강 — [clock-sync](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/clock-sync_KO.md)). 안 들리는 App 은 흐려지다 사라진다. App 을 고르면 그 App 이 내는 토픽 · 구독 · 제공하는 서비스가 보인다. 여러 App 이 같이 내는 토픽이나 주인이 둘인 서비스에는 `!` 가 붙는다(같은 App 을 두 번 띄운 실수). viz 자신도 App 으로 나온다. 관련 코드는 [src/qt/plugins/apps](src/qt/plugins/apps) (모델 `apps_view.hpp` 도 여기), [src/web/plugins/apps](src/web/plugins/apps), [artifacts/web/src/plugins/apps.ts](artifacts/web/src/plugins/apps.ts), [src/tui/plugins/apps](src/tui/plugins/apps) 에 있다. 패널은 Qt 뷰어, 웹 뷰어, 터미널 뷰어의 기본 plugin 목록에 들어 있다.
+`srf/apps` 를 내는 App 마다(srf app 은 2 초마다 자기 소개를 한다) 카드 하나가 생긴다: 이름, id, 포트, 붙는 곳, 마지막 수신, 연결마다 왕복 지연, rate, 큐, 버림, 1 분 추이, 그리고 이 viz 와의 시계 차이(어긋나면 빨강 — [clock-sync](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/clock-sync_KO.md)). 안 들리는 App 은 흐려지다 사라진다. App 을 고르면 그 App 이 내는 토픽 · 구독 · 제공하는 서비스가 보인다. 여러 App 이 같이 내는 토픽이나 주인이 둘인 서비스에는 `!` 가 붙는다(같은 App 을 두 번 띄운 실수). viz 자신도 App 으로 나온다. 관련 코드는 [src/qt/plugins/apps](src/qt/plugins/apps) (모델 `apps_view.hpp` 도 여기), [src/web/plugins/apps](src/web/plugins/apps), [src-web/src/plugins/apps.ts](src-web/src/plugins/apps.ts), [src/tui/plugins/apps](src/tui/plugins/apps) 에 있다. 패널은 Qt 뷰어, 웹 뷰어, 터미널 뷰어의 기본 plugin 목록에 들어 있다.
 
 토픽을 열면 (웹 · Qt · 터미널) `ros2 topic info -v` 와 같은 내용이 나온다: 모든 App 의 발행자 · 구독자와 그 노드 · 클래스 · QoS, 구독자마다 그 App 이 받은 수 · 버린 수 (큐 넘침 / 늦음) · 마지막 메시지의 나이 · deadline 어김. `?` 는 그 App 이 알려 주지 않았거나 답하지 않았다는 뜻이다. 토픽을 열어 둔 동안만 묻는다.
 
@@ -285,7 +285,7 @@ cmake -S srf-viz -B build -DSRF_VIZ_WEB_PROJECT_DIR=/path/to/my-ws/viz/web
 
 Qt · 웹 뷰어는 `package://<package>/<path>` 로 주어진 URDF mesh 를 viz App 의 표 (`Context::Options::packages` — App 이 자기 app.yaml 을 `srf_engine::AppConfig::load(path).packages()` 로 읽어 넣는다) 에서 `packages[<package>]/<path>` 로 찾는다. 웹 뷰어는 `GET /package/<package>/<path>` 로 받고, 패키지 폴더 밖으로 나가는 경로는 거절한다. 환경 변수는 보지 않는다.
 
-2D 지도, 3D, MoveIt 화면이 같은 것을 그린다: `<visual>` 마다 그 mesh(binary STL), 아니면 상자 / 원기둥 / 공(`qt/robot_model.hpp`, 웹: `host.urdfVisuals()`, `artifacts/web/src/draw/urdf_mesh.ts`). 색은 URDF 의 `<material>` 색이고, 없으면 link 이름으로 정한 색(바퀴, 라이다, 카메라, 몸)이며 조금 밝게 한다. 읽지 못한 mesh 는 그 link 의 collision 모양으로(없으면 3 cm 상자) 바꿔 그리고, 어느 파일이 왜 안 됐는지 한 줄로 알린다: Qt 는 화면 아래, 웹은 화면 위이고 웹은 누르면 다시 받는다. 3D 와 MoveIt 화면은 mesh 를 그대로 그린다(삼각형 20,000 개가 넘으면 2 mm 격자로 줄인다. 웹: WebGL, Qt: 3D 지도의 CPU 그리기). 2D 지도와 WebGL 이 없는 브라우저는 성긴 것을 쓴다: 12 mm 격자, 작은 부품은 삼각형 900 개를 넘지 않는 만큼 더 촘촘히(3 mm 까지). collision 모양은 Collision 단추를 켰을 때만 나온다.
+2D 지도, 3D, MoveIt 화면이 같은 것을 그린다: `<visual>` 마다 그 mesh(binary STL), 아니면 상자 / 원기둥 / 공(`qt/robot_model.hpp`, 웹: `host.urdfVisuals()`, `src-web/src/draw/urdf_mesh.ts`). 색은 URDF 의 `<material>` 색이고, 없으면 link 이름으로 정한 색(바퀴, 라이다, 카메라, 몸)이며 조금 밝게 한다. 읽지 못한 mesh 는 그 link 의 collision 모양으로(없으면 3 cm 상자) 바꿔 그리고, 어느 파일이 왜 안 됐는지 한 줄로 알린다: Qt 는 화면 아래, 웹은 화면 위이고 웹은 누르면 다시 받는다. 3D 와 MoveIt 화면은 mesh 를 그대로 그린다(삼각형 20,000 개가 넘으면 2 mm 격자로 줄인다. 웹: WebGL, Qt: 3D 지도의 CPU 그리기). 2D 지도와 WebGL 이 없는 브라우저는 성긴 것을 쓴다: 12 mm 격자, 작은 부품은 삼각형 900 개를 넘지 않는 만큼 더 촘촘히(3 mm 까지). collision 모양은 Collision 단추를 켰을 때만 나온다.
 
 ## 구성
 
@@ -294,7 +294,7 @@ include/srf_viz/qt/     Qt viewer public headers (srf_viz::qt, srf_viz::qt_plugi
 include/srf_viz/web/    web viewer gateway headers (srf_viz::web)
 include/srf_viz/tui/    terminal viewer headers (srf_viz::tui; default plugins → srf_viz::features_tui)
 src/qt/  src/web/  src/tui/      implementation and the stand-alone viewer executables (main.cpp); built-in panels in src/{qt,web,tui}/plugins/<name>/
-artifacts/web/          web viewer page: src/ (TypeScript, index.html) + assets/ (style.css, pin.html, vendor/) → build.sh → dist/, what the viewer serves
+src-web/                web viewer page: src/ (TypeScript, index.html) + assets/ (style.css, pin.html, vendor/) → build.sh → artifacts/web/, what the viewer serves
 tests/                  unit tests
 docs/                   architecture.md · tui-design.md · qt-plugins.md · web.md · tui.md · images/
 ```

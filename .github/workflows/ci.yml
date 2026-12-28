@@ -34,17 +34,17 @@ jobs:
       - run: cmake --build build
       - run: ctest --test-dir build --output-on-failure
 
-  # artifacts/web/dist: the committed build is what artifacts/web/src and assets give with the packages commit it names
+  # artifacts/web: the committed build is what src-web/src and assets give with the packages commit it names
   web:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with: { path: libs/srf-viz }
       - id: packages
-        run: echo "commit=$(jq -r .packages libs/srf-viz/artifacts/web/dist/build.json)" >> "$GITHUB_OUTPUT"
+        run: echo "commit=$(jq -r .packages libs/srf-viz/artifacts/web/build.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with: { repository: dooboostore-develop/packages, ref: "${{ steps.packages.outputs.commit }}", path: libs/dooboostore-develop/packages }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
-      - run: npm install -g pnpm@12.11.2 && libs/srf-viz/artifacts/web/build.sh
+      - run: npm install -g pnpm@12.11.2 && libs/srf-viz/src-web/build.sh
       - run: git -C libs/srf-viz diff --exit-code
