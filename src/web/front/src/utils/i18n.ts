@@ -44,7 +44,10 @@ export function say<T extends HTMLElement>(node: T, text: Said, shown: Shown = '
   const target = node as HTMLElement & { placeholder?: string; label?: string }, words = text instanceof Words ? text : null;
   if (shown === 'textContent' && node.tagName !== 'OPTION') {
     if (!words) { if (node.textContent !== text || node.childElementCount) node.textContent = text as string; }
-    else if (node.innerHTML !== String(words)) node.innerHTML = String(words);
+    else if (node.childNodes.length === languages.length && languages.every((lang, i) => node.children[i]?.tagName === 'SPAN' && (node.children[i] as HTMLElement).lang === lang)) {
+      // the same spans with new texts: a press on a value that changes until the release would be no click if its span were replaced
+      languages.forEach((lang, i) => { const span = node.children[i]; if (span.textContent !== words.in[lang]) span.textContent = words.in[lang]; });
+    } else node.innerHTML = String(words);
     return node;
   }
   const now = words ? tr(words) : text as string;

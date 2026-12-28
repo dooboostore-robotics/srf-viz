@@ -13,6 +13,14 @@ try {
   await evaluate("globalThis.seen = (node) => (node.nodeType === 3 ? node.data : node.lang && node.lang !== document.documentElement.lang ? '' : [...node.childNodes].map(seen).join('')); 0");
   for (let i = 0; i < 50 && !await evaluate('Boolean(document.querySelector("srf-topic-window .modal-body"))'); ++i) await sleep(100);
 
+  // say(): a new text keeps the spans, so a value that changes between press and release is still clicked
+  assert.deepEqual(await evaluate(`import('/i18n.js').then(({ say, t }) => {
+    const node = say(document.createElement('div'), t(() => '1 <b>')), spans = [...node.children];
+    say(node, t((tr) => '2 & ' + tr('srf-viz.common.pause')));
+    const now = [...node.children];
+    return [now.length === spans.length && now.every((span, i) => span === spans[i]), now.map((span) => span.lang + ':' + span.textContent), say(node, 'plain').childElementCount, node.textContent];
+  })`), [true, ['en:2 & Pause', 'ko:2 & 멈춤'], 0, 'plain']);
+
   // <srf-topic-window>
   await evaluate(`(() => {
     const end = (app) => ({ app, node: ${JSON.stringify(NAME)}, node_class: 'C', qos: 'reliable', stats: 'dropped 3', attention: true });
