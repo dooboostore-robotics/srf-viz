@@ -15,7 +15,7 @@
     "types": [],
     "paths": {
       "srf-viz/*": ["./src/utils/*.ts", "./src/draw/*.ts", "./src/plugin-parts/*.ts"],
-      "srf-*": ["../../../../srf-*/viz/web/index.ts"],
+      "srf-*": ["../../../../srf-*/viz/web/front/index.ts"],
       "@dooboostore/simple-web-component-library/*": ["../../../../dooboostore-develop/packages/@dooboostore/simple-web-component-library/src/*"],
       "@dooboostore/*": ["../../../../dooboostore-develop/packages/@dooboostore/*/src"]
     }

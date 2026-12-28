@@ -2,7 +2,7 @@
 # src and assets → artifacts/web, the page that the viewer serves. CMake runs it when the sources changed (target srf_viz_web_page).
 #   ./build.sh [pnpm install options, e.g. --offline]
 #   ./build.sh --watch      builds again whenever src or assets change, until Ctrl-C
-#   ./build.sh --library <folder> [pnpm install options]      the panels of a library: pnpm install and build.mjs in <folder>/viz/web
+#   ./build.sh --library <folder> [pnpm install options]      the panels of a library: pnpm install and build.mjs in <folder>/viz/web/front
 set -euo pipefail
 library=
 if [ "${1:-}" = --library ]; then library=$(cd "$2" && pwd); shift 2; fi
@@ -14,7 +14,7 @@ if [ ! -f ../../../../dooboostore-develop/packages/@dooboostore/simple-web-compo
 fi
 if [ "${1:-}" = --watch ]; then exec node watch.mjs; fi
 if [ -n "$library" ]; then
-  cd "$library/viz/web"
+  cd "$library/viz/web/front"
   pnpm install --frozen-lockfile "$@"
   exec node build.mjs
 fi

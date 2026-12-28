@@ -1,5 +1,5 @@
 """artifacts/web is built with Node but kept in the repository: what is kept must be what src and assets say. Needs no Node.
-test_built.py --library <folder>: the same for the panels of a library, viz/web/*.ts → artifacts/viz/web/<library>.js"""
+test_built.py --library <folder>: the same for the panels of a library, viz/web/front/*.ts → artifacts/viz/web/<library>.js"""
 import hashlib
 import json
 import re
@@ -51,12 +51,12 @@ class LibraryTest(unittest.TestCase):
     check_features = BuiltTest.check_features
 
     def sources(self):
-        return [(name, path) for name, path in files(LIBRARY / "viz" / "web") if name.endswith(".ts") or name == "build.mjs"]
+        return [(name, path) for name, path in files(LIBRARY / "viz" / "web" / "front") if name.endswith(".ts") or name == "build.mjs"]
 
     def test_built_from_these_sources(self):
         first, js = (LIBRARY / "artifacts" / "viz" / "web" / (LIBRARY.name.replace("-", "_") + ".js")).read_bytes().split(b"\n", 1)
-        again = f"run pnpm build in {LIBRARY.name}/viz/web"
-        self.assertIn(f"src {digest(self.sources())} ", first.decode(), f"viz/web changed: {again}")
+        again = f"run pnpm build in {LIBRARY.name}/viz/web/front"
+        self.assertIn(f"src {digest(self.sources())} ", first.decode(), f"viz/web/front changed: {again}")
         self.assertTrue(first.decode().endswith(f"js {hashlib.sha256(js).hexdigest()}"), f"not made by build.mjs: {again}")
 
     def test_features_of_swc_we_do_not_use(self):

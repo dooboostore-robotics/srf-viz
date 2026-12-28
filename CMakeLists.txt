@@ -285,7 +285,7 @@ if(SRF_BUILD_VIZ_WEB)
     message(STATUS "srf_viz: no Node, pnpm or packages checkout, the web viewer serves the committed artifacts/web")
   endif()
 
-  # srf_viz_web_library(<target>): the panels of a library, <library>/viz/web/*.ts → <library>/artifacts/viz/web/<library>.js. Made again and tested like the page. Called in <library>/viz; an app gives its folder: srf_viz_web_library(<target> <folder>)
+  # srf_viz_web_library(<target>): the panels of a library, <library>/viz/web/front/*.ts → <library>/artifacts/viz/web/<library>.js. Made again and tested like the page. Called in <library>/viz; an app gives its folder: srf_viz_web_library(<target> <folder>)
   function(srf_viz_web_library target)
     if(ARGC GREATER 1)
       set(library "${ARGV1}")

@@ -218,7 +218,7 @@ costmap 표시를 켜면 `<global|local>_costmap/costmap_voxels`(`PointCloud2`)�
 
 웹의 3D 점(지도, 3D 지도 표면, 포인트 클라우드)은 WebGL(GPU)로 그리고, WebGL 이 없으면 Canvas 2D 로 그린다. 3D 지도는 칸을 채운 상자, voxel, 면으로도 볼 수 있다 (`Style`: `Points` · `Boxes` · `Voxels` · `Mesh`, `Size`, `Min points`). 로봇을 모는 것 (패널과 W/A/S/D 키) 은 [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) 의 `teleop` plugin 이고, 여기의 단독 뷰어에는 없다.
 
-작은 C++ gateway(Qt 없음)가 페이지를 서비스하고, 토픽·명령·JSON RPC 를 WebSocket 으로 중계한다. 모든 패널은 JS plugin(라이브러리의 `viz/web/*.ts` 를 파일 하나로 지은 것, 또는 보통 `.js`)이고 C++ 쪽 짝인 `srf_viz::web::VizWebPlugin` 이 있다. 이 클래스의 `configure()` 가 패널에 필요한 토픽, RPC, static 폴더를 추가한다 — Qt plugin, 터미널 plugin 과 같은 구조다. 자세한 내용: [docs/web.md](docs/web_KO.md#c-쪽--vizwebplugin).
+작은 C++ gateway(Qt 없음)가 페이지를 서비스하고, 토픽·명령·JSON RPC 를 WebSocket 으로 중계한다. 모든 패널은 JS plugin(라이브러리의 `viz/web/front/*.ts` 를 파일 하나로 지은 것, 또는 보통 `.js`)이고 C++ 쪽 짝인 `srf_viz::web::VizWebPlugin` 이 있다. 이 클래스의 `configure()` 가 패널에 필요한 토픽, RPC, static 폴더를 추가한다 — Qt plugin, 터미널 plugin 과 같은 구조다. 자세한 내용: [docs/web.md](docs/web_KO.md#c-쪽--vizwebplugin).
 
 코어 페이지는 격자만 그린다. 지도 위 레이어는 데이터를 가진 라이브러리의 표시 플러그인이다 — `map` (srf-map), costmap · 경로 · 목표 (srf-nav `navigation`), `tf` 와 로봇 모델 (srf-tf), `odometry` (srf-localization), 레이저 scan (lds03-srf). 그래서 `srf_viz_web` 만 띄우면 로봇에 붙어도 빈 격자이고, 프로젝트 게이트웨이가 필요한 플러그인을 등록한다 ([recycling-ws/viz/web/main.cpp](https://github.com/dooboostore-robotics/srf-examples/blob/main/examples/recycling-ws/viz/web/main.cpp) 참고).
 
