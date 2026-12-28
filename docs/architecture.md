@@ -67,10 +67,10 @@ Topic callbacks run on the threads of srf-engine. No viewer draws there.
 | Viewer | Threads of its own | How a value reaches the screen |
 |---|---|---|
 | web gateway | one that accepts, one per connection that reads, one per browser that writes, two for RPC (one for slow calls), one that looks at the robot connection every 0.25 s | the callback encodes the message and puts it into the queue of each browser |
-| Qt | the Qt thread, one worker in `VizModel`, short ones from `run_in_background` | the callback swaps a `shared_ptr` under a lock; the Qt thread repaints on a 33 ms timer |
+| Qt | the Qt thread, short ones from `run_in_background` | the callback swaps a `shared_ptr` under a lock; the Qt thread repaints on a 33 ms timer |
 | terminal | the screen thread, two workers in `Bus` | the callback fills a `TopicSlot`; the screen thread reads it every 0.1 s and at every key |
 
-Panels keep service calls off the screen thread with `run_in_background` (Qt) or `Bus` (terminal); the answer comes back to the screen thread.
+Panels keep service calls off the screen thread with `run_in_background` (Qt) or `Bus` (terminal); the answer comes back to the screen thread. `run_in_background` asks the App that was the reference (★) when it was called. Closing the window wakes the calls that still wait, ends them, then removes the plugins.
 
 ## Flow
 

@@ -17,6 +17,7 @@
 #include <chrono>
 
 #include "srf_engine/net/topic_codec.hpp"
+#include "srf_viz/qt/background.hpp"
 #include "srf_viz/qt/topic_echo.hpp"
 #include "srf_viz/core/i18n.hpp"
 #include "srf_viz/qt/translator.hpp"
@@ -129,26 +130,18 @@ void TopicDialog::watch(bool on) {
 }
 
 void TopicDialog::show_endpoints() {
-  std::optional<core::TopicDetail> detail;
-  {
-    std::lock_guard<std::mutex> lock(asked_->mutex);
-    detail = asked_->detail;
-    if (!asked_->busy && now_sec() - asked_->at >= std::chrono::duration<double>(core::TopicDetail::kRefresh).count()) {
-      asked_->busy = model_.worker().submit([asked = asked_, &context = model_.node().context(), topic = topic_] {
-        std::optional<core::TopicDetail> answer;
-        try {
-          answer = core::TopicDetail::ask(context, topic);
-        } catch (const std::exception&) {  // 끝나는 중 — 앞의 답을 둔다
-        }
-        std::lock_guard<std::mutex> lock(asked->mutex);
-        if (answer) asked->detail = std::move(answer);
-        asked->busy = false;
-        asked->at = now_sec();
-      });
-    }
+  if (!asking_ && now_sec() - asked_at_ >= std::chrono::duration<double>(core::TopicDetail::kRefresh).count()) {
+    asking_ = true;
+    run_in_background(
+        this, [&context = model_.node().context(), topic = topic_] { return core::TopicDetail::ask(context, topic); },
+        [this](std::optional<core::TopicDetail> answer, const std::string&) {
+          if (answer) detail_ = std::move(answer);  // 못 받았으면 앞의 답을 둔다
+          asking_ = false;
+          asked_at_ = now_sec();
+        });
   }
   QString html;
-  if (!detail) {
+  if (!detail_) {
     html = "<span style='color:#8e9bb0'>" + QObject::tr("srf-viz.common.asking_for_publishers_and_subscribers") + "</span>";
   } else {
     const auto text = [](const std::string& value) { return QString::fromStdString(value).toHtmlEscaped(); };
@@ -162,9 +155,9 @@ void TopicDialog::show_endpoints() {
         }
       }
     };
-    add(QObject::tr("srf-viz.common.publishers"), detail->publishers);
-    add(QObject::tr("srf-viz.common.subscribers"), detail->subscriptions);
-    for (const auto& app : detail->unknown) html += "<div style='color:#ffb36b'>" + QObject::tr("srf-viz.topic.no_answer_from_its_publishers").arg(text(app)) + "</div>";
+    add(QObject::tr("srf-viz.common.publishers"), detail_->publishers);
+    add(QObject::tr("srf-viz.common.subscribers"), detail_->subscriptions);
+    for (const auto& app : detail_->unknown) html += "<div style='color:#ffb36b'>" + QObject::tr("srf-viz.topic.no_answer_from_its_publishers").arg(text(app)) + "</div>";
   }
   if (html == endpoints_->property("shown").toString()) return;  // 고른 글자 · 보던 자리 그대로
   endpoints_->setProperty("shown", html);

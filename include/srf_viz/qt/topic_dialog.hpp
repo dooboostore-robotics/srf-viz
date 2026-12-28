@@ -41,14 +41,6 @@ class TopicDialog final : public QDialog {
     std::map<std::string, double> sampled;  // 낸 노드마다
   };
 
-  // 발행자 · 구독자를 모델의 작업 스레드에서 묻는다 (연 때 · 열려 있는 동안 TopicDetail::kRefresh 마다)
-  struct Asked {
-    std::mutex mutex;
-    bool busy = false;
-    double at = -1e9;  // 마지막 답
-    std::optional<core::TopicDetail> detail;
-  };
-
   void refresh();
   void show_endpoints();
   void watch(bool on);
@@ -63,7 +55,10 @@ class TopicDialog final : public QDialog {
   QPlainTextEdit* echo_ = nullptr;
   QTimer* timer_ = nullptr;
   std::shared_ptr<Echo> latest_;
-  std::shared_ptr<Asked> asked_ = std::make_shared<Asked>();  // 창이 먼저 닫혀도 묻던 스레드가 쓴다
+  // 발행자 · 구독자를 작업 스레드에서 묻는다 (연 때 · 열려 있는 동안 TopicDetail::kRefresh 마다)
+  bool asking_ = false;
+  double asked_at_ = -1e9;  // 마지막 답
+  std::optional<core::TopicDetail> detail_;
   std::shared_ptr<srf_engine::detail::SubscriptionBase> subscription_;
   bool decodable_ = true;
 };

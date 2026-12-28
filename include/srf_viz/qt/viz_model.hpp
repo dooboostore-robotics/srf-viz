@@ -17,7 +17,6 @@
 #include "srf_engine/net/origin.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_engine/qos.hpp"
-#include "srf_viz/core/worker.hpp"
 #include "srf_tf/buffer.hpp"
 #include "srf_tf/tf_topics.hpp"
 
@@ -74,8 +73,6 @@ class VizModel {
   bool ensure_targets();
   // 대상마다 하나씩: 서비스는 답이 하나라 App 마다 부른다 (대상이 없으면 {모두} 하나) — PublishTargetScope 로 하나씩 걸고 부른다
   [[nodiscard]] std::vector<srf_engine::net::AppFilter> target_filters() const;
-  // 막히는 일 (토픽 상세를 다른 App 에게 묻기) 을 화면 스레드 밖에서
-  [[nodiscard]] core::Worker& worker() { return worker_; }
   // "★ pak#00f7d6 +1" (로봇이 없으면 "")
   [[nodiscard]] std::string targets_text() const;
   // 헤더 대상 고르기의 rtt 칸 (Apps 플러그인이 srf/apps 링크에서 넣는다 · 음수 = 모름)
@@ -279,7 +276,6 @@ class VizModel {
   double remote_requested_ = -1e9;
   std::string fixed_frame_ = "map";
   std::unique_ptr<RobotModel> robot_model_;
-  core::Worker worker_{1};  // 맨 뒤 — 먼저 사라지며 도는 일을 기다린다
 };
 
 }  // namespace srf_viz::qt

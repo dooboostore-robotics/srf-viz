@@ -26,8 +26,10 @@
 
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
+#include "srf_engine/net/net_peer.hpp"
 #include "srf_engine/net/origin.hpp"
 #include "srf_engine/node.hpp"
+#include "srf_viz/qt/background.hpp"
 #include "srf_viz/qt/point_cloud_view.hpp"
 #include "srf_viz/qt/robot_model.hpp"
 #include "srf_viz/qt/topic_dialog.hpp"
@@ -425,6 +427,67 @@ TEST(topic_dialog_shows_the_newest_of_two_nodes) {  // 남아 있던 값 (latche
   }
   CHECK(echo->toPlainText().contains("newer"));
   delete dialog;
+}
+
+// run_in_background: 부른 스레드의 대상 ★ 에게 부른다. 답 없는 App 을 기다리는 중에 창을 닫으면 바로 깨고, 플러그인 · 노드는 work 가 끝난 뒤에 지운다
+TEST(background_work_asks_the_reference_and_ends_before_the_window) {
+  using srf_engine::msgs::String;
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  const auto options = [](const char* of) {
+    srf_engine::Context::Options o;
+    o.name = o.network.name = of, o.network.host = "127.0.0.1", o.network.port = 0, o.network.announce = false, o.network.security = false;
+    return o;
+  };
+  srf_engine::Context one(options("one")), two(options("two"));
+  std::atomic<bool> silent{false};
+  std::atomic<int> asked{0};
+  std::vector<srf_engine::ServiceServer> servers;
+  for (auto* robot : {&one, &two})
+    servers.push_back(robot->services().create_service<String, String>("who", [&, robot](const String&) {
+      for (++asked; silent;) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      return String{robot->name()};
+    }));
+  auto o = options("viz");
+  for (auto* robot : {&one, &two}) o.network.add_server("127.0.0.1", robot->peer_network()->port());
+  srf_engine::Context viz(o);
+  CHECK(wait_for([&] { return viz.services().owners("who").size() == 2; }));
+  auto window = std::make_unique<srf_viz::qt::VizWindow>(viz);
+  auto& node = window->model().node();
+  std::string answers;
+  for (const char* robot : {"two", "one", "two"}) {
+    const srf_engine::net::detail::PublishTargetScope scope(srf_engine::net::app_named(robot));
+    std::optional<String> answer;
+    srf_viz::qt::run_in_background(window.get(), [&node] { return node.call_service<String, String>("who", {}); }, [&](std::optional<String> got, const std::string&) { answer = got; });
+    CHECK(wait_for([&] { QCoreApplication::processEvents(); return answer.has_value(); }));
+    if (answer) answers += answer->data + " ";
+  }
+  CHECK(answers == "two one two ");
+
+  silent = true, asked = 0;
+  std::atomic<int> failed{0};
+  bool done = false;
+  const srf_engine::net::detail::PublishTargetScope one_robot(srf_engine::net::app_named("one"));
+  srf_viz::qt::run_in_background(window.get(), [&] {
+    for (int i = 0; i < 2; ++i) try { (void)node.call_service<String, String>("who", {}); } catch (const std::exception&) { ++failed; }
+    return true;
+  }, [&](std::optional<bool>, const std::string&) { done = true; });
+  CHECK(wait_for([&] { return asked == 1; }));
+  const auto begin = std::chrono::steady_clock::now();
+  window.reset();
+  CHECK(std::chrono::steady_clock::now() - begin < std::chrono::seconds(1));
+  CHECK(failed == 2 && asked == 1);  // 기다리던 것은 깼고, 다음 것은 보내지 않았다
+  silent = false;
+  QCoreApplication::processEvents();
+  CHECK(!done);
+  srf_engine::Context again;
+  srf_viz::qt::VizWindow next(again);  // 다음 창은 다시 부른다
+  srf_viz::qt::run_in_background(&next, [] { return true; }, [&](std::optional<bool>, const std::string&) { done = true; });
+  CHECK(wait_for([&] { QCoreApplication::processEvents(); return done; }));
 }
 
 TEST(topic_picker_lists_remembers_and_says_what_is_missing) {

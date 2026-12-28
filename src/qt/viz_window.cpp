@@ -53,6 +53,7 @@
 #include <vector>
 
 #include "srf_engine/math.hpp"
+#include "srf_viz/qt/background.hpp"
 #include "srf_viz/qt/key_bindings.hpp"
 #include "srf_engine/urdf.hpp"
 #include "srf_viz/qt/map_view.hpp"
@@ -574,6 +575,7 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent) : QMainWindo
 }
 
 VizWindow::~VizWindow() {
+  const detail::BackgroundClosed closed;  // 답 없는 로봇을 기다리던 호출을 깨우고 끝나기를 기다린다: 아래에서 지우는 것을 쓰고 있다
   model_.node().shutdown();  // 구독부터 끊고 도는 콜백을 기다린다: 플러그인을 먼저 지우면 그 사이 온 메시지가 지워진 플러그인에 쓴다 (나갈 때 abort)
   for (auto& plugin : plugins_) {
     plugin->shutdown();
@@ -813,8 +815,11 @@ void VizWindow::refresh_targets() {
     QStringList names;
     for (const auto& name : targets) names << QString::fromStdString(name);
     QSettings settings("srf", "viz");
-    settings.setValue("targets", names);
-    settings.setValue("target_reference", QString::fromStdString(reference));
+    const auto keep = [&settings](const char* key, const QVariant& value) {
+      if (settings.value(key) != value) settings.setValue(key, value);  // 1 초마다 온다: 바뀐 때만. 쓰면 창이 디스크를 기다린다
+    };
+    keep("targets", names.size() == 1 ? QVariant(names.front()) : QVariant(names));  // 하나뿐인 목록은 파일에서 글로 읽힌다
+    keep("target_reference", QString::fromStdString(reference));
   }
   for (const auto& line : route_lines_) {
     if (!line) continue;

@@ -3,7 +3,6 @@
 #include <QObject>
 #include <QString>
 
-#include <future>
 #include <memory>
 #include <string>
 #include <vector>
@@ -38,18 +37,18 @@ class AppsPlugin final : public QObject, public VizPlugin {
   void refresh();
   void fetch_detail();
   void show_detail(const AppDetail& detail);
+  void show_found(const std::vector<srf_engine::net::DiscoveredPeer>& peers);  // 로봇 찾기 (비콘 1.5 초) 의 답
 
   VizHost* host_ = nullptr;
-  std::unique_ptr<AppsView> view_;
+  std::shared_ptr<AppsView> view_;  // 묻는 스레드도 쥔다
   QPushButton* find_ = nullptr;
   QLabel* found_ = nullptr;
-  std::future<std::vector<srf_engine::net::DiscoveredPeer>> finding_;  // 로봇 찾기 (비콘 1.5 초)
   QLabel* summary_ = nullptr;
   QTreeWidget* tree_ = nullptr;
   QTextBrowser* detail_ = nullptr;
   QTimer* timer_ = nullptr;
   std::string selected_;                 // 펼친 App id (빈 것 = 닫힘)
-  std::future<AppDetail> pending_;       // srf/apps/<id> 를 부르는 중 (화면 스레드를 막지 않게)
+  bool asking_ = false;                  // srf/apps/<id> 를 부르는 중 (화면 스레드 밖에서)
   int detail_age_ms_ = 0;
   bool active_ = false;
 };

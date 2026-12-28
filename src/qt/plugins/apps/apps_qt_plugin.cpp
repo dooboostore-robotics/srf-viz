@@ -22,6 +22,7 @@
 
 #include "apps_view.hpp"
 #include "srf_viz/qt/app_overlays.hpp"
+#include "srf_viz/qt/background.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/core/i18n.hpp"
 #include "srf_viz/qt/translator.hpp"
@@ -62,7 +63,7 @@ AppsPlugin::~AppsPlugin() { shutdown(); }
 void AppsPlugin::initialize(VizHost& host) {
   if (active_) return;
   host_ = &host;
-  view_ = std::make_unique<AppsView>(host.model().node());
+  view_ = std::make_shared<AppsView>(host.model().node());
 
   auto* page = new QWidget();
   auto* layout = new QVBoxLayout(page);
@@ -75,10 +76,10 @@ void AppsPlugin::initialize(VizHost& host) {
   find_ = say(new QPushButton(page), "srf-viz.apps.find_apps");
   say(find_, "srf-viz.apps.looks_for_srf_apps_that", "toolTip");
   connect(find_, &QPushButton::clicked, this, [this] {
-    if (finding_.valid()) return;
     find_->setEnabled(false);
     say(find_, "srf-viz.apps.searching");
-    finding_ = std::async(std::launch::async, [view = view_.get(), self = host_->model().node().context().name()] { return view->discover_missing(self); });
+    run_in_background(find_, [view = view_, self = host_->model().node().context().name()] { return view->discover_missing(self); },
+                      [this](std::optional<std::vector<srf_engine::net::DiscoveredPeer>> peers, const std::string&) { show_found(peers.value_or(std::vector<srf_engine::net::DiscoveredPeer>{})); });
   });
   found_ = new QLabel(page);
   found_->setStyleSheet("color: #8e9bb0;");
@@ -162,36 +163,23 @@ void AppsPlugin::shutdown() {
   if (!active_) return;
   active_ = false;
   if (timer_ != nullptr) timer_->stop();
-  if (pending_.valid()) pending_.wait();  // 부르는 중이던 것이 끝나야 view_ 를 지운다 (RPC 시간 제한까지)
-  if (finding_.valid()) finding_.wait();
   view_.reset();
 }
 
 void AppsPlugin::fetch_detail() {
-  if (pending_.valid() || selected_.empty()) return;  // 이미 부르는 중이면 다음 차례에
-  detail_age_ms_ = 0;
-  pending_ = std::async(std::launch::async, [view = view_.get(), id = selected_] { return view->detail(id); });
+  if (asking_ || selected_.empty()) return;  // 이미 부르는 중이면 다음 차례에
+  detail_age_ms_ = 0, asking_ = true;
+  run_in_background(detail_, [view = view_, id = selected_] { return view->detail(id); }, [this, id = selected_](std::optional<AppDetail> detail, const std::string&) {
+    asking_ = false;
+    if (!active_) return;
+    if (id != selected_) return fetch_detail();  // 그 사이 다른 App 을 눌렀다
+    if (detail) show_detail(*detail);
+  });
 }
 
 void AppsPlugin::refresh() {
   if (!active_ || view_ == nullptr) return;
-  if (pending_.valid() && pending_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-    const AppDetail detail = pending_.get();
-    if (!selected_.empty()) show_detail(detail);
-  }
   if (!selected_.empty() && (detail_age_ms_ += 1000) >= 5000) fetch_detail();  // 펼친 동안 5 초마다
-
-  if (finding_.valid() && finding_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-    QStringList lines;
-    for (const auto& peer : finding_.get()) {
-      lines << "○ " + q(peer.name).toHtmlEscaped() + ": " + q(i18n::text("srf-viz.apps.found_at_not_connected_to", peer.host.c_str(), static_cast<int>(peer.port))).toHtmlEscaped() +
-                   (peer.auth ? " · " + QObject::tr("srf-viz.apps.only_listed_apps") : QString());
-    }
-    found_->setText(lines.isEmpty() ? QObject::tr("srf-viz.apps.all_apps_found_on_the") : lines.join("<br>"));
-    found_->show();
-    find_->setEnabled(true);
-    say(find_, "srf-viz.apps.find_apps");
-  }
 
   const auto cards = view_->snapshot();
   std::set<std::string> apps;  // 고를 수 있는 App = 이 viz 에 붙은 다른 App 모두 (구분 없음 — VizModel::robot_rows)
@@ -276,6 +264,18 @@ void AppsPlugin::refresh() {
   }
   tree_->verticalScrollBar()->setValue(scroll);
   tree_->setUpdatesEnabled(true);
+}
+
+void AppsPlugin::show_found(const std::vector<srf_engine::net::DiscoveredPeer>& peers) {
+  QStringList lines;
+  for (const auto& peer : peers) {
+    lines << "○ " + q(peer.name).toHtmlEscaped() + ": " + q(i18n::text("srf-viz.apps.found_at_not_connected_to", peer.host.c_str(), static_cast<int>(peer.port))).toHtmlEscaped() +
+                 (peer.auth ? " · " + QObject::tr("srf-viz.apps.only_listed_apps") : QString());
+  }
+  found_->setText(lines.isEmpty() ? QObject::tr("srf-viz.apps.all_apps_found_on_the") : lines.join("<br>"));
+  found_->show();
+  find_->setEnabled(true);
+  say(find_, "srf-viz.apps.find_apps");
 }
 
 void AppsPlugin::show_detail(const AppDetail& detail) {

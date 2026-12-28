@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Qt: a ★ App that does not answer no longer holds up the window. `run_in_background` carries the reference App over to its thread, so what a panel asks there goes to the App the user sees; the topic dialog and the Apps panel use it too. Closing the window wakes the calls that still wait and ends them before the plugins go (was: up to 5 seconds). The chosen Apps are written to the settings when they change, not every second (each write held up the window for 20 – 100 ms).
 - Web viewer: a display switched on with the button above the view also subscribes to its topics. It stayed empty when they had been switched off in the topic list.
 - Web viewer: a browser message above 128 KB (Chrome sends it in pieces) closed the connection; the pieces are joined now, up to 4 MB.
 - Terminal viewer: `Tab` also stops at the tabs of the right column; `←` `→` move along them and open each, `Enter` goes in.

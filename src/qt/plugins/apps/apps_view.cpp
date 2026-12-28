@@ -127,7 +127,7 @@ AppDetail AppsView::detail(const std::string& id) {
     if (app_id.size() != 16 || app_id.find_first_not_of("0123456789abcdef") != std::string::npos) continue;
     try {
       const auto reply = node_.context().services().call<srf_engine::msgs::Empty, srf_engine::msgs::String>(
-          "srf/apps/" + app_id, srf_engine::msgs::Empty{});
+          "srf/apps/" + app_id, srf_engine::msgs::Empty{}, srf_engine::net::app_id(std::stoull(app_id, nullptr, 16)));
       const auto json = srf_engine::Json::parse(reply.data);
       if (!json) continue;
       got[app_id] = Got{app_label((*json)["app"].as_string(), app_id), strings((*json)["publishes"]),
