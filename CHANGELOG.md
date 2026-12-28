@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Web: `host.urdfTransforms(positions?)`, where the links of the robot are now or would be with other joint values.
 - Web: COLLADA meshes (`.dae`) of a URDF, with the colours of their materials. Large meshes are read off the page's thread, and their round faces are smooth.
 - Web: a robot without `base_link` (an arm on a stand, its root `world`) is drawn from the root of its URDF. Web and Qt: a visual mesh that cannot be read (`.dae`) is drawn by the collision mesh of its link, before the 3 cm box.
 - The window of a topic shows a node with its id, `lidar_front#3f2a1c`. A page can send a message to one node, `pak:base`.

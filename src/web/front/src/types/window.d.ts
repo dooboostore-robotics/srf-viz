@@ -35,7 +35,7 @@ declare global {
 
     type Coordinates = Pick<typeof import('../utils/transforms.ts'), 'frameTransform' | 'frameTransform3d' | 'lookup' | 'robotPose' | 'transformPoint'>
       & Pick<typeof import('../utils/messages.ts'), 'yawOf'> & Pick<typeof import('../draw/mat4.ts'), 'mat4Apply'>;
-    type Urdf = Pick<typeof import('../utils/urdf.ts'), 'armPoints' | 'isArmLink' | 'urdfJointAxes' | 'urdfLinkFrames' | 'urdfMeshItems' | 'urdfPrimitives' | 'urdfVisuals'>;
+    type Urdf = Pick<typeof import('../utils/urdf.ts'), 'armPoints' | 'isArmLink' | 'urdfJointAxes' | 'urdfLinkFrames' | 'urdfMeshItems' | 'urdfPrimitives' | 'urdfTransforms' | 'urdfVisuals'>;
 
     /**
      * 뷰어가 플러그인의 init(host) 에 넣어 주는 것 가운데 플러그인들이 같이 쓰는 몫 (만드는 곳: utils/viewer.js 의 host).

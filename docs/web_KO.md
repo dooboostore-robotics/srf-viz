@@ -382,6 +382,7 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 | `plugin(name)` · `plugins()` · `requirePlugin(name, why)` · `controlPanel()` | 페이지의 다른 플러그인들, 오른쪽 탭들을 담은 요소 |
 | `robotPose()`, `lookup(target, source)`, `frameTransform(frame)`, `frameTransform3d(frame)`, `transformPoint(t, x, y)`, `yawOf(q)`, `tfFrames()` | TF buffer의 자세 `{x, y, z, yaw}` (`frameTransform`: 프레임 → map 또는 odom. `frameTransform3d`: roll과 pitch까지, `{r: 3×3, t: [x, y, z]}`) |
 | `urdfPrimitives(filter, visual)`, `urdfMeshItems(filter, visual)`, `urdfBoxes(filter)`, `urdfLinkFrames()`, `urdfLinkTransform(name)`, `urdfJointAxes()`, `urdfArmOrigin()`, `urdfWorkspace(pitch, q1)`, `armPoints()`, `isArmLink(name)`, `mat4Apply(m, p)` | URDF 정보 |
+| `urdfTransforms(positions?)` | link → URDF 뿌리에서 본 4×4 변환. 지금의 것, 또는 준 관절값일 때의 것 (관절 → rad 나 m 의 `Map`, 빠진 관절은 0). |
 | `urdfVisuals(transforms?)` · `urdfPosedLinks(path)` | 로봇의 겉모습: `<visual>`마다(메시나 그 모양) `[{name, transform, triangles, color}]`, base_link 좌표계 — `draw.mesh3d`로 그리거나, 플러그인의 canvas에 `../mesh3d.js`의 `drawParts(context2d, items, { camera, width, height }, { frame, color, alpha })`로 그린다. `transforms` = `Map(link → 4x4)`이면 그 link들만 거기에 그린다. `urdfPosedLinks(moveit_arm)`는 계획한 팔 자세의 link를 준다 |
 | `draw.arrow2d`, `draw.grid2d(msgOrTopic, builder, alpha)`, `draw.grid3d`, `draw.box3d`, `draw.primitive3d`, `draw.mesh3d` | `draw2d` / `draw3d`용 그리기 도우미 |
 | `fitMap()`, `toast(text, ms, ok)`, `settings` | 표시들의 `bounds()`에 화면 맞추기, 알림 (안 된 것은 빨강, `ok`가 참이면 초록), 표시 설정 객체 |

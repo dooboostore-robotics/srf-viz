@@ -83,6 +83,7 @@
  "urdfMeshItems",
  "urdfPosedLinks",
  "urdfPrimitives",
+ "urdfTransforms",
  "urdfVisuals",
  "urdfWorkspace",
  "view",
