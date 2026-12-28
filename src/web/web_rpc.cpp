@@ -240,7 +240,11 @@ struct WebRpc::Impl {
             reply(message.dump());
           };
           std::optional<srf_engine::net::detail::PublishTargetScope> target;
-          if (!task.app.empty()) target.emplace(srf_engine::net::parse_app(task.app));
+          if (!task.app.empty()) {
+            const auto app = srf_engine::net::parse_app(task.app);
+            srf_engine::net::refuse_nodes(app, "app");  // 처리하는 동안 내는 것이 모두 이 대상에게 간다: 노드 하나로 좁히면 나머지가 말없이 사라진다
+            target.emplace(app);
+          }
           if (message_handler) {
             Message message = message_handler(task.params);
             srf_engine::net::RpcWriter id;
