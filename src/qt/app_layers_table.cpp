@@ -31,8 +31,12 @@ AppLayersTable::AppLayersTable(VizModel& model, AppOverlays& overlays, const Sce
 }
 
 std::vector<AppLayersTable::Column> AppLayersTable::columns(const std::vector<std::string>& apps) const {
-  const auto snapshots = model_.app_snapshots();
-  const auto any = [&](auto has) { return std::any_of(snapshots.begin(), snapshots.end(), [&](const auto& one) { return std::find(apps.begin(), apps.end(), one.name) != apps.end() && has(one); }); };
+  const auto any = [&](auto has) {
+    return std::any_of(apps.begin(), apps.end(), [&](const auto& app) {
+      const AppScope scope(app);
+      return has();
+    });
+  };
   std::vector<Column> out;
   const auto with_switch = [&](AppOverlays::Layer layer, const char* label, const char* key) {
     if (auto* display = scene_.findChild<QAction*>(QString("displays/") + key)) out.push_back({layer, label, display});
@@ -40,9 +44,9 @@ std::vector<AppLayersTable::Column> AppLayersTable::columns(const std::vector<st
   with_switch(AppOverlays::kTf, "TF", "axes");
   with_switch(AppOverlays::kScan, i18n::tr_later("srf-viz.common.scan"), "scan");
   with_switch(AppOverlays::kBody, i18n::tr_later("srf-viz.viewer.model"), "model");
-  if (any([](const auto& one) { return one.plan != nullptr; })) out.push_back({AppOverlays::kPlan, i18n::tr_later("srf-viz.common.plan"), nullptr});
-  if (any([](const auto& one) { return one.local_plan != nullptr; })) out.push_back({AppOverlays::kLocalPlan, i18n::tr_later("srf-viz.common.local_plan"), nullptr});
-  if (model_.odom() != nullptr) out.push_back({AppOverlays::kTrail, i18n::tr_later("srf-viz.common.trail"), nullptr});  // it drives
+  if (any([&] { return model_.plan() != nullptr; })) out.push_back({AppOverlays::kPlan, i18n::tr_later("srf-viz.common.plan"), nullptr});
+  if (any([&] { return model_.local_plan() != nullptr; })) out.push_back({AppOverlays::kLocalPlan, i18n::tr_later("srf-viz.common.local_plan"), nullptr});
+  if (any([&] { return model_.odom() != nullptr; })) out.push_back({AppOverlays::kTrail, i18n::tr_later("srf-viz.common.trail"), nullptr});  // it drives
   return out;
 }
 

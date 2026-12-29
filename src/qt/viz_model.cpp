@@ -248,58 +248,22 @@ void VizModel::set_fixed_frame(std::string frame) {
   fixed_frame_ = std::move(frame);
 }
 
-std::shared_ptr<const srf_engine::msgs::LaserScan> VizModel::scan() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return scan_;
-}
-std::shared_ptr<const srf_engine::msgs::Imu> VizModel::imu() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return imu_;
-}
-std::shared_ptr<const srf_engine::msgs::Odometry> VizModel::odom() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return odom_;
-}
-std::shared_ptr<const srf_engine::msgs::Odometry> VizModel::filtered() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return filtered_;
-}
-std::shared_ptr<const srf_engine::msgs::OccupancyGrid> VizModel::map() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return map_;
-}
-std::shared_ptr<const srf_engine::msgs::PointCloud2> VizModel::global_costmap_voxels() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return global_costmap_voxels_;
-}
-std::shared_ptr<const srf_engine::msgs::PointCloud2> VizModel::local_costmap_voxels() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return local_costmap_voxels_;
-}
-std::shared_ptr<const srf_engine::msgs::OccupancyGrid> VizModel::global_costmap() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return global_costmap_;
-}
-std::shared_ptr<const srf_engine::msgs::OccupancyGrid> VizModel::local_costmap() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return local_costmap_;
-}
-std::shared_ptr<const srf_engine::msgs::Path> VizModel::plan() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return plan_;
-}
-std::shared_ptr<const srf_engine::msgs::Path> VizModel::local_plan() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return local_plan_;
-}
+std::shared_ptr<const srf_engine::msgs::LaserScan> VizModel::scan() const { return value("scan", scan_); }
+std::shared_ptr<const srf_engine::msgs::Imu> VizModel::imu() const { return value("imu", imu_); }
+std::shared_ptr<const srf_engine::msgs::Odometry> VizModel::odom() const { return value("odom", odom_); }
+std::shared_ptr<const srf_engine::msgs::Odometry> VizModel::filtered() const { return value("odometry/filtered", filtered_); }
+std::shared_ptr<const srf_engine::msgs::OccupancyGrid> VizModel::map() const { return value("map", map_); }
+std::shared_ptr<const srf_engine::msgs::PointCloud2> VizModel::global_costmap_voxels() const { return value("global_costmap/costmap_voxels", global_costmap_voxels_); }
+std::shared_ptr<const srf_engine::msgs::PointCloud2> VizModel::local_costmap_voxels() const { return value("local_costmap/costmap_voxels", local_costmap_voxels_); }
+std::shared_ptr<const srf_engine::msgs::OccupancyGrid> VizModel::global_costmap() const { return value("global_costmap/costmap", global_costmap_); }
+std::shared_ptr<const srf_engine::msgs::OccupancyGrid> VizModel::local_costmap() const { return value("local_costmap/costmap", local_costmap_); }
+std::shared_ptr<const srf_engine::msgs::Path> VizModel::plan() const { return value("plan", plan_); }
+std::shared_ptr<const srf_engine::msgs::Path> VizModel::local_plan() const { return value("local_plan", local_plan_); }
 std::shared_ptr<const srf_engine::msgs::DiagnosticArray> VizModel::diagnostics() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return diagnostics_;
 }
-std::shared_ptr<const srf_engine::msgs::String> VizModel::robot_description() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return robot_description_;
-}
+std::shared_ptr<const srf_engine::msgs::String> VizModel::robot_description() const { return value(srf_engine::ROBOT_DESCRIPTION_TOPIC_NAME, robot_description_); }
 
 std::shared_ptr<const srf_engine::msgs::String> VizModel::map_list() const {
   std::lock_guard<std::mutex> lock(mutex_);
@@ -361,10 +325,7 @@ std::shared_ptr<const srf_engine::msgs::JointState> VizModel::joint_states() con
   return joint_states_;
 }
 
-std::shared_ptr<const srf_engine::msgs::String> VizModel::slam_status() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return slam_status_;
-}
+std::shared_ptr<const srf_engine::msgs::String> VizModel::slam_status() const { return value("slam_status", slam_status_); }
 
 
 std::vector<srf_engine::msgs::Log> VizModel::logs() const {
@@ -433,7 +394,7 @@ std::optional<srf_engine::msgs::PoseStamped> VizModel::pose_in_fixed(const std::
   const auto lookup = [&](const std::string& target) {
     try {
       return std::optional<srf_engine::msgs::TransformStamped>(
-          buffer_.lookup_transform(target, frame, stamp));
+          tf_buffer().lookup_transform(target, frame, stamp));
     } catch (const srf_tf::TransformException&) {
       return std::optional<srf_engine::msgs::TransformStamped>{};
     }
@@ -461,11 +422,11 @@ std::optional<srf_engine::msgs::TransformStamped> VizModel::transform_in_fixed(c
     return std::nullopt;
   }
   try {
-    return buffer_.lookup_transform(fixed_frame_, frame, std::nullopt);
+    return tf_buffer().lookup_transform(fixed_frame_, frame, std::nullopt);
   } catch (const srf_tf::TransformException&) {
     if (fixed_frame_ == "map") {
       try {
-        return buffer_.lookup_transform("odom", frame, std::nullopt);
+        return tf_buffer().lookup_transform("odom", frame, std::nullopt);
       } catch (const srf_tf::TransformException&) {
       }
     }
@@ -592,8 +553,15 @@ void VizModel::store_tf(const srf_engine::msgs::TFMessage& message, bool is_stat
     std::lock_guard<std::mutex> lock(mutex_);
     mark_seen();
     if (const auto origin = srf_engine::net::message_origin(); origin.remote()) {
-      auto& table = is_static ? origins_[origin.name].tf_static : origins_[origin.name].tf;
-      for (const auto& stamped : message.transforms) table[stamped.child_frame_id] = stamped;
+      auto& app = origins_[origin.name];
+      auto& table = is_static ? app.tf_static : app.tf;
+      for (const auto& stamped : message.transforms) {
+        table[stamped.child_frame_id] = stamped;
+        try {
+          app.buffer->set_transform(stamped, is_static);
+        } catch (const std::exception&) {  // told below, for the reference
+        }
+      }
     }
   }
   if (!from_focus()) {
@@ -668,58 +636,30 @@ void VizModel::clear_app_data() {
   buffer_.clear();
 }
 
-namespace {
-// 한 로봇의 변환들로 root → frame 을 잇는다 (부모를 따라 올라간다). 못 이으면 nullopt
-std::optional<srf_engine::msgs::Transform> chain(const std::map<std::string, srf_engine::msgs::TransformStamped>& tf,
-                                                 const std::map<std::string, srf_engine::msgs::TransformStamped>& tf_static,
-                                                 const std::string& root, std::string frame) {
-  srf_engine::msgs::Transform total;
-  total.rotation.w = 1.0;
-  for (int depth = 0; depth < 32 && frame != root; ++depth) {
-    auto found = tf.find(frame);
-    if (found == tf.end()) {
-      found = tf_static.find(frame);
-      if (found == tf_static.end()) return std::nullopt;
-    }
-    total = srf_engine::math::compose(found->second.transform, total);
-    frame = found->second.header.frame_id;
-  }
-  if (frame != root) return std::nullopt;
-  return total;
+bool VizModel::of_another_app() const {
+  const auto* app = AppScope::app();
+  return app != nullptr && !app->empty() && *app != focus_;
 }
-}  // namespace
 
-std::vector<VizModel::AppSnapshot> VizModel::app_snapshots() const {
+const srf_tf::Buffer& VizModel::tf_buffer() const {
   std::lock_guard<std::mutex> lock(mutex_);
-  std::vector<AppSnapshot> snapshots;
-  for (const auto& [name, data] : origins_) {
-    if (!targets_.empty() && targets_.count(name) == 0) continue;  // 헤더에서 고른 대상만 그린다
-    AppSnapshot snapshot;
-    snapshot.name = name;
-    const auto latest = [&data = data](const std::string& topic) {
-      const auto found = data.latest.find(topic);
-      return found == data.latest.end() ? nullptr : found->second;
-    };
-    snapshot.scan = std::static_pointer_cast<const srf_engine::msgs::LaserScan>(latest("scan"));
-    snapshot.plan = std::static_pointer_cast<const srf_engine::msgs::Path>(latest("plan"));
-    snapshot.local_plan = std::static_pointer_cast<const srf_engine::msgs::Path>(latest("local_plan"));
-    for (const char* root : {"map", "odom"}) {  // SLAM 이 없으면 odom 기준 (pose_in_fixed 와 같다)
-      for (const char* base : {"base_footprint", "base_link"}) {
-        if (!snapshot.base) snapshot.base = chain(data.tf, data.tf_static, root, base);
-      }
-      if (snapshot.base) {
-        if (const auto body = chain(data.tf, data.tf_static, root, "base_link")) snapshot.base->translation.z = body->translation.z;  // 드론: base_footprint 는 바닥에 남는다
-        if (snapshot.scan) snapshot.scan_frame = chain(data.tf, data.tf_static, root, snapshot.scan->header.frame_id);
-        if (name != focus_)
-          for (const auto* frames : {&data.tf, &data.tf_static})
-            for (const auto& [frame, stamped] : *frames)
-              if (const auto at = chain(data.tf, data.tf_static, root, frame)) snapshot.frames.push_back(*at);
-        break;
-      }
-    }
-    snapshots.push_back(std::move(snapshot));
-  }
-  return snapshots;
+  if (!of_another_app()) return buffer_;
+  const auto app = origins_.find(*AppScope::app());
+  return app == origins_.end() ? no_tf_ : *app->second.buffer;
+}
+
+std::vector<std::string> VizModel::drawn_apps() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  std::vector<std::string> names;
+  for (const auto& [name, data] : origins_)
+    if (name != focus_ && (targets_.empty() || targets_.count(name) != 0)) names.push_back(name);
+  names.push_back(focus_);
+  return names;
+}
+
+std::string VizModel::drawn_app() const {
+  const auto* app = AppScope::app();
+  return app != nullptr && !app->empty() ? *app : focus_robot();
 }
 
 void VizModel::mark_seen() {

@@ -88,8 +88,8 @@ class SceneView : public QWidget {
   [[nodiscard]] std::optional<TipHandle::Eye> eye(const std::string& frame) const;  // none = where that frame is is not known
   void draw_way(QPainter& painter, const std::string& frame, const std::vector<srf_engine::msgs::Vector3>& points, const QColor& color, double width) const;  // a line through points of this frame
   void fixed_frame_changed();
-  [[nodiscard]] bool draws(const std::string& key) const { return enabled(key) && (!app_draws_ || app_draws_(key)); }  // switched on, and drawn of the reference App
-  void set_app_draws(std::function<bool(const std::string& key)> draws) { app_draws_ = std::move(draws); }  // which displays of the reference App are drawn
+  [[nodiscard]] bool draws(const std::string& key) const { return enabled(key) && (!app_draws_ || app_draws_(key)); }  // switched on, and drawn of the App of the AppScope (else the reference)
+  void set_app_draws(std::function<bool(const std::string& key)> draws) { app_draws_ = std::move(draws); }  // which displays of that App are drawn
   void set_arm_preview(ArmPreview preview);
   void clear_arm_preview();
   void let_go() { handle_held_.reset(), handle_over_.reset(); }  // the handle is another arm's now
@@ -98,6 +98,7 @@ class SceneView : public QWidget {
   // 플러그인 그림 (웹 host.addOverlay 의 3D 쪽): at(x, y, z) = map 좌표 → 화면 점 (카메라 뒤 · TF 없음이면 nullopt)
   using Overlay = std::function<void(QPainter& painter, const std::function<std::optional<QPointF>(double, double, double)>& at)>;
   void add_overlay(Overlay overlay);
+  void set_names(Overlay names) { names_ = std::move(names); }  // the names of the Apps, over everything else
   // 지도처럼 화면을 덮는 그림: 바닥 지도 바로 위 · 경로와 로봇 아래에 그린다. map_to_clip = 지도 좌표 → OpenGL 클립 좌표
   using Underlay = std::function<void(QPainter& painter, const QMatrix4x4& map_to_clip)>;
   void add_underlay(Underlay underlay);
@@ -153,14 +154,17 @@ class SceneView : public QWidget {
   void draw_joint_axes(QPainter& painter) const;
   void draw_map(QPainter& painter) const;
   void draw_grid_image(QPainter& painter, const srf_engine::msgs::OccupancyGrid& grid, const QImage& image) const;
-  void draw_costmap(QPainter& painter, const std::shared_ptr<const srf_engine::msgs::OccupancyGrid>& grid, QImage& image,
-                    std::shared_ptr<const srf_engine::msgs::OccupancyGrid>& cache, const char* label) const;
+  struct GridImage {
+    std::shared_ptr<const srf_engine::msgs::OccupancyGrid> grid;  // what the image shows
+    QImage image;
+  };
+  void draw_costmap(QPainter& painter, const std::shared_ptr<const srf_engine::msgs::OccupancyGrid>& grid, GridImage& kept) const;
   void draw_robot(QPainter& painter);
   void draw_scan(QPainter& painter) const;
   void draw_imu(QPainter& painter) const;
   void draw_odometry_arrows(QPainter& painter) const;
   void draw_path(QPainter& painter, const std::shared_ptr<const srf_engine::msgs::Path>& path, const QColor& color) const;
-  void draw_trail(QPainter& painter);
+  void draw_trail(QPainter& painter, std::deque<QVector3D>& trail) const;
   void draw_logs(QPainter& painter) const;
   void draw_hud(QPainter& painter) const;
   void draw_tool_preview(QPainter& painter) const;
@@ -171,6 +175,11 @@ class SceneView : public QWidget {
     std::shared_ptr<const srf_engine::msgs::PointCloud2> cloud;
     std::vector<std::array<float, 3>> points;
     std::vector<std::array<std::uint8_t, 3>> colors;
+  };
+  struct AppPaint {  // what is kept of each App between two pictures
+    GridImage global_costmap, local_costmap;
+    VoxelCache global_voxels, local_voxels;
+    std::deque<QVector3D> trail;
   };
   void draw_voxels(QPainter& painter, const std::shared_ptr<const srf_engine::msgs::PointCloud2>& cloud, VoxelCache& cache) const;
   void draw_arm_preview(QPainter& painter) const;
@@ -201,14 +210,7 @@ class SceneView : public QWidget {
   bool follow_ = true;
   double point_scale_ = 1.0;
   QVector3D follow_target_{0.0F, 0.0F, 0.1F};
-  std::deque<QVector3D> trail_;
-  std::string trail_app_;  // 보는 로봇이 바뀌면 지나온 길을 새로 시작한다
-  mutable QImage map_image_;
-  mutable QImage global_costmap_image_;
-  mutable QImage local_costmap_image_;
-  mutable std::shared_ptr<const srf_engine::msgs::OccupancyGrid> map_cached_;
-  mutable std::shared_ptr<const srf_engine::msgs::OccupancyGrid> global_costmap_cached_;
-  mutable std::shared_ptr<const srf_engine::msgs::OccupancyGrid> local_costmap_cached_;
+  std::map<std::string, AppPaint> apps_;
   QElapsedTimer fps_clock_;
   int frame_count_ = 0;
   double fps_ = 0.0;
@@ -216,8 +218,6 @@ class SceneView : public QWidget {
   std::vector<std::tuple<double, double, double>> waypoints_;
   std::optional<GoalMarker> goal_;
   char goal_drag_ = 0;  // 표식을 끄는 중: 'p' 자리 · 'z' 높이 · 'y' 방향
-  mutable VoxelCache global_voxels_;
-  mutable VoxelCache local_voxels_;
   ArmPreview arm_preview_;
   bool moveit_interactive_ = false;
   TipHandle handle_;
@@ -227,6 +227,7 @@ class SceneView : public QWidget {
   std::optional<QVector3D> tool_start_ground_;
   std::optional<QVector3D> tool_current_ground_;
   std::vector<Overlay> overlays_;
+  Overlay names_;
   QPointer<const SceneView> shown_;
   std::vector<Underlay> underlays_;
   Pick pick_;

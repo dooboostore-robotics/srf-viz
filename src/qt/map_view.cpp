@@ -120,38 +120,26 @@ void MapView2D::fit_map() {
   update();
 }
 
-void MapView2D::rebuild_image() {
+void MapView2D::follow_new_map() {
   const auto map = model_.map();
-  if (map == map_cache_) {
-    return;
-  }
-  map_cache_ = map;
-  image_ = QImage();
-  if (!map || map->info.width == 0 || map->info.height == 0 ||
-      map->data.size() != static_cast<std::size_t>(map->info.width) * map->info.height) {
-    return;
-  }
-  const std::uint32_t width = map->info.width;
-  const std::uint32_t height = map->info.height;
+  if (map == map_) return;
+  map_ = map;
+  if (!map || map->info.width == 0 || map->info.height == 0) return;
   origin_x_ = map->info.origin.position.x;
   origin_y_ = map->info.origin.position.y;
-  resolution_ = map->info.resolution;
-  image_ = QImage(static_cast<int>(width), static_cast<int>(height), QImage::Format_ARGB32);
-  image_.fill(Qt::transparent);  // the unknown stays the background, as in the web
-  for (std::uint32_t y = 0; y < height; ++y) {
-    for (std::uint32_t x = 0; x < width; ++x) {
-      const std::int8_t value = map->data[static_cast<std::size_t>(y) * width + x];
-      if (value < 0) continue;
-      image_.setPixelColor(static_cast<int>(x), static_cast<int>(height - 1 - y), value >= 65 ? QColor(28, 34, 44) : QColor(150, 160, 172));  // wall, free
-    }
-  }
-  if (!fitted_once_) {
-    fit_map();
-  }
+  if (!fitted_once_) fit_map();
 }
 
-void MapView2D::draw_costmap(QPainter& painter, const std::shared_ptr<const srf_engine::msgs::OccupancyGrid>& grid,
-                             QImage& image, std::shared_ptr<const srf_engine::msgs::OccupancyGrid>& cache) {
+namespace {
+
+QColor map_color(int value) {
+  if (value < 0) return QColor(0, 0, 0, 0);  // the unknown stays the background, as in the web
+  return value >= 65 ? QColor(28, 34, 44) : QColor(150, 160, 172);
+}
+
+}  // namespace
+
+void MapView2D::draw_grid(QPainter& painter, const Grid& grid, GridImage& kept, QColor (*color)(int value)) const {
   if (!grid || grid->info.width == 0 || grid->info.height == 0 ||
       grid->data.size() != static_cast<std::size_t>(grid->info.width) * grid->info.height) {
     return;
@@ -159,35 +147,25 @@ void MapView2D::draw_costmap(QPainter& painter, const std::shared_ptr<const srf_
   if (!grid->header.frame_id.empty() && grid->header.frame_id != "map") {
     return;
   }
-  if (grid != cache) {
+  if (grid != kept.grid) {
     const int width = static_cast<int>(grid->info.width);
     const int height = static_cast<int>(grid->info.height);
-    image = QImage(width, height, QImage::Format_ARGB32);
-    image.fill(Qt::transparent);
+    kept.image = QImage(width, height, QImage::Format_ARGB32);
+    kept.image.fill(Qt::transparent);
     for (int y = 0; y < height; ++y) {
       for (int x = 0; x < width; ++x) {
-        const int value = grid->data[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
-                                     static_cast<std::size_t>(x)];
-        const QColor color = costmap_color(value);
-        if (color.alpha() == 0) {
-          continue;
-        }
-        image.setPixelColor(x, height - 1 - y, color);
+        const QColor cell = color(grid->data[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)]);
+        if (cell.alpha() != 0) kept.image.setPixelColor(x, height - 1 - y, cell);
       }
     }
-    cache = grid;
-  }
-  if (image.isNull()) {
-    return;
+    kept.grid = grid;
   }
   const double x0 = grid->info.origin.position.x;
   const double y0 = grid->info.origin.position.y;
   const double x1 = x0 + static_cast<double>(grid->info.width) * grid->info.resolution;
   const double y1 = y0 + static_cast<double>(grid->info.height) * grid->info.resolution;
-  const QPointF top_left = to_screen(x0, y1);
-  const QPointF bottom_right = to_screen(x1, y0);
   painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
-  painter.drawImage(QRectF(top_left, bottom_right), image);
+  painter.drawImage(QRectF(to_screen(x0, y1), to_screen(x1, y0)), kept.image);
 }
 
 QPointF MapView2D::to_screen(double x, double y) const {
@@ -202,10 +180,8 @@ void MapView2D::paintEvent(QPaintEvent* event) {
   (void)event;
   QPainter painter(this);
   painter.fillRect(rect(), QColor("#080b10"));
-  rebuild_image();
-  const auto slam = model_.slam_status();
-  const bool map_shown = !slam || slam->data != "idle";  // idle이면 옛 지도 숨김
-  if (image_.isNull() && !centred_) fit_map();
+  follow_new_map();
+  if (!map_ && !centred_) fit_map();
   if (follow_ && !dragging_ && !tool_dragging_) {  // a goal keeps the direction that was drawn
     for (const char* body : {"base_footprint", "base_link"}) {
       if (!model_.tf_buffer().can_transform("map", body)) continue;
@@ -215,12 +191,19 @@ void MapView2D::paintEvent(QPaintEvent* event) {
       break;
     }
   }
-  if (!image_.isNull() && map_shown) {
-    painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
-    const double height_m = image_.height() * resolution_ * zoom_;
-    const QRectF target(offset_x_, offset_y_ - height_m, image_.width() * resolution_ * zoom_, height_m);
-    painter.drawImage(target, image_);
-  }
+  const auto names = model_.drawn_apps();
+  std::erase_if(apps_, [&](const auto& app) { return std::find(names.begin(), names.end(), app.first) == names.end(); });
+  // one display after the other, each of every App: no map lies over the robot of another App
+  const auto each = [&](const char* key, const auto& draw) {
+    for (const auto& name : names) {
+      const AppScope scope(name);
+      if (draws(key)) draw(apps_[name]);
+    }
+  };
+  each("map", [&](AppPaint& app) {
+    const auto slam = model_.slam_status();
+    if (!slam || slam->data != "idle") draw_grid(painter, model_.map(), app.map, map_color);  // idle이면 옛 지도 숨김
+  });
   painter.setBrush(Qt::NoBrush);
   if (enabled("grid")) {  // 1 m, over the whole view
     painter.setPen(QPen(QColor(70, 80, 95, 85), 1.0));
@@ -230,14 +213,10 @@ void MapView2D::paintEvent(QPaintEvent* event) {
     for (double y = std::ceil(from.y() / step) * step; y <= to.y(); y += step) painter.drawLine(QPointF(0, to_screen(0, y).y()), QPointF(width(), to_screen(0, y).y()));
   }
 
-  if (enabled("global_costmap")) {
-    painter.setOpacity(0.55);  // the map shows through
-    draw_costmap(painter, model_.global_costmap(), global_costmap_image_, global_costmap_cache_);
-  }
-  if (enabled("local_costmap")) {
-    painter.setOpacity(0.6);
-    draw_costmap(painter, model_.local_costmap(), local_costmap_image_, local_costmap_cache_);
-  }
+  painter.setOpacity(0.55);  // the map shows through
+  each("global_costmap", [&](AppPaint& app) { draw_grid(painter, model_.global_costmap(), app.global_costmap, costmap_color); });
+  painter.setOpacity(0.6);
+  each("local_costmap", [&](AppPaint& app) { draw_grid(painter, model_.local_costmap(), app.local_costmap, costmap_color); });
   painter.setOpacity(1.0);
 
   const auto tf = [&](const std::string& target_frame, const std::string& source_frame) -> std::optional<srf_engine::msgs::TransformStamped> {
@@ -249,7 +228,7 @@ void MapView2D::paintEvent(QPaintEvent* event) {
   };
 
   // TF 프레임 축 (map 기준, RViz TF display처럼)
-  if (draws("axes")) {
+  each("axes", [&](AppPaint&) {
     painter.save();
     QFont tf_font("Menlo");
     tf_font.setPixelSize(10);
@@ -278,7 +257,7 @@ void MapView2D::paintEvent(QPaintEvent* event) {
       }
     }
     painter.restore();
-  }
+  });
 
   // 계획 경로들 (map 좌표)
   const auto draw_path = [&](const std::shared_ptr<const srf_engine::msgs::Path>& path, const QColor& color) {
@@ -327,8 +306,8 @@ void MapView2D::paintEvent(QPaintEvent* event) {
       }
     }
   };
-  if (draws("plan")) draw_path(model_.plan(), QColor(80, 235, 130, 230));
-  if (draws("local_plan")) draw_path(model_.local_plan(), QColor(255, 220, 90, 200));
+  each("plan", [&](AppPaint&) { draw_path(model_.plan(), QColor(80, 235, 130, 230)); });
+  each("local_plan", [&](AppPaint&) { draw_path(model_.local_plan(), QColor(255, 220, 90, 200)); });
 
   // Multi Goal로 찍은 웨이포인트 (방향 포함)
   QFont waypoint_font("Menlo");
@@ -356,7 +335,9 @@ void MapView2D::paintEvent(QPaintEvent* event) {
   }
 
   // 스캔
-  if (const auto scan = draws("scan") ? model_.scan() : nullptr) {
+  each("scan", [&](AppPaint&) {
+    const auto scan = model_.scan();
+    if (!scan) return;
     if (const auto sensor = tf("map", scan->header.frame_id)) {
       const double yaw = srf_engine::math::yaw_of(sensor->transform.rotation);
       const double sx = sensor->transform.translation.x;
@@ -378,39 +359,39 @@ void MapView2D::paintEvent(QPaintEvent* event) {
       painter.setPen(QPen(QColor(255, 80, 80, 210), 2.0));
       painter.drawPoints(points.data(), static_cast<int>(points.size()));
     }
-  }
+  });
 
   // 실제 주행 궤적 (진짜 경로)
-  if (const auto focus = model_.focus_robot(); focus != trail_app_) {
-    trail_app_ = focus;
-    trail_.clear();
-  }
-  if (const auto app = tf("map", "base_footprint")) {
-    const double rx = app->transform.translation.x;
-    const double ry = app->transform.translation.y;
-    if (trail_.empty() || std::hypot(rx - trail_.back().first, ry - trail_.back().second) > 0.05) {
-      trail_.emplace_back(rx, ry);
-      while (trail_.size() > 4000) {
-        trail_.pop_front();
+  for (const auto& name : names) {  // kept also while it is not drawn
+    const AppScope scope(name);
+    auto& trail = apps_[name].trail;
+    const auto body = tf("map", "base_footprint");
+    if (!body) continue;
+    const double rx = body->transform.translation.x;
+    const double ry = body->transform.translation.y;
+    if (trail.empty() || std::hypot(rx - trail.back().first, ry - trail.back().second) > 0.05) {
+      trail.emplace_back(rx, ry);
+      while (trail.size() > 4000) {
+        trail.pop_front();
       }
     }
-    if (trail_.size() > 1 && draws("trail")) {
+    if (trail.size() > 1 && draws("trail")) {
       std::vector<QPointF> points;
-      points.reserve(trail_.size());
-      for (const auto& [x, y] : trail_) {
+      points.reserve(trail.size());
+      for (const auto& [x, y] : trail) {
         points.push_back(to_screen(x, y));
       }
       painter.setPen(QPen(QColor(140, 185, 255, 190), 1.6));
       painter.drawPolyline(points.data(), static_cast<int>(points.size()));
       double accumulated = 0.0;
-      for (std::size_t index = 1; index < trail_.size(); ++index) {
-        accumulated += std::hypot(trail_[index].first - trail_[index - 1].first,
-                                  trail_[index].second - trail_[index - 1].second);
-        if (accumulated >= 1.0 && index + 1 < trail_.size()) {
+      for (std::size_t index = 1; index < trail.size(); ++index) {
+        accumulated += std::hypot(trail[index].first - trail[index - 1].first,
+                                  trail[index].second - trail[index - 1].second);
+        if (accumulated >= 1.0 && index + 1 < trail.size()) {
           accumulated = 0.0;
-          const double angle = std::atan2(trail_[index].second - trail_[index - 1].second,
-                                          trail_[index].first - trail_[index - 1].first);
-          const QPointF point = to_screen(trail_[index].first, trail_[index].second);
+          const double angle = std::atan2(trail[index].second - trail[index - 1].second,
+                                          trail[index].first - trail[index - 1].first);
+          const QPointF point = to_screen(trail[index].first, trail[index].second);
           painter.setBrush(QColor(140, 185, 255, 210));
           painter.drawEllipse(point, 2.0, 2.0);
           painter.setBrush(Qt::NoBrush);
@@ -447,13 +428,15 @@ void MapView2D::paintEvent(QPaintEvent* event) {
     painter.setPen(QColor(color.red(), color.green(), color.blue(), 210));
     painter.drawText(origin + QPointF(7.0, 10.0), QString::fromUtf8(name));
   };
-  if (draws("odom")) {
+  each("odom", [&](AppPaint&) {
     draw_odom_arrow(model_.odom(), QColor(255, 95, 210, 230), "wheel odom");
     draw_odom_arrow(model_.filtered(), QColor(80, 220, 255, 230), "EKF filtered");
-  }
+  });
 
   // 로봇 (base_footprint)
-  if (const auto app = draws("model") ? tf("map", "base_footprint") : std::nullopt) {
+  each("model", [&](AppPaint&) {
+    const auto app = tf("map", "base_footprint");
+    if (!app) return;
     const double yaw = srf_engine::math::yaw_of(app->transform.rotation);
     const double x = app->transform.translation.x;
     const double y = app->transform.translation.y;
@@ -472,12 +455,17 @@ void MapView2D::paintEvent(QPaintEvent* event) {
     painter.drawPolygon(triangle);
     painter.setBrush(Qt::NoBrush);
     painter.drawEllipse(point(0.0, 0.0), 3.0, 3.0);
-  }
+  });
 
   const auto at = [this](double x, double y) { return to_screen(x, y); };
   for (const auto& overlay : overlays_) {
     painter.save();
     overlay(painter, at, zoom_);
+    painter.restore();
+  }
+  if (names_) {
+    painter.save();
+    names_(painter, at, zoom_);
     painter.restore();
   }
 
@@ -513,7 +501,7 @@ void MapView2D::paintEvent(QPaintEvent* event) {
 
 void MapView2D::mousePressEvent(QMouseEvent* event) {
   setFocus(Qt::MouseFocusReason);
-  if (event->button() == Qt::LeftButton && pick_ && !image_.isNull()) {
+  if (event->button() == Qt::LeftButton && pick_ && map_) {
     unsetCursor();
     std::exchange(pick_, nullptr)(to_map(event->position()));
     return;

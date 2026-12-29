@@ -20,6 +20,7 @@
 #include "srf_viz/core/models/topics/app_topics.hpp"
 #include "srf_viz/core/rate.hpp"
 #include "srf_viz/core/reception.hpp"
+#include "srf_viz/qt/app_scope.hpp"
 
 namespace srf_viz::qt {
 
@@ -56,7 +57,7 @@ class VizModel {
   [[nodiscard]] core::Reception& reception() { return reception_; }  // 플러그인: 대상이 아닌 App 에게서도 받을 토픽 (from_all)
   // URDF package:// 메시를 푸는 표 (viz App 의 Context::Options::packages)
   [[nodiscard]] const std::map<std::string, std::string>& packages() const { return context_.packages(); }
-  [[nodiscard]] srf_tf::Buffer& tf_buffer() { return buffer_; }
+  [[nodiscard]] const srf_tf::Buffer& tf_buffer() const;
   // 로봇의 겉모습 (URDF · 메시): 2D · 3D · MoveIt 화면이 같이 쓴다. 화면 스레드에서만
   [[nodiscard]] RobotModel& robot_model() { return *robot_model_; }
 
@@ -99,17 +100,9 @@ class VizModel {
   [[nodiscard]] std::vector<AppRow> robot_rows() const;
   // 보이는 꼴 "이름#id" (core::app_label — 보낸 App 의 id 를 메시지에서 안다. 모르면 이름만)
   [[nodiscard]] std::string app_label(const std::string& name) const;
-  // 로봇 (보낸 App) 마다 마지막 값 — 여러 로봇을 한 화면에 겹쳐 그린다 (웹 robots Map · App 표). 보는 로봇도 들어 있다
-  struct AppSnapshot {
-    std::string name;
-    std::optional<srf_engine::msgs::Transform> base;  // map (없으면 odom) → base_footprint (없으면 base_link). 높이는 base_link 것
-    std::optional<srf_engine::msgs::Transform> scan_frame;  // map (없으면 odom) → scan 프레임
-    std::shared_ptr<const srf_engine::msgs::LaserScan> scan;
-    std::shared_ptr<const srf_engine::msgs::Path> plan;
-    std::shared_ptr<const srf_engine::msgs::Path> local_plan;
-    std::vector<srf_engine::msgs::Transform> frames;  // map (없으면 odom) → TF 프레임마다. 기준 로봇의 것은 비운다 (화면이 스스로 그린다)
-  };
-  [[nodiscard]] std::vector<AppSnapshot> app_snapshots() const;
+  // The Apps to draw: the chosen ones that sent something, the reference last (it lies on top). {""} without any. Draw each inside an AppScope
+  [[nodiscard]] std::vector<std::string> drawn_apps() const;
+  [[nodiscard]] std::string drawn_app() const;  // that of the AppScope, else the reference
   // 로봇 연결이 끊겼을 때 (웹 clearRobotData): 지도 · 경로 · 센서 값 · TF 를 지운다 — 옛 화면이 살아 있는 것처럼 보이지 않게
   void clear_app_data();
   // 구독 콜백 안에서: 이 메시지를 보는 로봇이 보냈는가 (보는 로봇이 없으면 늘 true) — 장치 패널 (OpenCR · LDS · RealSense) 이 거른다
@@ -241,7 +234,18 @@ class VizModel {
     std::map<std::string, std::shared_ptr<const void>> latest;  // 토픽 → 마지막 메시지
     std::map<std::string, srf_engine::msgs::TransformStamped> tf;  // child → 마지막 변환
     std::map<std::string, srf_engine::msgs::TransformStamped> tf_static;
+    std::shared_ptr<srf_tf::Buffer> buffer = std::make_shared<srf_tf::Buffer>();
   };
+  [[nodiscard]] bool of_another_app() const;  // inside mutex_: an AppScope of an App that is not the reference
+  template <class T>
+  [[nodiscard]] std::shared_ptr<const T> value(const std::string& topic, const std::shared_ptr<const T>& of_reference) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!of_another_app()) return of_reference;
+    const auto app = origins_.find(*AppScope::app());
+    if (app == origins_.end()) return nullptr;
+    const auto found = app->second.latest.find(topic);
+    return found == app->second.latest.end() ? nullptr : std::static_pointer_cast<const T>(found->second);
+  }
   std::map<std::string, OriginData> origins_;  // mutex_: 보낸 App 이름 → 그 로봇 값
   std::vector<std::function<void(const OriginData*)>> restorers_;  // 생성자에서만 채운다, mutex_ 안에서 부른다
 
@@ -249,6 +253,7 @@ class VizModel {
   srf_engine::Node node_;
   core::Reception reception_{context_, node_.name()};  // 대상의 것만 받는다. mutex_ 를 쥔 채로 바꾸지 않는다
   srf_tf::Buffer buffer_;
+  const srf_tf::Buffer no_tf_;            // of an App that sent none
   std::string focus_;                     // mutex_
   std::map<std::string, std::string> ids_;  // mutex_ · 보낸 App 이름 → 지금 id (16 hex)
   std::set<std::string> targets_;            // mutex_ · 대상 (기준 포함)

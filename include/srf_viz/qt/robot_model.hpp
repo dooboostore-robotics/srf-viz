@@ -71,8 +71,8 @@ class RobotModel {
   [[nodiscard]] const Shape& load(const srf_engine::UrdfGeometry& geometry);
 
   VizModel& model_;
-  std::shared_ptr<const srf_engine::msgs::String> description_;
-  std::optional<srf_engine::UrdfRobot> app_;
+  std::map<std::string, std::optional<srf_engine::UrdfRobot>> robots_;  // robot_description → what is read of it: several Apps are drawn in turn
+  const srf_engine::UrdfRobot* app_ = nullptr;                          // that of the App being drawn
   std::map<std::string, Shape> meshes_;                                               // 파일 · 배율 (도형은 종류 · 크기) → 모양
   std::map<std::string, std::string> errors_;                                         // 못 읽은 파일 → 까닭
   struct TopImage {

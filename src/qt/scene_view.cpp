@@ -42,7 +42,7 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 
-QImage build_grid_image(const srf_engine::msgs::OccupancyGrid& grid, bool costmap) {
+QImage build_costmap_image(const srf_engine::msgs::OccupancyGrid& grid) {
   const int width = static_cast<int>(grid.info.width);
   const int height = static_cast<int>(grid.info.height);
   if (width <= 0 || height <= 0 || grid.data.size() < static_cast<std::size_t>(width * height)) {
@@ -53,21 +53,8 @@ QImage build_grid_image(const srf_engine::msgs::OccupancyGrid& grid, bool costma
   for (int y = 0; y < height; ++y) {
     for (int x = 0; x < width; ++x) {
       const int value = grid.data[static_cast<std::size_t>(y * width + x)];
-      QColor color;
-      if (costmap) {
-        color = costmap_color(value);
-        if (color.alpha() == 0) {
-          continue;
-        }
-      } else {
-        if (value < 0) {
-          color = QColor(85, 88, 105, 18);  // 모름: 아주 흐리게
-        } else if (value >= 50) {
-          color = QColor(245, 246, 250, 255);  // 벽: 밝게
-        } else {
-          color = QColor(62, 88, 125, 110 + value);  // 빈 곳: 배경과 구분되게
-        }
-      }
+      const QColor color = costmap_color(value);
+      if (color.alpha() == 0) continue;
       image.setPixelColor(x, height - 1 - y, color);
     }
   }
@@ -97,7 +84,7 @@ SceneView::SceneView(VizModel& model, QWidget* parent) : QWidget(parent), model_
 void SceneView::set_enabled(const std::string& key, bool value) {
   enabled_[key] = value;
   if (key == "trail" && !value) {
-    trail_.clear();
+    for (auto& [name, app] : apps_) app.trail.clear();
   }
   update();
 }
@@ -139,7 +126,7 @@ void SceneView::reset_camera() {
   camera_ = home_.value_or(Camera{});
   follow_ = !home_;
   follow_target_ = camera_.target;
-  trail_.clear();
+  for (auto& [name, app] : apps_) app.trail.clear();
   emit follow_changed(follow_);
   update();
 }
@@ -162,10 +149,7 @@ void SceneView::draw_way(QPainter& painter, const std::string& frame, const std:
 }
 
 void SceneView::fixed_frame_changed() {
-  trail_.clear();
-  map_cached_.reset();
-  global_costmap_cached_.reset();
-  local_costmap_cached_.reset();
+  apps_.clear();
   update();
 }
 
@@ -546,17 +530,10 @@ void SceneView::draw_map(QPainter& painter) const {
   }
 }
 
-void SceneView::draw_costmap(QPainter& painter, const std::shared_ptr<const srf_engine::msgs::OccupancyGrid>& grid, QImage& image,
-                             std::shared_ptr<const srf_engine::msgs::OccupancyGrid>& cache, const char* label) const {
-  (void)label;
-  if (!grid) {
-    return;
-  }
-  if (grid != cache) {
-    image = build_grid_image(*grid, true);
-    cache = grid;
-  }
-  draw_grid_image(painter, *grid, image);
+void SceneView::draw_costmap(QPainter& painter, const std::shared_ptr<const srf_engine::msgs::OccupancyGrid>& grid, GridImage& kept) const {
+  if (!grid) return;
+  if (grid != kept.grid) kept = {grid, build_costmap_image(*grid)};
+  draw_grid_image(painter, *grid, kept.image);
 }
 
 void SceneView::draw_robot(QPainter& painter) {
@@ -640,7 +617,7 @@ void SceneView::draw_odometry_arrows(QPainter& painter) const {
   const Source sources[] = {{model_.odom(), QColor(255, 95, 210, 230), "odom", "odom"},
                             {model_.filtered(), QColor(80, 220, 255, 230), "filtered", "filtered"}};
   for (const auto& source : sources) {
-    if (!source.message || !enabled(source.key)) {
+    if (!source.message || !draws(source.key)) {
       continue;
     }
     const auto frame_transform = model_.transform_in_fixed(source.message->header.frame_id);
@@ -713,14 +690,7 @@ void SceneView::draw_path(QPainter& painter, const std::shared_ptr<const srf_eng
   }
 }
 
-void SceneView::draw_trail(QPainter& painter) {
-  if (const auto focus = model_.focus_robot(); focus != trail_app_) {
-    trail_app_ = focus;
-    trail_.clear();
-  }
-  if (!draws("trail")) {
-    return;
-  }
+void SceneView::draw_trail(QPainter& painter, std::deque<QVector3D>& trail) const {
   const auto filtered = model_.filtered();
   if (!filtered) {
     return;
@@ -732,17 +702,17 @@ void SceneView::draw_trail(QPainter& painter) {
   const srf_engine::msgs::Transform local = transform_of(filtered->pose.pose);
   const srf_engine::msgs::Transform composed = srf_engine::math::compose(frame_transform->transform, local);
   const QVector3D point(static_cast<float>(composed.translation.x), static_cast<float>(composed.translation.y), 0.01F);
-  if (trail_.empty() || (point - trail_.back()).length() > 0.02F) {
-    trail_.push_back(point);
-    while (trail_.size() > 5000) {
-      trail_.pop_front();
+  if (trail.empty() || (point - trail.back()).length() > 0.02F) {
+    trail.push_back(point);
+    while (trail.size() > 5000) {
+      trail.pop_front();
     }
   }
-  if (trail_.size() < 2) {
+  if (trail.size() < 2) {
     return;
   }
   QPolygonF polyline;
-  for (const auto& item : trail_) {
+  for (const auto& item : trail) {
     const Projected projected = project(item);
     if (projected.visible) {
       polyline << projected.point;
@@ -751,24 +721,24 @@ void SceneView::draw_trail(QPainter& painter) {
   painter.setPen(QPen(QColor(80, 220, 255, 130), 1.5));
   painter.drawPolyline(polyline);
   double accumulated = 0.0;
-  for (std::size_t index = 1; index < trail_.size(); ++index) {
-    accumulated += static_cast<double>((trail_[index] - trail_[index - 1]).length());
-    if (accumulated >= 1.0 && index + 1 < trail_.size()) {
+  for (std::size_t index = 1; index < trail.size(); ++index) {
+    accumulated += static_cast<double>((trail[index] - trail[index - 1]).length());
+    if (accumulated >= 1.0 && index + 1 < trail.size()) {
       accumulated = 0.0;
-      const Projected projected = project(trail_[index]);
+      const Projected projected = project(trail[index]);
       if (!projected.visible) continue;
-      const double yaw = std::atan2(static_cast<double>(trail_[index].y() - trail_[index - 1].y()),
-                                    static_cast<double>(trail_[index].x() - trail_[index - 1].x()));
+      const double yaw = std::atan2(static_cast<double>(trail[index].y() - trail[index - 1].y()),
+                                    static_cast<double>(trail[index].x() - trail[index - 1].x()));
       painter.setBrush(QColor(80, 220, 255, 170));
       painter.drawEllipse(projected.point, 2.0, 2.0);
       painter.setBrush(Qt::NoBrush);
-      const QVector3D end(trail_[index].x() + static_cast<float>(std::cos(yaw) * 0.12),
-                          trail_[index].y() + static_cast<float>(std::sin(yaw) * 0.12), 0.01F);
-      const QVector3D left(trail_[index].x() + static_cast<float>(std::cos(yaw + 2.56) * 0.03),
-                           trail_[index].y() + static_cast<float>(std::sin(yaw + 2.56) * 0.03), 0.01F);
-      const QVector3D right(trail_[index].x() + static_cast<float>(std::cos(yaw - 2.56) * 0.03),
-                            trail_[index].y() + static_cast<float>(std::sin(yaw - 2.56) * 0.03), 0.01F);
-      draw_line(painter, trail_[index], end, QColor(80, 220, 255, 170), 1.4);
+      const QVector3D end(trail[index].x() + static_cast<float>(std::cos(yaw) * 0.12),
+                          trail[index].y() + static_cast<float>(std::sin(yaw) * 0.12), 0.01F);
+      const QVector3D left(trail[index].x() + static_cast<float>(std::cos(yaw + 2.56) * 0.03),
+                           trail[index].y() + static_cast<float>(std::sin(yaw + 2.56) * 0.03), 0.01F);
+      const QVector3D right(trail[index].x() + static_cast<float>(std::cos(yaw - 2.56) * 0.03),
+                            trail[index].y() + static_cast<float>(std::sin(yaw - 2.56) * 0.03), 0.01F);
+      draw_line(painter, trail[index], end, QColor(80, 220, 255, 170), 1.4);
       draw_line(painter, end, left, QColor(80, 220, 255, 170), 1.4);
       draw_line(painter, end, right, QColor(80, 220, 255, 170), 1.4);
     }
@@ -870,19 +840,28 @@ void SceneView::paintEvent(QPaintEvent* event) {
   if (enabled("grid")) {
     draw_grid(painter);
   }
-  draw_map(painter);
-  if (enabled("global_costmap")) {
+  const auto names = app_draws_ ? model_.drawn_apps() : std::vector{model_.focus_robot()};  // the view of a plugin (an arm) is about the reference
+  std::erase_if(apps_, [&](const auto& app) { return std::find(names.begin(), names.end(), app.first) == names.end(); });
+  // one display after the other, each of every App: no map lies over the robot of another App
+  const auto each = [&](const char* key, const auto& draw) {
+    for (const auto& name : names) {
+      const AppScope scope(name);
+      if (draws(key)) draw(apps_[name]);
+    }
+  };
+  each("map", [&](AppPaint&) { draw_map(painter); });
+  each("global_costmap", [&](AppPaint& app) {
     painter.setOpacity(0.6);
-    draw_costmap(painter, model_.global_costmap(), global_costmap_image_, global_costmap_cached_, "global costmap");
+    draw_costmap(painter, model_.global_costmap(), app.global_costmap);
     painter.setOpacity(1.0);
-    draw_voxels(painter, model_.global_costmap_voxels(), global_voxels_);
-  }
-  if (enabled("local_costmap")) {
+    draw_voxels(painter, model_.global_costmap_voxels(), app.global_voxels);
+  });
+  each("local_costmap", [&](AppPaint& app) {
     painter.setOpacity(0.7);
-    draw_costmap(painter, model_.local_costmap(), local_costmap_image_, local_costmap_cached_, "local costmap");
+    draw_costmap(painter, model_.local_costmap(), app.local_costmap);
     painter.setOpacity(1.0);
-    draw_voxels(painter, model_.local_costmap_voxels(), local_voxels_);
-  }
+    draw_voxels(painter, model_.local_costmap_voxels(), app.local_voxels);
+  });
   if (const auto map = map_in_fixed()) {
     QMatrix4x4 pose;
     pose.translate(static_cast<float>(map->translation.x), static_cast<float>(map->translation.y), static_cast<float>(map->translation.z));
@@ -896,22 +875,12 @@ void SceneView::paintEvent(QPaintEvent* event) {
       }
     }
   }
-  if (draws("plan")) {
-    draw_path(painter, model_.plan(), QColor(80, 235, 130, 230));
-  }
-  if (draws("local_plan")) {
-    draw_path(painter, model_.local_plan(), QColor(255, 220, 90, 220));
-  }
-  draw_trail(painter);
-  if (draws("axes")) {
-    draw_axes(painter);
-  }
-  if (draws("joint_axes")) {
-    draw_joint_axes(painter);
-  }
-  if (draws("model")) {
-    draw_robot(painter);
-  }
+  each("plan", [&](AppPaint&) { draw_path(painter, model_.plan(), QColor(80, 235, 130, 230)); });
+  each("local_plan", [&](AppPaint&) { draw_path(painter, model_.local_plan(), QColor(255, 220, 90, 220)); });
+  each("trail", [&](AppPaint& app) { draw_trail(painter, app.trail); });
+  each("axes", [&](AppPaint&) { draw_axes(painter); });
+  each("joint_axes", [&](AppPaint&) { draw_joint_axes(painter); });
+  each("model", [&](AppPaint&) { draw_robot(painter); });
   for (const auto& ghost : ghosts_) {
     auto parts = model_.robot_model().visuals([&ghost](const std::string& link) {
       const auto found = ghost.links.find(link);
@@ -921,13 +890,12 @@ void SceneView::paintEvent(QPaintEvent* event) {
     parts_->draw(painter, parts, matrix_, QSize(view_width_, view_height_), 102);
   }
   draw_arm_preview(painter);
-  if (draws("scan")) {
-    draw_scan(painter);
+  each("scan", [&](AppPaint&) { draw_scan(painter); });
+  each("imu", [&](AppPaint&) { draw_imu(painter); });
+  for (const auto& name : names) {
+    const AppScope scope(name);
+    draw_odometry_arrows(painter);
   }
-  if (draws("imu")) {
-    draw_imu(painter);
-  }
-  draw_odometry_arrows(painter);
   draw_waypoints(painter);
   draw_goal(painter);
   if (const auto map = map_in_fixed()) {
@@ -943,6 +911,11 @@ void SceneView::paintEvent(QPaintEvent* event) {
         overlay(painter, at);
         painter.restore();
       }
+    }
+    if (names_) {
+      painter.save();
+      names_(painter, at);
+      painter.restore();
     }
   }
   draw_tool_preview(painter);
@@ -1461,7 +1434,7 @@ void SceneView::keyPressEvent(QKeyEvent* event) {
       window()->close();
       return;
     case Qt::Key_Delete:
-      trail_.clear();
+      for (auto& [name, app] : apps_) app.trail.clear();
       update();
       return;
     default:

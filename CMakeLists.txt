@@ -215,6 +215,7 @@ if(SRF_BUILD_VIZ)
       include/srf_viz/qt/theme.hpp
       include/srf_viz/qt/status_dot.hpp
       include/srf_viz/qt/panel_box.hpp
+      src/qt/app_scope.cpp
       src/qt/robot_model.cpp
       src/qt/robot_mesh.cpp
       src/qt/part_painter.cpp

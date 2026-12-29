@@ -161,16 +161,19 @@ TEST(model_keeps_last_values_per_app_and_restores_on_focus) {
   model.set_targeted("b", true);  // 그리는 것은 헤더 대상 (★ a + b)
   send(101, 2.0);
   send(102, 5.0);
-  CHECK(wait_for([&] { return model.app_snapshots().size() == 2 && model.plan(); }));
+  CHECK(wait_for([&] { return model.drawn_apps() == std::vector<std::string>({"b", "a"}) && model.plan(); }));  // the reference last
   CHECK(model.plan()->poses[0].pose.position.x == 2.0);  // 보는 로봇 것만
   model.set_focus_robot("b");  // latched 경로를 다시 기다리지 않고 b 의 마지막 값으로
   CHECK(model.plan() && model.plan()->poses[0].pose.position.x == 5.0);
-  bool chained = false;
-  for (const auto& other : model.app_snapshots()) {
-    if (other.name == "b") chained = other.base && other.base->translation.x == 6.0 && other.plan;  // map→odom 1 + odom→base 5
+  const auto body = [&] { return model.tf_buffer().lookup_transform("map", "base_footprint").transform.translation.x; };
+  CHECK(body() == 6.0);  // map→odom 1 + odom→base 5
+  {
+    const srf_viz::qt::AppScope scope("a");  // another App than the reference: its own values and TF
+    CHECK(model.drawn_app() == "a" && model.plan()->poses[0].pose.position.x == 2.0 && body() == 3.0);
+    const srf_viz::qt::AppScope none("nobody");
+    CHECK(!model.plan() && !model.tf_buffer().can_transform("map", "base_footprint"));
   }
-  CHECK(chained);
-  for (const auto& one : model.app_snapshots()) CHECK(one.frames.size() == (one.name == "a" ? 2U : 0U));  // 기준 (b) 의 TF 는 화면이 스스로 그린다
+  CHECK(model.drawn_app() == "b" && body() == 6.0);
   node.shutdown();
 }
 
@@ -980,7 +983,8 @@ TEST(follow_is_shared_by_2d_and_3d_and_ends_with_a_drag) {
   srf_engine::msgs::TransformStamped body;
   body.header.frame_id = "map", body.child_frame_id = "base_link", body.transform.rotation.w = 1.0;
   body.transform.translation.x = 3.0;
-  window.model().tf_buffer().set_transform(body, true);
+  window.model().node().publish("tf_static", srf_engine::msgs::TFMessage{{body}}, srf_engine::QOS_TF_STATIC);
+  CHECK(wait_for([&] { return window.model().tf_buffer().can_transform("map", "base_link"); }));
   std::optional<double> yaw;
   QObject::connect(&map, &srf_viz::qt::MapView2D::tool_pose, [&](double, double, double way) { yaw = way; });
   map.set_tool("goal");

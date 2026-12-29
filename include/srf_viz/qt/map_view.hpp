@@ -22,7 +22,7 @@ class QPainter;
 namespace srf_viz::qt {
 
 // RViz의 Map display처럼 OccupancyGrid를 위에서 본 2D 이미지로 그린다.
-// 흰색=빈 곳, 검정=벽, 회색=모름. 로봇/스캔/경로를 겹쳐 그린다.
+// 로봇/스캔/경로를 겹쳐 그린다. 고른 App 마다 자기 것을, 같은 코드로 (AppScope).
 class MapView2D final : public QWidget {
   Q_OBJECT
 
@@ -38,13 +38,14 @@ class MapView2D final : public QWidget {
   // the same keys as SceneView: grid · model · axes · scan · global_costmap · local_costmap
   void set_enabled(const std::string& key, bool on);
   [[nodiscard]] bool enabled(const std::string& key) const { return off_.count(key) == 0; }
-  [[nodiscard]] bool draws(const std::string& key) const { return enabled(key) && (!app_draws_ || app_draws_(key)); }  // switched on, and drawn of the reference App
-  void set_app_draws(std::function<bool(const std::string& key)> draws) { app_draws_ = std::move(draws); }  // which displays of the reference App are drawn
+  [[nodiscard]] bool draws(const std::string& key) const { return enabled(key) && (!app_draws_ || app_draws_(key)); }  // switched on, and drawn of the App of the AppScope (else the reference)
+  void set_app_draws(std::function<bool(const std::string& key)> draws) { app_draws_ = std::move(draws); }  // which displays of that App are drawn
   [[nodiscard]] std::string tool() const { return tool_; }
 
   // 플러그인 그림 (웹 host.addOverlay 의 2D 쪽): 지도 · 로봇 위에 그린다. at(x, y) = map 좌표 → 화면 점, zoom = 1 m 의 화면 px
   using Overlay = std::function<void(QPainter& painter, const std::function<QPointF(double, double)>& at, double zoom)>;
   void add_overlay(Overlay overlay);
+  void set_names(Overlay names) { names_ = std::move(names); }  // the names of the Apps, over everything else
   // 지도 한 점 찍기 (웹 마커 "지도 클릭으로 찍기"): 다음 왼쪽 클릭의 map 좌표를 한 번 넘긴다. Esc · 새 pick 이면 취소 (nullopt)
   using Pick = std::function<void(std::optional<QPointF> map_point)>;
   void pick_point(Pick pick);
@@ -64,23 +65,27 @@ class MapView2D final : public QWidget {
   void keyPressEvent(QKeyEvent* event) override;
 
  private:
-  void rebuild_image();
-  void draw_costmap(QPainter& painter, const std::shared_ptr<const srf_engine::msgs::OccupancyGrid>& grid,
-                    QImage& image, std::shared_ptr<const srf_engine::msgs::OccupancyGrid>& cache);
+  using Grid = std::shared_ptr<const srf_engine::msgs::OccupancyGrid>;
+  struct GridImage {
+    Grid grid;  // what the image shows
+    QImage image;
+  };
+  struct AppPaint {  // what is kept of each App between two pictures
+    GridImage map, global_costmap, local_costmap;
+    std::deque<std::pair<double, double>> trail;
+  };
+
+  void follow_new_map();
+  void draw_grid(QPainter& painter, const Grid& grid, GridImage& kept, QColor (*color)(int value)) const;
   [[nodiscard]] QPointF to_screen(double x, double y) const;
   [[nodiscard]] QPointF to_map(const QPointF& screen) const;
   void draw_arrow(QPainter& painter, const QPointF& start, double angle, double length, const QColor& color) const;
 
   VizModel& model_;
-  std::shared_ptr<const srf_engine::msgs::OccupancyGrid> map_cache_;
-  std::shared_ptr<const srf_engine::msgs::OccupancyGrid> global_costmap_cache_;
-  std::shared_ptr<const srf_engine::msgs::OccupancyGrid> local_costmap_cache_;
-  QImage image_;
-  mutable QImage global_costmap_image_;
-  mutable QImage local_costmap_image_;
+  Grid map_;  // of the reference: the view is measured from its corner
+  std::map<std::string, AppPaint> apps_;
   double origin_x_ = 0.0;
   double origin_y_ = 0.0;
-  double resolution_ = 0.05;
   double zoom_ = 50.0;
   double offset_x_ = 0.0;  // map origin.x가 놓이는 화면 x
   double offset_y_ = 0.0;  // map origin.y가 놓이는 화면 y (아래쪽)
@@ -99,9 +104,8 @@ class MapView2D final : public QWidget {
   std::set<std::string> off_{"global_costmap", "local_costmap"};  // until chosen, as in the web
   std::function<bool(const std::string&)> app_draws_;
   bool centred_ = false;  // without a map: the origin was put in the middle of the shown view
-  std::deque<std::pair<double, double>> trail_;
-  std::string trail_app_;  // 보는 로봇이 바뀌면 지나온 길을 새로 시작한다 (앞 로봇 길과 이어지지 않게)
   std::vector<Overlay> overlays_;
+  Overlay names_;
   Pick pick_;
 };
 

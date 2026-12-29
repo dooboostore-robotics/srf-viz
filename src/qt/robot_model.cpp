@@ -74,19 +74,20 @@ msgs::Transform placed(const msgs::Transform& link, const srf_engine::UrdfVisual
 }  // namespace
 
 void RobotModel::refresh() {
+  app_ = nullptr;
   const auto description = model_.robot_description();
-  if (!description || description == description_) return;
-  const bool same = description_ && description_->data == description->data;
-  description_ = description;
-  if (same) return;
-  errors_.clear();
-  std::erase_if(meshes_, [](const auto& mesh) { return mesh.second.state == Shape::State::Failed; });  // 못 읽은 것은 새 로봇 때 다시 찾는다
-  try {
-    app_ = srf_engine::parse_urdf(description->data);
-  } catch (const srf_engine::UrdfError& error) {
-    app_.reset();
-    errors_["robot_description"] = srf_viz::i18n::local_message(error);
+  if (!description) return;
+  const auto [robot, first] = robots_.try_emplace(description->data);
+  if (first) {
+    errors_.clear();
+    std::erase_if(meshes_, [](const auto& mesh) { return mesh.second.state == Shape::State::Failed; });  // 못 읽은 것은 새 로봇 때 다시 찾는다
+    try {
+      robot->second = srf_engine::parse_urdf(description->data);
+    } catch (const srf_engine::UrdfError& error) {
+      errors_["robot_description"] = srf_viz::i18n::local_message(error);
+    }
   }
+  if (robot->second) app_ = &*robot->second;
 }
 
 const RobotModel::Shape& RobotModel::load(const srf_engine::UrdfGeometry& g) {

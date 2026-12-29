@@ -1,10 +1,13 @@
 #pragma once
 
+#include <functional>
 #include <map>
+#include <optional>
 #include <string>
-#include <vector>
 
 #include <QPointF>
+
+class QPainter;
 
 namespace srf_viz::qt {
 
@@ -12,8 +15,8 @@ class MapView2D;
 class SceneView;
 class VizModel;
 
-// 여러 로봇을 한 화면에 겹쳐 그린다 (웹 robots Map · App 표): 보는 로봇은 코어가 그리고, 여기서는 이름표 · 목표 원을,
-// 다른 로봇은 몸 · Scan · Plan · Trail · TF 를 그 로봇이 낸 마지막 값 (VizModel::robot_snapshots) 으로 그린다.
+// 여러 로봇을 한 화면에 겹쳐 그린다 (웹 robots Map · App 표): 앱마다 무엇을 그릴지를 들고 있고, 그리는 것은 화면이 앱마다 같은 코드로 한다 (AppScope).
+// 여기서는 이름표와 목표 원만 그린다.
 class AppOverlays {
  public:
   enum Layer : unsigned { kBody = 1, kScan = 2, kPlan = 4, kTrail = 8, kTf = 16, kLocalPlan = 32, kShown = 64, kAll = 127 };  // kShown: the App at all, the others keep what was chosen
@@ -28,14 +31,10 @@ class AppOverlays {
 
  private:
   [[nodiscard]] unsigned layers(const std::string& app) const;
-  struct Trail {
-    std::vector<QPointF> points;  // map 좌표
-  };
-  void update_trails(const std::vector<std::string>& names, const std::vector<QPointF>& poses);
+  void draw_names(QPainter& painter, const std::function<bool()>& plan_drawn, const std::function<std::optional<QPointF>(double, double, double)>& at);
 
   VizModel& model_;
   mutable std::map<std::string, unsigned> layers_;
-  std::map<std::string, Trail> trails_;
 };
 
 }  // namespace srf_viz::qt

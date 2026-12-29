@@ -20,7 +20,7 @@ namespace {
 
 constexpr double kStill = 0.3;  // px: the noise of the joints of a robot that stands
 constexpr double kNear = 0.05;  // m from the eye
-constexpr std::size_t kPictures = 6;
+constexpr std::size_t kPictures = 24;
 
 QQuaternion turn_of(const RobotModel::Part& part) {
   const auto& q = part.transform.rotation;
