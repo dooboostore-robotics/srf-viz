@@ -135,3 +135,22 @@ TEST(decode_points_splits_marked_points) {
   cloud.data.resize(10);
   CHECK(!decode_points(cloud).has_value());
 }
+
+TEST(points_are_squares_that_grow_when_they_are_near) {
+  ColorPoints points;
+  add(points, 0.0, 0.0, 1.0, 0xff0000), add(points, 1.0, 0.0, 4.0, 0x00ff00), add(points, 0.0, 0.0, 2.0, 0x0000ff), add(points, 0.0, 0.0, -1.0), add(points, NAN, NAN, NAN);
+  const ScreenMatrix screen{{{100.0, 0.0, 50.0, 0.0}, {0.0, 100.0, 50.0, 0.0}, {0.0, 0.0, 1.0, 0.0}}};  // looks along z
+  const auto count = [&](std::uint32_t rgb, double scale, std::size_t stride) {
+    PointCanvas canvas(100, 100);
+    draw_points(points, screen, canvas, {}, scale, stride);
+    int pixels = 0;
+    for (int y = 0; y < 100; ++y)
+      for (int x = 0; x < 100; ++x) pixels += color_at(canvas, x, y) == rgb ? 1 : 0;
+    return pixels;
+  };
+  CHECK(count(0xff0000, 1.0, 1) == 24 * 24);  // 24 px at 1 m
+  CHECK(count(0x00ff00, 1.0, 1) == 6 * 6);    // at 4 m
+  CHECK(count(0x0000ff, 1.0, 1) == 0);        // behind the first
+  CHECK(count(0xff0000, 0.5, 1) == 12 * 12);
+  CHECK(count(0x00ff00, 1.0, 2) == 0);        // every other one
+}

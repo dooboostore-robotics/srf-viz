@@ -57,7 +57,7 @@ export function input(parent: ParentNode, placeholder: Said = '') {
 //   actual(m, 무엇): 실제로 쓴 칸 — Boxes 는 자동일 때 빈 칸 안내 글로, Voxels 는 고른 것보다 커졌을 때만 Size 옆에 (무엇 = 점 묶음마다) · disable(말, 까닭): 지금 못 고르는 Style 을 흐리게, 까닭을 옆에 ('' = 다시 고를 수 있다)
 //   tell(글): 지금 Style 의 형편을 옆에 (받는 중 40 % …)
 //   styles: 고를 말들 — 첫째가 처음 값 (points3d.ts 가 모르는 말은 부른 쪽이 직접 그린다, 예: 'Mesh')
-const VOXEL_SIZES = [0.02, 0.05, 0.1, 0.2], VOXEL_SIZE = 0.05;  // m — Qt 의 point_cloud_view.cpp 와 같다
+const VOXEL_SIZES = [0.02, 0.05, 0.1, 0.2], VOXEL_SIZE = 0.05;  // m — Qt 의 point_style.cpp 와 같다
 export interface PointStyle {
   style: string;
   boxSize: number;

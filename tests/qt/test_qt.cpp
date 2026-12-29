@@ -1,4 +1,8 @@
 // Qt 뷰어 순수 논리 시험: 토픽 창 글 (echo_text) · VizModel 토픽 구독 끄기 / 켜기 · 가운데 보기 탭 닫기 / "+ ▾" 다시 열기 (offscreen).
+#include <QPainter>
+#include <QDoubleSpinBox>
+#include <QMatrix4x4>
+#include <QSlider>
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
@@ -37,7 +41,9 @@
 #include "srf_viz/qt/background.hpp"
 #include "srf_viz/qt/plugins/registry.hpp"
 #include "srf_viz/qt/map_view.hpp"
-#include "srf_viz/qt/point_cloud_view.hpp"
+#include "srf_viz/qt/point_cloud_layer.hpp"
+#include "srf_viz/qt/point_style.hpp"
+#include "srf_viz/qt/scene_canvas.hpp"
 #include "srf_viz/qt/robot_mesh.hpp"
 #include "srf_viz/qt/robot_model.hpp"
 #include "srf_viz/qt/scene_view.hpp"
@@ -500,7 +506,7 @@ TEST(target_picker_adds_disconnects_and_removes_a_server) {
   CHECK(until([&] { return !button("serverRemove")->isVisible(); }));
 }
 
-TEST(point_cloud_view_remembers_style_and_draws_boxes) {
+TEST(point_style_is_remembered_and_the_layer_draws_points_and_boxes) {
   setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   QSettings("srf", "viz").remove("test_cloud");
@@ -509,48 +515,71 @@ TEST(point_cloud_view_remembers_style_and_draws_boxes) {
   char* argv[] = {name};
   QApplication app(argc, argv);
   {
-    srf_viz::qt::PointCloudView view;
-    auto* style = view.style_controls("test_cloud")->findChild<QComboBox*>();
-    CHECK(view.style_name() == "Points");  // 처음 = 첫째
-    style->setCurrentText("Boxes");
+    srf_viz::qt::PointStyle style("test_cloud");
+    CHECK(style.name() == "Points" && !style.cells());  // at first the first one
+    style.findChild<QComboBox*>()->setCurrentText("Boxes");
   }
   {
-    srf_viz::qt::PointCloudView view;
-    view.resize(400, 300);
-    auto* controls = view.style_controls("test_cloud");
-    CHECK(view.style_name() == "Boxes");
-    srf_viz::core::ColorPoints points;
+    srf_viz::qt::PointStyle style("test_cloud");
+    CHECK(style.name() == "Boxes" && style.cells());
+    srf_viz::qt::PointCloudLayer layer(style);
+    srf_viz::core::ColorPoints points;  // a floor of 1 m, a point every 5 cm
     for (int i = 0; i < 400; ++i) {
       points.xyz.insert(points.xyz.end(), {static_cast<float>(i % 20) * 0.05F + 0.02F, static_cast<float>(i / 20) * 0.05F + 0.02F, 0.02F});
       points.rgb.push_back(0xff0000);
     }
-    view.set_layer(0, points);
-    for (int i = 0; i < 500 && !view.solid_ready(); ++i) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(10));
-      QCoreApplication::processEvents();
-    }
-    CHECK(view.solid_ready());
-    const QImage image = view.grab().toImage();
-    int red = 0;
-    for (int y = 0; y < image.height(); ++y)
-      for (int x = 0; x < image.width(); ++x) red += qRed(image.pixel(x, y)) > 150 && qGreen(image.pixel(x, y)) < 20 ? 1 : 0;
-    CHECK(red > 10000);  // 1 m 바닥이 빈틈없이 (점 400 개면 1600 픽셀뿐이다)
-    // Voxels: 크기는 Boxes 와 따로 (처음 5 cm), 칸마다 점 하나뿐이라 Min points 2 면 다 걸러진다. 고른 것이 남는다
-    const auto combos = controls->findChildren<QComboBox*>();
+    layer.set_points(points);
+    // from 2 m above the middle of the floor, 1 m = 200 px
+    QMatrix4x4 to_clip;
+    to_clip.perspective(2.0F * static_cast<float>(qRadiansToDegrees(std::atan(0.5))), 1.0F, 0.1F, 100.0F);
+    to_clip.lookAt({0.5F, 0.5F, 2.0F}, {0.5F, 0.5F, 0.0F}, {0.0F, 1.0F, 0.0F});
+    srf_viz::qt::SceneCanvas canvas;
+    int drawn = 0;
+    const auto picture = [&] {
+      QImage image(400, 400, QImage::Format_ARGB32_Premultiplied);
+      image.fill(Qt::black);
+      QPainter painter(&image);
+      canvas.paint(painter, {to_clip}, [&](const auto& screens, auto& pixels, bool moving) { return ++drawn, layer.draw(screens.at(0), pixels, 1.0, moving); });
+      return image;
+    };
+    const auto red = [](const QImage& image) {
+      int count = 0;
+      for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x) count += qRed(image.pixel(x, y)) > 150 && qGreen(image.pixel(x, y)) < 20 ? 1 : 0;
+      return count;
+    };
+    const auto wait = [](const auto& there) {
+      for (int i = 0; i < 500 && !there(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        QCoreApplication::processEvents();
+      }
+      return there();
+    };
+    QObject::connect(&layer, &srf_viz::qt::PointCloudLayer::changed, [&canvas] { canvas.refresh(); });
+    CHECK(red(picture()) < 400 * 13 * 13);  // the boxes are being made: points of 12 px, with gaps
+    CHECK(wait([&] { return layer.box_size() > 0.0; }));
+    CHECK(red(picture()) > 38000);  // 1 m of floor without a gap
+    const int before = drawn;
+    picture();
+    CHECK(drawn == before);  // neither the eye nor the points changed
+    style.show_drawn_size(layer.box_size());
+    CHECK(style.findChild<QDoubleSpinBox*>()->text().contains("0.05"));
+    // Voxels: a size of its own (5 cm at first). One point in each cell: with at least 2 nothing is left
+    const auto combos = style.findChildren<QComboBox*>();
     combos.at(0)->setCurrentText("Voxels");
     CHECK(combos.at(1)->currentText() == "5 cm");
     combos.at(1)->setCurrentText("10 cm");
-    controls->findChild<QSpinBox*>()->setValue(2);
+    style.findChild<QSpinBox*>()->setValue(2);
     combos.at(1)->setCurrentText("2 cm");
-    for (int i = 0; i < 500; ++i) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(1));
-      QCoreApplication::processEvents();
-    }
-    CHECK(qRed(view.grab().toImage().pixel(200, 170)) < 60);
+    CHECK(wait([&] { return red(picture()) == 0; }));
     const QSettings saved("srf", "viz");
     CHECK(saved.value("test_cloud/voxel_size").toDouble() == 0.02 && saved.value("test_cloud/min_points").toInt() == 2 && !saved.contains("test_cloud/size"));
-    view.style_controls("test_cloud", {"Mesh", "Points"});
-    CHECK(view.style_name() == "Mesh");  // 저장한 말이 목록에 없으면 첫째
+    srf_viz::qt::PointStyle other("test_cloud", {"Mesh", "Points"});
+    CHECK(other.name() == "Mesh");  // the kept word is not in this list: the first
+    other.disable("Mesh", "no faces");
+    other.tell("40 %");
+    const auto labels = other.findChildren<QLabel*>();
+    CHECK(std::any_of(labels.begin(), labels.end(), [](const QLabel* label) { return label->text() == "no faces"; }));
   }
   QSettings("srf", "viz").remove("test_cloud");
 }
@@ -1065,9 +1094,17 @@ TEST(displays_are_switched_in_the_tool_lines) {
     scan->trigger();
     CHECK(!window.scene().enabled("scan") && !window.map_view().enabled("scan"));
     CHECK(window.scene().enabled("plan"));  // no switch: drawn while its topic is subscribed
+    window.add_display_tool("cloud", "srf-viz.common.scan");  // what a plugin draws itself: on at first
+    CHECK(window.scene().enabled("cloud"));
+    display(window, "cloud")->trigger();
+    auto* control = new QLabel("plugin");
+    window.add_3d_control(control);  // before the point size, in its line
+    CHECK(control->parentWidget() == window.scene().findChild<QSlider*>("pointSize")->parentWidget()->parentWidget());
   }
   srf_viz::qt::VizWindow window(later);
   CHECK(window.scene().enabled("scan"));  // nobody asked for the switch: what was kept does not hide it for good
+  window.add_display_tool("cloud", "srf-viz.common.scan");
+  CHECK(!window.scene().enabled("cloud"));
   window.add_display_tool("scan");
   CHECK(!window.scene().enabled("scan"));
 }

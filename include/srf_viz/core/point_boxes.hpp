@@ -54,5 +54,10 @@ struct PointCanvas {
 using ScreenMatrix = std::array<std::array<double, 4>, 3>;
 // 상자를 CPU 로 칠한다 (Qt 3D 는 OpenGL 없이 그린다). 면마다 약한 음영. rims: 칸마다 테두리도 (화면에서 3 px 보다 좁은 면은 없이, 6 px 부터 다)
 void draw_boxes(const PointBoxes& boxes, const ScreenMatrix& screen, PointCanvas& canvas, bool rims = false);
+// 점을 네모로: 한 변 = clamp(per_metre / 거리, least, most) × scale 픽셀 (웹 drawPoints 의 size 와 같다). stride: 몇 개마다 하나
+struct PointSizes {
+  float per_metre = 24.0F, least = 1.5F, most = 60.0F;  // 화면에서 2.5 cm 쯤: 2 cm 칸의 점끼리 맞닿아 면처럼 보인다
+};
+void draw_points(const ColorPoints& points, const ScreenMatrix& screen, PointCanvas& canvas, const PointSizes& sizes = {}, double scale = 1.0, std::size_t stride = 1);
 
 }  // namespace srf_viz::core

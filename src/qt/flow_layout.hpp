@@ -19,6 +19,7 @@ class FlowLayout final : public QLayout {
   void setGeometry(const QRect& rect) override;
   [[nodiscard]] QSize sizeHint() const override { return minimumSize(); }
   [[nodiscard]] QSize minimumSize() const override;
+  [[nodiscard]] int line_width() const;  // when everything stands in one line
 
  private:
   int arrange(const QRect& rect, bool apply) const;

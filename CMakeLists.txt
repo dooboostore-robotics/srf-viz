@@ -175,7 +175,9 @@ if(SRF_BUILD_VIZ)
       src/qt/map_view.cpp
       src/qt/scene_view.cpp
       src/qt/tip_handle.cpp
-      src/qt/point_cloud_view.cpp
+      src/qt/point_cloud_layer.cpp
+      src/qt/point_style.cpp
+      src/qt/scene_canvas.cpp
       src/qt/key_bindings.cpp
       src/qt/costmap_color.cpp
       src/qt/viz_plugin.cpp
@@ -241,7 +243,8 @@ if(SRF_BUILD_VIZ)
       include/srf_viz/qt/map_view.hpp
       include/srf_viz/qt/scene_view.hpp
       include/srf_viz/qt/tip_handle.hpp
-      include/srf_viz/qt/point_cloud_view.hpp
+      include/srf_viz/qt/point_cloud_layer.hpp
+      include/srf_viz/qt/point_style.hpp
       include/srf_viz/qt/key_bindings.hpp
       include/srf_viz/qt/costmap_color.hpp
       include/srf_viz/qt/viz_plugin.hpp)

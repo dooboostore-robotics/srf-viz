@@ -150,7 +150,8 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent, const std::s
     show_follow(scene_->follow());
     display_tools_ = std::make_unique<DisplayTools>(*scene_, *map_view_, std::vector<QToolBar*>{tools3d, map_tools});
     display_tools_->add("grid");
-    scene_hint_ = hint_line(*scene_, new PointSize(*scene_));
+    point_size_ = new PointSize(*scene_);
+    scene_hint_ = hint_line(*scene_, point_size_);
     map_hint_ = hint_line(*map_view_);
     on_language(this, [this] { write_hints(); });
     scene_page_ = wrap_view(scene_, tools3d);
@@ -340,6 +341,7 @@ QLabel* VizWindow::hint_line(QWidget& view, QWidget* corner) {
   auto* line = new QLabel(&view);
   line->setObjectName("hint");
   line->setAttribute(Qt::WA_TransparentForMouseEvents);
+  line->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);  // the controls beside it get their width first
   auto* column = new QVBoxLayout(&view);
   column->setContentsMargins(10, 0, 10, 8);
   column->addStretch(1);
@@ -366,7 +368,9 @@ void VizWindow::add_hint(const QString& text) {
   write_hints();
 }
 
-void VizWindow::add_display_tool(const std::string& key) { display_tools_->add(key); }
+void VizWindow::add_3d_control(QWidget* control) { point_size_->add(control); }
+
+void VizWindow::add_display_tool(const std::string& key, const QString& label) { display_tools_->add(key, label); }
 
 void VizWindow::apply_panes() {
   if (left_panel_ != nullptr) left_panel_->setVisible(!left_hidden_);

@@ -46,12 +46,15 @@ class VizHost {
   virtual AppOverlays* app_overlays() { return nullptr; }
   // 가운데 지도 (three_d = false) · 3D 탭을 연다 (닫혀 있으면 다시 열고 앞으로)
   virtual void show_scene(bool three_d) { (void)three_d; }
-  // A switch above the 2D and 3D views (web addOverlay({ tool })): model · collision · axes · joint_axes · scan · global_costmap · local_costmap
-  virtual void add_display_tool(const std::string& key) { (void)key; }
+  // A switch above the 2D and 3D views (web addOverlay({ tool })): model · collision · axes · joint_axes · scan · global_costmap · local_costmap,
+  // or with a label (a key of artifacts/lang) one for what the plugin draws itself, on at first: it asks scene().enabled(key)
+  virtual void add_display_tool(const std::string& key, const QString& label = {}) { (void)key, (void)label; }
   // More words (a key of artifacts/lang) at the end of the line of help in the 2D and 3D views (web addHint)
   virtual void add_hint(const QString& text) { (void)text; }
   // A small box at the bottom right of the 2D view and one of the 3D view (web addSceneControl): make is called for each of them
   virtual void add_scene_control(const std::function<QWidget*(QWidget* view)>& make) { (void)make; }
+  // In the line of the point size at the bottom right of the 3D view, before it (web addSceneControl(element, '3d')). The view owns it
+  virtual void add_3d_control(QWidget* control) { (void)control; }
 };
 
 class IVizPlugin {

@@ -45,6 +45,7 @@ void FillBox::chosen() {
   if (value == "small") value = core::fill_diameter(size_->text().toStdString(), error).value_or("");
   wrong_ = QString::fromStdString(error);
   note_->setText(wrong_);
+  note_->setVisible(!wrong_.isEmpty());
   if (wrong_.isEmpty()) pick_(value);
 }
 
@@ -63,6 +64,7 @@ void FillBox::render(const core::FillChoice& fill, const QString& text, const QS
     metres_->setVisible(key == "small");
   }
   note_->setText(wrong_.isEmpty() ? text : wrong_);
+  note_->setVisible(!note_->text().isEmpty());
   note_->setToolTip(text_help);
 }
 

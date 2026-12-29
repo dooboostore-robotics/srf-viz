@@ -1,4 +1,6 @@
 #pragma once
+#include <QString>
+
 #include <string>
 #include <vector>
 
@@ -14,7 +16,7 @@ class SceneView;
 class DisplayTools {
  public:
   DisplayTools(SceneView& scene, MapView2D& map, std::vector<QToolBar*> lines);
-  void add(const std::string& key);  // grid · model · collision · axes · joint_axes · scan · global_costmap · local_costmap
+  void add(const std::string& key, const QString& label = {});  // grid · model · collision · axes · joint_axes · scan · global_costmap · local_costmap, or one with its own label: on at first
 
  private:
   SceneView& scene_;

@@ -36,17 +36,17 @@ const char* label_of(const std::string& key) {
 
 DisplayTools::DisplayTools(SceneView& scene, MapView2D& map, std::vector<QToolBar*> lines) : scene_(scene), map_(map), lines_(std::move(lines)) {}
 
-void DisplayTools::add(const std::string& key) {
+void DisplayTools::add(const std::string& key, const QString& label) {
   const QString kept = "displays/" + QString::fromStdString(key);
   if (scene_.findChild<QAction*>(kept) != nullptr) return;
-  auto* action = say(new QAction(&scene_), label_of(key));
+  auto* action = say(new QAction(&scene_), label.isEmpty() ? QString(label_of(key)) : label);
   action->setObjectName(kept);
   action->setCheckable(true);
   const auto show = [&scene = scene_, &map = map_, key](bool on) {
     scene.set_enabled(key, on);
     map.set_enabled(key, on);
   };
-  action->setChecked(QSettings("srf", "viz").value(kept, scene_.enabled(key)).toBool());
+  action->setChecked(QSettings("srf", "viz").value(kept, !label.isEmpty() || scene_.enabled(key)).toBool());
   show(action->isChecked());
   QObject::connect(action, &QAction::toggled, &scene_, [show, kept](bool on) {
     QSettings("srf", "viz").setValue(kept, on);

@@ -119,7 +119,8 @@ QPushButton#panelHead[folded="true"] { border-bottom: none; }
 QFrame#panel QScrollArea, QFrame#panel QScrollArea > QWidget > QWidget { background: transparent; border: none; }
 QFrame#appLayers, QFrame#sceneControls { background: rgba(8, 11, 16, 210); border: 1px solid #1f2a3a; border-radius: 6px; }
 QFrame#appLayers QLabel { font-size: 12px; }
-QLabel#appLayersTitle, QFrame#sceneControls QLabel { color: #7f8ea3; font-size: 12px; }
+QLabel#appLayersTitle, QFrame#sceneControls QLabel, QFrame#sceneControls QToolButton { color: #7f8ea3; font-size: 12px; }
+QFrame#sceneControls QToolButton { background: transparent; border: none; padding: 2px; font-weight: normal; }
 QFrame#appLayers QLabel#appLayersHead { color: #7f8ea3; font-size: 11px; }
 QLabel#appLayersReference { color: #7dffb2; font-weight: 600; }
 QFrame#appLayers QLabel#appLayersNote { color: #7f8ea3; font-size: 11px; }

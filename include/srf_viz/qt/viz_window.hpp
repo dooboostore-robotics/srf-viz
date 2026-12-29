@@ -35,6 +35,7 @@ class AppLayersTable;
 class AppTopicsPanel;
 class DisplayTools;
 class MapView2D;
+class PointSize;
 class Toast;
 class TopicDialog;
 class VizHeader;
@@ -57,9 +58,10 @@ class VizWindow : public QMainWindow, public VizHost {
   void show_tab(QWidget* tab) override;
   [[nodiscard]] AppOverlays* app_overlays() override { return app_overlays_.get(); }
   void show_scene(bool three_d) override { show_tab(three_d ? scene_page_ : map_page_); }
-  void add_display_tool(const std::string& key) override;
+  void add_display_tool(const std::string& key, const QString& label = {}) override;
   void add_hint(const QString& text) override;
   void add_scene_control(const std::function<QWidget*(QWidget* view)>& make) override;
+  void add_3d_control(QWidget* control) override;
   void load_plugins(VizPluginRegistry& registry, const std::vector<std::string>& ids);
 
   void set_fixed_frame(const std::string& frame);
@@ -101,6 +103,7 @@ class VizWindow : public QMainWindow, public VizHost {
   std::vector<QCheckBox*> follow_;  // 2D · 3D 도구 줄 (F): 하나의 값이다
   void show_follow(bool follow);
   std::unique_ptr<DisplayTools> display_tools_;
+  PointSize* point_size_ = nullptr;
   QLabel* scene_hint_ = nullptr;
   QLabel* map_hint_ = nullptr;
   QStringList hints_;  // 플러그인이 더한 말

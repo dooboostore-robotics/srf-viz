@@ -33,6 +33,15 @@ std::uint64_t Grid::key(const float* p) const {
 }
 
 template <class Work>
+void in_parts(std::size_t count, const Work& work) {  // work(from, to), on several threads when there is much to do
+  const std::size_t threads = std::clamp<std::size_t>(count / 20000, 1, std::clamp(std::thread::hardware_concurrency(), 1U, 8U));
+  std::vector<std::thread> pool;
+  for (std::size_t t = 1; t < threads; ++t) pool.emplace_back(work, count * t / threads, count * (t + 1) / threads);
+  work(0, count / threads);
+  for (auto& thread : pool) thread.join();
+}
+
+template <class Work>
 void each_point(const ColorPoints& points, const Work& work) {
   for (std::size_t i = 0; i < points.count(); ++i) {
     const float* p = &points.xyz[i * 3];
@@ -241,11 +250,29 @@ void draw_boxes(const PointBoxes& boxes, const ScreenMatrix& screen, PointCanvas
       }
     }
   };
-  const std::size_t threads = std::clamp<std::size_t>(boxes.faces.size() / 20000, 1, std::clamp(std::thread::hardware_concurrency(), 1U, 8U));
-  std::vector<std::thread> pool;
-  for (std::size_t t = 1; t < threads; ++t) pool.emplace_back(draw, boxes.faces.size() * t / threads, boxes.faces.size() * (t + 1) / threads);
-  draw(0, boxes.faces.size() / threads);
-  for (auto& thread : pool) thread.join();
+  in_parts(boxes.faces.size(), draw);
+}
+
+void draw_points(const ColorPoints& points, const ScreenMatrix& screen, PointCanvas& canvas, const PointSizes& sizes, double scale, std::size_t stride) {
+  std::array<std::array<float, 4>, 3> m;
+  for (std::size_t r = 0; r < 3; ++r)
+    for (std::size_t c = 0; c < 4; ++c) m[r][c] = static_cast<float>(screen[r][c]);
+  const auto width = static_cast<float>(canvas.width), height = static_cast<float>(canvas.height), times = static_cast<float>(scale);
+  in_parts(points.count() / stride, [&](std::size_t from, std::size_t to) {
+    for (std::size_t i = from * stride; i < to * stride; i += stride) {
+      const float* p = &points.xyz[i * 3];
+      const auto row = [&](std::size_t r) { return m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3]; };
+      const float distance = row(2);
+      if (!(distance > 0.05F)) continue;  // behind the eye, or a pixel without depth (NaN)
+      const float near = 1.0F / distance, x = row(0) * near, y = row(1) * near;
+      const float half = std::clamp(sizes.per_metre * near, sizes.least, sizes.most) * times / 2.0F;
+      if (!(x + half > 0.0F && y + half > 0.0F && x - half < width && y - half < height)) continue;
+      const int x0 = static_cast<int>(std::max(x - half + 0.5F, 0.0F)), x1 = static_cast<int>(std::min(x + half + 0.5F, width));
+      const int y0 = static_cast<int>(std::max(y - half + 0.5F, 0.0F)), y1 = static_cast<int>(std::min(y + half + 0.5F, height));
+      for (int py = y0; py < y1; ++py)
+        for (int px = x0; px < x1; ++px) canvas.put(px, py, near, 0xff000000U | points.rgb[i]);
+    }
+  });
 }
 
 }  // namespace srf_viz::core
