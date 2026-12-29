@@ -1,4 +1,4 @@
-// 3D 지도의 메시 (nvblox_msgs/Mesh 모양 — 바뀐 블록만 온다) 를 그래픽카드 (WebGL) 로 그린다. 3D 화면과 자기 캔버스 · 카메라를 가진 플러그인 탭이 같이 쓴다. 투영은 points3d.ts 와 같다.
+// 3D 지도의 메시 (srf_msgs/Mesh 모양 — 바뀐 블록만 온다) 를 그래픽카드 (WebGL) 로 그린다. 3D 화면과 자기 캔버스 · 카메라를 가진 플러그인 탭이 같이 쓴다. 투영은 points3d.ts 와 같다.
 //   const mesh = new BlockMesh(); mesh.apply(온 메시지); mesh.clear();
 //   drawMesh(context2d, mesh, info, look) → false (WebGL 이 없다 — 부른 쪽이 점으로 그린다) | true
 //     info: { camera: { yaw, pitch, distance, tx, ty, tz }, width, height (CSS px) } — drawPoints 와 같다
@@ -67,7 +67,7 @@ void main() {
   gl_FragColor = vec4(tint.rgb * (0.80 + 0.20 * side * dot(normal_, vec3(0.35, 0.25, 0.90))), 1.0);
 }`;
 
-// nvblox_msgs/Mesh (kind 24) 를 푼다 — 배치는 srf-engine src/net/topic_codec.cpp 의 Mesh 와 같다: 머리 · 블록마다의 줄 · 모든 블록의 값을 바이트 자리마다 모은 것.
+// srf_msgs/Mesh (kind 24) 를 푼다 — 배치는 srf-engine src/net/topic_codec.cpp 의 Mesh 와 같다: 머리 · 블록마다의 줄 · 모든 블록의 값을 바이트 자리마다 모은 것.
 //   → { header, seq, blockSize (m), clear, blocks: [블록] }. 모양이 맞지 않으면 던진다
 export function decodeMesh(reader: Reader): MeshMessage {
   const header = { stamp: reader.f64(), frame: reader.str() }, seq = reader.u32(), blockSize = reader.f32(), clear = reader.u8() !== 0, wide = reader.u8() === 4;

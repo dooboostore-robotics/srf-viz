@@ -48,7 +48,7 @@ TEST(block_mesh_paints_the_nearest_face_from_both_sides) {
 }
 
 TEST(block_mesh_takes_messages) {
-  using srf_engine::msgs::nvblox_msgs::make_mesh;
+  using srf_engine::msgs::srf_msgs::make_mesh;
   auto message = make_mesh({{-0.5F, -0.5F, 0}, {0.5F, -0.5F, 0}, {0.5F, 0.5F, 0}, {-0.5F, 0.5F, 0}}, {}, {{255, 0, 0}, {255, 0, 0}, {255, 0, 0}, {255, 0, 0}}, {{0, 1, 2}, {0, 2, 3}}, 0, 10.0F, "map", 0.0);
   message.seq = 7;
   BlockMesh mesh;
@@ -64,7 +64,7 @@ TEST(block_mesh_takes_messages) {
 
 // 구독 → get_mesh → 더 새 것만: 부르는 사이에 온 것이 답에 들어 있어도 · 답보다 새 것이어도 맞다
 TEST(block_mesh_joins_the_whole_with_what_came_meanwhile) {
-  using srf_engine::msgs::nvblox_msgs::make_mesh;
+  using srf_engine::msgs::srf_msgs::make_mesh;
   // 메시지 seq 는 블록 (seq, 0, 0) 을 더한다 → 블록의 수 = 받은 메시지의 수
   const auto change = [](std::uint32_t seq) {
     const float x = 10.0F * static_cast<float>(seq) + 1.0F;

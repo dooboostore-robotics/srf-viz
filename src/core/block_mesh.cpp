@@ -77,7 +77,7 @@ bool BlockMesh::apply_whole(BlockMesh whole) {
   return all;
 }
 
-bool BlockMesh::apply(const srf_engine::msgs::nvblox_msgs::Mesh& message) {
+bool BlockMesh::apply(const srf_engine::msgs::srf_msgs::Mesh& message) {
   if (message.clear) {
     clear();
     waited_.clear();

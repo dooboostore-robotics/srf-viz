@@ -151,7 +151,7 @@ const DECODERS = {
     header: header(r), height: r.u32(), width: r.u32(), distortion_model: r.str(), d: r.doubles(r.u32()), k: r.doubles(9), r: r.doubles(9), p: r.doubles(12), binning_x: r.u32(), binning_y: r.u32(),
     roi: { x_offset: r.u32(), y_offset: r.u32(), height: r.u32(), width: r.u32(), do_rectify: r.bool() },
   }),
-  24: (r: Reader) => decodeMesh(r),  // nvblox_msgs/Mesh
+  24: (r: Reader) => decodeMesh(r),  // srf_msgs/Mesh
 };
 type Kind = keyof typeof DECODERS;
 /** 종류 번호 → 메시지의 모양 */

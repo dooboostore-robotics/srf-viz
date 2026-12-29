@@ -59,7 +59,7 @@ srf_engine::QoS qos_from_name(const std::string& name) {
   if (name == "sensor" || name == "sensor_data") return srf_engine::QOS_SENSOR_DATA;
   if (name == "latched" || name == "transient_local") return srf_engine::QOS_LATCHED;
   if (name == "command") return srf_engine::QOS_COMMAND;
-  if (name == "keep_all") return srf_engine::QOS_KEEP_ALL;  // 나눠 오는 메시 (nvblox_msgs/Mesh) 처럼 하나도 빠지면 안 되는 것
+  if (name == "keep_all") return srf_engine::QOS_KEEP_ALL;  // 나눠 오는 메시 (srf_msgs/Mesh) 처럼 하나도 빠지면 안 되는 것
   return srf_engine::QOS_DEFAULT;
 }
 
