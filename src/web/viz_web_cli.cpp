@@ -7,6 +7,7 @@
 #include "srf_engine/net/keys.hpp"
 #include "srf_engine/util/args.hpp"
 #include "srf_engine/util/strings.hpp"
+#include "srf_engine/util/i18n/language.hpp"
 #include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::web {

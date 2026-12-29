@@ -8,7 +8,6 @@
 #include "srf_engine/context.hpp"
 #include "srf_engine/log/log.hpp"
 #include "srf_engine/msgs.hpp"
-#include "srf_engine/net/origin.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_viz/tui/app.hpp"
 #include "srf_viz/tui/testing/tui_driver.hpp"

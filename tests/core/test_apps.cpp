@@ -12,7 +12,6 @@
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/net/keys.hpp"
-#include "srf_engine/net/origin.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_engine/util/yaml.hpp"
 #include "srf_viz/core/bus.hpp"

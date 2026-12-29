@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QSet>
 #include <QWidget>
+#include "srf_engine/util/i18n/language.hpp"
 
 namespace srf_viz::qt {
 

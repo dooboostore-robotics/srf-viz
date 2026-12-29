@@ -27,7 +27,7 @@
 
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/net/net_protocol.hpp"
-#include "srf_engine/net/origin.hpp"
+#include "srf_engine/net/app_filter.hpp"
 #include "srf_engine/util/json.hpp"
 #include "srf_viz/web/http_server.hpp"
 #include "srf_viz/core/i18n.hpp"

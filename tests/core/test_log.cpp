@@ -7,7 +7,6 @@
 #include "srf_engine/context.hpp"
 #include "srf_engine/log/log.hpp"
 #include "srf_engine/msgs.hpp"
-#include "srf_engine/net/origin.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_viz/core/models/log/log_model.hpp"
 #include "srf_viz/core/queue_dispatcher.hpp"

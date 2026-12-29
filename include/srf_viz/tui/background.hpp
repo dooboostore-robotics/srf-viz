@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "srf_viz/core/i18n.hpp"
+#include "srf_engine/util/i18n/error.hpp"
 
 namespace srf_viz::tui {
 

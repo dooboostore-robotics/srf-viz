@@ -19,7 +19,8 @@
 #include <thread>
 #include <utility>
 
-#include "srf_engine/net/origin.hpp"
+#include "srf_engine/net/publish_target_scope.hpp"
+#include "srf_engine/util/i18n/error.hpp"
 #include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::qt {

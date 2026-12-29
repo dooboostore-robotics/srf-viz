@@ -9,7 +9,7 @@
 #include <utility>
 
 #include "srf_engine/net/net_peer.hpp"
-#include "srf_engine/net/origin.hpp"
+#include "srf_engine/net/origin_state.hpp"
 #include "srf_engine/qos.hpp"
 #include "srf_viz/core/i18n.hpp"
 #include "srf_viz/core/models/apps/app_detail.hpp"

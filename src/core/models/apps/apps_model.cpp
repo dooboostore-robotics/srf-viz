@@ -8,7 +8,7 @@
 #include "srf_viz/core/bus.hpp"
 #include "srf_viz/core/robots.hpp"
 #include "srf_viz/core/store.hpp"
-#include "srf_engine/util/i18n.hpp"
+#include "srf_engine/util/i18n/error.hpp"
 
 namespace srf_viz::core {
 

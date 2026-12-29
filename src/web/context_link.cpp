@@ -1,6 +1,6 @@
 #include "srf_viz/web/context_link.hpp"
 
-#include "srf_engine/net/origin.hpp"
+#include "srf_engine/net/publish_target_scope.hpp"
 #include "srf_engine/util/strings.hpp"
 
 #include <set>

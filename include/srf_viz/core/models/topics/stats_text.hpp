@@ -3,7 +3,8 @@
 #include <cstdio>
 #include <string>
 
-#include "srf_engine/topic.hpp"
+#include "srf_engine/topic/subscription_stats.hpp"
+#include "srf_engine/util/i18n/text.hpp"
 #include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {

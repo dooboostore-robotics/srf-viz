@@ -28,6 +28,9 @@
 #include <utility>
 
 #include "srf_engine/net/net_protocol.hpp"
+#include "srf_engine/util/i18n/language.hpp"
+#include "srf_engine/util/i18n/error.hpp"
+#include "srf_engine/util/i18n/table.hpp"
 #include "srf_viz/web/websocket.hpp"
 #include "srf_viz/core/i18n.hpp"
 

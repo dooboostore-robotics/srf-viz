@@ -1,6 +1,6 @@
 #include "diagnostics_view.hpp"
 
-#include "srf_engine/net/origin.hpp"
+#include "srf_engine/net/message_origin.hpp"
 
 namespace srf_viz {
 

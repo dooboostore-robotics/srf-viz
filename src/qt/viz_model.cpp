@@ -10,7 +10,6 @@
 #include "srf_engine/parameter_rpc.hpp"
 #include "srf_engine/msgs/controller_manager_msgs.hpp"
 #include "srf_engine/net/net_peer.hpp"
-#include "srf_engine/net/origin.hpp"
 #include "srf_engine/net/topic_codec.hpp"
 #include "srf_viz/core/models/apps/app_card.hpp"
 #include "srf_viz/core/robots.hpp"

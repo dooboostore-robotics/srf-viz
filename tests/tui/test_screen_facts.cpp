@@ -19,7 +19,6 @@
 #include "srf_viz/tui/plugins/default_tui_plugins.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
-#include "srf_engine/net/origin.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_tf/tf_topics.hpp"
 #include "srf_viz/core/map/map_scene.hpp"

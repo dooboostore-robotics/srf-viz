@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "srf_engine/topic.hpp"
+#include "srf_engine/topic/subscription_stats.hpp"
 #include "srf_viz/core/signal.hpp"
 
 namespace srf_engine {

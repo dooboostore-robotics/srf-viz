@@ -11,6 +11,7 @@
 #include "srf_viz/tui/pages/main_menu.hpp"
 #include "srf_viz/tui/views/map_view.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "srf_engine/util/i18n/language.hpp"
 
 namespace srf_viz::tui {
 

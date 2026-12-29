@@ -15,7 +15,6 @@
 #include <vector>
 
 #include "srf_engine/context.hpp"
-#include "srf_engine/net/origin.hpp"
 #include "srf_viz/core/app_label.hpp"
 #include "srf_viz/core/dispatcher.hpp"
 #include "srf_viz/core/lifetime.hpp"

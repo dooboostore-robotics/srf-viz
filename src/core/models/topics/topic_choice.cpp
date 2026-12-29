@@ -11,7 +11,6 @@
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/net/net_peer.hpp"
-#include "srf_engine/net/origin.hpp"
 #include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::core {

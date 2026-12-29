@@ -13,7 +13,6 @@
 #include <vector>
 
 #include "srf_engine/context.hpp"
-#include "srf_engine/net/origin.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_engine/qos.hpp"
 #include "srf_viz/core/dispatcher.hpp"

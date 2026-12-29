@@ -63,6 +63,7 @@
 #include "srf_viz/qt/topic_dialog.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/qos.hpp"
+#include "srf_engine/util/i18n/language.hpp"
 #include "srf_viz/qt/translator.hpp"
 
 namespace srf_viz::qt {

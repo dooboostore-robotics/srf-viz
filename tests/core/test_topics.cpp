@@ -6,7 +6,6 @@
 
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
-#include "srf_engine/net/origin.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_viz/core/models/topics/pretty_json.hpp"
 #include "srf_viz/core/models/topics/topic_choice.hpp"

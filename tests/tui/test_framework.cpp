@@ -5,6 +5,7 @@
 
 #include "srf_viz/tui/plugins/default_tui_plugins.hpp"
 #include "srf_engine/context.hpp"
+#include "srf_engine/util/i18n/language.hpp"
 #include "srf_viz/core/map/layers.hpp"
 #include "srf_viz/core/map/tools.hpp"
 #include "srf_viz/tui/app.hpp"

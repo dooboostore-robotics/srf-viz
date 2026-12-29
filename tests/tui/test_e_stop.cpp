@@ -8,6 +8,7 @@
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_engine/qos.hpp"
+#include "srf_engine/util/i18n/language.hpp"
 #include "srf_viz/tui/app.hpp"
 #include "srf_viz/tui/testing/tui_driver.hpp"
 #include "support/check.hpp"
