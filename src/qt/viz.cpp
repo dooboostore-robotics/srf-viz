@@ -39,6 +39,7 @@ ServerAddress parse_server(const std::string& text) {
 srf_engine::net::PeerNetworkOptions peer_network_options(const VizOptions& options) {
   srf_engine::net::PeerNetworkOptions network;
   network.trust_known_apps = true;  // 보기만 하는 App: 이 viz 에 목록 (clients) 이 있어도, 공개키를 아는 로봇의 지도 · 스캔을 받는다
+  network.standby = true;  // 붙을 서버 없이 켜도 화면에서 붙고, 다른 App 이 붙어 오게 한다
   network.name = "srf_viz";
   network.secret_key = options.secret_key;
   network.relay.enabled = options.peer_port != 0;  // 다른 앱이 이 Viz 를 거쳐 붙을 때만 중계 — 아니면 로봇끼리 토픽을 넘기는 허브가 된다

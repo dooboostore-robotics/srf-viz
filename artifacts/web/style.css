@@ -765,13 +765,10 @@ srf-diagnostics { display: grid; gap: 6px; }  /* like .panel .body, in which its
 srf-app-servers { display: block; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
 srf-app-servers [hidden] { display: none !important; }
 srf-app-servers .title { color: var(--muted); margin-bottom: 4px; }
-srf-app-servers .server { display: grid; grid-template-columns: 14px minmax(60px, auto) minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px; padding: 3px 0; }
-srf-app-servers .ask { grid-template-columns: minmax(0, 1fr) auto; }
-srf-app-servers .ask-title { margin-top: 10px; }
-srf-app-servers .asks { color: var(--muted); }
-srf-app-servers .asks .target-name { color: var(--text); }
+srf-app-servers .server { display: grid; grid-template-columns: 14px minmax(60px, auto) minmax(0, 1fr) auto auto auto auto; align-items: center; gap: 6px; padding: 3px 0; }
 srf-app-servers .where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-srf-app-servers .add { width: 100%; margin-top: 6px; padding: 6px; }
+srf-app-servers .openers { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; margin-top: 6px; }
+srf-app-servers .openers button { padding: 6px; }
 srf-app-servers form { display: grid; gap: 6px; margin-top: 8px; }
 srf-app-servers form label { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; }
 srf-app-servers form .keep { grid-template-columns: auto minmax(0, 1fr); justify-content: start; }

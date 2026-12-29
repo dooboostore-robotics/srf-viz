@@ -21,6 +21,7 @@ AppsModel::AppsModel(Store& store, Bus& bus)
     : context_(store.context()),
       attached_(store.robots()),
       bus_(bus),
+      connect_to_me_(context_),
       inbox_(store.topic<srf_engine::msgs::String>(kTopic)),
       inbox_changed_(inbox_.slot().changed.connect([this] { collect(); })) {}
 
@@ -103,6 +104,14 @@ Task<std::vector<srf_engine::net::DiscoveredPeer>> AppsModel::discover() {
     }
     return out;
   });
+}
+
+Task<std::vector<ConnectToMe::Target>> AppsModel::find_to_ask() {
+  return bus_.run([asks = connect_to_me_] { return asks.targets(); });
+}
+
+Task<std::string> AppsModel::ask_to_connect(srf_engine::net::PeerServer app) {
+  return bus_.run([asks = connect_to_me_, app = std::move(app)]() mutable { return asks.ask(std::move(app)); });
 }
 
 }  // namespace srf_viz::core

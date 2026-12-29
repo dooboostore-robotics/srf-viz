@@ -112,6 +112,7 @@ add_library(srf_viz_core STATIC
   src/core/models/diagnostics/diagnostics_model.cpp
   src/core/models/apps/app_card.cpp
   src/core/models/apps/app_servers.cpp
+  src/core/models/apps/connect_to_me.cpp
   src/core/models/apps/link_history.cpp
   src/core/models/apps/app_detail.cpp
   src/core/models/apps/apps_format.cpp

@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- "Connect to me" in the three viewers, with security on or off and without `--peer-port`: a server the viewer is attached to, an App found on the network or an address is asked to connect to the viewer (`core::ConnectToMe`, was `core::ask_to_connect`). A viewer started without any server can connect later.
 - Terminal: `LaunchOptions::context` (threads, remappings and packages of the App, from the `main` of a project), `Window::open_tab(id)`, the keys `shift+left` and `shift+right`.
 - Qt: `TipHandle` (`srf_viz/qt/tip_handle.hpp`), the handle at the tip of an arm as in the web. **Breaking**: `SceneView` tells `moveit_target_dragged(transform, turned)` and `moveit_grip_dragged(open)` instead of `moveit_target_dragged(x, y, z)` and `moveit_pitch_dragged(degrees)`.
 - For the panels of libraries: `srf-viz/tip_handle` (`TipHandle`: a handle at the tip of an arm to move and turn it and to open the gripper), `srf-viz/scene3d` (`Scene3d`: a 3D canvas of a tab with its eye and floor) and `srf-viz/pose`.

@@ -4,6 +4,7 @@
 #include <thread>
 
 #include "tui/plugins/apps/apps_plugin.hpp"
+#include "srf_engine/app.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/node.hpp"
@@ -106,6 +107,38 @@ TEST(tui_apps_app_target_from_select) {
   CHECK(app.robots().focus() == "pa23");
   CHECK(wait_shows(drive, "Targets ★ pa23#bbbbbb +1"));
   CHECK(drive.shows("pa23#bbbbbb · just now ◀ target"));
+}
+
+// "나에게 붙여줘": 부탁할 App 고르기 → 그 App 이 이 화면으로 붙어 오고, 붙어 가던 것은 떼어진다. 주소를 적으면 붙지 못한 까닭이 나온다
+TEST(tui_apps_asks_an_app_to_connect_here) {
+  srf_engine::Context::Options door, mine;
+  door.network.name = "pak", door.network.host = "127.0.0.1", door.network.announce = false;
+  srf_engine::App pak(nullptr, door);
+  mine.network.name = "viz", mine.network.announce = false;
+  mine.network.add_server("127.0.0.1", pak.context().peer_network()->port());
+  srf_engine::Context viz(mine);
+  tui::App app(viz, {.title = "t"});
+  app.install(std::make_unique<features::AppsTuiPlugin>());
+  tui::TuiDriver drive(app, 130, 34);
+  drive.open_tab("a");
+  CHECK(wait_shows(drive, "pak#"));
+  drive.press("a");
+  CHECK(wait_shows(drive, "Which App is asked to connect to this viewer?"));
+  CHECK(drive.shows("● 127.0.0.1:") && drive.shows("Type an address…"));
+  drive.press("enter");
+  CHECK(wait_shows(drive, "connected to this viz (127.0.0.1:"));
+  bool came = false;
+  for (int i = 0; i < 300 && !came; ++i, std::this_thread::sleep_for(10ms)) {
+    const auto links = pak.context().peer_network()->peers();
+    came = links.size() == 1 && links[0].endpoint == "127.0.0.1:" + std::to_string(viz.peer_network()->port());
+  }
+  CHECK(came);
+  drive.press("a");
+  CHECK(wait_shows(drive, "Which App is asked to connect to this viewer?"));
+  drive.press("end").press("enter");
+  CHECK(wait_shows(drive, "192.168.0.20:9000"));
+  drive.type("127.0.0.1:1").press("enter");
+  CHECK(wait_shows(drive, "127.0.0.1:1: "));
 }
 
 namespace {

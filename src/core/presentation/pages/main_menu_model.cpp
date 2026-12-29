@@ -41,7 +41,7 @@ Lines MainMenuModel::center_lines(const Lines& summary) const {
   Lines lines = {{tr("srf-viz.main_menu_model.summary"), Tone::Accent, true}};
   lines.insert(lines.end(), summary.begin(), summary.end());
   lines.push_back({""});
-  lines.push_back({tr("srf-viz.main_menu_model.enter_reference_t_targets_letter"), Tone::Dim});
+  lines.push_back({tr("srf-viz.main_menu_model.enter_reference_t_targets_tabs"), Tone::Dim});
   return lines;
 }
 

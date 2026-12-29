@@ -2,8 +2,10 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QDialog>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -26,12 +28,14 @@
 #include <thread>
 #include <tuple>
 
+#include "srf_engine/app.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/net/net_peer.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_engine/util/i18n/language.hpp"
 #include "srf_viz/qt/background.hpp"
+#include "srf_viz/qt/plugins/registry.hpp"
 #include "srf_viz/qt/point_cloud_view.hpp"
 #include "srf_viz/qt/robot_model.hpp"
 #include "srf_viz/qt/topic_dialog.hpp"
@@ -659,6 +663,63 @@ TEST(left_table_lists_the_topics_of_the_chosen_apps_and_folds) {
   CHECK(has("only_pak"));
   emit const_cast<QTableWidget*>(table)->cellClicked(0, 0);  // 첫 머리 줄 (이름순: pa23)
   CHECK(has("▸ pa23") && !has("only_pa23") && has("only_pak"));
+}
+
+// "나에게 붙여줘": 단추 → 부탁할 App 고르기 → 그 App 이 이 화면으로 붙어 온다. 주소를 적으면 붙지 못한 까닭이 나온다
+TEST(apps_tab_asks_an_app_to_connect_here) {
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  srf_engine::Context::Options door, mine;
+  door.network.name = "pak", door.network.host = "127.0.0.1", door.network.announce = false;
+  srf_engine::App pak(nullptr, door);
+  mine.network.name = "viz", mine.network.announce = false;
+  mine.network.add_server("127.0.0.1", pak.context().peer_network()->port());
+  srf_engine::Context viz(mine);
+  srf_viz::qt::VizWindow window(viz);
+  srf_viz::qt::VizPluginRegistry registry;
+  srf_viz::qt::register_qt_plugins(registry, {"apps"});
+  window.load_plugins(registry, {"apps"});
+  const auto wait = [](auto pred) {
+    for (int i = 0; i < 800 && !pred(); ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      QCoreApplication::processEvents();
+    }
+    return pred();
+  };
+  const auto says = [&](const char* text) {
+    for (const auto* label : window.findChildren<QLabel*>()) if (label->text().contains(text)) return true;
+    return false;
+  };
+  QPushButton* ask = nullptr;
+  for (auto* button : window.findChildren<QPushButton*>()) if (button->text() == "Ask another App to connect to me") ask = button;
+  CHECK(ask != nullptr);
+  const auto menu = [&] { return qobject_cast<QMenu*>(QApplication::activePopupWidget()); };
+  CHECK(wait([&] { return viz.peer_network()->peers().size() == 1; }));
+  ask->click();
+  CHECK(wait([&] { return menu() != nullptr; }));
+  QAction* first = nullptr;
+  for (auto* action : menu()->actions()) if (action->text().startsWith("● 127.0.0.1:")) first = action;
+  CHECK(first != nullptr);
+  first->trigger();
+  menu()->close();
+  CHECK(wait([&] { return says("connected to this viz (127.0.0.1:"); }));
+  CHECK(wait([&] {
+    const auto links = pak.context().peer_network()->peers();
+    return links.size() == 1 && links[0].endpoint == "127.0.0.1:" + std::to_string(viz.peer_network()->port());
+  }));
+  ask->click();
+  CHECK(wait([&] { return menu() != nullptr; }));
+  menu()->actions().last()->trigger();  // 창이 열리면 메뉴는 스스로 닫힌다
+  if (menu() != nullptr) menu()->close();
+  auto* dialog = ask->findChild<QDialog*>();
+  CHECK(dialog != nullptr && dialog->findChildren<QLineEdit*>().size() == 1);  // 보안을 껐다: 공개키는 묻지 않는다
+  dialog->findChild<QLineEdit*>()->setText("127.0.0.1:1");
+  for (auto* button : dialog->findChildren<QPushButton*>()) if (button->text() == "Connect to me") { button->click(); break; }
+  CHECK(wait([&] { return says("127.0.0.1:1: "); }));
 }
 
 TEST(topic_picker_lists_remembers_and_says_what_is_missing) {

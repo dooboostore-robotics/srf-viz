@@ -13,6 +13,7 @@
 #include "srf_engine/net/keys.hpp"
 #include "srf_engine/net/net_peer.hpp"
 #include "srf_viz/core/models/apps/app_servers.hpp"
+#include "srf_viz/core/models/apps/connect_to_me.hpp"
 #include "srf_viz/core/models/topics/stats_text.hpp"
 #include "srf_viz/core/models/topics/topic_detail.hpp"
 
@@ -71,6 +72,15 @@ std::string qos_name(const srf_engine::QoS& qos) {
   return "default";
 }
 
+// 화면이 준 서버: address (포트가 없으면 9000) · name · public_key
+srf_engine::net::PeerServer server_in(const srf_engine::Json& params) {
+  std::string address = params["address"].as_string();
+  if (!address.empty() && address.find(':') == std::string::npos) address += ":9000";
+  srf_engine::net::PeerServer out(address, params["public_key"].as_string());
+  out.name = params["name"].as_string();
+  if (out.name.size() > 255 || address.size() > 262) throw i18n::Error("srf-viz.viz_web.too_long");
+  return out;
+}
 }  // namespace
 
 VizWeb::VizWeb(VizWebOptions options, VizWebPluginRegistry registry, srf_engine::Context& context)
@@ -285,14 +295,8 @@ void VizWeb::register_topic_rpc() {
     }
     return out;
   });
-  const auto public_key = [this] {
-    srf_engine::net::PeerNetworkOptions mine;
-    mine.secret_key = options_.secret_key;
-    if (!options_.config.empty()) srf_engine::AppConfig::load(options_.config).add_tool_network(mine, options_.peer_port != 0, options_.security);
-    return srf_engine::net::public_key_of(mine.secret_key);
-  };
   // 이 viz 자신의 App (이름 · id): 브라우저가 viz 가 낸 것 (출처 없는 메시지) 을 이 App 의 것으로 보고, App 목록 · 패널 대상에 넣는다
-  rpc_->add("viz/self", [this, public_key](const srf_engine::Json&, const WebRpc::Notify&) {
+  rpc_->add("viz/self", [this](const srf_engine::Json&, const WebRpc::Notify&) {
     srf_engine::Json out = srf_engine::Json::object();
     char id[17];
     std::snprintf(id, sizeof(id), "%016llx", static_cast<unsigned long long>(context_->id()));
@@ -301,12 +305,7 @@ void VizWeb::register_topic_rpc() {
     // App 더하기 창: 열쇠를 물을지, 상대에게 줄 이 viz 의 공개키, 남길 설정 파일의 이름 (폴더는 말하지 않는다)
     const auto* network = context_->peer_network();
     out["security"] = network != nullptr && network->security();
-    if (out["security"].as_bool()) {
-      try {
-        out["public_key"] = public_key();
-      } catch (const std::exception&) {  // 켠 뒤에 파일이 달라졌다: 공개키를 보이지 않을 뿐이다
-      }
-    }
+    if (network != nullptr) out["public_key"] = network->public_key();
     out["port"] = static_cast<int>(network != nullptr ? network->port() : 0);  // 다른 App 이 이 viz 로 붙어 오는 자리 (0 = 열지 않았다)
     out["config"] = std::filesystem::path(options_.config).filename().string();
     return out;
@@ -326,12 +325,8 @@ void VizWeb::register_topic_rpc() {
     }
   };
   rpc_->add("app/add_server", [this, network, in_file](const srf_engine::Json& params, const WebRpc::Notify&) {
-    std::string address = params["address"].as_string();
-    if (!address.empty() && address.find(':') == std::string::npos) address += ":9000";
-    srf_engine::net::PeerServer server(address, params["public_key"].as_string());
-    server.name = params["name"].as_string();
+    auto server = server_in(params);
     server.connect = params["connect"].as_bool(true);
-    if (server.name.size() > 255 || address.size() > 262) throw i18n::Error("srf-viz.viz_web.too_long");
     network().add_server(server);
     srf_engine::Json out = srf_engine::Json::object();
     if (params["keep"].as_bool()) in_file(out, [&] { core::keep_server(options_.config, server); });
@@ -353,11 +348,10 @@ void VizWeb::register_topic_rpc() {
     return srf_engine::Json::object();
   }, true);
 
-  // "나에게 붙어 줘": params.app = 꼬리표 "이름#id"
-  rpc_->add("app/ask_to_connect", [this, public_key](const srf_engine::Json& params, const WebRpc::Notify&) {
-    const auto* own = context_->peer_network();
+  // "나에게 붙여줘": params.name · address (아는 서버면 하나만) · public_key (보안을 켰고 아직 모르는 App)
+  rpc_->add("app/ask_to_connect", [asks = std::make_shared<core::ConnectToMe>(*context_)](const srf_engine::Json& params, const WebRpc::Notify&) {
     srf_engine::Json out = srf_engine::Json::object();
-    out["address"] = core::ask_to_connect(*context_, params["app"].as_string(), own != nullptr && own->security() ? public_key() : std::string());
+    out["address"] = asks->ask(server_in(params));
     return out;
   }, true);
 

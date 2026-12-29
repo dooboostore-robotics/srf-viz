@@ -32,6 +32,9 @@ class AppsPage final : public tui::Menu {
  private:
   void rebuild();
   void find();
+  void ask();                                                  // "나에게 붙여줘": 부탁할 App 고르기
+  void ask_typed(const std::string& name, const std::string& address);  // 주소 (와 공개키) 적기
+  void ask(srf_engine::net::PeerServer app);
   [[nodiscard]] std::string focused_id();
 
   core::AppsModel& model_;
@@ -45,6 +48,7 @@ class AppsPage final : public tui::Menu {
   core::Connection changed_;
   core::Connection apps_changed_;  // 대상 표시
   bool finding_ = false;
+  bool asking_ = false;
   std::vector<std::string> found_;  // 로봇 찾기: 찾았는데 안 들리는 App 줄
   core::Lifetime lifetime_;
 };

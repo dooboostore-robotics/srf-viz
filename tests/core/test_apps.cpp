@@ -19,6 +19,7 @@
 #include "srf_viz/core/models/apps/app_servers.hpp"
 #include "srf_viz/core/models/apps/apps_format.hpp"
 #include "srf_viz/core/models/apps/apps_model.hpp"
+#include "srf_viz/core/models/apps/connect_to_me.hpp"
 #include "srf_viz/core/models/apps/link_history.hpp"
 #include "srf_viz/core/queue_dispatcher.hpp"
 #include "srf_viz/core/robots.hpp"
@@ -108,36 +109,94 @@ TEST(apps_servers_are_kept_in_the_config_file) {
   std::filesystem::remove(path);
 }
 
-// "나에게 붙어 줘": viz 가 붙어 간 App 이 거꾸로 viz 로 붙어 오고, viz 가 붙어 가던 것은 떼어진다
+// "나에게 붙여줘": 부탁받은 App 이 거꾸로 viz 로 붙어 오고, viz 가 붙어 가던 것은 떼어진다. 보안을 켠 것과 끈 것
+namespace {
+struct Asked {  // pak (부탁받는 App) 과 viz (문을 열지 않았다)
+  srf_engine::App pak, viz;
+  ConnectToMe asks{viz.context()};
+  Asked(srf_engine::net::PeerNetworkOptions pak_options, srf_engine::net::PeerNetworkOptions viz_options) : pak(nullptr, std::move(pak_options)), viz(nullptr, std::move(viz_options)) {}
+  srf_engine::net::PeerNetwork& network() { return *viz.context().peer_network(); }
+  std::string address() { return "127.0.0.1:" + std::to_string(pak.context().peer_network()->port()); }
+  std::string why(srf_engine::net::PeerServer app) {
+    try { return "came to " + asks.ask(std::move(app)); } catch (const std::exception& error) { return error.what(); }
+  }
+  bool alone() {
+    for (int i = 0; i < 400 && !network().peers().empty(); ++i) std::this_thread::sleep_for(20ms);
+    return network().peers().empty();
+  }
+  bool came() {  // pak 하나가 붙어 왔고, 내가 붙어 간 것은 없다
+    for (int i = 0; i < 400; ++i, std::this_thread::sleep_for(20ms))
+      if (const auto peers = network().peers(); peers.size() == 1 && peers[0].name == "pak" && peers[0].endpoint != address()) return true;
+    return false;
+  }
+};
+srf_engine::net::PeerNetworkOptions named(const char* name) {
+  srf_engine::net::PeerNetworkOptions out;
+  out.name = name, out.announce = false, out.standby = true, out.trust_known_apps = true;
+  if (std::string(name) == "pak") out.host = "127.0.0.1";
+  return out;
+}
+}  // namespace
+
 TEST(apps_are_asked_to_connect_to_the_viz) {
+  Asked open(named("pak"), named("viz"));
+  CHECK(open.asks.targets(0).empty() && !open.asks.needs_key() && open.network().port() == 0);
+  CHECK(open.why({"127.0.0.1:1"}) != "" && open.network().peers().empty() && open.network().port() == 0);  // 못 붙었다: 문도 열지 않는다
+  // 아직 이어지지 않은 App: 잠깐 붙어서 부탁하고 뗀다
+  const std::string came = open.why({open.address()});
+  CHECK(came == "came to 127.0.0.1:" + std::to_string(open.network().port()));
+  CHECK(open.came() && open.asks.targets(0).empty());
+  CHECK(open.why({open.address()}).find("came to") != 0);  // 이미 붙어 있다
+  CHECK(open.came());                                       // 부탁하려고 붙었던 것은 뗐다
+  {  // 이름이 같은 다른 viz (다시 켠 것도 이렇다) 도 부탁할 수 있다
+    srf_engine::App again(nullptr, named("viz"));
+    ConnectToMe asks(again.context());
+    std::string to;
+    try { to = asks.ask({open.address()}); } catch (const std::exception& error) { to = error.what(); }
+    CHECK(to == "127.0.0.1:" + std::to_string(again.context().peer_network()->port()));
+  }
+
+  // 붙어 있는 서버: 이름으로
+  auto mine = named("viz");
+  Asked known(named("pak"), mine);
+  srf_engine::net::PeerServer server(known.address());
+  server.name = "arm";
+  known.network().add_server(server);
+  CHECK(known.asks.targets(0).size() == 1 && known.asks.targets(0)[0].name == "arm" && known.asks.targets(0)[0].attached);
+  {  // 이름은 같고 주소가 다른 App: 그 App 에게 부탁하고, 붙어 있던 arm 은 그대로다
+    srf_engine::App other(nullptr, named("pak"));
+    srf_engine::net::PeerServer twin("127.0.0.1:" + std::to_string(other.context().peer_network()->port()));
+    twin.name = "arm";
+    CHECK(known.why(twin).find("came to") == 0);
+    for (int i = 0; i < 400 && other.context().peer_network()->peers().size() != 1; ++i) std::this_thread::sleep_for(20ms);  // 부탁하려고 붙은 것이 떨어진다
+    CHECK(other.context().peer_network()->peers().size() == 1 && known.asks.targets(0).size() == 1 && known.asks.targets(0)[0].address == known.address());
+  }
+  for (int i = 0; i < 400 && known.network().peers().size() != 1; ++i) std::this_thread::sleep_for(20ms);
+  srf_engine::net::PeerServer by_name(known.address());
+  by_name.name = "arm";
+  CHECK(known.why(by_name).find("came to") == 0 && known.came() && known.asks.targets(0).empty());
+}
+
+TEST(apps_are_asked_to_connect_with_keys) {
   using namespace srf_engine::net;
-  const std::string viz_key = new_secret_key(), app_key = new_secret_key();
-  const auto options = [](const char* name, const std::string& key, const char* lets, const std::string& let_key) {
-    PeerNetworkOptions out;
-    out.name = name, out.host = "127.0.0.1", out.announce = false, out.security = true, out.secret_key = key, out.trust_known_apps = true;
-    out.add_client(lets, public_key_of(let_key));
+  const std::string viz_key = new_secret_key(), pak_key = new_secret_key();
+  const auto secure = [](const char* name, const std::string& key) {
+    auto out = named(name);
+    out.security = true, out.secret_key = key;
     return out;
   };
-  srf_engine::App pak(nullptr, options("pak", app_key, "viz", viz_key));
-  auto mine = options("viz", viz_key, "pak", app_key);
-  mine.add_server("127.0.0.1", pak.context().peer_network()->port(), public_key_of(app_key));
-  srf_engine::App viz(nullptr, mine);
-  auto& network = *viz.context().peer_network();
-  const auto soon = [](auto done) {
-    for (int i = 0; i < 400 && !done(); ++i) std::this_thread::sleep_for(20ms);
-    return done();
-  };
-  const std::string tag = app_tag("pak", pak.context().id(), 16);
-  std::string address, why;
-  CHECK(soon([&] {  // 막 붙어 서비스 목록이 아직 안 왔을 수 있다
-    try { address = ask_to_connect(viz.context(), tag, public_key_of(viz_key)); } catch (const std::exception& error) { why = error.what(); }
-    return !address.empty();
-  }));
-  CHECK(address == "127.0.0.1:" + std::to_string(network.port()));
-  CHECK(soon([&] { const auto peers = network.peers(); return peers.size() == 1 && peers[0].name == "pak" && peers[0].endpoint != "127.0.0.1:" + std::to_string(pak.context().peer_network()->port()); }));
-  why.clear();
-  try { (void)ask_to_connect(viz.context(), tag, public_key_of(viz_key)); } catch (const std::exception& error) { why = error.what(); }
-  CHECK(!why.empty());  // 이미 붙어 있다
+  auto pak = secure("pak", pak_key), viz = secure("viz", viz_key);
+  pak.add_client("viz", public_key_of(viz_key));
+  {
+    Asked one_sided(pak, viz);  // viz 의 clients 에 pak 이 없다: 붙어 오지 못한다
+    CHECK(one_sided.asks.needs_key());
+    CHECK(one_sided.why({one_sided.address(), public_key_of(pak_key)}).find("came to") != 0);
+    CHECK(one_sided.alone());  // 부탁하려고 붙은 것도 뗐다
+    CHECK(one_sided.why({one_sided.address()}).find("came to") != 0);  // 열쇠를 안 적었다
+  }
+  viz.add_client("pak", public_key_of(pak_key));
+  Asked both(pak, viz);
+  CHECK(both.why({both.address(), public_key_of(pak_key)}).find("came to") == 0 && both.came());
 }
 
 TEST(apps_format_text) {

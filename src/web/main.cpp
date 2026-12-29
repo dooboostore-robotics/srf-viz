@@ -28,6 +28,7 @@ int main(int argc, char** argv) {
 
   srf_engine::net::PeerNetworkOptions network;
   network.trust_known_apps = true;  // 보기만 하는 App: 이 viz 에 목록 (clients) 이 있어도, 공개키를 아는 로봇의 지도 · 스캔을 받는다
+  network.standby = true;  // 붙을 서버 없이 켜도 화면에서 붙고, 다른 App 이 붙어 오게 한다
   network.name = "srf_viz_web";
   if (!options.robot_host.empty()) {
     network.add_server(options.robot_host, options.robot_port, options.server_public_key);

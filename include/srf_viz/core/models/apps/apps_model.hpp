@@ -11,6 +11,7 @@
 #include "srf_engine/net/net_peer.hpp"
 #include "srf_viz/core/models/apps/app_card.hpp"
 #include "srf_viz/core/models/apps/app_detail.hpp"
+#include "srf_viz/core/models/apps/connect_to_me.hpp"
 #include "srf_viz/core/models/apps/link_history.hpp"
 #include "srf_viz/core/signal.hpp"
 #include "srf_viz/core/task.hpp"
@@ -45,6 +46,10 @@ class AppsModel {
   [[nodiscard]] Task<AppDetail> detail(const std::string& id);
   // 로봇 찾기: 같은 네트워크의 비콘 (작업 스레드에서 1.5 초) 중 지금 안 들리는 App 들 (이 App 자신은 뺀다) — 화면 스레드에서 cards() 와 맞춰 본다
   [[nodiscard]] Task<std::vector<srf_engine::net::DiscoveredPeer>> discover();
+  // "나에게 붙여줘" (ConnectToMe) 를 작업 스레드에서: 부탁할 수 있는 App (1.5 초) · 부탁하고 알려 준 주소
+  [[nodiscard]] const ConnectToMe& connect_to_me() const { return connect_to_me_; }
+  [[nodiscard]] Task<std::vector<ConnectToMe::Target>> find_to_ask();
+  [[nodiscard]] Task<std::string> ask_to_connect(srf_engine::net::PeerServer app);
 
   // 새 보고가 왔다 (화면 스레드)
   Signal<> changed;
@@ -59,6 +64,7 @@ class AppsModel {
   srf_engine::Context& context_;
   Robots& attached_;
   Bus& bus_;
+  ConnectToMe connect_to_me_;
   TopicInbox<srf_engine::msgs::String> inbox_;
   std::map<std::string, Heard> apps_;  // id →
   LinkHistory history_;

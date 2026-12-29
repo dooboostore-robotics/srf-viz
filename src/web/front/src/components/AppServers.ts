@@ -1,5 +1,6 @@
 // <srf-app-servers>: in the target picker, the servers (Apps) this viewer connects to: add one, take it away, connect, disconnect.
-// Below them the Apps that are reached but did not come here themselves: ask them to connect to this viewer (rpc app/ask_to_connect).
+// The other way round, "connect to me" (rpc app/ask_to_connect): a server this viewer is attached to, or an App found or typed in the form, is asked to connect to this viewer.
+// Both are always offered, with security on and off; what does not work says why.
 // It is what PeerNetwork::add_server … do in the gateway (rpc app/add_server …), and with "also next time" also network.servers of the gateway's --config file.
 import { createElement, elementDefine, eventClickDelegateLight, onConnectedAfter, onConnectedBody, query, setInterval } from '@dooboostore/simple-web-component';
 import { rpc, selfOrigin } from '../utils/gateway.ts';
@@ -7,31 +8,28 @@ import { say, t, type Said } from '../utils/i18n.ts';
 
 interface Server { name: string; address: string; connect: boolean; at?: string }
 interface Info { servers?: Server[]; links?: { id: string; endpoint: string; dir: 'in' | 'out'; ready?: boolean }[] }
-interface Self { port?: number; security?: boolean; public_key?: string; config?: string }
+interface Self { security?: boolean; public_key?: string; config?: string }
 interface Found { name: string; host: string; port: number; auth?: boolean; id?: string }
 
 const SURE_MS = 3000;
+const ASK_MS = 15000;  // connects, asks, waits until the App came
 
-export interface AppServers extends HTMLElement {
-  /** the Apps of the page: { origin: name#id, name } */
-  apps(): { origin: string; name: string }[];
-}
+export type AppServers = HTMLElement;
 
 export default (w: Window) => {
   const tagName = 'srf-app-servers';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })
-  class AppServersImpl extends w.HTMLElement implements AppServers {
-    apps: AppServers['apps'] = () => [];
+  class AppServersImpl extends w.HTMLElement {
     private self: Self = {};
     private info: Info = {};
     private shown = '';
     private busy = '';  // the server that is being changed
     private sure = '';  // "Remove" was pressed once
     @query('.servers') private rows!: HTMLElement;
-    @query('.asks') private asks!: HTMLElement;
-    @query('.add') private opener!: HTMLElement;
+    private asking = false;  // the form asks the App to connect here, instead of connecting to it
+    @query('.openers') private openers!: HTMLElement;
     @query('form') private form!: HTMLFormElement;
     @query('.found') private found!: HTMLElement;
     @query('.said') private said!: HTMLElement;
@@ -43,7 +41,7 @@ export default (w: Window) => {
       return `
         <div class="title">${t('srf-viz.app_servers.servers_this_viz_connects_to')}</div>
         <div class="servers"></div>
-        <button type="button" class="add">＋ ${t('srf-viz.app_servers.add_an_app')}</button>
+        <div class="openers"><button type="button" class="add">＋ ${t('srf-viz.app_servers.add_an_app')}</button><button type="button" class="ask">＋ ${t('srf-viz.app_servers.ask_an_app_to_connect_here')}</button></div>
         <form hidden autocomplete="off">
           <div class="found"></div>
           <label><span>${t('srf-viz.app_servers.address')}</span><input name="address" placeholder="192.168.0.20:9000" maxlength="262" required spellcheck="false"></label>
@@ -52,16 +50,14 @@ export default (w: Window) => {
           <label class="keep"><input name="keep" type="checkbox" checked><span class="keep-text"></span></label>
           <div class="secure mine"><span>${t('srf-viz.app_servers.give_it_this_key')}</span><code></code><button type="button" class="copy">${t('srf-viz.app_servers.copy')}</button></div>
           <div class="said" role="status"></div>
-          <div class="buttons"><button type="submit" class="go">${t('srf-viz.app_servers.connect')}</button><button type="button" class="anyway" hidden>${t('srf-viz.app_servers.add_it_anyway')}</button><button type="button" class="cancel">${t('srf-viz.app_servers.cancel')}</button></div>
+          <div class="buttons"><button type="submit" class="go"></button><button type="button" class="anyway" hidden>${t('srf-viz.app_servers.add_it_anyway')}</button><button type="button" class="cancel">${t('srf-viz.app_servers.cancel')}</button></div>
         </form>
-        <div class="title ask-title">${t('srf-viz.app_servers.ask_an_app_to_connect_here')}</div>
-        <div class="asks"></div>
       `;
     }
 
     @onConnectedAfter
     async start() {
-      this.form.addEventListener('submit', (event) => { event.preventDefault(); this.add(true); });
+      this.form.addEventListener('submit', (event) => { event.preventDefault(); if (this.asking) this.askTyped(); else this.add(true); });
       this.refresh();
       this.self = await rpc('viz/self').catch(() => ({}));
       for (const part of this.querySelectorAll<HTMLElement>('.secure')) part.hidden = !this.self.security;
@@ -85,12 +81,6 @@ export default (w: Window) => {
       this.showRows();
     }
 
-    /** why nobody can be asked now, else '' */
-    private closed(): Said {
-      if (!this.self.port) return t('srf-viz.app_servers.this_viz_is_not_open');
-      return this.self.security ? '' : t('srf-viz.app_servers.only_with_security');
-    }
-
     private stateOf(server: Server) {
       if (!server.connect) return 'off';
       return this.info.links?.some((link) => link.dir === 'out' && link.ready && link.endpoint === (server.at || server.address)) ? 'on' : 'trying';
@@ -98,9 +88,7 @@ export default (w: Window) => {
 
     private showRows() {
       const servers = (this.info.servers ?? []).map((server) => ({ ...server, state: this.stateOf(server) }));
-      const came = new Set((this.info.links ?? []).filter((link) => link.dir === 'in').map((link) => link.id));
-      const others = this.apps().filter(({ origin }) => origin !== selfOrigin() && !came.has(origin.slice(origin.lastIndexOf('#') + 1)));
-      const shown = JSON.stringify([others.map(({ origin }) => origin), this.self, servers.map(({ name, address, at, state }) => [name, address, at, state]), this.busy, this.sure]);
+      const shown = JSON.stringify([servers.map(({ name, address, at, state }) => [name, address, at, state]), this.busy, this.sure]);
       if (shown === this.shown) return;  // the buttons stay under the pointer and keep the focus
       this.shown = shown;
       const button = (text: Said, onclick: () => void, disabled: boolean) => say(createElement<HTMLButtonElement>(w, 'button', { attrs: { type: 'button' }, property: { onclick, disabled } }), text);
@@ -111,16 +99,9 @@ export default (w: Window) => {
         const where = createElement<HTMLElement>(w, 'span', { attrs: { class: 'where muted' }, property: { textContent: (name === address ? '' : address) + (at && at !== address ? ` → ${at}` : '') } });
         const text = say(createElement<HTMLElement>(w, 'span', { attrs: { class: 'muted' } }), state === 'on' ? t('srf-viz.app_servers.connected') : state === 'trying' ? t('srf-viz.app_servers.connecting') : t('srf-viz.app_servers.disconnected'));
         row.append(dot, title, where, text,
+          button(t('srf-viz.app_servers.connect_to_me'), () => this.ask({ name, address }), !!this.busy),
           state === 'off' ? button(t('srf-viz.app_servers.connect'), () => this.change('connect', name), !!this.busy) : button(t('srf-viz.app_servers.disconnect'), () => this.change('disconnect', name), !!this.busy),
           button(this.sure === name ? t('srf-viz.app_servers.really_remove') : t('srf-viz.app_servers.remove'), () => this.askRemove(name), !!this.busy));
-        return row;
-      }));
-      const why = this.closed();
-      if (why) say(this.asks, why);
-      else if (!others.length) say(this.asks, t('srf-viz.app_servers.nobody_to_ask'));
-      else this.asks.replaceChildren(...others.map(({ origin, name }) => {
-        const row = createElement<HTMLElement>(w, 'div', { attrs: { class: 'server ask' } });
-        row.append(createElement<HTMLElement>(w, 'span', { attrs: { class: 'target-name' }, property: { textContent: origin.slice(0, -10), title: origin } }), button(t('srf-viz.app_servers.connect_to_me'), () => this.ask(origin, name), !!this.busy));
         return row;
       }));
     }
@@ -147,12 +128,17 @@ export default (w: Window) => {
       this.refresh();
     }
 
-    private async ask(app: string, name: string) {
-      this.busy = app;
+    /** asks the App to connect to this viewer; true when it came */
+    private async ask(app: { name: string; address: string; public_key?: string }) {
+      const name = app.name || app.address;
+      this.busy = name;
       this.showRows();
       this.say(t('srf-viz.app_servers.asking', name));
+      let came = false;
       try {
-        const { address } = await rpc('app/ask_to_connect', { app });
+        const { address } = await rpc('app/ask_to_connect', app, ASK_MS);
+        came = true;
+        if (!this.form.hidden) this.open(false);
         this.say(t('srf-viz.app_servers.it_came', name, address));
       } catch (error) {
         this.say(t('srf-viz.app_servers.failed', name, (error as Error).message), true);
@@ -160,6 +146,13 @@ export default (w: Window) => {
       this.busy = '';
       this.shown = '';
       this.refresh();
+      return came;
+    }
+    private async askTyped() {
+      if (this.go.disabled) return;
+      this.go.disabled = true;
+      if (await this.ask({ address: this.typed('address'), name: this.typed('name'), public_key: this.typed('public_key') })) this.form.reset();
+      this.go.disabled = false;
     }
 
     private say(text: Said, bad = false) {
@@ -173,18 +166,26 @@ export default (w: Window) => {
     }
 
     @eventClickDelegateLight('.add')
-    onAdd() {
+    onAdd() { this.show(false); }
+
+    @eventClickDelegateLight('.ask')
+    onAsk() { this.show(true); }
+
+    private show(asking: boolean) {
+      this.asking = asking;
+      say(this.go, asking ? t('srf-viz.app_servers.connect_to_me') : t('srf-viz.app_servers.connect'));
+      this.querySelector<HTMLElement>('.keep')!.hidden = asking;
       this.open(true);
       this.field('address').focus();
       this.look();
     }
 
     @eventClickDelegateLight('.cancel')
-    onCancel() { this.open(false); this.opener.focus(); }
+    onCancel() { this.open(false); this.querySelector<HTMLElement>(this.asking ? '.ask' : '.add')!.focus(); }
 
     private open(on: boolean) {
       this.form.hidden = !on;
-      this.opener.hidden = on;
+      this.openers.hidden = on;
       this.anyway.hidden = true;
       this.say('');
     }
@@ -208,20 +209,21 @@ export default (w: Window) => {
     @eventClickDelegateLight('.anyway')
     onAnyway() { this.add(false); }
 
+    private typed(name: string) { return this.field(name).value.trim(); }
+
     private async add(connect: boolean) {
       if (this.go.disabled) return;
-      const text = (name: string) => this.field(name).value.trim();
       this.go.disabled = true;
       this.anyway.hidden = true;
       this.say(t('srf-viz.app_servers.connecting'));
       try {
-        const answer = await rpc('app/add_server', { address: text('address'), name: text('name'), public_key: text('public_key'), keep: this.field('keep').checked, connect });
+        const answer = await rpc('app/add_server', { address: this.typed('address'), name: this.typed('name'), public_key: this.typed('public_key'), keep: this.field('keep').checked, connect });
         this.form.reset();
         this.field('keep').checked = !!this.self.config;
         this.open(false);
         this.tell(answer);
       } catch (error) {
-        this.say(t('srf-viz.app_servers.failed', text('name') || text('address'), (error as Error).message), true);
+        this.say(t('srf-viz.app_servers.failed', this.typed('name') || this.typed('address'), (error as Error).message), true);
         this.anyway.hidden = !connect;  // the App may be switched off now
       }
       this.go.disabled = false;
