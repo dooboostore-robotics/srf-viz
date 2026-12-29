@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Qt: the tab of a panel can have a shorter name than its title (`dock->setProperty("srfTab", key)`), as the name of a plugin in the web.
 - Web: a panel can import what a library named `…-srf` exports (`from 'openarm-srf'`), as from `srf-…`.
 - Qt: `picture_of(image)` (`qt/picture.hpp`): the picture in an image message, depth in the colours of the web's `drawDepth`.
 - Qt: `VizOptions::builtin_views`, as in the web: a viewer of several Apps has its tabs in the order Apps, 2D map, 3D map. The sides start with the widths of the web, the window can be narrower than its widest tab, and the line above the views scrolls sideways then. The table of Apps has no dot any more, like that of the web.

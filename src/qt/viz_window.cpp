@@ -421,7 +421,7 @@ void VizWindow::add_dock(QDockWidget* dock, Qt::DockWidgetArea area) {
     right_panel_->setMinimumWidth(std::max(right_panel_->minimumWidth(), need));
     auto* button = new QToolButton(tab_buttons_);
     button->setObjectName("panelTab");
-    say(button, dock->windowTitle());
+    say(button, dock->property("srfTab").isValid() ? dock->property("srfTab").toString() : dock->windowTitle());  // srfTab: 탭의 짧은 이름 (웹에서는 플러그인의 이름)
     button->setCheckable(true);
     button->setFocusPolicy(Qt::NoFocus);
     tab_buttons_->layout()->addWidget(button);
