@@ -69,7 +69,7 @@ bool Viz::initialize(std::string& error) {
   if (initialized_) {
     return true;
   }
-  window_ = std::make_unique<VizWindow>(*context_);
+  window_ = std::make_unique<VizWindow>(*context_, nullptr, options_.config);
   window_->set_fixed_frame(options_.fixed_frame);
   window_->load_plugins(registry_, options_.plugins);
   window_->set_tab(options_.tab);

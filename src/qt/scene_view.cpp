@@ -1400,9 +1400,7 @@ void SceneView::mouseMoveEvent(QMouseEvent* event) {
     // 좌우는 그대로, 위아래는 반대로: 마우스를 아래로 끌면 화면도 아래로 (RViz pan과 같은 방향)
     camera_.target -= right * static_cast<float>(delta.x() * scale);
     camera_.target += forward * static_cast<float>(delta.y() * scale);
-    if (follow_) {
-      follow_target_ = camera_.target;
-    }
+    if (follow_) set_follow(false);  // as in the web
     update();
   }
 }

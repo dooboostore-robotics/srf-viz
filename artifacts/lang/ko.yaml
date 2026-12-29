@@ -523,7 +523,6 @@ translation:
   "srf-viz.viz_window.open_a_closed_view_ctrl": "닫은 보기 열기 (Ctrl+T)"
   "srf-viz.viz_window.reference_only_one_it_also": "★ 기준: 하나만 (대상에도 들어간다)"
   "srf-viz.viz_window.target_receives_teleop_stop_cancel": "대상: 텔레옵 · 정지 · 취소 · SLAM · 지도 불러오기를 같이 받는다"
-  "srf-viz.viz_window.targets_receive_the_commands_reference": "대상: 명령을 같이 받는다 · ★ 기준: initialpose · 목표 · 저장 · 장치 패널 · 따라가기"
   "srf-viz.viz_window.viz_no_such_plugin": "[viz] 없는 플러그인: %s\n"
   "srf-viz.waypoint_tool.a_snap_to_the_middle": "a 가운데로 옮기기: 켜짐 · "
   "srf-viz.waypoint_tool.a_snap_to_the_middle_2": "a 가운데로 옮기기: 꺼짐 · "

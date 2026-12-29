@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "apps_view.hpp"
-#include "srf_viz/core/models/apps/connect_to_me.hpp"
 #include "srf_viz/qt/viz_plugin.hpp"
 
 class QLabel;
@@ -39,18 +38,11 @@ class AppsPlugin final : public QObject, public VizPlugin {
   void fetch_detail();
   void show_detail(const AppDetail& detail);
   void show_found(const std::vector<srf_engine::net::DiscoveredPeer>& peers);  // 로봇 찾기 (비콘 1.5 초) 의 답
-  // "나에게 붙여줘": 부탁할 App 고르기 → (주소 · 공개키 적기) → 부탁
-  void find_to_ask();
-  void pick_to_ask(const std::vector<core::ConnectToMe::Target>& apps);
-  void ask_typed(const std::string& name, const std::string& address);
-  void ask(srf_engine::net::PeerServer app);
   void say_found(const QString& text);
 
   VizHost* host_ = nullptr;
   std::shared_ptr<AppsView> view_;  // 묻는 스레드도 쥔다
-  std::shared_ptr<core::ConnectToMe> connect_to_me_;  // 묻는 스레드도 쥔다
   QPushButton* find_ = nullptr;
-  QPushButton* ask_ = nullptr;
   QLabel* found_ = nullptr;
   QLabel* summary_ = nullptr;
   QTreeWidget* tree_ = nullptr;

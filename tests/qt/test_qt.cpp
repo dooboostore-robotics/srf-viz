@@ -3,7 +3,6 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
-#include <QDialog>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -310,7 +309,7 @@ TEST(window_of_the_targets_stops_a_robot_and_resets_it) {
   };
   auto* open = window.findChild<QToolButton*>("targetButton");
   CHECK(open != nullptr);
-  CHECK(until([&] { return open->isVisible(); }) && open->toolTip().contains("E-STOP"));
+  CHECK(until([&] { return !window.model().robot_rows().empty(); }) && open->isVisible() && open->toolTip().contains("E-STOP"));
   open->click();
   auto* menu = window.findChild<QWidget*>("targetMenu");
   CHECK(menu != nullptr);
@@ -387,6 +386,114 @@ TEST(window_of_the_targets_stops_a_robot_and_resets_it) {
     const auto states = menu->findChildren<QLabel*>("eStopState");
     return states.size() == 2 && states[1]->text() == "unknown: this viewer is not connected to it" && !menu->findChildren<QPushButton*>("eStopRow")[1]->isEnabled();
   }));
+
+  // the body of a row chooses that robot alone. Not the reset of its E-STOP, nor a press that slid off a button, nor the end of the row
+  auto& model = window.model();
+  model.set_targeted("pak", true), model.set_targeted("pa23", true), model.set_focus_robot("pa23");
+  const auto both = [&] { return model.targets().size() == 2 && model.focus_robot() == "pa23"; };
+  CHECK(both());
+  const auto shows_pak = [&](int index) {
+    const auto* label = menu->findChildren<QPushButton*>("eStopRow")[index]->parentWidget()->findChildren<QLabel*>()[1];
+    return label->text().startsWith("pak#");
+  };
+  CHECK(shows_pak(0));
+  one->setDown(true);  // a finger is on the stop of pak: its row stays, though pa23 comes before it now
+  after(1200);
+  CHECK(shows_pak(0));
+  one->setDown(false);
+  CHECK(until([&] { return shows_pak(1); }));
+  one = menu->findChildren<QPushButton*>("eStopRow")[1];
+  CHECK(one->parentWidget()->property("cur").toBool());  // the keys moved with it
+  pause = one->parentWidget()->findChild<QPushButton*>("ePauseRow"), state = one->parentWidget()->findChild<QLabel*>("eStopState");
+  one->click();
+  CHECK(until([&] { return on.load() && lit(); }));
+  hold(1300);
+  CHECK(until([&] { return !on.load() && !lit(); }) && both());
+  QWidget* row = one->parentWidget();
+  const auto drag = [&](QWidget* from, QPoint a, QPoint b) {  // both in the row
+    for (const bool down : {true, false}) {
+      const QPoint at = from->mapFrom(row, down ? a : b);
+      QMouseEvent event(down ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease, at, from->mapToGlobal(at), Qt::LeftButton, down ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+      QApplication::sendEvent(from, &event);
+    }
+  };
+  const QPoint label = row->findChildren<QLabel*>()[1]->geometry().center();
+  drag(pause, pause->geometry().center(), label);
+  CHECK(both() && !paused);
+  drag(row, state->geometry().center(), state->geometry().center());
+  drag(row, {(pause->geometry().right() + one->geometry().left()) / 2, label.y()}, {(pause->geometry().right() + one->geometry().left()) / 2, label.y()});
+  CHECK(both());
+  drag(row, label, label);
+  CHECK(model.targets() == std::vector<std::string>({"pak"}) && model.focus_robot() == "pak");
+}
+
+// A viewer without a network: the picker opens, without the servers
+TEST(target_picker_opens_without_a_network) {
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  srf_engine::Context context;
+  srf_viz::qt::VizWindow window(context);
+  window.show();
+  CHECK(context.peer_network() == nullptr);
+  window.findChild<QToolButton*>("targetButton")->click();
+  auto* menu = window.findChild<QWidget*>("targetMenu");
+  CHECK(menu != nullptr && menu->isVisible() && menu->findChild<QWidget*>("appServers") == nullptr);
+}
+
+TEST(target_picker_adds_disconnects_and_removes_a_server) {
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  int argc = 1;
+  char name[] = "test";
+  char* argv[] = {name, nullptr};
+  QApplication app(argc, argv);
+  srf_viz::i18n::set_language("en");
+  srf_engine::Context::Options pak;
+  pak.name = pak.network.name = "pak";
+  pak.network.announce = false, pak.network.security = false;
+  pak.network.host = "127.0.0.1", pak.network.port = 9643;
+  srf_engine::Context robot(pak);
+  srf_engine::Context::Options viewer;
+  viewer.name = viewer.network.name = "viz";
+  viewer.network.announce = false, viewer.network.security = false, viewer.network.standby = true;
+  srf_engine::Context context(viewer);
+  srf_viz::qt::VizWindow window(context);
+  window.show();
+  const auto until = [&](auto done) {
+    for (int i = 0; i < 5 && !wait_for([&] { app.processEvents(); return done(); }); ++i) {}
+    return done();
+  };
+  window.findChild<QToolButton*>("targetButton")->click();  // there without any App too: this is where one is added
+  auto* menu = window.findChild<QWidget*>("targetMenu");
+  CHECK(menu != nullptr && menu->findChild<QPushButton*>("serverToggle") == nullptr);
+  auto* form = menu->findChild<QWidget*>("serverForm");
+  CHECK(form != nullptr && form->isHidden());
+  const auto connected = [&] { return context.peer_network()->peers().size() == 1; };
+  const auto type = [&](const char* address) {
+    menu->findChild<QPushButton*>("serverAdd")->click();
+    form->findChild<QLineEdit*>("serverAddress")->setText(address);
+    QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+    QApplication::sendEvent(form->findChild<QLineEdit*>("serverAddress"), &enter);
+  };
+  type("127.0.0.1:1");  // nobody there: says so, and the form stays
+  auto* said = form->findChild<QLabel*>("serverFormSaid");
+  CHECK(until([&] { return said->text().startsWith("127.0.0.1:1: "); }) && !form->isHidden() && context.peer_network()->peers().empty());
+  form->findChild<QLineEdit*>("serverName")->setText("arm");
+  form->findChild<QLineEdit*>("serverAddress")->setText(" 127.0.0.1:9643 ");
+  form->findChild<QPushButton*>("serverGo")->click();
+  CHECK(until([&] { return form->isHidden() && connected(); }));
+  CHECK(QApplication::focusWidget() == menu);  // not the next button
+  const auto button = [&](const char* which) { return menu->findChild<QPushButton*>(which); };
+  CHECK(until([&] { return button("serverToggle") != nullptr && button("serverToggle")->text() == QObject::tr("srf-viz.app_servers.disconnect") && button("serverToggle")->isEnabled(); }));
+  if (const char* path = std::getenv("SRF_SERVERS_SHOT")) menu->grab().save(path);
+  button("serverToggle")->click();
+  CHECK(until([&] { return !connected() && button("serverToggle")->isEnabled() && button("serverToggle")->text() == QObject::tr("srf-viz.app_servers.connect"); }));
+  button("serverRemove")->click();
+  CHECK(button("serverRemove")->text() == QObject::tr("srf-viz.app_servers.really_remove") && button("serverRemove")->isVisible());  // asks once
+  button("serverRemove")->click();
+  CHECK(until([&] { return !button("serverRemove")->isVisible(); }));
 }
 
 TEST(point_cloud_view_remembers_style_and_draws_boxes) {
@@ -738,8 +845,8 @@ TEST(left_side_lists_the_topics_of_the_chosen_apps_and_folds) {
   }));
 }
 
-// "나에게 붙여줘": 단추 → 부탁할 App 고르기 → 그 App 이 이 화면으로 붙어 온다. 주소를 적으면 붙지 못한 까닭이 나온다
-TEST(apps_tab_asks_an_app_to_connect_here) {
+// "나에게 붙여줘": 대상 고르기의 서버 줄 → 그 App 이 이 화면으로 붙어 온다. 주소를 적으면 붙지 못한 까닭이 나온다
+TEST(target_picker_asks_an_app_to_connect_here) {
   setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   int argc = 1;
@@ -753,9 +860,6 @@ TEST(apps_tab_asks_an_app_to_connect_here) {
   mine.network.add_server("127.0.0.1", pak.context().peer_network()->port());
   srf_engine::Context viz(mine);
   srf_viz::qt::VizWindow window(viz);
-  srf_viz::qt::VizPluginRegistry registry;
-  srf_viz::qt::register_qt_plugins(registry, {"apps"});
-  window.load_plugins(registry, {"apps"});
   const auto wait = [](auto pred) {
     for (int i = 0; i < 800 && !pred(); ++i) {
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -767,32 +871,71 @@ TEST(apps_tab_asks_an_app_to_connect_here) {
     for (const auto* label : window.findChildren<QLabel*>()) if (label->text().contains(text)) return true;
     return false;
   };
-  QPushButton* ask = nullptr;
-  for (auto* button : window.findChildren<QPushButton*>()) if (button->text() == "Ask another App to connect to me") ask = button;
-  CHECK(ask != nullptr);
-  const auto menu = [&] { return qobject_cast<QMenu*>(QApplication::activePopupWidget()); };
   CHECK(wait([&] { return viz.peer_network()->peers().size() == 1; }));
-  ask->click();
-  CHECK(wait([&] { return menu() != nullptr; }));
-  QAction* first = nullptr;
-  for (auto* action : menu()->actions()) if (action->text().startsWith("● 127.0.0.1:")) first = action;
-  CHECK(first != nullptr);
-  first->trigger();
-  menu()->close();
+  window.show();
+  window.findChild<QToolButton*>("targetButton")->click();
+  auto* menu = window.findChild<QWidget*>("targetMenu");
+  CHECK(menu != nullptr && wait([&] { return menu->findChild<QPushButton*>("serverAsk") != nullptr; }));
+  menu->findChild<QPushButton*>("serverAsk")->click();
   CHECK(wait([&] { return says("connected to this viz (127.0.0.1:"); }));
   CHECK(wait([&] {
     const auto links = pak.context().peer_network()->peers();
     return links.size() == 1 && links[0].endpoint == "127.0.0.1:" + std::to_string(viz.peer_network()->port());
   }));
-  ask->click();
-  CHECK(wait([&] { return menu() != nullptr; }));
-  menu()->actions().last()->trigger();  // 창이 열리면 메뉴는 스스로 닫힌다
-  if (menu() != nullptr) menu()->close();
-  auto* dialog = ask->findChild<QDialog*>();
-  CHECK(dialog != nullptr && dialog->findChildren<QLineEdit*>().size() == 1);  // 보안을 껐다: 공개키는 묻지 않는다
-  dialog->findChild<QLineEdit*>()->setText("127.0.0.1:1");
-  for (auto* button : dialog->findChildren<QPushButton*>()) if (button->text() == "Connect to me") { button->click(); break; }
+  menu->findChild<QPushButton*>("serverAskOther")->click();
+  int fields = 0;
+  for (const auto* field : menu->findChildren<QLineEdit*>()) fields += field->isVisible();
+  CHECK(fields == 2 && !menu->findChild<QCheckBox*>("serverKeep")->isVisible());  // 보안을 껐다: 공개키는 묻지 않는다
+  menu->findChild<QLineEdit*>("serverAddress")->setText("127.0.0.1:1");
+  menu->findChild<QPushButton*>("serverGo")->click();
   CHECK(wait([&] { return says("127.0.0.1:1: "); }));
+}
+
+// Follow (F) is one value for 2D and 3D: ticked in both tool lines. The map keeps the robot in the middle until it is dragged
+TEST(follow_is_shared_by_2d_and_3d_and_ends_with_a_drag) {
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  srf_engine::Context context;
+  srf_viz::qt::VizWindow window(context);
+  window.set_tab("2d");
+  window.show();
+  const auto ticked = [&] {
+    int on = 0;
+    for (const auto* box : window.findChildren<QCheckBox*>("follow")) on += box->isChecked();
+    return on;
+  };
+  auto& map = window.map_view();
+  CHECK(ticked() == 2 && map.follow() && window.scene().follow());
+  const auto mouse = [&](QEvent::Type type, QPointF at, Qt::MouseButtons held) {
+    QMouseEvent event(type, at, map.mapToGlobal(at), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, held, Qt::NoModifier);
+    QApplication::sendEvent(&map, &event);
+  };
+  mouse(QEvent::MouseMove, {100, 100}, Qt::NoButton);
+  mouse(QEvent::MouseButtonPress, {100, 100}, Qt::LeftButton);
+  CHECK(ticked() == 2);  // moving over it and a click change nothing
+  mouse(QEvent::MouseMove, {130, 100}, Qt::LeftButton);
+  mouse(QEvent::MouseButtonRelease, {130, 100}, Qt::NoButton);
+  CHECK(ticked() == 0 && !map.follow() && !window.scene().follow());
+  QKeyEvent f(QEvent::KeyPress, Qt::Key_F, Qt::NoModifier, "f");
+  QApplication::sendEvent(&map, &f);
+  CHECK(ticked() == 2 && window.scene().follow());
+
+  // while a goal is drawn the map stands still, though the robot drives: a tap has no direction
+  srf_engine::msgs::TransformStamped body;
+  body.header.frame_id = "map", body.child_frame_id = "base_link", body.transform.rotation.w = 1.0;
+  body.transform.translation.x = 3.0;
+  window.model().tf_buffer().set_transform(body, true);
+  std::optional<double> yaw;
+  QObject::connect(&map, &srf_viz::qt::MapView2D::tool_pose, [&](double, double, double way) { yaw = way; });
+  map.set_tool("goal");
+  mouse(QEvent::MouseButtonPress, {100, 100}, Qt::LeftButton);
+  for (int i = 0; i < 5; ++i) (void)map.grab();
+  mouse(QEvent::MouseButtonRelease, {100, 100}, Qt::NoButton);
+  CHECK(yaw && *yaw == 0.0);
 }
 
 // The switches above the views: the grid by the viewer, the others by the plugins that ask for them (as in the web). 2D and 3D share them and they are kept

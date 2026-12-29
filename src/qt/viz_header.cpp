@@ -32,7 +32,6 @@ VizHeader::VizHeader(QWidget* parent) : QWidget(parent) {
   status->addWidget(dot_);
   status->addWidget(connection_);
   targets_ = new TargetButton(this);
-  targets_->hide();
   connect(targets_, &QToolButton::clicked, this, &VizHeader::open_targets);
   auto* language = new QComboBox(this);  // kept on this computer, --lang wins
   language->setObjectName("language");

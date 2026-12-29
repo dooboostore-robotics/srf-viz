@@ -189,6 +189,18 @@ if(SRF_BUILD_VIZ)
       src/qt/panel_box.cpp
       src/qt/target_button.cpp
       src/qt/target_button.hpp
+      src/qt/target_menu/target_menu.cpp
+      src/qt/target_menu/target_menu.hpp
+      src/qt/target_menu/stop_button.cpp
+      src/qt/target_menu/stop_button.hpp
+      src/qt/target_menu/app_servers_box.cpp
+      src/qt/target_menu/app_servers_box.hpp
+      src/qt/target_menu/server_line.cpp
+      src/qt/target_menu/server_line.hpp
+      src/qt/target_menu/server_form.cpp
+      src/qt/target_menu/server_form.hpp
+      src/qt/flow_layout.cpp
+      src/qt/flow_layout.hpp
       src/qt/viz_header.cpp
       src/qt/viz_header.hpp
       src/qt/toast.cpp

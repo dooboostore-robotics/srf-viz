@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "srf_engine/context.hpp"
+#include "srf_viz/core/models/apps/app_servers.hpp"
 #include "srf_viz/core/models/e_stop/e_stop_model.hpp"
 #include "srf_viz/qt/app_overlays.hpp"
 #include "srf_viz/qt/scene_view.hpp"
@@ -43,7 +44,7 @@ class VizWindow : public QMainWindow, public VizHost {
   Q_OBJECT
 
  public:
-  explicit VizWindow(srf_engine::Context& context, QWidget* parent = nullptr);
+  explicit VizWindow(srf_engine::Context& context, QWidget* parent = nullptr, const std::string& config = {});  // config: the App config file, for the servers that are added (core::AppServers)
   ~VizWindow() override;
 
   [[nodiscard]] VizModel& model() override { return model_; }
@@ -95,13 +96,15 @@ class VizWindow : public QMainWindow, public VizHost {
   QWidget* tab_buttons_ = nullptr;
   std::vector<QPointer<QLabel>> route_lines_;  // 패널 머리 줄 "→ ★ … +1" (웹 .panel-route)
   VizHeader* header_ = nullptr;
-  QCheckBox* follow_ = nullptr;  // 3D 도구 줄 (F)
+  std::vector<QCheckBox*> follow_;  // 2D · 3D 도구 줄 (F): 하나의 값이다
+  void show_follow(bool follow);
   std::unique_ptr<DisplayTools> display_tools_;
   QLabel* scene_hint_ = nullptr;
   QLabel* map_hint_ = nullptr;
   QStringList hints_;  // 플러그인이 더한 말
   Toast* toast_ = nullptr;
   core::EStopModel e_stop_;                   // 대상 고르기 창의 단추 (웹 srf-e-stop)
+  std::shared_ptr<core::AppServers> servers_;  // the same window: the Apps this viewer connects to. None without a network. The threads that ask hold it too
   void open_targets();
   void refresh_targets();  // 1 초마다 · 고름이 바뀔 때: 버튼 글 · 패널 줄 · QSettings
   std::unique_ptr<AppOverlays> app_overlays_;

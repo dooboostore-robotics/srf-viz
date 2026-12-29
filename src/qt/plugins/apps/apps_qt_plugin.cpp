@@ -2,12 +2,8 @@
 
 #include <QBrush>
 #include <QColor>
-#include <QDialog>
-#include <QDialogButtonBox>
-#include <QFormLayout>
 #include <QHeaderView>
 #include <QLabel>
-#include <QLineEdit>
 #include <QMenu>
 #include <QPushButton>
 #include <QHBoxLayout>
@@ -68,7 +64,6 @@ void AppsPlugin::initialize(VizHost& host) {
   if (active_) return;
   host_ = &host;
   view_ = std::make_shared<AppsView>(host.model().node());
-  connect_to_me_ = std::make_shared<core::ConnectToMe>(host.model().node().context());
 
   auto* page = new QWidget();
   auto* layout = new QVBoxLayout(page);
@@ -86,14 +81,11 @@ void AppsPlugin::initialize(VizHost& host) {
     run_in_background(find_, [view = view_, self = host_->model().node().context().name()] { return view->discover_missing(self); },
                       [this](std::optional<std::vector<srf_engine::net::DiscoveredPeer>> peers, const std::string&) { show_found(peers.value_or(std::vector<srf_engine::net::DiscoveredPeer>{})); });
   });
-  ask_ = say(new QPushButton(page), "srf-viz.app_servers.ask_an_app_to_connect_here");
-  connect(ask_, &QPushButton::clicked, this, &AppsPlugin::find_to_ask);
   found_ = new QLabel(page);
   found_->setStyleSheet("color: #8e9bb0;");
   found_->setWordWrap(true);
   found_->hide();
   bar->addWidget(find_);
-  bar->addWidget(ask_);
   bar->addWidget(summary_, 1);
   auto* splitter = new QSplitter(Qt::Horizontal, page);
   tree_ = new QTreeWidget(splitter);
@@ -286,72 +278,6 @@ void AppsPlugin::show_found(const std::vector<srf_engine::net::DiscoveredPeer>& 
 void AppsPlugin::say_found(const QString& text) {
   found_->setText(text);
   found_->show();
-}
-
-void AppsPlugin::find_to_ask() {
-  ask_->setEnabled(false);
-  say_found(QObject::tr("srf-viz.app_servers.looking"));
-  run_in_background(ask_, [asks = connect_to_me_] { return asks->targets(); }, [this](std::optional<std::vector<core::ConnectToMe::Target>> apps, const std::string& error) {
-    ask_->setEnabled(true);
-    if (!active_) return;
-    if (!apps) return say_found(q(error).toHtmlEscaped());
-    found_->hide();
-    pick_to_ask(*apps);
-  });
-}
-
-void AppsPlugin::pick_to_ask(const std::vector<core::ConnectToMe::Target>& apps) {
-  auto* menu = new QMenu(ask_);
-  menu->setAttribute(Qt::WA_DeleteOnClose);
-  menu->addSection(QObject::tr("srf-viz.app_servers.which_app_is_asked"));
-  for (const auto& app : apps) {
-    connect(menu->addAction(QString(app.attached ? "● %1" : "○ %1").arg(q(app.name == app.address ? app.name : app.name + "  " + app.address))), &QAction::triggered, this, [this, app] {
-      if (!app.attached && connect_to_me_->needs_key()) return ask_typed(app.name, app.address);
-      srf_engine::net::PeerServer server(app.address);
-      server.name = app.name;
-      ask(std::move(server));
-    });
-  }
-  connect(menu->addAction(QObject::tr("srf-viz.app_servers.type_an_address")), &QAction::triggered, this, [this] { ask_typed({}, {}); });
-  menu->popup(ask_->mapToGlobal(QPoint(0, ask_->height())));
-}
-
-void AppsPlugin::ask_typed(const std::string& name, const std::string& address) {
-  auto* dialog = new QDialog(ask_);
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
-  dialog->setWindowTitle(QObject::tr("srf-viz.app_servers.ask_an_app_to_connect_here"));
-  auto* form = new QFormLayout(dialog);
-  auto* where = new QLineEdit(q(address), dialog);
-  where->setPlaceholderText("192.168.0.20:9000");
-  where->setMinimumWidth(320);
-  form->addRow(QObject::tr("srf-viz.app_servers.address"), where);
-  QLineEdit* key = nullptr;
-  if (connect_to_me_->needs_key()) form->addRow(QObject::tr("srf-viz.app_servers.its_public_key"), key = new QLineEdit(dialog));
-  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, dialog);
-  buttons->button(QDialogButtonBox::Cancel)->setText(QObject::tr("srf-viz.app_servers.cancel"));
-  buttons->addButton(QObject::tr("srf-viz.app_servers.connect_to_me"), QDialogButtonBox::AcceptRole);
-  form->addRow(buttons);
-  connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
-  connect(buttons, &QDialogButtonBox::accepted, dialog, [this, dialog, where, key, name] {
-    std::string to = where->text().trimmed().toStdString();
-    if (to.empty()) return where->setFocus();
-    if (to.find(':') == std::string::npos) to += ":9000";
-    srf_engine::net::PeerServer server(to, key == nullptr ? std::string() : key->text().trimmed().toStdString());
-    server.name = name;
-    dialog->accept();
-    ask(std::move(server));
-  });
-  dialog->open();
-}
-
-void AppsPlugin::ask(srf_engine::net::PeerServer app) {
-  const std::string name = app.name.empty() ? app.address : app.name;
-  ask_->setEnabled(false);
-  say_found(q(i18n::text("srf-viz.app_servers.asking", name.c_str())).toHtmlEscaped());
-  run_in_background(ask_, [asks = connect_to_me_, app = std::move(app)] { return asks->ask(app); }, [this, name](std::optional<std::string> address, const std::string& error) {
-    ask_->setEnabled(true);
-    say_found(q(address ? i18n::text("srf-viz.app_servers.it_came", name.c_str(), address->c_str()) : i18n::text("srf-viz.app_servers.failed", name.c_str(), error.c_str())).toHtmlEscaped());
-  });
 }
 
 void AppsPlugin::show_detail(const AppDetail& detail) {

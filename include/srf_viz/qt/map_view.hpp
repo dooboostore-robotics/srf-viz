@@ -30,6 +30,8 @@ class MapView2D final : public QWidget {
   explicit MapView2D(VizModel& model, QWidget* parent = nullptr);
 
   void fit_map();
+  void set_follow(bool follow);  // the reference App stays in the middle (F). Dragging the map ends it
+  [[nodiscard]] bool follow() const { return follow_; }
   void set_tool(const std::string& tool);
   void set_waypoints(const std::vector<std::tuple<double, double, double>>& waypoints);
   void set_goal(std::optional<std::tuple<double, double, double>> goal);  // 보낸 주행 목표 (map 좌표 x · y · yaw): 십자 + 도착 방향 화살표
@@ -48,6 +50,7 @@ class MapView2D final : public QWidget {
   void pick_point(Pick pick);
 
  signals:
+  void follow_changed(bool follow);
   void tool_changed(QString tool);
   void tool_pose(double x, double y, double yaw);
 
@@ -81,6 +84,7 @@ class MapView2D final : public QWidget {
   double zoom_ = 50.0;
   double offset_x_ = 0.0;  // map origin.x가 놓이는 화면 x
   double offset_y_ = 0.0;  // map origin.y가 놓이는 화면 y (아래쪽)
+  bool follow_ = true;
   bool dragging_ = false;
   bool fitted_once_ = false;
   QPoint last_mouse_;

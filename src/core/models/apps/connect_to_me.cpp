@@ -75,16 +75,18 @@ std::vector<ConnectToMe::Place> ConnectToMe::places(const Json& about) {
   return out;
 }
 
+std::vector<ConnectToMe::Place> ConnectToMe::places() const { return places(about_me()); }
+
 std::vector<ConnectToMe::Target> ConnectToMe::targets(double seconds) const {
   std::vector<Target> out;
   const auto about = about_me();
   for (const auto& place : places(about))
-    if (place.app != 0) out.push_back({place.name, place.at, true});
+    if (place.app != 0) out.push_back({place.name, place.at, true, false});
   if (seconds <= 0.0) return out;
   std::set<std::uint64_t> linked{context_.id()};
   for (const auto& link : about["links"].as_array()) linked.insert(id_of(link));
   for (const auto& app : srf_engine::net::discover(seconds))
-    if (linked.insert(app.id).second) out.push_back({app.name, app.host + ":" + std::to_string(app.port), false});
+    if (linked.insert(app.id).second) out.push_back({app.name, app.host + ":" + std::to_string(app.port), false, app.auth});
   return out;
 }
 

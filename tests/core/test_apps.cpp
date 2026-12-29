@@ -109,6 +109,30 @@ TEST(apps_servers_are_kept_in_the_config_file) {
   std::filesystem::remove(path);
 }
 
+// The list in the target picker: added, disconnected, removed, and kept in the file only when asked to
+TEST(apps_servers_are_added_and_removed) {
+  const auto path = (std::filesystem::temp_directory_path() / ("srf_viz_added_" + std::to_string(::getpid()) + ".yaml")).string();
+  std::ofstream(path) << "network:\n  security: false\n";
+  srf_engine::net::PeerNetworkOptions there, here;
+  there.name = "pak", there.host = "127.0.0.1", there.announce = false;
+  here.name = "viz", here.standby = true, here.announce = false;
+  srf_engine::App pak(nullptr, there), viz(nullptr, here);
+  AppServers servers(viz.context(), path);
+  const std::string address = "127.0.0.1:" + std::to_string(pak.context().peer_network()->port());
+  const auto written = [&] { return srf_engine::yaml::load(path)["network"]["servers"].contains("arm"); };
+  CHECK(servers.list().empty() && !servers.security() && path.ends_with(servers.config_name()) && !servers.config_name().empty());
+  const auto arm = AppServers::typed(" " + address + " ", "arm", "");
+  CHECK(arm.address == address && AppServers::typed("10.0.0.1", "", "").address == "10.0.0.1:9000");
+  CHECK(servers.add(arm, false).empty() && !written());
+  CHECK(servers.list() == std::vector<AppServers::Server>({{"arm", address, address, AppServers::State::On}}));
+  servers.disconnect("arm");
+  CHECK(servers.list().size() == 1 && servers.list()[0].state == AppServers::State::Off);
+  CHECK(servers.remove("arm").empty() && servers.list().empty());
+  CHECK(servers.add(arm, true).empty() && written());
+  std::filesystem::remove(path);
+  CHECK(!servers.remove("arm").empty() && servers.list().empty());  // removed, but the file is gone: says why
+}
+
 // "나에게 붙여줘": 부탁받은 App 이 거꾸로 viz 로 붙어 오고, viz 가 붙어 가던 것은 떼어진다. 보안을 켠 것과 끈 것
 namespace {
 struct Asked {  // pak (부탁받는 App) 과 viz (문을 열지 않았다)

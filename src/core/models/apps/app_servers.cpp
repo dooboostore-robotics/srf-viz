@@ -1,8 +1,10 @@
 #include "srf_viz/core/models/apps/app_servers.hpp"
 
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 
+#include "srf_engine/util/strings.hpp"
 #include "srf_engine/util/yaml.hpp"
 #include "srf_viz/core/i18n.hpp"
 
@@ -17,7 +19,49 @@ srf_engine::Json written(const std::string& config) {
   return root.is_object() ? root : srf_engine::Json::object();
 }
 
+template <class Change>
+std::string in_file(const std::string& config, Change change) {
+  if (config.empty()) return {};
+  try {
+    change();
+    return {};
+  } catch (const std::exception& error) {
+    return i18n::local_message(error);
+  }
+}
 }  // namespace
+
+srf_engine::net::PeerServer AppServers::typed(const std::string& address, const std::string& name, const std::string& public_key) {
+  srf_engine::net::PeerServer out(srf_engine::strings::trim(address), srf_engine::strings::trim(public_key));
+  if (!out.address.empty() && out.address.find(':') == std::string::npos) out.address += ":9000";
+  out.name = srf_engine::strings::trim(name);
+  if (out.name.size() > 255 || out.address.size() > 262) throw i18n::Error("srf-viz.viz_web.too_long");
+  return out;
+}
+
+std::vector<AppServers::Server> AppServers::list() const {
+  std::vector<Server> out;
+  for (const auto& place : asks_.places()) out.push_back({place.name, place.address, place.at, place.app != 0 ? State::On : place.connecting ? State::Trying : State::Off});
+  return out;
+}
+
+std::vector<ConnectToMe::Target> AppServers::find(double seconds) const {
+  auto out = asks_.targets(seconds);
+  std::erase_if(out, [](const auto& app) { return app.attached; });
+  return out;
+}
+
+std::string AppServers::add(const srf_engine::net::PeerServer& server, bool keep) {
+  asks_.network().add_server(server);
+  return keep ? in_file(config_, [&] { keep_server(config_, server); }) : std::string();
+}
+
+std::string AppServers::remove(const std::string& name) {
+  asks_.network().remove_server(name);
+  return in_file(config_, [&] { (void)forget_server(config_, name); });
+}
+
+std::string AppServers::config_name() const { return std::filesystem::path(config_).filename().string(); }
 
 void keep_server(const std::string& config, const srf_engine::net::PeerServer& server) {
   auto root = written(config);

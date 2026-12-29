@@ -13,7 +13,6 @@
 #include "srf_engine/net/keys.hpp"
 #include "srf_engine/net/net_peer.hpp"
 #include "srf_viz/core/models/apps/app_servers.hpp"
-#include "srf_viz/core/models/apps/connect_to_me.hpp"
 #include "srf_viz/core/models/topics/stats_text.hpp"
 #include "srf_viz/core/models/topics/topic_detail.hpp"
 
@@ -72,14 +71,9 @@ std::string qos_name(const srf_engine::QoS& qos) {
   return "default";
 }
 
-// 화면이 준 서버: address (포트가 없으면 9000) · name · public_key
+// 화면이 준 서버: address · name · public_key
 srf_engine::net::PeerServer server_in(const srf_engine::Json& params) {
-  std::string address = params["address"].as_string();
-  if (!address.empty() && address.find(':') == std::string::npos) address += ":9000";
-  srf_engine::net::PeerServer out(address, params["public_key"].as_string());
-  out.name = params["name"].as_string();
-  if (out.name.size() > 255 || address.size() > 262) throw i18n::Error("srf-viz.viz_web.too_long");
-  return out;
+  return core::AppServers::typed(params["address"].as_string(), params["name"].as_string(), params["public_key"].as_string());
 }
 }  // namespace
 
@@ -310,48 +304,33 @@ void VizWeb::register_topic_rpc() {
     out["config"] = std::filesystem::path(options_.config).filename().string();
     return out;
   });
-  // 켜진 채로 이 viz 가 붙어 가는 서버를 바꾼다 (PeerNetwork 의 같은 이름). 붙을 때까지 3 초를 기다리니 slow
+  // 켜진 채로 이 viz 가 붙어 가는 서버를 바꾼다 (core::AppServers). 붙을 때까지 3 초를 기다리니 slow
   //   keep: 설정 파일에도 남긴다. 붙은 뒤에 파일을 못 고쳤으면 답의 not_kept 에 까닭 (서버는 더해졌다)
-  const auto network = [this]() -> srf_engine::net::PeerNetwork& {
-    if (auto* found = context_->peer_network()) return *found;
-    throw i18n::Error("srf-viz.viz_web.this_viz_has_no_network");
+  const auto servers = std::make_shared<core::AppServers>(*context_, options_.config);
+  const auto done = [](const std::string& not_kept) {
+    srf_engine::Json out = srf_engine::Json::object();
+    if (!not_kept.empty()) out["not_kept"] = not_kept;
+    return out;
   };
-  const auto in_file = [this](srf_engine::Json& out, const auto& change) {
-    if (options_.config.empty()) return;
-    try {
-      change();
-    } catch (const std::exception& error) {
-      out["not_kept"] = i18n::local_message(error);
-    }
-  };
-  rpc_->add("app/add_server", [this, network, in_file](const srf_engine::Json& params, const WebRpc::Notify&) {
+  rpc_->add("app/add_server", [servers, done](const srf_engine::Json& params, const WebRpc::Notify&) {
     auto server = server_in(params);
     server.connect = params["connect"].as_bool(true);
-    network().add_server(server);
-    srf_engine::Json out = srf_engine::Json::object();
-    if (params["keep"].as_bool()) in_file(out, [&] { core::keep_server(options_.config, server); });
-    return out;
+    return done(servers->add(server, params["keep"].as_bool()));
   }, true);
-  rpc_->add("app/remove_server", [this, network, in_file](const srf_engine::Json& params, const WebRpc::Notify&) {
-    const std::string name = params["name"].as_string();
-    network().remove_server(name);
-    srf_engine::Json out = srf_engine::Json::object();
-    in_file(out, [&] { (void)core::forget_server(options_.config, name); });
-    return out;
+  rpc_->add("app/remove_server", [servers, done](const srf_engine::Json& params, const WebRpc::Notify&) { return done(servers->remove(params["name"].as_string())); }, true);
+  rpc_->add("app/connect_server", [servers, done](const srf_engine::Json& params, const WebRpc::Notify&) {
+    servers->connect(params["name"].as_string());
+    return done({});
   }, true);
-  rpc_->add("app/connect_server", [network](const srf_engine::Json& params, const WebRpc::Notify&) {
-    network().connect_server(params["name"].as_string());
-    return srf_engine::Json::object();
-  }, true);
-  rpc_->add("app/disconnect_server", [network](const srf_engine::Json& params, const WebRpc::Notify&) {
-    network().disconnect_server(params["name"].as_string());
-    return srf_engine::Json::object();
+  rpc_->add("app/disconnect_server", [servers, done](const srf_engine::Json& params, const WebRpc::Notify&) {
+    servers->disconnect(params["name"].as_string());
+    return done({});
   }, true);
 
   // "나에게 붙여줘": params.name · address (아는 서버면 하나만) · public_key (보안을 켰고 아직 모르는 App)
-  rpc_->add("app/ask_to_connect", [asks = std::make_shared<core::ConnectToMe>(*context_)](const srf_engine::Json& params, const WebRpc::Notify&) {
+  rpc_->add("app/ask_to_connect", [servers](const srf_engine::Json& params, const WebRpc::Notify&) {
     srf_engine::Json out = srf_engine::Json::object();
-    out["address"] = asks->ask(server_in(params));
+    out["address"] = servers->ask(server_in(params));
     return out;
   }, true);
 

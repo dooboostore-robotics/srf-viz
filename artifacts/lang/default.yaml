@@ -523,7 +523,6 @@ translation:
   "srf-viz.viz_window.open_a_closed_view_ctrl": "Open a closed view (Ctrl+T)"
   "srf-viz.viz_window.reference_only_one_it_also": "★ Reference: only one (it also becomes a target)"
   "srf-viz.viz_window.target_receives_teleop_stop_cancel": "Target: receives teleop, stop, cancel, SLAM and map load"
-  "srf-viz.viz_window.targets_receive_the_commands_reference": "Targets: receive the commands · ★ reference: initialpose, goals, saving, device panels, follow"
   "srf-viz.viz_window.viz_no_such_plugin": "[viz] No such plugin: %s\n"
   "srf-viz.waypoint_tool.a_snap_to_the_middle": "a snap to the middle: on · "
   "srf-viz.waypoint_tool.a_snap_to_the_middle_2": "a snap to the middle: off · "

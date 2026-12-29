@@ -1639,6 +1639,7 @@ canvas.addEventListener('pointermove', (event) => {
     const dx = event.clientX - dragStart.x;
     const dy = event.clientY - dragStart.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) dragged = true;
+    $('follow').checked = false;  // as in 3D: or the map would slide back
     view.cx -= dx / view.scale;
     view.cy += dy / view.scale;
     dragStart = { x: event.clientX, y: event.clientY };
@@ -2379,7 +2380,7 @@ function render() {
   const height = canvas.clientHeight;
   mapSize = { width, height };
   context.clearRect(0, 0, width, height);
-  if ($('follow').checked) {
+  if ($('follow').checked && !activeTool) {  // a goal keeps the direction that was drawn
     const pose = withApp(followedApp(), robotPose);
     if (pose) {
       view.cx += (pose.x - view.cx) * 0.15;

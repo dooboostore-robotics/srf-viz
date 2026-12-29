@@ -15,13 +15,22 @@ namespace srf_viz::core {
 
 class ConnectToMe {
  public:
+  struct Place {  // 이 viz 가 아는 서버 하나 (srf/apps 의 소개)
+    std::string name, address, at;
+    bool connecting = false;  // 붙어 있거나 붙어 보는 중
+    std::uint64_t app = 0;    // 지금 이어진 App (0 = 안 이어졌다)
+  };
   // 부탁할 수 있는 App. 내가 붙어 있는 서버가 먼저, 그다음이 같은 네트워크에서 찾았고 아직 이어지지 않은 App
   struct Target {
     std::string name, address;
     bool attached = false;  // 내가 붙어 있다
+    bool auth = false;      // 보안을 켰다
   };
 
   explicit ConnectToMe(srf_engine::Context& context) : context_(context) {}
+
+  [[nodiscard]] srf_engine::net::PeerNetwork& network() const;  // 없으면 std::exception
+  [[nodiscard]] std::vector<Place> places() const;
 
   // 아직 이어지지 않은 App 에 부탁하려면 그 App 의 공개키가 있어야 하나 (보안을 켰다)
   [[nodiscard]] bool needs_key() const { return network().security(); }
@@ -33,12 +42,6 @@ class ConnectToMe {
   std::string ask(srf_engine::net::PeerServer app);
 
  private:
-  struct Place {  // 이 viz 가 아는 서버 하나 (srf/apps 의 소개)
-    std::string name, address, at;
-    bool connecting = false;  // 붙어 있거나 붙어 보는 중
-    std::uint64_t app = 0;    // 지금 이어진 App (0 = 안 이어졌다)
-  };
-  [[nodiscard]] srf_engine::net::PeerNetwork& network() const;
   [[nodiscard]] srf_engine::Json about_me() const;
   [[nodiscard]] static std::vector<Place> places(const srf_engine::Json& about);
   std::string tell(const Place& place);  // 이어진 App 에 말한다

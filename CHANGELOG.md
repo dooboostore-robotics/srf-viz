@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Qt: the target picker shows the servers this viewer connects to, as in the web: add one (also for the next start, in the file of `--config`), disconnect, connect, remove, "Connect to me", and ask another App to connect here (was in the Apps tab). It opens without any App too, and a click on the row of an App chooses only that one. Web and Qt share `core::AppServers`.
+- Qt: "follow (F)" in the tool line of the 2D map too, as in the web: one value for 2D and 3D. Dragging the view ends it, in the web now in 2D as well (the map slid back).
 - "Connect to me" in the three viewers, with security on or off and without `--peer-port`: a server the viewer is attached to, an App found on the network or an address is asked to connect to the viewer (`core::ConnectToMe`, was `core::ask_to_connect`). A viewer started without any server can connect later.
 - Terminal: `LaunchOptions::context` (threads, remappings and packages of the App, from the `main` of a project), `Window::open_tab(id)`, the keys `shift+left` and `shift+right`.
 - Qt: `TipHandle` (`srf_viz/qt/tip_handle.hpp`), the handle at the tip of an arm as in the web. **Breaking**: `SceneView` tells `moveit_target_dragged(transform, turned)` and `moveit_grip_dragged(open)` instead of `moveit_target_dragged(x, y, z)` and `moveit_pitch_dragged(degrees)`.

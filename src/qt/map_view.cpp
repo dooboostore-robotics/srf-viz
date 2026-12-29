@@ -86,6 +86,13 @@ void MapView2D::draw_arrow(QPainter& painter, const QPointF& start, double angle
   painter.drawLine(end, QPointF(end.x() + std::cos(a2) * head, end.y() - std::sin(a2) * head));
 }
 
+void MapView2D::set_follow(bool follow) {
+  if (follow_ == follow) return;
+  follow_ = follow;
+  update();
+  emit follow_changed(follow_);
+}
+
 void MapView2D::fit_map() {
   const auto map = model_.map();
   if (!map || map->info.width == 0 || map->info.height == 0 || map->info.resolution <= 0.0) {  // no map: the origin in the middle, as in the web
@@ -205,6 +212,15 @@ void MapView2D::paintEvent(QPaintEvent* event) {
   const auto slam = model_.slam_status();
   const bool map_shown = !slam || slam->data != "idle";  // idle이면 옛 지도 숨김
   if (image_.isNull() && !centred_) fit_map();
+  if (follow_ && !dragging_ && !tool_dragging_) {  // a goal keeps the direction that was drawn
+    for (const char* body : {"base_footprint", "base_link"}) {
+      if (!model_.tf_buffer().can_transform("map", body)) continue;
+      const auto at = model_.tf_buffer().lookup_transform("map", body).transform.translation;
+      const QPointF off = (QPointF(width() / 2.0, height() / 2.0) - to_screen(at.x, at.y)) * 0.15;
+      offset_x_ += off.x(), offset_y_ += off.y();
+      break;
+    }
+  }
   if (!image_.isNull() && map_shown) {
     painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
     const double height_m = image_.height() * resolution_ * zoom_;
@@ -535,6 +551,7 @@ void MapView2D::mouseMoveEvent(QMouseEvent* event) {
   if (!dragging_) {
     return;
   }
+  set_follow(false);
   const QPoint current = event->position().toPoint();
   offset_x_ += current.x() - last_mouse_.x();
   offset_y_ += current.y() - last_mouse_.y();
@@ -570,6 +587,7 @@ void MapView2D::keyPressEvent(QKeyEvent* event) {
     event->accept();
     return;
   }
+  if (qwerty_key(event) == Qt::Key_F) return set_follow(!follow_);
   QWidget::keyPressEvent(event);
 }
 
