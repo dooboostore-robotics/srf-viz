@@ -48,7 +48,7 @@ int main(int argc, char** argv) {
 ```
 
 `VizWindow` builds **only the base UI**: the header, the topics of the chosen Apps on the left, the 2D and 3D views with their tool line and the panels on the right, all placed and coloured as in the web viewer.
-SLAM/map, goals, teleop and arm panels are all plugins. A plugin that adds keys says so itself with `host.add_hint(text)` (the line at the bottom of the views), and asks for the switches it needs above the views with `host.add_display_tool(key)`: `model` · `collision` · `axes` · `joint_axes` · `scan` · `global_costmap` · `local_costmap`.
+SLAM/map, goals, teleop and arm panels are all plugins. A plugin that adds keys says so itself with `host.add_hint(text)` (the line at the bottom of the views), and asks for the switches it needs above the views with `host.add_display_tool(key)`: `model` · `collision` · `axes` · `joint_axes` · `scan` · `global_costmap` · `local_costmap`. A box of its own at the bottom right of both views goes in with `host.add_scene_control(make)`, and what it draws of every App gets a column in the table of Apps with `host.app_overlays()->add_column(AppOverlays::kMarkers)`: draw it for each of `model().drawn_apps()` whose `draws(app, layer)` is true, inside an `AppScope(app)`.
 `Viz` owns the Context, window, plugin loading, timers, screenshots and shutdown;
 `main.cpp` only passes external parameters through `VizOptions`.
 

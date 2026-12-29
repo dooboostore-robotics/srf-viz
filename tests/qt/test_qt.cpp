@@ -994,6 +994,54 @@ TEST(follow_is_shared_by_2d_and_3d_and_ends_with_a_drag) {
   CHECK(yaw && *yaw == 0.0);
 }
 
+// One map on the floor for all the Apps, a box of a plugin at the bottom right of both views, and what the table of Apps shows: columns of plugins, the line under a name, a layer that was switched off
+TEST(floor_map_scene_control_and_columns_of_plugins) {
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  QSettings("srf", "viz").clear();
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  srf_engine::Context context;
+  srf_viz::qt::VizWindow window(context);
+  int made = 0;
+  window.add_scene_control([&](QWidget* view) { return ++made, new QWidget(view); });
+  CHECK(made == 2);
+
+  auto& map = window.map_view();
+  map.resize(400, 300);
+  map.set_enabled("grid", false);
+  const auto floor = QColor(150, 160, 172).rgb();  // a free cell
+  const auto painted = [&] {
+    const QImage image = map.grab().toImage();
+    for (int y = 0; y < image.height(); y += 4)
+      for (int x = 0; x < image.width(); x += 4)
+        if (image.pixel(x, y) == floor) return true;
+    return false;
+  };
+  CHECK(!painted());
+  auto grid = std::make_shared<srf_engine::msgs::OccupancyGrid>();
+  grid->info.width = grid->info.height = 40, grid->info.resolution = 0.05, grid->info.origin.position = {-1.0, -1.0, 0.0};
+  grid->data.assign(1600, 0);
+  window.model().set_floor_map(srf_viz::qt::FloorMap{"", grid});
+  CHECK(painted());
+  window.model().set_floor_map(srf_viz::qt::FloorMap{"nobody", grid});  // the map of an App that has none
+  CHECK(!painted());
+  window.model().set_floor_map(std::nullopt);
+  CHECK(!painted());
+
+  using srf_viz::qt::AppOverlays;
+  auto& overlays = *window.app_overlays();
+  CHECK(!overlays.has_column(AppOverlays::kMarkers) && overlays.note("a").text.isEmpty());
+  overlays.add_column(AppOverlays::kMarkers);
+  overlays.set_note([](const std::string& one) { return AppOverlays::Note{QString::fromStdString(one), "same"}; });
+  CHECK(overlays.has_column(AppOverlays::kMarkers) && !overlays.has_column(AppOverlays::kPoints) && overlays.note("a").text == "a");
+  overlays.choose("a", AppOverlays::kMarkers, false);
+  const AppOverlays again(window.model());  // the next start
+  CHECK(!again.chosen("a", AppOverlays::kMarkers) && again.chosen("a", AppOverlays::kScan) && again.chosen("b", AppOverlays::kMarkers));
+}
+
 // The switches above the views: the grid by the viewer, the others by the plugins that ask for them (as in the web). 2D and 3D share them and they are kept
 TEST(displays_are_switched_in_the_tool_lines) {
   setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);

@@ -67,19 +67,16 @@ const std::map<std::string, AppOverlays::Layer>& layers_by_key() {
 
 AppOverlays::AppOverlays(VizModel& model) : model_(model) {}
 
-unsigned AppOverlays::layers(const std::string& app) const {
-  const auto found = layers_.find(app);
-  if (found != layers_.end()) return found->second;
-  const unsigned stored =
-      QSettings("srf", "viz").value(QString("robots/%1/drawn").arg(QString::fromStdString(app)), static_cast<unsigned>(kAll)).toUInt();
-  layers_[app] = stored;
-  return stored;
+unsigned AppOverlays::off(const std::string& app) const {
+  const auto found = off_.find(app);
+  if (found != off_.end()) return found->second;
+  return off_[app] = QSettings("srf", "viz").value(QString("robots/%1/not_drawn").arg(QString::fromStdString(app)), 0U).toUInt();
 }
 
 void AppOverlays::choose(const std::string& app, Layer layer, bool on) {
-  const unsigned now = on ? layers(app) | layer : layers(app) & ~static_cast<unsigned>(layer);
-  layers_[app] = now;
-  QSettings("srf", "viz").setValue(QString("robots/%1/drawn").arg(QString::fromStdString(app)), now);
+  const unsigned now = on ? off(app) & ~static_cast<unsigned>(layer) : off(app) | layer;
+  off_[app] = now;
+  QSettings("srf", "viz").setValue(QString("robots/%1/not_drawn").arg(QString::fromStdString(app)), now);
 }
 
 void AppOverlays::install(MapView2D& map_view, SceneView& scene) {

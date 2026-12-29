@@ -25,6 +25,7 @@ class QLabel;
 class QPushButton;
 class QTabWidget;
 class QTimer;
+class QVBoxLayout;
 class QToolBar;
 class QToolButton;
 
@@ -58,6 +59,7 @@ class VizWindow : public QMainWindow, public VizHost {
   void show_scene(bool three_d) override { show_tab(three_d ? scene_page_ : map_page_); }
   void add_display_tool(const std::string& key) override;
   void add_hint(const QString& text) override;
+  void add_scene_control(const std::function<QWidget*(QWidget* view)>& make) override;
   void load_plugins(VizPluginRegistry& registry, const std::vector<std::string>& ids);
 
   void set_fixed_frame(const std::string& frame);
@@ -115,6 +117,7 @@ class VizWindow : public QMainWindow, public VizHost {
   MapView2D* map_view_ = nullptr;
   AppTopicsPanel* topics_ = nullptr;
   std::vector<AppLayersTable*> layer_tables_;  // 2D and 3D
+  std::vector<std::pair<QWidget*, QVBoxLayout*>> corners_;  // 2D and 3D: where the boxes at the bottom right stand
   QPointer<TopicDialog> topic_dialog_;
   QLabel* offline_ = nullptr;  // 로봇 연결 끊김 (웹 offline-overlay)
   bool was_connected_ = true;

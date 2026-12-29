@@ -50,6 +50,8 @@ class VizHost {
   virtual void add_display_tool(const std::string& key) { (void)key; }
   // More words (a key of artifacts/lang) at the end of the line of help in the 2D and 3D views (web addHint)
   virtual void add_hint(const QString& text) { (void)text; }
+  // A small box at the bottom right of the 2D view and one of the 3D view (web addSceneControl): make is called for each of them
+  virtual void add_scene_control(const std::function<QWidget*(QWidget* view)>& make) { (void)make; }
 };
 
 class IVizPlugin {

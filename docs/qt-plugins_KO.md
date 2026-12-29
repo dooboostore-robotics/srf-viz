@@ -48,7 +48,7 @@ int main(int argc, char** argv) {
 ```
 
 `VizWindow`는 **바탕 화면만** 만든다: 머리 줄, 왼쪽의 고른 App 토픽, 도구 줄이 있는 2D와 3D 보기, 오른쪽 패널. 자리와 색은 모두 웹 뷰어와 같다.
-SLAM, 지도, 목표, teleop, 팔 패널은 모두 플러그인이다. 키를 더하는 플러그인은 스스로 알린다: `host.add_hint(글)`로 보기 아래 줄에 자기 키를 적고, 보기 위에 필요한 스위치는 `host.add_display_tool(key)`로 부탁한다: `model` · `collision` · `axes` · `joint_axes` · `scan` · `global_costmap` · `local_costmap`.
+SLAM, 지도, 목표, teleop, 팔 패널은 모두 플러그인이다. 키를 더하는 플러그인은 스스로 알린다: `host.add_hint(글)`로 보기 아래 줄에 자기 키를 적고, 보기 위에 필요한 스위치는 `host.add_display_tool(key)`로 부탁한다: `model` · `collision` · `axes` · `joint_axes` · `scan` · `global_costmap` · `local_costmap`. 두 보기의 오른쪽 아래에 자기 상자를 두려면 `host.add_scene_control(make)`, 앱마다 그리는 것이 있으면 `host.app_overlays()->add_column(AppOverlays::kMarkers)`로 앱 표에 칸을 더한다: `model().drawn_apps()` 가운데 `draws(app, layer)`가 참인 앱마다 `AppScope(app)` 안에서 그린다.
 `Viz`가 Context, 창, 플러그인 불러오기, 타이머, 스크린샷, 끝내기를 맡고,
 `main.cpp`는 밖에서 받은 값을 `VizOptions`로 넘기기만 한다.
 

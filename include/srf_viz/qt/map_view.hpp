@@ -84,6 +84,7 @@ class MapView2D final : public QWidget {
   VizModel& model_;
   Grid map_;  // of the reference: the view is measured from its corner
   std::map<std::string, AppPaint> apps_;
+  GridImage floor_;  // the one map for all the Apps (VizModel::floor_map)
   double origin_x_ = 0.0;
   double origin_y_ = 0.0;
   double zoom_ = 50.0;

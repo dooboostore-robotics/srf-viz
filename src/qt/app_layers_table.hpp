@@ -29,7 +29,7 @@ class AppLayersTable final : public QFrame {
     const char* label;
     QAction* display;  // its switch in the tool line; null = no switch
   };
-  [[nodiscard]] std::vector<Column> columns(const std::vector<std::string>& apps) const;
+  [[nodiscard]] std::vector<Column> columns() const;
   void build(const std::vector<std::string>& apps, const std::vector<Column>& columns);
   QCheckBox* check(bool on, const QString& about, const std::vector<std::string>& apps, const Column& column);
 

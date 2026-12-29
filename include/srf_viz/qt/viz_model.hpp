@@ -21,6 +21,7 @@
 #include "srf_viz/core/rate.hpp"
 #include "srf_viz/core/reception.hpp"
 #include "srf_viz/qt/app_scope.hpp"
+#include "srf_viz/qt/floor_map.hpp"
 
 namespace srf_viz::qt {
 
@@ -103,6 +104,9 @@ class VizModel {
   // The Apps to draw: the chosen ones that sent something, the reference last (it lies on top). {""} without any. Draw each inside an AppScope
   [[nodiscard]] std::vector<std::string> drawn_apps() const;
   [[nodiscard]] std::string drawn_app() const;  // that of the AppScope, else the reference
+  // The map on the floor of the views. nullopt = every App draws its own. Screen thread only
+  void set_floor_map(std::optional<FloorMap> map) { floor_map_ = std::move(map); }
+  [[nodiscard]] const std::optional<FloorMap>& floor_map() const { return floor_map_; }
   // 로봇 연결이 끊겼을 때 (웹 clearRobotData): 지도 · 경로 · 센서 값 · TF 를 지운다 — 옛 화면이 살아 있는 것처럼 보이지 않게
   void clear_app_data();
   // 구독 콜백 안에서: 이 메시지를 보는 로봇이 보냈는가 (보는 로봇이 없으면 늘 true) — 장치 패널 (OpenCR · LDS · RealSense) 이 거른다
@@ -298,6 +302,7 @@ class VizModel {
   double remote_requested_ = -1e9;
   core::AppTopics app_topics_{context_};  // 고른 App 이 내는 토픽
   std::string fixed_frame_ = "map";
+  std::optional<FloorMap> floor_map_;
   std::unique_ptr<RobotModel> robot_model_;
 };
 

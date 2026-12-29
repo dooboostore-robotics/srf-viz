@@ -460,11 +460,8 @@ void SceneView::draw_grid_image(QPainter& painter, const srf_engine::msgs::Occup
   painter.restore();
 }
 
-void SceneView::draw_map(QPainter& painter) const {
-  const auto grid = model_.map();
-  const auto slam = model_.slam_status();
-  if (!grid || !enabled("map") || (slam && slam->data == "idle") ||
-      grid->info.width == 0 || grid->info.height == 0) {
+void SceneView::draw_map(QPainter& painter, const std::shared_ptr<const srf_engine::msgs::OccupancyGrid>& grid) const {
+  if (!grid || grid->info.width == 0 || grid->info.height == 0) {
     return;
   }
   srf_engine::msgs::Transform frame_transform = srf_engine::math::kIdentity;
@@ -849,7 +846,16 @@ void SceneView::paintEvent(QPaintEvent* event) {
       if (draws(key)) draw(apps_[name]);
     }
   };
-  each("map", [&](AppPaint&) { draw_map(painter); });
+  const auto map_now = [&] {  // SLAM is off: not its last map
+    const auto slam = model_.slam_status();
+    return !slam || slam->data != "idle" ? model_.map() : nullptr;
+  };
+  if (const auto& floor = model_.floor_map(); !floor) {
+    each("map", [&](AppPaint&) { draw_map(painter, map_now()); });
+  } else if (enabled("map")) {
+    const AppScope scope(floor->app);
+    draw_map(painter, floor->app.empty() ? floor->grid : map_now());
+  }
   each("global_costmap", [&](AppPaint& app) {
     painter.setOpacity(0.6);
     draw_costmap(painter, model_.global_costmap(), app.global_costmap);

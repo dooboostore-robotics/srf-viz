@@ -200,10 +200,16 @@ void MapView2D::paintEvent(QPaintEvent* event) {
       if (draws(key)) draw(apps_[name]);
     }
   };
-  each("map", [&](AppPaint& app) {
+  const auto map_now = [&] {  // idle이면 옛 지도 숨김
     const auto slam = model_.slam_status();
-    if (!slam || slam->data != "idle") draw_grid(painter, model_.map(), app.map, map_color);  // idle이면 옛 지도 숨김
-  });
+    return !slam || slam->data != "idle" ? model_.map() : nullptr;
+  };
+  if (const auto& floor = model_.floor_map(); !floor) {
+    each("map", [&](AppPaint& app) { draw_grid(painter, map_now(), app.map, map_color); });
+  } else if (enabled("map")) {
+    const AppScope scope(floor->app);
+    draw_grid(painter, floor->app.empty() ? floor->grid : map_now(), floor_, map_color);
+  }
   painter.setBrush(Qt::NoBrush);
   if (enabled("grid")) {  // 1 m, over the whole view
     painter.setPen(QPen(QColor(70, 80, 95, 85), 1.0));

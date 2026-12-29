@@ -30,23 +30,22 @@ AppLayersTable::AppLayersTable(VizModel& model, AppOverlays& overlays, const Sce
   on_language(this, [this] { shown_.clear(), refresh(); });
 }
 
-std::vector<AppLayersTable::Column> AppLayersTable::columns(const std::vector<std::string>& apps) const {
-  const auto any = [&](auto has) {
-    return std::any_of(apps.begin(), apps.end(), [&](const auto& app) {
-      const AppScope scope(app);
-      return has();
-    });
+std::vector<AppLayersTable::Column> AppLayersTable::columns() const {
+  static constexpr struct { AppOverlays::Layer layer; const char* label; const char* key; } kAll[] = {  // key: the switch in the tool line. null = a plugin says that it is there
+      {AppOverlays::kTf, "TF", "axes"},
+      {AppOverlays::kScan, i18n::tr_later("srf-viz.common.scan"), "scan"},
+      {AppOverlays::kPoints, i18n::tr_later("srf-viz.viewer.points"), nullptr},
+      {AppOverlays::kBody, i18n::tr_later("srf-viz.viewer.model"), "model"},
+      {AppOverlays::kPlan, i18n::tr_later("srf-viz.common.plan"), nullptr},
+      {AppOverlays::kLocalPlan, i18n::tr_later("srf-viz.common.local_plan"), nullptr},
+      {AppOverlays::kTrail, i18n::tr_later("srf-viz.common.trail"), nullptr},
+      {AppOverlays::kMarkers, i18n::tr_later("srf-viz.viewer.markers"), nullptr},
   };
   std::vector<Column> out;
-  const auto with_switch = [&](AppOverlays::Layer layer, const char* label, const char* key) {
-    if (auto* display = scene_.findChild<QAction*>(QString("displays/") + key)) out.push_back({layer, label, display});
-  };
-  with_switch(AppOverlays::kTf, "TF", "axes");
-  with_switch(AppOverlays::kScan, i18n::tr_later("srf-viz.common.scan"), "scan");
-  with_switch(AppOverlays::kBody, i18n::tr_later("srf-viz.viewer.model"), "model");
-  if (any([&] { return model_.plan() != nullptr; })) out.push_back({AppOverlays::kPlan, i18n::tr_later("srf-viz.common.plan"), nullptr});
-  if (any([&] { return model_.local_plan() != nullptr; })) out.push_back({AppOverlays::kLocalPlan, i18n::tr_later("srf-viz.common.local_plan"), nullptr});
-  if (any([&] { return model_.odom() != nullptr; })) out.push_back({AppOverlays::kTrail, i18n::tr_later("srf-viz.common.trail"), nullptr});  // it drives
+  for (const auto& [layer, label, key] : kAll) {
+    auto* display = key == nullptr ? nullptr : scene_.findChild<QAction*>(QString("displays/") + key);
+    if (display != nullptr || overlays_.has_column(layer)) out.push_back({layer, label, display});
+  }
   return out;
 }
 
@@ -54,13 +53,15 @@ void AppLayersTable::refresh() {
   std::vector<std::string> apps;
   for (const auto& group : model_.app_topic_rows())
     if (!group.app.empty()) apps.push_back(group.app);
-  const auto now = columns(apps);
+  const auto now = columns();
   std::string shown = model_.focus_robot();
   for (const auto& column : now) shown += std::string("|") + column.label + (column.display == nullptr || column.display->isChecked() ? "1" : "0");
   const auto seen = model_.robot_rows();
   for (const auto& app : apps) {
     shown += "\n" + model_.app_label(app) + (std::any_of(seen.begin(), seen.end(), [&](const auto& one) { return one.name == app && one.online; }) ? "+" : "-") + (overlays_.chosen(app, AppOverlays::kShown) ? "1" : "0");
     for (const auto& column : now) shown += overlays_.chosen(app, column.layer) ? "1" : "0";
+    const auto note = overlays_.note(app);
+    shown += (note.text + "|" + note.tone).toStdString();
   }
   if (shown == shown_) return;
   shown_ = shown;
@@ -129,6 +130,21 @@ void AppLayersTable::build(const std::vector<std::string>& apps, const std::vect
     name->setObjectName(mine ? "appLayersReference" : "appLayersName");
     line->addWidget(dot);
     line->addWidget(name, 1);
+    if (const auto note = overlays_.note(apps[r]); !note.text.isEmpty()) {
+      auto* below = new QLabel(grid_);
+      below->setObjectName("appLayersNote");
+      below->setProperty("tone", note.tone);
+      below->ensurePolished();
+      below->setText(below->fontMetrics().elidedText(note.text, Qt::ElideRight, 130));
+      below->setToolTip(note.text);
+      auto* both = new QWidget(grid_);
+      auto* lines = new QVBoxLayout(both);
+      lines->setContentsMargins(0, 0, 0, 0);
+      lines->setSpacing(1);
+      lines->addWidget(who);
+      lines->addWidget(below);
+      who = both;
+    }
     cells->addWidget(who, static_cast<int>(r) + 3, 1);
   }
   layout()->addWidget(grid_);

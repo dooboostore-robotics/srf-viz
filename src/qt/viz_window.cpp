@@ -190,8 +190,15 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent, const std::s
   app_overlays_->install(*map_view_, *scene_);
   for (QWidget* view : {static_cast<QWidget*>(map_view_), static_cast<QWidget*>(scene_)}) {
     auto* table = new AppLayersTable(model_, *app_overlays_, *scene_, view);
-    static_cast<QVBoxLayout*>(view->layout())->insertWidget(1, table, 0, Qt::AlignLeft);  // above the hint
+    auto* corners = new QHBoxLayout();
+    corners->addWidget(table, 0, Qt::AlignLeft | Qt::AlignBottom);
+    corners->addStretch(1);
+    auto* right = new QVBoxLayout();
+    right->addStretch(1);
+    corners->addLayout(right);
+    static_cast<QVBoxLayout*>(view->layout())->insertLayout(1, corners);  // above the hint
     layer_tables_.push_back(table);
+    corners_.emplace_back(view, right);
   }
   offline_ = new QLabel(tabs);
   on_language(offline_, [label = offline_] { label->setText("<b>" + QObject::tr("srf-viz.common.robot_not_connected") + "</b><br>" + QObject::tr("srf-viz.common.the_last_data_was_cleared")); });
@@ -341,6 +348,10 @@ QLabel* VizWindow::hint_line(QWidget& view, QWidget* corner) {
   if (corner != nullptr) row->addWidget(corner);
   column->addLayout(row);
   return line;
+}
+
+void VizWindow::add_scene_control(const std::function<QWidget*(QWidget* view)>& make) {
+  for (const auto& [view, corner] : corners_) corner->addWidget(make(view), 0, Qt::AlignRight);
 }
 
 void VizWindow::write_hints() {

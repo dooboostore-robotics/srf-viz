@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Qt: the target picker shows the servers this viewer connects to, as in the web: add one (also for the next start, in the file of `--config`), disconnect, connect, remove, "Connect to me", and ask another App to connect here (was in the Apps tab). It opens without any App too, and a click on the row of an App chooses only that one. Web and Qt share `core::AppServers`.
+- Qt: one map on the floor for all the Apps (`VizModel::set_floor_map`), boxes of plugins at the bottom right of the 2D and 3D views (`VizHost::add_scene_control`), and in the table of Apps the columns points, plan, local plan, trail and markers as the plugins add them (`AppOverlays::add_column`) and a second line under the name (`set_note`), as in the web. What is not drawn of an App is chosen anew once.
 - Qt: "follow (F)" in the tool line of the 2D map too, as in the web: one value for 2D and 3D. Dragging the view ends it, in the web now in 2D as well (the map slid back).
 - "Connect to me" in the three viewers, with security on or off and without `--peer-port`: a server the viewer is attached to, an App found on the network or an address is asked to connect to the viewer (`core::ConnectToMe`, was `core::ask_to_connect`). A viewer started without any server can connect later.
 - Terminal: `LaunchOptions::context` (threads, remappings and packages of the App, from the `main` of a project), `Window::open_tab(id)`, the keys `shift+left` and `shift+right`.

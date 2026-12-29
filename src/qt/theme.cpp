@@ -122,6 +122,10 @@ QFrame#appLayers QLabel { font-size: 12px; }
 QLabel#appLayersTitle, QFrame#sceneControls QLabel { color: #7f8ea3; font-size: 12px; }
 QFrame#appLayers QLabel#appLayersHead { color: #7f8ea3; font-size: 11px; }
 QLabel#appLayersReference { color: #7dffb2; font-weight: 600; }
+QFrame#appLayers QLabel#appLayersNote { color: #7f8ea3; font-size: 11px; }
+QFrame#appLayers QLabel#appLayersNote[tone="base"] { color: #7dffb2; }
+QFrame#appLayers QLabel#appLayersNote[tone="same"] { color: #9fd8b8; }
+QFrame#appLayers QLabel#appLayersNote[tone="other"] { color: #f0b04a; }
 QToolButton#panelArrow { background: transparent; border: none; color: #9fb0c7; }
 QLabel#panelRoute { color: #9fdcb9; font-size: 11px; }
 QFrame#appPanel { background: transparent; border: 1px solid #1f2a3a; border-radius: 6px; }

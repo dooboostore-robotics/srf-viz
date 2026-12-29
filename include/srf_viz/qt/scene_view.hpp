@@ -152,7 +152,7 @@ class SceneView : public QWidget {
   void draw_grid(QPainter& painter) const;
   void draw_axes(QPainter& painter) const;
   void draw_joint_axes(QPainter& painter) const;
-  void draw_map(QPainter& painter) const;
+  void draw_map(QPainter& painter, const std::shared_ptr<const srf_engine::msgs::OccupancyGrid>& grid) const;
   void draw_grid_image(QPainter& painter, const srf_engine::msgs::OccupancyGrid& grid, const QImage& image) const;
   struct GridImage {
     std::shared_ptr<const srf_engine::msgs::OccupancyGrid> grid;  // what the image shows
