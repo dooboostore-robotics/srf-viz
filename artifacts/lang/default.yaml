@@ -347,6 +347,7 @@ translation:
   "srf-viz.pose_tool.enter_set": "Enter set · "
   "srf-viz.promise.cancelled": "cancelled"
   "srf-viz.robot_model.cannot_open_the_file": "cannot open the file"
+  "srf-viz.robot_model.cannot_read_the_collada": "cannot read the COLLADA file: %s"
   "srf-viz.robot_model.no_such_file": "no such file: %s"
   "srf-viz.robot_model.not_a_binary_stl": "not a binary STL"
   "srf-viz.robot_model.robot_meshes_not_loaded_drawn": "Robot meshes not loaded, drawn by their collision shape or a box: %1. %2: %3"

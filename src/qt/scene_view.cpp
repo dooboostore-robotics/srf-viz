@@ -1,6 +1,7 @@
 #include "srf_viz/qt/scene_view.hpp"
 
 #include "app_readout.hpp"
+#include "part_painter.hpp"
 
 #include "srf_viz/qt/costmap_color.hpp"
 #include "srf_viz/qt/key_bindings.hpp"
@@ -78,7 +79,7 @@ srf_engine::msgs::Transform transform_of(const srf_engine::msgs::Pose& pose) {
 
 }  // namespace
 
-SceneView::SceneView(VizModel& model, QWidget* parent) : QWidget(parent), model_(model) {
+SceneView::SceneView(VizModel& model, QWidget* parent) : QWidget(parent), model_(model), parts_(std::make_unique<PartPainter>()) {
   setFocusPolicy(Qt::StrongFocus);
   // 한글 IME가 키를 조합해 버리지 않게 한다 (W/A/S/D가 ㅈ/ㅁ/ㄴ/ㅇ으로 바뀌어도 key_bindings가 복원).
   setAttribute(Qt::WA_InputMethodEnabled, false);
@@ -227,6 +228,8 @@ std::optional<QVector3D> SceneView::screen_to_plane(const QPoint& point, float p
 std::optional<QVector3D> SceneView::screen_to_ground(const QPoint& point) const {
   return screen_to_plane(point, 0.0F);
 }
+
+SceneView::~SceneView() = default;
 
 SceneView::Projected SceneView::project(const QVector3D& point) const {
   const QVector4D clip = matrix_ * QVector4D(point, 1.0F);
@@ -566,67 +569,15 @@ void SceneView::draw_costmap(QPainter& painter, const std::shared_ptr<const srf_
   draw_grid_image(painter, *grid, image);
 }
 
-void SceneView::draw_parts(QPainter& painter, const std::vector<RobotModel::Part>& parts, int alpha) const {
-  // 부품마다 화면 행렬 = 카메라 × 부품의 자세. 메시는 제 좌표 그대로 둔다
-  std::vector<core::ScreenMatrix> screens;
-  QRectF area;
-  const double width = view_width_, height = view_height_;
-  for (const auto& part : parts) {
-    const auto& t = part.transform;
-    QMatrix4x4 pose;
-    pose.translate(static_cast<float>(t.translation.x), static_cast<float>(t.translation.y), static_cast<float>(t.translation.z));
-    pose.rotate(QQuaternion(static_cast<float>(t.rotation.w), static_cast<float>(t.rotation.x), static_cast<float>(t.rotation.y), static_cast<float>(t.rotation.z)));
-    const QMatrix4x4 clip = matrix_ * pose;
-    auto& screen = screens.emplace_back();
-    for (int c = 0; c < 4; ++c) {
-      const auto k = static_cast<std::size_t>(c);
-      screen[0][k] = (clip(0, c) + clip(3, c)) * width / 2.0;
-      screen[1][k] = (clip(3, c) - clip(1, c)) * height / 2.0;
-      screen[2][k] = clip(3, c);
-    }
-    const auto bounds = part.solid->bounds();
-    for (int i = 0; bounds && i < 8; ++i) {
-      double v[3];
-      for (std::size_t r = 0; r < 3; ++r) v[r] = screen[r][0] * (i & 1 ? bounds->second : bounds->first)[0] + screen[r][1] * (i & 2 ? bounds->second : bounds->first)[1] + screen[r][2] * (i & 4 ? bounds->second : bounds->first)[2] + screen[r][3];
-      if (v[2] < 0.05) { area = QRectF(0, 0, width, height); continue; }  // 카메라에 걸친다: 화면 전체에
-      area |= QRectF(v[0] / v[2] - 1, v[1] / v[2] - 1, 2, 2);
-    }
-  }
-  const QRect box = area.toAlignedRect() & QRect(0, 0, view_width_, view_height_);
-  if (box.isEmpty()) return;
-  // 로봇이 덮는 만큼만, 가로 · 세로 두 배로 칠해 줄인다 (작은 나사 · 모서리가 점점이 깨지지 않게). 화면을 거의 다 덮으면 그대로
-  const int fine = box.width() * box.height() < 500000 ? 2 : 1;
-  core::PointCanvas canvas(box.width() * fine, box.height() * fine);
-  const QVector3D light = QVector3D(0.35F, -0.45F, 0.82F).normalized();
-  for (std::size_t i = 0; i < parts.size(); ++i) {
-    for (std::size_t c = 0; c < 4; ++c) screens[i][0][c] = fine * (screens[i][0][c] - box.x() * screens[i][2][c]), screens[i][1][c] = fine * (screens[i][1][c] - box.y() * screens[i][2][c]);
-    const auto& q = parts[i].transform.rotation;
-    const QVector3D local = QQuaternion(static_cast<float>(q.w), static_cast<float>(q.x), static_cast<float>(q.y), static_cast<float>(q.z)).conjugated().rotatedVector(light);
-    core::MeshLook look;
-    look.paint = {parts[i].color.rgb() & 0xffffffU, {local.x(), local.y(), local.z()}};
-    parts[i].solid->draw(screens[i], canvas, look);
-  }
-  QImage image(canvas.width, canvas.height, QImage::Format_ARGB32_Premultiplied);
-  for (int y = 0; y < canvas.height; ++y) {
-    auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));
-    for (int x = 0; x < canvas.width; ++x) line[x] = static_cast<QRgb>(canvas.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(canvas.width) + static_cast<std::size_t>(x)].load(std::memory_order_relaxed));
-  }
-  painter.save();
-  painter.setOpacity(alpha / 255.0);  // 다 그린 그림을 한 번에 비친다: 겹친 부품이 진해지지 않는다
-  painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
-  painter.drawImage(QRectF(box), image);
-  painter.restore();
-}
-
 void SceneView::draw_robot(QPainter& painter) {
   const auto lookup = [this](const std::string& link) -> std::optional<srf_engine::msgs::Transform> {
     const auto at = model_.transform_in_fixed(link);
     return at ? std::optional(at->transform) : std::nullopt;
   };
   const auto parts = model_.robot_model().visuals(lookup);
-  draw_parts(painter, parts, 255);
+  parts_->draw(painter, parts, matrix_, QSize(view_width_, view_height_), 255);
   if (enabled("collision")) {
-    draw_parts(painter, model_.robot_model().collisions(lookup), 70);
+    parts_->draw(painter, model_.robot_model().collisions(lookup), matrix_, QSize(view_width_, view_height_), 70);
   }
   if (parts.empty()) {
     if (const auto pose = robot_pose()) {
@@ -973,7 +924,7 @@ void SceneView::paintEvent(QPaintEvent* event) {
       return found == ghost.links.end() ? std::nullopt : std::optional(found->second);
     });
     for (auto& part : parts) part.color = ghost.color;
-    draw_parts(painter, parts, 102);
+    parts_->draw(painter, parts, matrix_, QSize(view_width_, view_height_), 102);
   }
   draw_arm_preview(painter);
   if (draws("scan")) {
@@ -1207,7 +1158,7 @@ void SceneView::draw_arm_preview(QPainter& painter) const {
     return found == posed.end() ? std::nullopt : std::optional(srf_engine::math::compose(base->transform, found->second));
   });
   for (auto& part : ghost) part.color = QColor(106, 169, 255);
-  draw_parts(painter, ghost, 90);
+  parts_->draw(painter, ghost, matrix_, QSize(view_width_, view_height_), 90);
 
   for (const auto& [box, size] : arm_preview_.touch_boxes)
     draw_box(painter, srf_engine::math::compose(base->transform, box), size, QColor(255, 179, 107, 36), QColor(255, 179, 107, 230));

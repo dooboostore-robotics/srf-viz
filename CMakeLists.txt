@@ -203,6 +203,9 @@ if(SRF_BUILD_VIZ)
       include/srf_viz/qt/status_dot.hpp
       include/srf_viz/qt/panel_box.hpp
       src/qt/robot_model.cpp
+      src/qt/robot_mesh.cpp
+      src/qt/part_painter.cpp
+      src/qt/collada_reader.cpp
       src/qt/time_chart.cpp
       src/qt/attitude_view.cpp
       src/qt/topic_dialog.cpp
@@ -212,6 +215,7 @@ if(SRF_BUILD_VIZ)
       include/srf_viz/qt/topic_echo.hpp
       include/srf_viz/qt/app_overlays.hpp
       include/srf_viz/qt/robot_model.hpp
+      include/srf_viz/qt/robot_mesh.hpp
       include/srf_viz/qt/topic_dialog.hpp
       include/srf_viz/qt/topic_picker.hpp
       include/srf_viz/qt/fill_box.hpp

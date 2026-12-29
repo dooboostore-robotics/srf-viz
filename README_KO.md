@@ -294,7 +294,7 @@ cmake -S srf-viz -B build -DSRF_VIZ_WEB_PROJECT_DIR=/path/to/my-ws/viz/web
 
 Qt · 웹 뷰어는 `package://<package>/<path>` 로 주어진 URDF mesh 를 viz App 의 표 (`Context::Options::packages` — App 이 자기 app.yaml 을 `srf_engine::AppConfig::load(path).packages()` 로 읽어 넣는다) 에서 `packages[<package>]/<path>` 로 찾는다. 웹 뷰어는 `GET /package/<package>/<path>` 로 받고, 패키지 폴더 밖으로 나가는 경로는 거절한다. 환경 변수는 보지 않는다.
 
-2D 지도, 3D, MoveIt 화면이 같은 것을 그린다: `<visual>` 마다 그 mesh(binary STL. 웹은 COLLADA `.dae` 도, 재질의 색까지), 아니면 상자 / 원기둥 / 공(`qt/robot_model.hpp`, 웹: `host.urdfVisuals()`, `src/web/front/src/draw/urdf_mesh.ts`). 색은 URDF 의 `<material>` 색이고, 없으면 link 이름으로 정한 색(바퀴, 라이다, 카메라, 몸)이며 조금 밝게 한다. 다른 종류(Qt 의 `.dae`)이거나 읽지 못한 mesh 는 그 link 의 collision 모양으로(없으면 3 cm 상자) 바꿔 그리고, 어느 파일이 왜 안 됐는지 한 줄로 알린다: Qt 는 화면 아래, 웹은 화면 위이고 웹은 누르면 다시 받는다. 3D 와 MoveIt 화면은 mesh 를 그대로 그린다(삼각형 20,000 개가 넘으면 2 mm 격자로 줄인다. 웹: WebGL, Qt: 3D 지도의 CPU 그리기). 2D 지도와 WebGL 이 없는 브라우저는 성긴 것을 쓴다: 12 mm 격자, 작은 부품은 삼각형 900 개를 넘지 않는 만큼 더 촘촘히(3 mm 까지). collision 모양은 Collision 단추를 켰을 때만 나온다.
+2D 지도, 3D, MoveIt 화면이 같은 것을 그린다: `<visual>` 마다 그 mesh(binary STL, 또는 COLLADA `.dae` 를 재질의 색까지), 아니면 상자 / 원기둥 / 공(`qt/robot_model.hpp`, 웹: `host.urdfVisuals()`, `src/web/front/src/draw/urdf_mesh.ts`). 색은 URDF 의 `<material>` 색이고, 없으면 link 이름으로 정한 색(바퀴, 라이다, 카메라, 몸)이며 조금 밝게 한다. 다른 종류이거나 읽지 못한 mesh 는 그 link 의 collision 모양으로(없으면 3 cm 상자) 바꿔 그리고, 어느 파일이 왜 안 됐는지 한 줄로 알린다: Qt 는 화면 아래, 웹은 화면 위이고 웹은 누르면 다시 받는다. 3D 와 MoveIt 화면은 mesh 를 그대로 그린다(많으면 2 mm 격자로 줄인다: WebGL 로 그리는 웹은 삼각형 20,000 개, CPU 로 그리는 Qt 는 2,000 개가 넘을 때). 2D 지도와 WebGL 이 없는 브라우저는 성긴 것을 쓴다: 12 mm 격자, 작은 부품은 삼각형 900 개를 넘지 않는 만큼 더 촘촘히(3 mm 까지). collision 모양은 Collision 단추를 켰을 때만 나온다.
 
 ## 구성
 

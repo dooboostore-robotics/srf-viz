@@ -34,6 +34,8 @@ class QWheelEvent;
 
 namespace srf_viz::qt {
 
+class PartPainter;
+
 // MoveIt-lite 미리보기. 좌표는 모두 base_link 기준이며, 그릴 때 fixed_frame으로 변환한다.
 struct ArmPreview {
   bool active = false;
@@ -53,6 +55,7 @@ class SceneView : public QWidget {
 
  public:
   explicit SceneView(VizModel& model, QWidget* parent = nullptr);
+  ~SceneView() override;
   // 3D 겹침 토글 (Visual · Collision · Axes …) — 창이 가운데 탭 줄 아래 도구 줄에 둔다
 
   void set_enabled(const std::string& key, bool value);
@@ -153,7 +156,6 @@ class SceneView : public QWidget {
   void draw_costmap(QPainter& painter, const std::shared_ptr<const srf_engine::msgs::OccupancyGrid>& grid, QImage& image,
                     std::shared_ptr<const srf_engine::msgs::OccupancyGrid>& cache, const char* label) const;
   void draw_robot(QPainter& painter);
-  void draw_parts(QPainter& painter, const std::vector<RobotModel::Part>& parts, int alpha) const;
   void draw_scan(QPainter& painter) const;
   void draw_imu(QPainter& painter) const;
   void draw_odometry_arrows(QPainter& painter) const;
@@ -187,6 +189,7 @@ class SceneView : public QWidget {
   Camera camera_;
   std::optional<Camera> home_;  // look_from
   std::vector<Ghost> ghosts_;
+  std::unique_ptr<PartPainter> parts_;
   QMatrix4x4 matrix_;
   int view_width_ = 1;
   int view_height_ = 1;

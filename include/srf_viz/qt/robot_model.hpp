@@ -4,10 +4,12 @@
 #include <QImage>
 #include <QPointF>
 #include <QString>
+#include <QThreadPool>
 #include <QVector3D>
 
 #include <array>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <optional>
@@ -19,6 +21,7 @@
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/urdf.hpp"
 #include "srf_viz/core/block_mesh.hpp"
+#include "srf_viz/qt/robot_mesh.hpp"
 
 class QPainter;
 class QRect;
@@ -32,8 +35,8 @@ class VizModel;
 // VizModel 이 하나 들고 2D 지도 · 3D · MoveIt 화면이 같이 쓴다. 웹의 urdfVisuals · urdf_mesh.js 와 같은 규칙. 화면 스레드에서만 부른다
 class RobotModel {
  public:
-  using Triangle = std::array<QVector3D, 3>;
-  using Triangles = std::vector<Triangle>;
+  using Triangle = RobotMesh::Triangle;
+  using Triangles = RobotMesh::Triangles;
   // 링크 → 그리려는 프레임에서의 변환 (모르면 nullopt = 안 그린다)
   using Lookup = std::function<std::optional<srf_engine::msgs::Transform>(const std::string& link)>;
   struct Part {
@@ -43,7 +46,7 @@ class RobotModel {
     QColor color;
   };
 
-  explicit RobotModel(VizModel& model) : model_(model) {}
+  explicit RobotModel(VizModel& model) : model_(model) { readers_.setMaxThreadCount(4); }  // 하나에 100 MB 쯤 쓴다
 
   [[nodiscard]] std::vector<Part> visuals(const Lookup& lookup);
   [[nodiscard]] std::vector<Part> collisions(const Lookup& lookup);
@@ -60,8 +63,10 @@ class RobotModel {
  private:
   void refresh();
   struct Shape {
-    std::shared_ptr<const Triangles> triangles;
-    std::shared_ptr<const core::BlockMesh> solid;
+    enum class State { New, Reading, Ready, Failed };
+    State state = State::New;
+    std::vector<RobotMesh> meshes;  // 색마다 하나
+    std::future<std::vector<RobotMesh>> reading;
   };
   [[nodiscard]] const Shape& load(const srf_engine::UrdfGeometry& geometry);
 
@@ -76,10 +81,7 @@ class RobotModel {
     double scale = 1.0, x0 = 0.0, y1 = 0.0;
   };
   std::map<std::tuple<const Triangles*, std::array<int, 9>, unsigned>, TopImage> top_images_;
+  QThreadPool readers_;  // 큰 .dae 를 읽는다. 지울 때 읽던 것을 기다린다
 };
-
-// 이진 STL → {성긴 삼각형, 고운 삼각형} (m). 아니면 std::runtime_error. 웹 urdf_mesh.js 와 같은 규칙
-//   성긴 것: 정점을 격자에 붙여 줄인다 — 12 mm 에서 시작해 삼각형 900 개를 넘기 전까지 잘게 (작은 부품이 사라지지 않게). 고운 것: 원래대로, 2 만 개가 넘으면 2 mm 격자
-[[nodiscard]] std::pair<RobotModel::Triangles, RobotModel::Triangles> load_stl(const std::string& path, const std::array<double, 3>& scale);
 
 }  // namespace srf_viz::qt

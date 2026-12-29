@@ -347,6 +347,7 @@ translation:
   "srf-viz.pose_tool.enter_set": "Enter 찍기 · "
   "srf-viz.promise.cancelled": "취소됨"
   "srf-viz.robot_model.cannot_open_the_file": "파일을 열 수 없다"
+  "srf-viz.robot_model.cannot_read_the_collada": "COLLADA 파일을 읽을 수 없다: %s"
   "srf-viz.robot_model.no_such_file": "파일이 없다: %s"
   "srf-viz.robot_model.not_a_binary_stl": "이진 STL이 아니다"
   "srf-viz.robot_model.robot_meshes_not_loaded_drawn": "읽지 못해 충돌 도형이나 상자로 그린 로봇 메시: %1개. %2: %3"

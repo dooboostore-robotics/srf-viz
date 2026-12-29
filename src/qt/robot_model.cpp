@@ -1,22 +1,21 @@
 #include "srf_viz/qt/robot_model.hpp"
 
+#include <QFileInfo>
 #include <QObject>
 #include <QPainter>
 #include <QPolygonF>
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
-#include <cstring>
+#include <chrono>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
+#include <future>
 #include <numbers>
-#include <set>
 #include <stdexcept>
 
 #include "srf_engine/app_config.hpp"
 #include "srf_engine/math.hpp"
+#include "srf_engine/util/i18n/error.hpp"
 #include "srf_tf/buffer.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/core/i18n.hpp"
@@ -28,44 +27,6 @@ namespace math = srf_engine::math;
 using Type = srf_engine::UrdfGeometryType;
 
 namespace {
-
-RobotModel::Triangles simplify(const RobotModel::Triangles& input, float grid) {
-  std::map<std::array<long, 3>, int> points;
-  std::set<std::array<int, 3>> seen;
-  RobotModel::Triangles out;
-  for (const auto& triangle : input) {
-    std::array<int, 3> index{};
-    RobotModel::Triangle snapped;
-    for (std::size_t k = 0; k < 3; ++k) {
-      const std::array<long, 3> key{std::lround(triangle[k].x() / grid), std::lround(triangle[k].y() / grid), std::lround(triangle[k].z() / grid)};
-      index[k] = points.emplace(key, static_cast<int>(points.size())).first->second;
-      snapped[k] = QVector3D(static_cast<float>(key[0]), static_cast<float>(key[1]), static_cast<float>(key[2])) * grid;
-    }
-    if (index[0] == index[1] || index[1] == index[2] || index[0] == index[2]) continue;
-    std::sort(index.begin(), index.end());
-    if (seen.insert(index).second) out.push_back(snapped);
-  }
-  return out;
-}
-
-// 삼각형마다 한 법선 (꺾인 모서리가 뭉개지지 않는다). 블록 하나 = 일꾼 하나가 칠하는 몫
-std::shared_ptr<const core::BlockMesh> solid_of(const RobotModel::Triangles& triangles) {
-  constexpr std::size_t kBlock = 4096;
-  auto mesh = std::make_shared<core::BlockMesh>();
-  for (std::size_t first = 0; first < triangles.size(); first += kBlock) {
-    std::vector<core::MeshVertex> vertices;
-    std::vector<std::uint32_t> indices;
-    for (std::size_t t = first; t < std::min(triangles.size(), first + kBlock); ++t) {
-      const auto normal = QVector3D::crossProduct(triangles[t][1] - triangles[t][0], triangles[t][2] - triangles[t][0]).normalized();
-      for (const auto& p : triangles[t]) {
-        indices.push_back(static_cast<std::uint32_t>(vertices.size()));
-        vertices.push_back({{p.x(), p.y(), p.z()}, {normal.x(), normal.y(), normal.z()}});
-      }
-    }
-    mesh->set_block({static_cast<std::int32_t>(first / kBlock), 0, 0}, 1.0, std::move(vertices), std::move(indices));
-  }
-  return mesh;
-}
 
 RobotModel::Triangles shape_triangles(const srf_engine::UrdfGeometry& shape) {
   RobotModel::Triangles out;
@@ -112,33 +73,6 @@ msgs::Transform placed(const msgs::Transform& link, const srf_engine::UrdfVisual
 
 }  // namespace
 
-std::pair<RobotModel::Triangles, RobotModel::Triangles> load_stl(const std::string& path, const std::array<double, 3>& scale) {
-  std::ifstream file(path, std::ios::binary);
-  if (!file) throw i18n::Error("srf-viz.robot_model.cannot_open_the_file");
-  const std::vector<char> data((std::istreambuf_iterator<char>(file)), {});
-  std::uint32_t count = 0;
-  if (data.size() >= 84) std::memcpy(&count, data.data() + 80, 4);
-  if (count == 0 || count > 500000 || 84 + static_cast<std::size_t>(count) * 50 > data.size()) throw i18n::Error("srf-viz.robot_model.not_a_binary_stl");
-  RobotModel::Triangles raw(count);
-  for (std::size_t i = 0; i < count; ++i) {
-    std::array<float, 9> v{};
-    std::memcpy(v.data(), data.data() + 84 + i * 50 + 12, sizeof v);
-    for (std::size_t k = 0; k < 3; ++k) {
-      raw[i][k] = QVector3D(v[k * 3] * static_cast<float>(scale[0]), v[k * 3 + 1] * static_cast<float>(scale[1]), v[k * 3 + 2] * static_cast<float>(scale[2]));
-    }
-  }
-  constexpr std::size_t kBudget = 900;
-  if (raw.size() <= kBudget) return {raw, raw};
-  auto best = simplify(raw, 0.012F);
-  for (const float grid : {0.008F, 0.006F, 0.004F, 0.003F}) {
-    auto finer = simplify(raw, grid);
-    if (finer.size() > kBudget) break;
-    best = std::move(finer);
-  }
-  auto fine = raw.size() <= 20000 ? std::move(raw) : simplify(raw, 0.002F);
-  return {std::move(best), std::move(fine)};
-}
-
 void RobotModel::refresh() {
   const auto description = model_.robot_description();
   if (!description || description == description_) return;
@@ -146,7 +80,7 @@ void RobotModel::refresh() {
   description_ = description;
   if (same) return;
   errors_.clear();
-  std::erase_if(meshes_, [](const auto& mesh) { return mesh.second.triangles->empty(); });  // 못 읽은 것은 새 로봇 때 다시 찾는다
+  std::erase_if(meshes_, [](const auto& mesh) { return mesh.second.state == Shape::State::Failed; });  // 못 읽은 것은 새 로봇 때 다시 찾는다
   try {
     app_ = srf_engine::parse_urdf(description->data);
   } catch (const srf_engine::UrdfError& error) {
@@ -159,21 +93,34 @@ const RobotModel::Shape& RobotModel::load(const srf_engine::UrdfGeometry& g) {
   std::string key = g.filename + "|" + std::to_string(static_cast<int>(g.type));
   for (const double value : {g.scale[0], g.scale[1], g.scale[2], g.size[0], g.size[1], g.size[2], g.radius, g.length}) key += "," + std::to_string(value);
   Shape& shape = meshes_[key];
-  if (shape.triangles) return shape;
-  std::pair<Triangles, Triangles> made;
+  const auto fail = [&](const std::exception& error) {
+    errors_[g.filename] = srf_viz::i18n::local_message(error);
+    shape.state = Shape::State::Failed;
+  };
+  if (shape.state == Shape::State::Ready || shape.state == Shape::State::Failed) return shape;
   try {
+    if (shape.state == Shape::State::Reading) {
+      if (shape.reading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) shape.meshes = shape.reading.get(), shape.state = Shape::State::Ready;
+      return shape;
+    }
     if (g.type == Type::Mesh) {
       const auto path = srf_engine::resolve_package_uri(model_.packages(), g.filename);
       if (!path) throw i18n::Error("srf-viz.robot_model.the_package_is_not_in");
       if (!std::filesystem::is_regular_file(*path)) throw i18n::Error("srf-viz.robot_model.no_such_file", path->c_str());
-      made = load_stl(*path, g.scale);
+      if (QFileInfo(QString::fromStdString(*path)).suffix().compare("dae", Qt::CaseInsensitive) == 0) {  // megabytes of text: the screen must not stand still for it
+        auto task = std::make_shared<std::packaged_task<std::vector<RobotMesh>()>>([path = *path, scale = g.scale] { return RobotMesh::read(path, scale); });
+        shape.reading = task->get_future(), shape.state = Shape::State::Reading;
+        readers_.start([task] { (*task)(); });
+        return shape;
+      }
+      shape.meshes = RobotMesh::read(*path, g.scale);
     } else {
-      made.first = made.second = shape_triangles(g);
+      shape.meshes.push_back(RobotMesh::of(shape_triangles(g)));
     }
+    shape.state = Shape::State::Ready;
   } catch (const std::exception& error) {
-    errors_[g.filename] = srf_viz::i18n::local_message(error);
+    fail(error);
   }
-  shape = {std::make_shared<const Triangles>(std::move(made.first)), solid_of(made.second)};
   return shape;
 }
 
@@ -188,13 +135,17 @@ std::vector<RobotModel::Part> RobotModel::visuals(const Lookup& lookup) {
     const srf_engine::UrdfVisual* missing = nullptr;
     const auto add = [&](const srf_engine::UrdfVisual& item, const srf_engine::UrdfGeometry& geometry, const std::string& material_name) {
       const Shape& shape = load(geometry);
-      if (shape.triangles->empty()) return false;
+      if (shape.state == Shape::State::Failed) return false;
       QColor color = link_color(link.name);
       if (const auto material = app_->materials.find(material_name); material != app_->materials.end()) {
         const auto& c = material->second;
         color = QColor::fromRgbF(static_cast<float>(c[0]), static_cast<float>(c[1]), static_cast<float>(c[2]));
       }
-      parts.push_back({placed(*at, item), shape.triangles, shape.solid, color.lighter(165)});
+      for (const auto& mesh : shape.meshes) {
+        QColor own = mesh.color.value_or(color).lighter(165);
+        if (mesh.color) own.setRgb(std::max(own.red(), 40), std::max(own.green(), 40), std::max(own.blue(), 40));  // black on the black floor
+        parts.push_back({placed(*at, item), mesh.triangles, mesh.solid, own});
+      }
       return true;
     };
     for (const auto& item : link.visuals) {
@@ -226,7 +177,7 @@ std::vector<RobotModel::Part> RobotModel::collisions(const Lookup& lookup) {
     for (const auto& item : link.collisions) {
       if (item.geometry.type == Type::None) continue;
       const Shape& shape = load(item.geometry);
-      parts.push_back({placed(*at, item), shape.triangles, shape.solid, QColor(255, 176, 80)});
+      for (const auto& mesh : shape.meshes) parts.push_back({placed(*at, item), mesh.triangles, mesh.solid, QColor(255, 176, 80)});
     }
   }
   return parts;

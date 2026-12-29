@@ -39,6 +39,7 @@
 #include "srf_viz/qt/plugins/registry.hpp"
 #include "srf_viz/qt/map_view.hpp"
 #include "srf_viz/qt/point_cloud_view.hpp"
+#include "srf_viz/qt/robot_mesh.hpp"
 #include "srf_viz/qt/robot_model.hpp"
 #include "srf_viz/qt/scene_view.hpp"
 #include "srf_viz/qt/topic_dialog.hpp"
@@ -501,6 +502,44 @@ TEST(app_model_draws_each_visual_and_moves_the_links_on_the_arm) {
   if (moved.contains("arm")) CHECK(std::abs(moved.at("arm").translation.x - 0.5) < 1e-9 && std::abs(moved.at("arm").rotation.x - std::sin(0.25)) < 1e-9);
   node.shutdown();
   std::filesystem::remove_all(folder);
+}
+
+// COLLADA: 노드의 자리 · 단위 · 배율, 재질마다 한 조각, 사각형은 둘로 (웹 test_urdf_mesh.mjs 와 같은 파일). 못 읽는 것은 까닭과 함께 던진다
+TEST(robot_mesh_reads_collada) {
+  const auto file = std::filesystem::temp_directory_path() / "srf_viz_robot_mesh.dae";
+  const auto read = [&file](const std::string& nodes, const std::string& faces) {
+    std::ofstream(file) << R"(<?xml version="1.0"?><COLLADA version="1.4.1"><asset><unit name="cm" meter="0.01"/><up_axis>Y_UP</up_axis></asset>
+      <library_effects><effect id="e"><profile_COMMON><technique sid="c"><lambert><diffuse><color>1 0.5 0 1</color></diffuse></lambert></technique></profile_COMMON></effect></library_effects>
+      <library_materials><material id="red"><instance_effect url="#e"/></material></library_materials>
+      <library_geometries><geometry id="g"><mesh><source id="s"><float_array count="12">0 0 0 100 0 0 100 100 0 0 100 0</float_array><technique_common><accessor source="#s" count="4" stride="3"/></technique_common></source>
+      <vertices id="v"><input semantic="POSITION" source="#s"/></vertices>)" << faces << R"(</mesh></geometry></library_geometries>
+      <library_visual_scenes><visual_scene id="w">)" << nodes << R"(</visual_scene></library_visual_scenes><scene><instance_visual_scene url="#w"/></scene></COLLADA>)";
+    return srf_viz::qt::RobotMesh::read(file.string(), {1, -1, 1});
+  };
+  const auto refuses = [&read](const std::string& nodes, const std::string& faces) {
+    try {
+      (void)read(nodes, faces);
+    } catch (const std::runtime_error&) {
+      return true;
+    }
+    return false;
+  };
+  const std::string plate = R"(<instance_geometry url="#g"><bind_material><technique_common><instance_material symbol="m" target="#red"/></technique_common></bind_material></instance_geometry>)";
+  const auto pieces = read(R"(<!-- <node> --><node><translate>0 0 10</translate><node><rotate>0 0 1 90</rotate>)" + plate + "</node></node>",
+    R"(<triangles material="m" count="1"><input semantic="NORMAL" source="#n" offset="1"/><input semantic="VERTEX" source="#v" offset="0"/><p>0 9 1 9 2 9</p></triangles>
+       <polylist count="1"><input semantic="VERTEX" source="#v" offset="0"/><vcount>4</vcount><p>0 1 2 3</p></polylist>)");
+  CHECK(pieces.size() == 2);
+  for (const auto& piece : pieces) {
+    CHECK(piece.triangles->size() == (piece.color ? 1U : 2U) && piece.solid->triangles() == piece.triangles->size());
+    if (!piece.color) continue;
+    CHECK(piece.color->red() == 255 && piece.color->green() == 128 && piece.color->blue() == 0);
+    CHECK(((*piece.triangles)[0][2] - QVector3D(-1.0F, -1.0F, 0.1F)).length() < 1e-5F);
+  }
+  CHECK(refuses("", ""));  // 삼각형이 없다
+  CHECK(refuses("<node>" + plate + "</node>", R"(<triangles><input semantic="VERTEX" source="#v" offset="0"/><p>0 1 7</p></triangles>)"));  // 없는 꼭짓점
+  CHECK(refuses("<node>", ""));  // 안 닫혔다
+  CHECK(refuses(R"(<node id="loop"><instance_node url="#loop"/></node>)", ""));  // 돌고 돈다
+  std::filesystem::remove(file);
 }
 
 // 창을 닫는 동안에도 메시지는 온다: 지워지는 플러그인에 콜백이 돌지 않고, 플러그인이 닫히며 내는 것 (텔레옵의 정지) 은 나간다
