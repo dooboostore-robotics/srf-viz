@@ -158,6 +158,29 @@ export function setLevel(node: HTMLElement, text: Said, level = '') {
   if (level) node.classList.add(level);
 }
 
+// 0.2 m (blue) … 3.0 m (red), 256 colors
+const DEPTH_COLORS = new Uint8Array(256 * 3);
+for (let i = 0; i < 256; ++i)
+  for (let channel = 0; channel < 3; ++channel) DEPTH_COLORS[i * 3 + channel] = Math.round(Math.max(0, Math.min(1, 1.5 - Math.abs(4 * i / 255 - (3 - channel)))) * 255);
+
+/** Draws a depth image (16UC1 in mm, zlib-compressed or not) on the canvas: 0.2 m blue → 3.0 m red, not measured = black. everyOther: only one pixel of 2 × 2. Rejects what it cannot read */
+export async function drawDepth(canvas: HTMLCanvasElement, { width, height, data, encoding }: SrfViz.Messages[17], everyOther = false) {
+  if (encoding === '16UC1;zlib') data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());  // so it comes over the wire (srf topic_codec)
+  else if (encoding !== '16UC1') throw new Error(encoding);
+  if (canvas.width !== width || canvas.height !== height) canvas.width = width, canvas.height = height;
+  const context = canvas.getContext('2d')!, image = context.createImageData(width, height);
+  for (let i = 0; i < width * height; ++i) {
+    const out = i * 4;
+    image.data[out + 3] = 255;
+    if (everyOther && (((i % width) & 1) !== 0 || (((i / width) | 0) & 1) !== 0)) continue;
+    const mm = data[i * 2] | (data[i * 2 + 1] << 8);
+    if (mm === 0) continue;
+    const c = Math.round(Math.max(0, Math.min(1, (mm / 1000 - 0.2) / 2.8)) * 255) * 3;
+    image.data[out] = DEPTH_COLORS[c], image.data[out + 1] = DEPTH_COLORS[c + 1], image.data[out + 2] = DEPTH_COLORS[c + 2];
+  }
+  context.putImageData(image, 0, 0);
+}
+
 export function number(value: unknown, digits = 3): string {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed.toFixed(digits) : '-';

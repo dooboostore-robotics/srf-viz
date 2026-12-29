@@ -402,7 +402,7 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 
 `<srf-time-chart>`는 탭에 살아 움직이는 선을 그린다. 칸 여러 개가 시간축 하나를 쓴다: `const chart = document.createElement('srf-time-chart'); parent.append(chart)`; `chart.controls`(10 · 30 · 60초, 잠깐 멈춤)를 탭의 도구 줄에 넣고; `const cell = chart.cell({ title, unit, lines: [{ name: 'x' }, { name: 'y' }, { name: 'z' }], gap, minRange, floor, wrap, digits, optional })`(`color`를 안 적은 선은 차례대로 축의 색이다: 빨강 · 초록 · 파랑); `cell.push(message.header.stamp, [x, y, z])`; `chart.notice(text)`는 아무것도 없는 까닭을 가운데에 적고; `chart.clear()`는 다른 로봇을 골랐을 때 부른다. 마지막 60초를 갖고 있고, 선은 화소 세로줄마다 가장 작은 값과 가장 큰 값으로 줄이며, 탭이 숨어 있는 동안은 그리지 않는다. `<srf-attitude>`는 x · y · z 축이 달린 상자를 그린다: `box = [0.5, 1, 0.07]`을 넣고 붙인 뒤 `set({ x, y, z, w })`.
 
-`util.js`에는 패널을 빨리 만드는 `element`, `row`, `button`, `buttonRow`, `input`, `select`, `setLevel`, `number`, `numberDialog`, `parseFields`와, `drawPoints`용 `Style` · `Size (m)` 조절 칸인 `pointStyle(parent, name, styles)`(`Voxels`: `Size` 2 · 5 · 10 · 20 cm와 `Min points`)가 있다. 고른 것은 주소에 `name`으로 남는다(`disable(style, reason)`은 하나를 흐리게 막는다).
+`util.js`에는 패널을 빨리 만드는 `element`, `row`, `button`, `buttonRow`, `input`, `select`, `setLevel`, `number`, `numberDialog`, `parseFields`와, `drawPoints`용 `Style` · `Size (m)` 조절 칸인 `pointStyle(parent, name, styles)`(`Voxels`: `Size` 2 · 5 · 10 · 20 cm와 `Min points`)가 있다. 고른 것은 주소에 `name`으로 남는다(`disable(style, reason)`은 하나를 흐리게 막는다). `drawDepth(canvas, image)`는 `16UC1` 영상(`16UC1;zlib`도)을 0.2 m 파랑 ~ 3 m 빨강으로 그린다. async 다.
 
 ### 프로젝트 게이트웨이 만들기
 

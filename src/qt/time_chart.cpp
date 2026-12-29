@@ -130,14 +130,18 @@ void TimeChartView::paintEvent(QPaintEvent*) {
     painter.setPen(text);
     const QString title = QObject::tr(cell.title.c_str());
     painter.drawText(QRect(10, top, width(), kHead), Qt::AlignVCenter | Qt::AlignLeft, title);
-    painter.setFont(font);
-    painter.setPen(dim);
-    painter.drawText(QRect(18 + metrics.horizontalAdvance(title), top, width(), kHead), Qt::AlignVCenter | Qt::AlignLeft, QString::fromStdString(cell.unit));
+    const int title_end = 18 + metrics.horizontalAdvance(title);
+    const QString unit = QString::fromStdString(cell.unit);
+    const auto width_of = [&metrics](const QString& value, bool tight) { return std::max(metrics.horizontalAdvance(value), metrics.horizontalAdvance(tight ? "-00.0" : "-000.00")); };  // 자리가 흔들리지 않게
+    int needed = title_end + kRight;
+    for (const auto& line : cell.lines) needed += width_of({}, false) + (line.name.empty() ? 0 : 32 + metrics.horizontalAdvance(QObject::tr(line.name.c_str())));
+    const bool tight = needed > width();
     int right = width() - kRight;
     for (std::size_t line = cell.lines.size(); line-- > 0;) {
       const QString value = std::isfinite(view.values[line]) ? QString::number(view.values[line], 'f', cell.digits) : QString("-");
       const QString name = QObject::tr(cell.lines[line].name.c_str());
-      const int value_width = std::max(metrics.horizontalAdvance(value), metrics.horizontalAdvance("-000.00"));  // 자리가 흔들리지 않게
+      const int value_width = width_of(value, tight);
+      if (right - value_width - (name.isEmpty() ? 0 : 22 + metrics.horizontalAdvance(name)) < title_end) break;  // 좁은 창: 이름 위에 겹쳐 쓰지 않는다
       painter.setFont(bold);
       painter.setPen(text);
       painter.drawText(QRect(right - value_width, top, value_width, kHead), Qt::AlignVCenter | Qt::AlignRight, value);
@@ -152,6 +156,9 @@ void TimeChartView::paintEvent(QPaintEvent*) {
       painter.drawLine(right, top + kHead / 2, right + 12, top + kHead / 2);
       right -= 10;
     }
+    painter.setFont(font);
+    painter.setPen(dim);
+    if (right > title_end + metrics.horizontalAdvance(unit)) painter.drawText(QRect(title_end, top, width(), kHead), Qt::AlignVCenter | Qt::AlignLeft, unit);
 
     // 눈금
     painter.setFont(font);
