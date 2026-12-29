@@ -44,6 +44,8 @@ class VizHost {
   virtual void show_tab(QWidget* tab) = 0;
   // 로봇마다 겹쳐 그릴 층 (몸 · Scan · Plan · Trail — Apps 탭의 그리기 칸). 없는 창이면 nullptr
   virtual AppOverlays* app_overlays() { return nullptr; }
+  // The 2D and 3D views as tabs, after those that are there: the plugin "apps" asks for it. Nothing happens when they are there already (web addSceneView)
+  virtual void add_scene_views() {}
   // 가운데 지도 (three_d = false) · 3D 탭을 연다 (닫혀 있으면 다시 열고 앞으로)
   virtual void show_scene(bool three_d) { (void)three_d; }
   // A switch above the 2D and 3D views (web addOverlay({ tool })): model · collision · axes · joint_axes · scan · global_costmap · local_costmap,

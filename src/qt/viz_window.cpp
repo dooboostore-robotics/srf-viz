@@ -42,7 +42,6 @@
 #include <QSlider>
 #include <QSplitter>
 #include <QTabWidget>
-#include <QToolBar>
 #include <QToolButton>
 #include <QSettings>
 #include <QKeySequence>
@@ -69,6 +68,7 @@
 #include "srf_viz/qt/key_bindings.hpp"
 #include "srf_engine/urdf.hpp"
 #include "srf_viz/qt/map_view.hpp"
+#include "srf_viz/qt/tool_line.hpp"
 #include "srf_viz/qt/topic_dialog.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/qos.hpp"
@@ -80,7 +80,7 @@ namespace srf_viz::qt {
 namespace {
 
 // 가운데 탭 한 칸: 도구 줄 (그 보기의 버튼 — 탭 줄 바로 아래) + 보기. 도구가 없는 보기 (플러그인 탭) 는 감싸지 않는다
-QWidget* wrap_view(QWidget* view, QToolBar* tools) {
+QWidget* wrap_view(QWidget* view, ToolLine* tools) {
   auto* page = new QWidget();
   auto* layout = new QVBoxLayout(page);
   layout->setContentsMargins(0, 0, 0, 0);
@@ -92,7 +92,7 @@ QWidget* wrap_view(QWidget* view, QToolBar* tools) {
 
 }  // namespace
 
-VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent, const std::string& config)
+VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent, const std::string& config, bool builtin_views)
     : QMainWindow(parent), model_(context), e_stop_(context), servers_(context.peer_network() == nullptr ? nullptr : std::make_shared<core::AppServers>(context, config)) {
   Translator::install();
   Theme::install();
@@ -109,10 +109,11 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent, const std::s
   layout->setSpacing(0);
 
   // 패널이 scene_에 연결하므로 scene을 먼저 만든다. 폭은 QSplitter로 조절한다.
-  auto* splitter = new QSplitter(Qt::Horizontal, central);
+  auto* splitter = splitter_ = new QSplitter(Qt::Horizontal, central);
   splitter->setChildrenCollapsible(false);
   splitter->setHandleWidth(4);
   tabs_ = new QTabWidget(splitter);
+  tabs_->setMinimumWidth(320);  // not that of the widest tab: the window would not get smaller than it
   tabs_->setObjectName("view-panel");
   tabs_->setDocumentMode(true);
   auto* tabs = tabs_;
@@ -120,35 +121,31 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent, const std::s
   scene_->setObjectName("scene");
   map_view_ = new MapView2D(model_, tabs);
   {
-    const auto tool_line = [] {
-      auto* line = new QToolBar();
-      line->setObjectName("view-tools");
-      line->setMovable(false);
-      line->setFixedHeight(36);
-      line->setFloatable(false);
-      line->setToolButtonStyle(Qt::ToolButtonTextOnly);
-      return line;
+    const auto add_fit = [](ToolLine* line) {
+      auto* fit = say(new QAction(line), "srf-viz.common.fit");
+      line->add(fit);
+      return fit;
     };
-    auto* map_tools = tool_line();
-    connect(say(map_tools->addAction(QString()), "srf-viz.common.fit"), &QAction::triggered, map_view_, [this] {
+    auto* map_tools = new ToolLine();
+    connect(add_fit(map_tools), &QAction::triggered, map_view_, [this] {
       map_view_->fit_map();
       if (model_.map()) map_view_->set_follow(false);  // the whole map is to be seen
     });
     // 도구 줄 맨 앞: Fit (보기 되돌리기) · follow (F — 기준 ★ 로봇 따라가기). 헤더 · 왼쪽 칸에는 두지 않는다 (웹과 같다)
-    auto* tools3d = tool_line();
-    connect(say(tools3d->addAction(QString()), "srf-viz.common.fit"), &QAction::triggered, scene_, &SceneView::reset_camera);
+    auto* tools3d = new ToolLine();
+    connect(add_fit(tools3d), &QAction::triggered, scene_, &SceneView::reset_camera);
     for (auto* line : {map_tools, tools3d}) {
       auto* box = follow_.emplace_back(say(new QCheckBox(line), "srf-viz.common.follow_f"));
       box->setObjectName("follow");
       box->setFocusPolicy(Qt::NoFocus);  // the keys stay with the view
       say(box, "srf-viz.viz_window.follow_the_reference_robot_f", "toolTip");
       connect(box, &QCheckBox::toggled, this, &VizWindow::show_follow);
-      line->addWidget(box);
+      line->add(box);
     }
     connect(scene_, &SceneView::follow_changed, this, &VizWindow::show_follow);
     connect(map_view_, &MapView2D::follow_changed, this, &VizWindow::show_follow);
     show_follow(scene_->follow());
-    display_tools_ = std::make_unique<DisplayTools>(*scene_, *map_view_, std::vector<QToolBar*>{tools3d, map_tools});
+    display_tools_ = std::make_unique<DisplayTools>(*scene_, *map_view_, std::vector<ToolLine*>{tools3d, map_tools});
     display_tools_->add("grid");
     point_size_ = new PointSize(*scene_);
     scene_hint_ = hint_line(*scene_, point_size_);
@@ -185,8 +182,7 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent, const std::s
     connect(open_action, &QAction::triggered, add_view_, &QToolButton::showMenu);
     addActions({close_action, open_action});
   }
-  add_view(map_page_, "2D", true);
-  add_view(scene_page_, "3D", true);
+  if (builtin_views) add_view(map_page_, "2D", true), add_view(scene_page_, "3D", true);
   app_overlays_ = std::make_unique<AppOverlays>(model_);
   app_overlays_->install(*map_view_, *scene_);
   for (QWidget* view : {static_cast<QWidget*>(map_view_), static_cast<QWidget*>(scene_)}) {
@@ -252,7 +248,6 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent, const std::s
   splitter->setStretchFactor(0, 0);
   splitter->setStretchFactor(1, 1);
   splitter->setStretchFactor(2, 0);
-  splitter->setSizes({230, 865, 345});  // web --left-width · --right-width
   layout->addWidget(splitter, 1);
   setCentralWidget(central);
 
@@ -371,6 +366,13 @@ void VizWindow::add_hint(const QString& text) {
 void VizWindow::add_3d_control(QWidget* control) { point_size_->add(control); }
 
 void VizWindow::add_display_tool(const std::string& key, const QString& label) { display_tools_->add(key, label); }
+
+void VizWindow::showEvent(QShowEvent* event) {
+  QMainWindow::showEvent(event);
+  if (event->spontaneous()) return;
+  const int left = std::clamp(width() * 16 / 100, 190, 260), right = std::clamp(width() * 24 / 100, 280, 360);  // web --left-width · --right-width
+  splitter_->setSizes({left, width() - left - right, right});
+}
 
 void VizWindow::apply_panes() {
   if (left_panel_ != nullptr) left_panel_->setVisible(!left_hidden_);
@@ -497,6 +499,12 @@ void VizWindow::add_tab(QWidget* tab, const QString& title, bool make_current) {
   }
 }
 
+void VizWindow::add_scene_views() {
+  if (std::any_of(views_.begin(), views_.end(), [this](const View& view) { return view.page == map_page_; })) return;
+  add_view(map_page_, i18n::english("srf-viz.common.2d_map"), true);
+  add_view(scene_page_, i18n::english("srf-viz.viewer.3d_map"), true);
+}
+
 void VizWindow::show_tab(QWidget* tab) {
   if (tabs_ != nullptr && tab != nullptr) {
     reopen_view(tab);
@@ -606,6 +614,7 @@ void VizWindow::set_tab(const std::string& name) {
     return;
   }
   const QString wanted = QString::fromStdString(name);
+  if (QWidget* scene = wanted == "2d" ? map_page_ : wanted == "3d" ? scene_page_ : nullptr; scene != nullptr && tabs_->indexOf(scene) >= 0) return tabs_->setCurrentWidget(scene);
   for (int index = 0; index < tabs_->count(); ++index) {
     const auto view = std::find_if(views_.begin(), views_.end(), [&](const View& one) { return one.page == tabs_->widget(index); });
     if (view != views_.end() && view->title.compare(wanted, Qt::CaseInsensitive) == 0) {

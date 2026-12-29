@@ -26,7 +26,7 @@ class QPushButton;
 class QTabWidget;
 class QTimer;
 class QVBoxLayout;
-class QToolBar;
+class QSplitter;
 class QToolButton;
 
 namespace srf_viz::qt {
@@ -46,7 +46,9 @@ class VizWindow : public QMainWindow, public VizHost {
   Q_OBJECT
 
  public:
-  explicit VizWindow(srf_engine::Context& context, QWidget* parent = nullptr, const std::string& config = {});  // config: the App config file, for the servers that are added (core::AppServers)
+  // config: the App config file, for the servers that are added (core::AppServers)
+  // builtin_views: 2D and 3D are the first tabs. false (a viewer of several Apps): they come after the tab of the plugin "apps", as "2D map" and "3D map" (web builtin_views)
+  explicit VizWindow(srf_engine::Context& context, QWidget* parent = nullptr, const std::string& config = {}, bool builtin_views = true);
   ~VizWindow() override;
 
   [[nodiscard]] VizModel& model() override { return model_; }
@@ -57,6 +59,7 @@ class VizWindow : public QMainWindow, public VizHost {
   void add_tab(QWidget* tab, const QString& title, bool make_current = false) override;
   void show_tab(QWidget* tab) override;
   [[nodiscard]] AppOverlays* app_overlays() override { return app_overlays_.get(); }
+  void add_scene_views() override;
   void show_scene(bool three_d) override { show_tab(three_d ? scene_page_ : map_page_); }
   void add_display_tool(const std::string& key, const QString& label = {}) override;
   void add_hint(const QString& text) override;
@@ -70,6 +73,9 @@ class VizWindow : public QMainWindow, public VizHost {
   void set_tab(const std::string& name);
   void set_camera_distance(double distance);
   [[nodiscard]] bool save_screenshot(const QString& path);
+
+ protected:
+  void showEvent(QShowEvent* event) override;
 
  private:
   QLabel* hint_line(QWidget& view, QWidget* corner = nullptr);  // web #hint: what the mouse does, at the bottom left of the view. corner: what stands at the bottom right
@@ -94,6 +100,7 @@ class VizWindow : public QMainWindow, public VizHost {
   VizModel model_;
   std::vector<std::unique_ptr<IVizPlugin>> plugins_;
   SceneView* scene_ = nullptr;
+  QSplitter* splitter_ = nullptr;  // left · views · right
   QTabWidget* tabs_ = nullptr;
   QTabWidget* control_tabs_ = nullptr;
   QWidget* right_panel_ = nullptr;   // 탭 버튼 (웹처럼 여러 줄로 흐른다) + control_tabs_

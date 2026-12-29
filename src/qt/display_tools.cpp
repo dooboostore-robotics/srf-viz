@@ -2,7 +2,6 @@
 
 #include <QAction>
 #include <QSettings>
-#include <QToolBar>
 
 #include <stdexcept>
 #include <utility>
@@ -10,6 +9,7 @@
 #include "srf_viz/core/i18n.hpp"
 #include "srf_viz/qt/map_view.hpp"
 #include "srf_viz/qt/scene_view.hpp"
+#include "srf_viz/qt/tool_line.hpp"
 #include "srf_viz/qt/translator.hpp"
 
 namespace srf_viz::qt {
@@ -34,7 +34,7 @@ const char* label_of(const std::string& key) {
 
 }  // namespace
 
-DisplayTools::DisplayTools(SceneView& scene, MapView2D& map, std::vector<QToolBar*> lines) : scene_(scene), map_(map), lines_(std::move(lines)) {}
+DisplayTools::DisplayTools(SceneView& scene, MapView2D& map, std::vector<ToolLine*> lines) : scene_(scene), map_(map), lines_(std::move(lines)) {}
 
 void DisplayTools::add(const std::string& key, const QString& label) {
   const QString kept = "displays/" + QString::fromStdString(key);
@@ -52,7 +52,7 @@ void DisplayTools::add(const std::string& key, const QString& label) {
     QSettings("srf", "viz").setValue(kept, on);
     show(on);
   });
-  for (auto* line : lines_) line->addAction(action);
+  for (auto* line : lines_) line->add(action);
 }
 
 }  // namespace srf_viz::qt

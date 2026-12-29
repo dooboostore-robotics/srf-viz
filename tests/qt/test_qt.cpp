@@ -17,7 +17,6 @@
 #include <QSpinBox>
 #include <QTabBar>
 #include <QTabWidget>
-#include <QToolBar>
 #include <QToolButton>
 
 #include <atomic>
@@ -47,6 +46,7 @@
 #include "srf_viz/qt/robot_mesh.hpp"
 #include "srf_viz/qt/robot_model.hpp"
 #include "srf_viz/qt/scene_view.hpp"
+#include "srf_viz/qt/tool_line.hpp"
 #include "srf_viz/qt/topic_dialog.hpp"
 #include "srf_viz/qt/topic_echo.hpp"
 #include "srf_viz/qt/topic_picker.hpp"
@@ -279,6 +279,17 @@ TEST(window_view_tabs_close_and_reopen) {
     CHECK(menu_titles(window.findChild<QToolButton*>("viewAdd")) == QStringList({"3D"}));
   }
   QSettings("srf", "viz").remove("closed_views");
+  {
+    srf_engine::Context context;
+    srf_viz::qt::VizWindow window(context, nullptr, {}, false);  // a viewer of several Apps: "Apps" first, as in the web
+    auto* tabs = window.findChild<QTabWidget*>("view-panel");
+    CHECK(tabs->count() == 0);
+    window.add_tab(new QWidget(), "Apps");
+    window.add_scene_views(), window.add_scene_views();
+    CHECK(tabs->count() == 3 && tabs->tabText(1) == "2D map" && tabs->tabText(2) == "3D map");
+    window.set_tab("3d");
+    CHECK(tabs->currentIndex() == 2);
+  }
 }
 
 TEST(window_of_the_targets_stops_a_robot_and_resets_it) {
@@ -1089,7 +1100,8 @@ TEST(displays_are_switched_in_the_tool_lines) {
     auto* scan = display(window, "scan");
     CHECK(scan->isChecked() && !display(window, "collision")->isChecked());
     int lines = 0;
-    for (const auto* line : window.findChildren<QToolBar*>()) lines += static_cast<int>(line->actions().count(scan));
+    for (const auto* line : window.findChildren<srf_viz::qt::ToolLine*>())
+      for (const auto* button : line->findChildren<QToolButton*>()) lines += button->defaultAction() == scan ? 1 : 0;
     CHECK(lines == 2);
     scan->trigger();
     CHECK(!window.scene().enabled("scan") && !window.map_view().enabled("scan"));

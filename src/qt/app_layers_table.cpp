@@ -11,7 +11,6 @@
 
 #include "srf_viz/core/i18n.hpp"
 #include "srf_viz/qt/scene_view.hpp"
-#include "srf_viz/qt/status_dot.hpp"
 #include "srf_viz/qt/translator.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 
@@ -56,9 +55,8 @@ void AppLayersTable::refresh() {
   const auto now = columns();
   std::string shown = model_.focus_robot();
   for (const auto& column : now) shown += std::string("|") + column.label + (column.display == nullptr || column.display->isChecked() ? "1" : "0");
-  const auto seen = model_.robot_rows();
   for (const auto& app : apps) {
-    shown += "\n" + model_.app_label(app) + (std::any_of(seen.begin(), seen.end(), [&](const auto& one) { return one.name == app && one.online; }) ? "+" : "-") + (overlays_.chosen(app, AppOverlays::kShown) ? "1" : "0");
+    shown += "\n" + model_.app_label(app) + (overlays_.chosen(app, AppOverlays::kShown) ? "1" : "0");
     for (const auto& column : now) shown += overlays_.chosen(app, column.layer) ? "1" : "0";
     const auto note = overlays_.note(app);
     shown += (note.text + "|" + note.tone).toStdString();
@@ -99,7 +97,6 @@ void AppLayersTable::build(const std::vector<std::string>& apps, const std::vect
   word("srf-viz.common.robot", 0, 1);
   word("srf-viz.viewer.all", 1, 1);
   const std::string reference = model_.focus_robot();
-  const auto seen = model_.robot_rows();
   for (std::size_t c = 0; c < all.size(); ++c) {
     const Column& column = all[c];
     const int at = c == 0 ? 0 : static_cast<int>(c) + 1;  // the name stands second
@@ -120,16 +117,9 @@ void AppLayersTable::build(const std::vector<std::string>& apps, const std::vect
   cells->addWidget(rule, 2, 0, 1, static_cast<int>(all.size()) + 1);
   for (std::size_t r = 0; r < apps.size(); ++r) {
     const bool mine = apps[r] == reference;
-    auto* who = new QWidget(grid_);
-    auto* line = new QHBoxLayout(who);
-    line->setContentsMargins(0, 0, 0, 0);
-    line->setSpacing(5);
-    auto* dot = new StatusDot(who);
-    dot->set_on(std::any_of(seen.begin(), seen.end(), [&](const auto& one) { return one.name == apps[r] && one.online; }));
-    auto* name = new QLabel((mine ? "★ " : "") + QString::fromStdString(model_.app_label(apps[r])), who);
+    auto* name = new QLabel((mine ? "★ " : "") + QString::fromStdString(model_.app_label(apps[r])), grid_);
     name->setObjectName(mine ? "appLayersReference" : "appLayersName");
-    line->addWidget(dot);
-    line->addWidget(name, 1);
+    QWidget* who = name;
     if (const auto note = overlays_.note(apps[r]); !note.text.isEmpty()) {
       auto* below = new QLabel(grid_);
       below->setObjectName("appLayersNote");
@@ -141,7 +131,7 @@ void AppLayersTable::build(const std::vector<std::string>& apps, const std::vect
       auto* lines = new QVBoxLayout(both);
       lines->setContentsMargins(0, 0, 0, 0);
       lines->setSpacing(1);
-      lines->addWidget(who);
+      lines->addWidget(name);
       lines->addWidget(below);
       who = both;
     }

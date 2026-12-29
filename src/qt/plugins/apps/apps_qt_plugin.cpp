@@ -149,6 +149,7 @@ void AppsPlugin::initialize(VizHost& host) {
     refresh();
   });
   host.add_tab(page, i18n::english("srf-viz.common.apps"));
+  host.add_scene_views();
 
   timer_ = new QTimer(this);
   connect(timer_, &QTimer::timeout, this, &AppsPlugin::refresh);

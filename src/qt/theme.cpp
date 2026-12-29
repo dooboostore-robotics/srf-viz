@@ -152,11 +152,12 @@ QToolButton#tabClose:hover { color: #ff6b6b; }
 QToolButton#viewAdd { color: #7f8ea3; font-size: 12px; padding: 2px 8px; margin: 4px 8px 0 4px; border: 1px solid transparent; border-radius: 4px; }
 QToolButton#viewAdd:hover { color: #d7e0ec; border-color: #1f2a3a; }
 QToolButton#viewAdd::menu-indicator { image: none; }
-QToolBar#view-tools { background: #080b10; border: none; border-top: 1px solid #1f2a3a; border-bottom: 1px solid #1f2a3a; padding: 3px 8px; spacing: 4px; }
-QToolBar#view-tools QToolButton { color: #7f8ea3; font-size: 12px; padding: 3px 8px; border: 1px solid transparent; border-radius: 4px; }
-QToolBar#view-tools QToolButton:hover { color: #d7e0ec; }
-QToolBar#view-tools QToolButton:checked { background: #173d2a; border-color: #2f8a59; color: #eafff3; }
-QToolBar#view-tools QCheckBox { color: #7f8ea3; font-size: 12px; spacing: 6px; padding: 0 6px; }
+QScrollArea#view-tools { background: #080b10; border: none; border-top: 1px solid #1f2a3a; border-bottom: 1px solid #1f2a3a; }
+QScrollArea#view-tools > QWidget > QWidget { background: transparent; }
+QScrollArea#view-tools QToolButton { color: #7f8ea3; font-size: 12px; padding: 3px 8px; border: 1px solid transparent; border-radius: 4px; }
+QScrollArea#view-tools QToolButton:hover { color: #d7e0ec; }
+QScrollArea#view-tools QToolButton:checked { background: #173d2a; border-color: #2f8a59; color: #eafff3; }
+QScrollArea#view-tools QCheckBox { color: #7f8ea3; font-size: 12px; spacing: 6px; padding: 0 6px; }
 QLabel#hint { color: #5f7188; font-size: 12px; background: transparent; }
 QLabel#toast { background: #1a2230; border: 1px solid #2a3850; border-radius: 6px; padding: 8px 12px; color: #d7e0ec; }
 )";
