@@ -10,16 +10,6 @@ namespace srf_viz::qt {
 
 namespace {
 
-QImage to_image(const core::PointCanvas& canvas) {
-  QImage image(canvas.width, canvas.height, QImage::Format_ARGB32_Premultiplied);
-  for (int y = 0; y < canvas.height; ++y) {
-    auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));
-    const auto* pixel = &canvas.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(canvas.width)];
-    for (int x = 0; x < canvas.width; ++x) line[x] = static_cast<QRgb>(pixel[x].load(std::memory_order_relaxed));  // the colours of splats are multiplied by their alpha already
-  }
-  return image;
-}
-
 core::ScreenMatrix screen_of(const QMatrix4x4& to_clip, QSize size) {
   core::ScreenMatrix screen;
   for (int c = 0; c < 4; ++c) {
@@ -39,6 +29,16 @@ std::optional<srf_engine::msgs::Transform> in_fixed(const VizModel& model, const
 }
 
 }  // namespace
+
+QImage to_image(const core::PointCanvas& canvas) {
+  QImage image(canvas.width, canvas.height, QImage::Format_ARGB32_Premultiplied);
+  for (int y = 0; y < canvas.height; ++y) {
+    auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));
+    const auto* pixel = &canvas.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(canvas.width)];
+    for (int x = 0; x < canvas.width; ++x) line[x] = static_cast<QRgb>(pixel[x].load(std::memory_order_relaxed));  // the colours of splats are multiplied by their alpha already
+  }
+  return image;
+}
 
 void SceneCanvas::paint(QPainter& painter, const std::vector<QMatrix4x4>& to_clip, const Draw& draw) {
   const QSize size = painter.window().size();

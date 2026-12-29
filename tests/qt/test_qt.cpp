@@ -46,6 +46,7 @@
 #include "srf_viz/qt/robot_mesh.hpp"
 #include "srf_viz/qt/robot_model.hpp"
 #include "srf_viz/qt/scene_view.hpp"
+#include "srf_viz/qt/picture.hpp"
 #include "srf_viz/qt/tool_line.hpp"
 #include "srf_viz/qt/topic_dialog.hpp"
 #include "srf_viz/qt/topic_echo.hpp"
@@ -290,6 +291,20 @@ TEST(window_view_tabs_close_and_reopen) {
     window.set_tab("3d");
     CHECK(tabs->currentIndex() == 2);
   }
+}
+
+TEST(picture_of_an_image_message) {
+  srf_engine::msgs::Image depth;
+  depth.width = 3, depth.height = 1, depth.encoding = "16UC1";
+  depth.data = {200, 0, 0, 0, 0xb8, 0x0b};  // 0.2 m · not measured · 3.0 m
+  const QImage colors = srf_viz::qt::picture_of(depth);
+  CHECK(colors.pixelColor(0, 0).blue() > 100 && colors.pixelColor(0, 0).red() == 0 && colors.pixelColor(1, 0) == QColor(Qt::black) && colors.pixelColor(2, 0).red() > 100 && colors.pixelColor(2, 0).blue() == 0);
+  srf_engine::msgs::Image bgr;
+  bgr.width = 1, bgr.height = 1, bgr.encoding = "bgr8", bgr.data = {1, 2, 3};
+  CHECK(srf_viz::qt::picture_of(bgr).pixelColor(0, 0) == QColor(3, 2, 1));
+  bgr.height = 2;  // too few bytes
+  depth.data.pop_back();
+  CHECK(srf_viz::qt::picture_of(bgr).isNull() && srf_viz::qt::picture_of(depth).isNull());
 }
 
 TEST(window_of_the_targets_stops_a_robot_and_resets_it) {

@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Qt: `picture_of(image)` (`qt/picture.hpp`): the picture in an image message, depth in the colours of the web's `drawDepth`.
 - Qt: `VizOptions::builtin_views`, as in the web: a viewer of several Apps has its tabs in the order Apps, 2D map, 3D map. The sides start with the widths of the web, the window can be narrower than its widest tab, and the line above the views scrolls sideways then. The table of Apps has no dot any more, like that of the web.
 - Qt: a plugin can put its own switch above the views (`VizHost::add_display_tool(key, label)`) and controls in the line of the point size (`add_3d_control`), as in the web. For what covers the scene: `SceneCanvas`, `PointStyle`, `PointCloudLayer` and `core::draw_points` (points as squares that grow when they are near, as in the web; until now at most 30,000 thin ones). **Breaking**: `PointCloudView` and `qt::draw_points` are gone.
 - Qt: the target picker shows the servers this viewer connects to, as in the web: add one (also for the next start, in the file of `--config`), disconnect, connect, remove, "Connect to me", and ask another App to connect here (was in the Apps tab). It opens without any App too, and a click on the row of an App chooses only that one. Web and Qt share `core::AppServers`.

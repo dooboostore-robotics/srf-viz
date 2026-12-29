@@ -30,6 +30,8 @@ class SceneCanvas {
   bool rough_ = false;
 };
 
+[[nodiscard]] QImage to_image(const core::PointCanvas& canvas);
+
 // A frame of an App → clip coordinates of the scene, from what an underlay is given (the map of the reference → clip). nullopt = where that frame is is not known
 [[nodiscard]] std::optional<QMatrix4x4> frame_to_clip(const VizModel& model, const QMatrix4x4& map_to_clip, const std::string& app, const std::string& frame);
 

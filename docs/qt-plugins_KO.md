@@ -63,6 +63,8 @@ SLAM, 지도, 목표, teleop, 팔 패널은 모두 플러그인이다. 키를 �
 
 `srf_viz::core::draw_points`(`core/point_boxes.hpp`)는 점 묶음(`core::decode_points`가 `PointCloud2`를 읽는다)을 웹처럼 가까울수록 커지는 네모로 그린다. 모양을 고르게 하려면 `srf_viz::qt::PointStyle`(`qt/point_style.hpp`)을 쓴다: `Style`(`Points` · `Boxes` · `Voxels`, 그리고 3D 지도의 `Mesh`처럼 플러그인이 직접 그리는 말)과 `Size (m)` 조절 칸이고 고른 것은 `QSettings`에 남는다. `srf_viz::qt::PointCloudLayer`(`qt/point_cloud_layer.hpp`)가 점 묶음 하나를 그 모양으로 그린다. Boxes는 cloud의 칸을 채워 틈 없이 잇고, 크기 0이면 칸 크기를 스스로 찾는다. Voxels는 같은 칸을 고른 크기(2 · 5 · 10 · 20 cm, 처음은 5 cm)로, 저마다 가는 테두리를 둘러 그리고, 점이 `Min points`개 이상인 칸만 그린다.
 
+`srf_viz::qt::picture_of(image)`(`qt/picture.hpp`)는 image 메시지의 `QImage`다: jpeg, `rgb8`, `bgr8`, 그리고 깊이(`16UC1`)는 웹의 `drawDepth`처럼 0.2 m 파랑에서 3.0 m 빨강까지다.
+
 `srf_viz::core::BlockMesh`(`core/block_mesh.hpp`)는 `srf_msgs/Mesh`를 갖고 있다가(`apply(message)`, `false` = 메시지를 하나 잃었다. 구독한 뒤 `wait_whole()`, 그다음 `apply_whole(get_mesh의 답)`로 합류한다) CPU로 그린다: `SceneCanvas`의 그리는 함수에서 `mesh.draw(screen, canvas, {live, loaded})`를 부른다. `core::decode_splats(cloud)`(`core/splats.hpp`)는 `map_splats_loaded`의 가우시안 스플랫을 읽고, `splats->draw(screen, canvas, step)`로 같은 방법으로 그린다(`step` 2 = 움직이는 동안 절반 크기). 스플랫 500 000개는 코어 4개에서 한 장에 0.1 – 0.3초 걸린다. `core::fill_holes(vertices, triangles, diameter)`(`core/hole_fill.hpp`)는 `mesh.gather()`에 남은 구멍을 메우고 결과는 웹의 `src/web/front/src/draw/hole_fill.ts`와 같다. 삼각형 100만 개에 1초쯤 걸리므로 작업 스레드에서 부른다.
 
 `srf_viz::qt::FillBox`(`qt/fill_box.hpp`)는 구멍 메우기를 고르는 칸이다(없음 · 지름을 정하는 작은 구멍 · 모두, `FillChoice::full = false`면 없음 · 지름만): `render(core::FillChoice)`가 보여 주고, 사람이 고른 것은 콜백이 받는다. 규칙은 `core/fill_choice.hpp`에 있고 터미널은 `tui/fill_ask.hpp`를 쓴다.
