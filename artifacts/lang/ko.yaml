@@ -197,6 +197,7 @@ translation:
   "srf-viz.common.select_none": "모두 풀기"
   "srf-viz.common.server_app_to_connect_to": "--server  연결할 앱, 포트가 없으면 9000 (예: --server pak.local:9000). 안 주면 127.0.0.1:9000"
   "srf-viz.common.services": "서비스"
+  "srf-viz.common.simulated_time": "시뮬 시간"
   "srf-viz.common.size": "크기"
   "srf-viz.common.size_m": "크기 (m)"
   "srf-viz.common.space_target_enter_reference_esc": "↑↓ · Space 대상 · * / Enter 기준 · p E-PAUSE · e E-STOP · r 풀기 · P / ! 전체 · Esc"

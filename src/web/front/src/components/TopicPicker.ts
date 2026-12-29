@@ -58,7 +58,7 @@ export default (w: Window) => {
   class TopicPickerImpl extends w.HTMLElement implements TopicPicker {
     topic = '';
     available: boolean | null = null;
-    private host!: TopicPickerHost;
+    private viz!: TopicPickerHost;  // not `host`: SWC climbs from a node to its parent by `.host` when the element is not in the page yet
     private options!: TopicPickerOptions;
     private listening = true;
     private found: string[] = [];
@@ -78,7 +78,7 @@ export default (w: Window) => {
 
     start(host: TopicPickerHost, options: TopicPickerOptions) {
       this.classList.add('field');
-      this.host = host;
+      this.viz = host;
       this.options = options;
       this.topic = kept(host, options.key) || options.topic;
       this.listening = options.listening ?? true;
@@ -95,7 +95,7 @@ export default (w: Window) => {
 
     choose(next: string) {
       const { key, topic: standard, onChange } = this.options, name = next || standard;
-      this.host.router.replaceUpsertSearchParam({ ['topic.' + key]: name === standard ? [] : [name] });  // the default is not kept: it follows the App when that changes its default
+      this.viz.router.replaceUpsertSearchParam({ ['topic.' + key]: name === standard ? [] : [name] });  // the default is not kept: it follows the App when that changes its default
       const moved = name !== this.topic;
       this.topic = name;
       if (moved && this.available !== null) this.available = this.found.includes(name);
@@ -133,7 +133,7 @@ export default (w: Window) => {
     private showMissing() { return this.available !== false; }
 
     private follow() {
-      const { host, options: { label, kind, key, qos = 'default', onMessage, allOrigins = false } } = this;
+      const { viz: host, options: { label, kind, key, qos = 'default', onMessage, allOrigins = false } } = this;
       this.stop?.();
       this.stop = undefined;
       if (!onMessage) return;
@@ -175,7 +175,7 @@ export default (w: Window) => {
 
     private async refresh() {
       if (!this.options) return;
-      const { host, options: { type } } = this;
+      const { viz: host, options: { type } } = this;
       const reference = host.reference(), apps = reference ? [reference] : host.apps().map((app) => app.origin);
       const answers = (await Promise.all(apps.map((app) => host.rpc('app/info', { app }).catch(() => null)))).filter((info) => Array.isArray(info?.endpoints));
       if (!answers.length || reference !== host.reference()) return;

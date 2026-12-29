@@ -197,6 +197,7 @@ translation:
   "srf-viz.common.select_none": "Select none"
   "srf-viz.common.server_app_to_connect_to": "--server  App to connect to, port 9000 when left out (as in --server pak.local:9000). Without it: 127.0.0.1:9000"
   "srf-viz.common.services": "Services"
+  "srf-viz.common.simulated_time": "simulated time"
   "srf-viz.common.size": "Size"
   "srf-viz.common.size_m": "Size (m)"
   "srf-viz.common.space_target_enter_reference_esc": "↑↓ · Space target · * / Enter reference · p E-PAUSE · e E-STOP · r reset · P / ! all · Esc"

@@ -65,6 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The clock of an App on simulated time was written in Korean on English screens. The web page logged "getRootNode is not a function" once for each topic picker when a robot was attached.
 - Web: a value that changes while the mouse button is down (a joint value of the Manipulator panel) is clicked. `say()` made its text anew each time, and the press was lost.
 - Web, Qt, terminal: the reference App ★ chosen by hand stays when the App remembered from the last time connects later. It took the ★ back, and the next goal or command went to it.
 - Qt: a ★ App that does not answer no longer holds up the window. `run_in_background` carries the reference App over to its thread, so what a panel asks there goes to the App the user sees; the topic dialog and the Apps panel use it too. Closing the window wakes the calls that still wait and ends them before the plugins go (was: up to 5 seconds). The chosen Apps are written to the settings when they change, not every second (each write held up the window for 20 – 100 ms).

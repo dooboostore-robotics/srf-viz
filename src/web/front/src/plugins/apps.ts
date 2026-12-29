@@ -58,7 +58,7 @@ interface AppInfo extends AppId {
   authenticated?: boolean;
   relay?: { enabled: boolean; filter: { apps: string[]; servers: string[] | true } };
   links?: Link[];
-  clocks?: { id: string; text: string; off?: boolean }[];
+  clocks?: { id: string; text: string; simulated?: boolean; off?: boolean }[];
 }
 // 붙어 가는 서버들 · 중계의 거르기를 글로 (srf-engine 의 net::server_text · relay_filter_text 와 같은 꼴)
 const serversOf = (info: AppInfo) => (info.servers ?? []).filter((server) => server.connect).map((server) =>
@@ -274,7 +274,7 @@ export function init(host: AppsHost) {
       // 그 App 의 시계 − 이 viz 의 시계 (이 viz 의 srf/apps 에 실려 온다, 문턱도 그쪽이 정한다)
       const clock = apps.get(selfId)?.info.clocks?.find((entry) => entry.id === id);
       const clockLine = element('div', clock?.off ? 'heard apps-bad' : 'heard',
-        id === selfId ? t('srf-viz.common.clock_reference_this_viz') : clock ? t((tr) => tr('srf-viz.common.clock', clock.text) + (clock.off ? ' · ' + tr('srf-viz.common.the_clock_is_off_set') : '')) : t('srf-viz.common.clock_unknown'));
+        id === selfId ? t('srf-viz.common.clock_reference_this_viz') : clock ? t((tr) => tr('srf-viz.common.clock', clock.simulated ? tr('srf-viz.common.simulated_time') : clock.text) + (clock.off ? ' · ' + tr('srf-viz.common.the_clock_is_off_set') : '')) : t('srf-viz.common.clock_unknown'));
       const links = element('div', 'links');
       for (const link of info.links || []) {
         const other = apps.get(link.id)?.info;

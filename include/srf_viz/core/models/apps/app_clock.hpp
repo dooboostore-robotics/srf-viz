@@ -25,7 +25,7 @@ struct AppClock {
     };
     if (id == hex(context.id())) return {tr("srf-viz.common.clock_reference_this_viz"), false};
     for (const auto& clock : clocks)
-      if (hex(clock.id) == id) return {i18n::text("srf-viz.common.clock", srf_engine::net::to_string(clock).c_str()), clock.off};
+      if (hex(clock.id) == id) return {i18n::text("srf-viz.common.clock", clock.simulated ? tr("srf-viz.common.simulated_time") : srf_engine::net::to_string(clock).c_str()), clock.off};
     return {};
   }
   [[nodiscard]] static std::vector<srf_engine::net::ClockOffset> known(const srf_engine::Context& context) {
