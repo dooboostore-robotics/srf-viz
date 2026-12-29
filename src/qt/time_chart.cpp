@@ -138,6 +138,7 @@ void TimeChartView::paintEvent(QPaintEvent*) {
     const bool tight = needed > width();
     int right = width() - kRight;
     for (std::size_t line = cell.lines.size(); line-- > 0;) {
+      if (tight && !std::isfinite(view.values[line])) continue;  // 자리가 모자라면 값이 있는 선만
       const QString value = std::isfinite(view.values[line]) ? QString::number(view.values[line], 'f', cell.digits) : QString("-");
       const QString name = QObject::tr(cell.lines[line].name.c_str());
       const int value_width = width_of(value, tight);
