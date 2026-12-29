@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "srf_engine/context.hpp"
+
 namespace srf_viz::tui {
 
 struct LaunchOptions {
@@ -17,6 +19,7 @@ struct LaunchOptions {
   std::vector<std::string> plugins;  // 비면 기본으로 켜는 플러그인 전부
   std::string title = "srf viz";
   std::string fixed_frame = "map";
+  srf_engine::Context::Options context;  // 앱의 main 이 채운다 (스레드 · remappings · packages). network 는 위의 것으로 덮는다
 };
 
 }  // namespace srf_viz::tui

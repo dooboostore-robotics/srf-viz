@@ -80,8 +80,8 @@ TEST(tui_topics_lists_picks_and_shows_per_app) {
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::TopicsTuiPlugin>("t"));
   tui::TuiDriver drive(app, 120, 40);
-  CHECK(drive.shows(" t Topics"));
-  drive.press("t");  // 탭 글자 = 바로 그 탭
+  CHECK(drive.shows(" Topics"));
+  drive.open_tab("t");
   CHECK(drive.shows("Main › Topics"));
   CHECK(drive.shows("1) cmd_vel"));
   CHECK(drive.shows("○ cmd_vel ") && drive.shows("  geometry_msgs/Twist"));
@@ -126,7 +126,7 @@ TEST(tui_topics_no_codec_and_no_json_states) {
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::TopicsTuiPlugin>("t"));
   tui::TuiDriver drive(app, 120, 40);
-  drive.press("t");
+  drive.open_tab("t");
   CHECK(drive.shows("○ a_no_codec ") && drive.shows("  topics_test/NoCodec"));
   drive.press("1").press("enter");
   CHECK(drive.shows("No codec for this type"));
@@ -195,7 +195,7 @@ TEST(tui_topics_shows_dropped_age_and_deadline) {
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::TopicsTuiPlugin>("t"));
   tui::TuiDriver drive(app, 140, 40);
-  drive.press("t");
+  drive.open_tab("t");
   CHECK(drive.shows("○ goal ") && drive.shows("geometry_msgs/Twist  · received 0 · dropped 1 ("));
 }
 
@@ -216,7 +216,7 @@ TEST(tui_topics_shows_publishers_and_subscribers_of_other_apps) {
   app.install(std::make_unique<features::TopicsTuiPlugin>("t"));
   tui::TuiDriver drive(app, 150, 45);
   nav.publish("cmd_vel_teleop", twist(0.5), srf_engine::QOS_CMD_VEL);
-  drive.press("t");
+  drive.open_tab("t");
   std::string row;
   CHECK(draw_until(drive, [&] {
     for (int i = 1; i < 30 && row.empty(); ++i) if (drive.last().find(std::to_string(i) + ") cmd_vel_teleop") != std::string::npos) row = std::to_string(i);

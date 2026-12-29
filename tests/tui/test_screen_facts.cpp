@@ -43,22 +43,23 @@ struct Fact {
 
 struct ScreenFacts {
   const char* name;
+  const char* tab;  // 비면 요약
   Keys open;
   std::vector<Fact> facts;
 };
 
 const std::vector<ScreenFacts>& screens() {
   static const std::vector<ScreenFacts> kScreens = {
-      {"overview", {"m"}, {{"경로", "Main"}, {"연결 상태", "● "}, {"대상 (머리)", "Targets ★ pak#aaaaaa (t)"}, {"진단 요약", "Diagnostics: 1 errors · 1 warnings"}, {"로그 요약", "✗ 1 errors · ⚠ 1 warnings"}, {"고르개: 대상 · 기준", "☑ ★"}, {"고르개: 대상 아님", "☐"}, {"App 의 소식", "just now", {"a"}},
-                             {"탭 키", "m Overview"}, {"탭 키", "g Map"}, {"탭 키", "t Topics"}, {"탭 키", "l Log"}, {"탭 키", "h Diagnostics"}, {"탭 키", "a Apps"}, {"보기 탭", "2D map"}, {"닫은 보기", "+ ▾ ^T"}, {"키 안내", "↑↓ move · Enter run"}, {"키 안내", "? help · q quit"}, {"요약", "Summary"}}},
-      {"left", {"m"}, {{"왼쪽: App 수", "Apps 2", {"shift+tab", "shift+tab"}}, {"왼쪽: 토픽 묶음", "Topics 7", {"shift+tab", "shift+tab"}}, {"왼쪽: 겹침 묶음", "Displays 5", {"shift+tab", "shift+tab"}}}},
-      {"map", {"g"}, {{"경로", "Main › Map"}, {"가운데 좌표", "+ 3.00, 1.50"}, {"축척 · 단위", "cell 0."}, {"따라가기", "following"}, {"도구", "View"}, {"로봇", "●"}, {"겹침 1 (키 · 켜짐)", "1 ● Occupancy map"}, {"겹침 2", "2 ● Laser scan"}, {"겹침 3 (꺼짐)", "3 ○ Origin of"},
+      {"overview", "", {}, {{"경로", "Main"}, {"연결 상태", "● "}, {"대상 (머리)", "Targets ★ pak#aaaaaa (t)"}, {"진단 요약", "Diagnostics: 1 errors · 1 warnings"}, {"로그 요약", "✗ 1 errors · ⚠ 1 warnings"}, {"고르개: 대상 · 기준", "☑ ★"}, {"고르개: 대상 아님", "☐"}, {"App 의 소식", "just now", {"tab", "right", "right", "right", "right", "right", "right"}},
+                             {"탭", " Overview "}, {"탭", " Map "}, {"탭", " Topics "}, {"탭", " Log"}, {"탭", " Diagnostics "}, {"탭", " Apps "}, {"보기 탭", "2D map"}, {"닫은 보기", "+ ▾ ^T"}, {"키 안내", "↑↓ move · Enter run"}, {"키 안내", "? help · q quit"}, {"요약", "Summary"}}},
+      {"left", "", {}, {{"왼쪽: App 수", "Apps 2", {"shift+tab", "shift+tab"}}, {"왼쪽: 토픽 묶음", "Topics 7", {"shift+tab", "shift+tab"}}, {"왼쪽: 겹침 묶음", "Displays 5", {"shift+tab", "shift+tab"}}}},
+      {"map", "g", {}, {{"경로", "Main › Map"}, {"가운데 좌표", "+ 3.00, 1.50"}, {"축척 · 단위", "cell 0."}, {"따라가기", "following"}, {"도구", "View"}, {"로봇", "●"}, {"겹침 1 (키 · 켜짐)", "1 ● Occupancy map"}, {"겹침 2", "2 ● Laser scan"}, {"겹침 3 (꺼짐)", "3 ○ Origin of"},
                        {"키: 확대", "+) Zoom in"}, {"키: 축소", "-) Zoom out"}, {"키: 모두", "f) Fit"}, {"키: 따라가기", "Follow the app (r)"}, {"키 안내", "↑↓←→ move · +/- zoom · f fit · r follow · digits layers"}}},
-      {"topics", {"t"}, {{"토픽 이름", "cmd_vel"}, {"고르는 번호", "1) "}, {"받는지 (안 받음)", "○ "}, {"토픽 수", "Topics: "}, {"형식", "geometry_msgs/Twist"}}},
-      {"topic", {"t", "1", "enter"}, {{"이름", "cmd_vel"}, {"형식", "geometry_msgs/Twist"}, {"발행자", "Publishers"}, {"구독자", "Subscribers"}, {"빈도 · 단위", " Hz"}, {"받은 수", " messages", {"]"}}, {"보는 로봇", "● pak#aaaaaa"}, {"마지막 메시지", "last message from pak"}, {"값", "\"x\": 0.25", {"]", "end"}}}},
-      {"log", {"l"}, {{"시각", "12.500"}, {"수준", "ERROR"}, {"수준", "WARN"}, {"보낸 로봇", "[pak#aaaaaa]"}, {"노드", "nav"}, {"글", "planner stopped"}, {"글", "planner slow"}, {"자리", "planner.cpp:42", {"]"}}, {"고르개", "d) ● All levels"}, {"고르개", "i) ○ INFO"}, {"고르개", "w) ○ WARN"}, {"고르개", "e) ○ ERROR"}}},
-      {"diagnostics", {"h"}, {{"수준 + 이름 + 글", "ERROR motor — too hot"}, {"수준 + 이름 + 글", "WARN  lidar — slow"}, {"수준 + 이름 + 글", "OK    battery — enough"}, {"전체 상태", "no overall state"}, {"항목 수 · 등불", "● ● ●  3"}, {"정상 아닌 수", "not OK: 2"}, {"고른 것: 상태", "State: OK"}, {"고른 것: 글", "Message: enough"}, {"고른 것: 값", "voltage = 12.1"}, {"키", "Enter: details"}}},
-      {"apps", {"a"}, {{"App 수", "Apps: 2"}, {"App", "pak#aaaaaa"}, {"App", "pa23#bbbbbb"}, {"대상 표시", "◀"}, {"안 들리는 수", "silent: 0"}, {"소식", "last heard just now"}, {"연결 수", "Connections (1)"}, {"왕복 지연", "150ms"}, {"왕복", "round trip"}, {"합", "3.0K/s"}, {"보낸 양", "↑2.0K/s"}, {"받은 양", "↓1.0K/s"}, {"큐", "queue 3 (10B)"}, {"버림", "dropped 7"}, {"문", "listens on :7400"}, {"보안", "open to anyone"}, {"프로토콜", "v3"}, {"키: 찾기", "f) Find apps"}}},
+      {"topics", "t", {}, {{"토픽 이름", "cmd_vel"}, {"고르는 번호", "1) "}, {"받는지 (안 받음)", "○ "}, {"토픽 수", "Topics: "}, {"형식", "geometry_msgs/Twist"}}},
+      {"topic", "t", {"1", "enter"}, {{"이름", "cmd_vel"}, {"형식", "geometry_msgs/Twist"}, {"발행자", "Publishers"}, {"구독자", "Subscribers"}, {"빈도 · 단위", " Hz"}, {"받은 수", " messages", {"]"}}, {"보는 로봇", "● pak#aaaaaa"}, {"마지막 메시지", "last message from pak"}, {"값", "\"x\": 0.25", {"]", "end"}}}},
+      {"log", "l", {}, {{"시각", "12.500"}, {"수준", "ERROR"}, {"수준", "WARN"}, {"보낸 로봇", "[pak#aaaaaa]"}, {"노드", "nav"}, {"글", "planner stopped"}, {"글", "planner slow"}, {"자리", "planner.cpp:42", {"]"}}, {"고르개", "d) ● All levels"}, {"고르개", "i) ○ INFO"}, {"고르개", "w) ○ WARN"}, {"고르개", "e) ○ ERROR"}}},
+      {"diagnostics", "h", {}, {{"수준 + 이름 + 글", "ERROR motor — too hot"}, {"수준 + 이름 + 글", "WARN  lidar — slow"}, {"수준 + 이름 + 글", "OK    battery — enough"}, {"전체 상태", "no overall state"}, {"항목 수 · 등불", "● ● ●  3"}, {"정상 아닌 수", "not OK: 2"}, {"고른 것: 상태", "State: OK"}, {"고른 것: 글", "Message: enough"}, {"고른 것: 값", "voltage = 12.1"}, {"키", "Enter: details"}}},
+      {"apps", "a", {}, {{"App 수", "Apps: 2"}, {"App", "pak#aaaaaa"}, {"App", "pa23#bbbbbb"}, {"대상 표시", "◀"}, {"안 들리는 수", "silent: 0"}, {"소식", "last heard just now"}, {"연결 수", "Connections (1)"}, {"왕복 지연", "150ms"}, {"왕복", "round trip"}, {"합", "3.0K/s"}, {"보낸 양", "↑2.0K/s"}, {"받은 양", "↓1.0K/s"}, {"큐", "queue 3 (10B)"}, {"버림", "dropped 7"}, {"문", "listens on :7400"}, {"보안", "open to anyone"}, {"프로토콜", "v3"}, {"키: 찾기", "f) Find apps"}}},
   };
   return kScreens;
 }
@@ -153,6 +154,7 @@ void check_screens(int width, int height) {
       publish_all(other);
       std::this_thread::sleep_for(10ms);
     }
+    drive.open_tab(screen.tab);
     for (const auto& key : screen.open) drive.press(key);
     for (int i = 0; i < 60; ++i) {
       publish_all(other);
@@ -221,7 +223,7 @@ TEST(a_square_room_is_square_on_the_map_screen) {
     drive.draw();
     std::this_thread::sleep_for(10ms);
   }
-  drive.press("g").press("f");
+  drive.open_tab("g").press("f");
   drive.draw();
   ftxui::Screen screen(160, 48);
   ftxui::Render(screen, app.window().render(160, 48));

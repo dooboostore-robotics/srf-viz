@@ -289,7 +289,7 @@ translation:
   "srf-viz.index.width_of_the_right_side": "오른쪽 너비"
   "srf-viz.input_dialog_model.empty": "(비우면 %s)"
   "srf-viz.input_dialog_model.enter_ok_esc_cancel_ctrl": "Enter 확인 · Esc 취소 · Ctrl+U 비우기"
-  "srf-viz.key_help.anywhere_tab_shift_tab_left": "  어디서나   Tab / Shift+Tab  왼쪽 → 가운데 → 오른쪽 → 탭 줄 → 상태 줄 · 플러그인 글자 = 오른쪽 탭 · m 요약 · b 뒤로\n"
+  "srf-viz.key_help.anywhere_tab_shift_tab_left": "  어디서나   Tab / Shift+Tab  왼쪽 → 가운데 → 오른쪽 → 탭 줄 (←→) → 상태 줄 · b 뒤로\n"
   "srf-viz.key_help.ctrl_l_draw_everything_again": "             Ctrl+L 화면이 깨지면 모두 다시 그리기 (터미널)\n"
   "srf-viz.key_help.ctrl_w_close_the_view": "             Ctrl+W 보기 탭 닫기 (지도는 빼고) · Ctrl+T 닫은 보기 다시 열기 (Qt · 웹: 탭의 × · 탭 줄 끝의 + ▾)\n"
   "srf-viz.key_help.e_stop_of_every_robot": "             ! 붙어 있는 모든 로봇의 E-STOP, 바로 · t: 로봇 하나만, 풀기 (터미널)\n"

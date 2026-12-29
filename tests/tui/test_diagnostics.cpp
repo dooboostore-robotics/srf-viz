@@ -42,7 +42,7 @@ TEST(tui_diagnostics_state_cell_opens_page_with_detail) {
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::DiagnosticsTuiPlugin>());
   tui::TuiDriver drive(app, 120, 34);
-  CHECK(drive.shows(" h Diagnostics"));
+  CHECK(drive.shows(" Diagnostics"));
   CHECK(drive.shows("Diagnostics -"));
 
   srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});

@@ -44,7 +44,7 @@ TEST(tui_map_page_draws_map_app_and_toggles_layers) {
   }
   CHECK(app.frames().pose("base_footprint").has_value());
 
-  drive.press("g");  // 탭 글자 = 바로 지도 탭
+  drive.open_tab("g");
   CHECK(drive.shows("Main › Map"));
   CHECK(app.window().focus() == tui::Window::Focus::Main);  // 지도가 먼저 키를 받는다
   CHECK(drive.shows("●"));                                    // 로봇

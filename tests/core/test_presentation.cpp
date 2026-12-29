@@ -300,6 +300,14 @@ struct WindowFixture {
                }}};
   WindowFixture() { map.can_focus = true; }
   void key(const std::string& k) { model.on_key(Key(k)); }
+  void tab(const std::string& id) {
+    model.open_tab(id);
+    model.tick();
+  }
+  void home() {
+    model.home();
+    model.tick();
+  }
 };
 
 }  // namespace
@@ -323,7 +331,7 @@ TEST(presentation_window_stack_is_deferred_and_paths) {
   CHECK(f.model.focus() == WindowFocus::Main && f.model.view() == nullptr);  // 지도에서 일하는 화면은 가운데 (지도) 부터
   f.model.push(std::make_unique<FakePage>("셋"));
   f.model.tick();
-  f.key("m");
+  f.home();
   CHECK(f.model.depth() == 0 && f.model.focus() == WindowFocus::Right);
   f.key("esc");  // 메인에서 Esc 는 아무것도
   CHECK(f.model.depth() == 0);
@@ -420,31 +428,33 @@ TEST(presentation_window_menu_enter_disabled_help_quit_and_hints) {
   CHECK(f.model.quit_requested());
 }
 
-TEST(presentation_window_letter_keys_switch_tabs_from_anywhere) {
+TEST(presentation_window_tabs_open_by_name_and_have_no_letters) {
   WindowFixture f;
   FakeItem nav{.k = "n"};
   FakeItem teleop{.k = "d"};
   nav.action = [&] { f.model.push(std::make_unique<FakePage>("주행", true)); };
   teleop.action = [&] { f.model.open(std::make_unique<FakeDialog>()); };
   f.main.items = {&nav, &teleop};
-  f.key("n");  // 개요에서 글자 = 바로 그 탭
+  f.key("n");  // 탭에는 단축키가 없다
+  CHECK(f.model.depth() == 0 && nav.runs == 0);
+  f.tab("n");
   CHECK(f.model.depth() == 1 && f.model.active_tab() == "n" && f.model.path() == "메인 › 주행");
   f.model.push(std::make_unique<FakePage>("둘"));
   f.model.tick();
   f.model.set_focus(WindowFocus::Main);
-  f.key("n");  // 가운데에서도: 쌓인 화면을 걷고 그 탭을 새로
+  f.tab("n");  // 쌓인 화면을 걷고 그 탭을 새로
   CHECK(f.model.depth() == 1 && nav.runs == 2 && f.model.path() == "메인 › 주행");
-  f.key("d");  // 창만 여는 항목은 오른쪽을 그대로
+  f.tab("d");  // 창만 여는 항목은 오른쪽을 그대로
   CHECK(f.model.depth() == 1 && f.model.modal() != nullptr && f.model.active_tab() == "n");
   f.key("esc");
-  f.key("m");
+  f.home();
   CHECK(f.model.depth() == 0 && f.model.active_tab().empty());
   nav.ok = false;
-  f.key("n");
+  f.tab("n");
   CHECK(f.model.depth() == 0 && f.toasts.back() == "Not available now: 항목");
 }
 
-TEST(presentation_window_page_item_keys_beat_tab_letters_from_any_focus) {
+TEST(presentation_window_page_item_keys_run_from_any_focus) {
   WindowFixture f;
   FakeItem map_tab{.k = "g"};
   FakeItem nav_tab{.k = "n"};
@@ -458,22 +468,22 @@ TEST(presentation_window_page_item_keys_beat_tab_letters_from_any_focus) {
     f.model.push(std::move(page));
   };
   f.main.items = {&map_tab, &nav_tab};
-  f.key("n");
+  f.tab("n");
   CHECK(f.model.focus() == WindowFocus::Main && nav != nullptr);
-  f.key("g");  // 열자마자 g = 이 화면의 "목표 찍고 가기" (전역 탭 g = 지도 아님)
+  f.key("g");  // 열자마자 g = 이 화면의 "목표 찍고 가기" (이름이 g 인 탭이 아님)
   CHECK(goal.runs == 1 && map_tab.runs == 0 && f.model.path() == "메인 › 주행");
   CHECK(!nav->menu_.got.empty() && nav->menu_.got.back() == "g");  // 메뉴 커서도 그 항목으로
   f.model.set_focus(WindowFocus::Right);
   f.key("g");  // 오른쪽에서도 같다 — 글자 = 바로 실행 (Enter 없이)
   CHECK(goal.runs == 2 && map_tab.runs == 0);
-  f.key("n");  // 이 화면이 갖지 않은 글자는 그대로 전역 탭
-  CHECK(nav_tab.runs == 2);
+  f.key("n");  // 이 화면이 갖지 않은 글자는 아무것도
+  CHECK(nav_tab.runs == 1);
   goal.ok = false;
   f.key("g");
   CHECK(goal.runs == 2 && f.toasts.back() == "Not available now: 항목");
-  f.model.toggle_right();  // 오른쪽 칸을 닫으면 화면 글자가 아니다 → 전역 탭
+  f.model.toggle_right();  // 오른쪽 칸을 닫으면 화면 글자가 아니다
   f.key("g");
-  CHECK(map_tab.runs == 1);
+  CHECK(goal.runs == 2 && map_tab.runs == 0);
 }
 
 TEST(presentation_window_main_views_follow_stack) {
@@ -563,9 +573,9 @@ TEST(presentation_window_collapse_columns_and_fold_right) {
   FakeItem nav{.k = "n"};
   nav.action = [&] { f.model.push(std::make_unique<FakePage>("주행")); };
   f.main.items = {&nav};
-  f.key("n");
+  f.tab("n");
   CHECK(!f.model.right_folded());  // 주행 탭은 따로
-  f.key("m");
+  f.home();
   CHECK(f.model.right_folded());  // 개요는 접힌 채 기억
 }
 

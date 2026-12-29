@@ -58,10 +58,10 @@ Elements Window::tab_rows(int width) const {
     std::string label;
     bool active;
   };
-  std::vector<Tab> tabs = {{std::string("m ") + tr("srf-viz.window.overview"), model_.chosen_tab().empty()}};
+  std::vector<Tab> tabs = {{tr("srf-viz.window.overview"), model_.chosen_tab().empty()}};
   for (const MenuItem* item : main_menu_->visible_items()) {
     if (item->key().empty()) continue;
-    tabs.push_back({item->key() + " " + short_label(item->label()), item->key() == model_.chosen_tab()});
+    tabs.push_back({short_label(item->label()), item->key() == model_.chosen_tab()});
   }
   const bool focused = model_.focused(Focus::Tabs);
   Elements rows;

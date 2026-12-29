@@ -36,7 +36,7 @@ class Window {
   Window& operator=(const Window&) = delete;
 
   [[nodiscard]] StateBar& state_bar() { return *state_bar_; }
-  // 오른쪽 개요 화면 = 플러그인 탭 목록 (항목 키 = 탭 글자)
+  // 오른쪽 개요 화면 = 플러그인 탭 목록 (항목 키 = 탭의 이름: 화면에 안 보이고 눌러도 안 열린다)
   [[nodiscard]] Menu& main_menu() { return *main_menu_; }
   [[nodiscard]] SidePanel& left() { return left_; }
   [[nodiscard]] Page& page() const { return model_.page(); }
@@ -52,6 +52,7 @@ class Window {
   void push(std::unique_ptr<Page> page) { model_.push(std::move(page)); }
   void back() { model_.back(); }
   void home() { model_.home(); }
+  bool open_tab(const std::string& id) { return model_.open_tab(id); }
   // 등록된 경로로 화면 열기. 없는 이름이면 false (알림을 띄운다)
   bool navigate(const std::string& route, const core::Params& params = {}) { return model_.navigate(route, params); }
 

@@ -31,6 +31,8 @@ core::Key key_from_event(const Event& e) {
   for (const auto& n : kNamed) {
     if (e == *n.event) return core::Key(n.name);
   }
+  if (e.input() == "\x1b[1;2D") return core::Key("shift+left");  // FTXUI 에 이름이 없다
+  if (e.input() == "\x1b[1;2C") return core::Key("shift+right");
   if (e.is_character()) {
     const std::string c = e.character();
     return core::Key(c == " " ? std::string("space") : c);

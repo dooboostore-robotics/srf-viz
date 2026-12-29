@@ -67,7 +67,7 @@ struct Fixture {
 TEST(tui_main_menu_lists_items_and_status) {
   Fixture f;
   CHECK(f.drive.shows("srf test"));
-  CHECK(f.drive.shows(" c 카운터"));  // 플러그인 항목 = 오른쪽 위 탭 (개요 메뉴에는 안 나온다)
+  CHECK(f.drive.shows(" 카운터"));  // 플러그인 항목 = 오른쪽 위 탭 (개요 메뉴에는 안 나온다)
   CHECK(!f.drive.shows("c) 카운터"));
   CHECK(f.drive.shows("Summary"));
   CHECK(f.drive.shows("No other app: this app only"));
@@ -77,7 +77,7 @@ TEST(tui_main_menu_lists_items_and_status) {
 
 TEST(tui_go_menu_pushes_and_esc_backs) {
   Fixture f;
-  f.drive.press("c");  // 탭 글자 = 바로 그 탭
+  f.drive.open_tab("c");
   CHECK(f.drive.shows("Main › 카운터"));
   f.drive.press("enter").press("enter");
   CHECK(f.drive.shows("count=2"));
@@ -89,7 +89,7 @@ TEST(tui_go_menu_pushes_and_esc_backs) {
 
 TEST(tui_confirm_dialog_swallows_global_keys) {
   Fixture f;
-  f.drive.press("c").press("enter");  // count=1
+  f.drive.open_tab("c").press("enter");  // count=1
   f.drive.press("2").press("enter");
   CHECK(f.drive.shows("지울까요?"));
   f.drive.press("q");  // 창이 떠 있으면 q 는 끝내기가 아니다
@@ -102,7 +102,7 @@ TEST(tui_confirm_dialog_swallows_global_keys) {
 
 TEST(tui_input_dialog_validates_and_defaults) {
   Fixture f;
-  f.drive.press("c").press("3").press("enter");
+  f.drive.open_tab("c").press("3").press("enter");
   CHECK(f.drive.shows("empty = 기본"));
   f.drive.press("enter");  // 빈칸 = 기본값
   CHECK(f.drive.shows("이름 기본"));
@@ -113,7 +113,7 @@ TEST(tui_input_dialog_validates_and_defaults) {
 
 TEST(tui_disabled_item_toasts) {
   Fixture f;
-  f.drive.press("c").press("end").press("enter");
+  f.drive.open_tab("c").press("end").press("enter");
   CHECK(f.drive.shows("Not available now"));
 }
 
@@ -168,7 +168,7 @@ TEST(tui_map_page_focuses_center_and_tools_pick) {
   for (int i = 0; i < 200 && !slot.latest(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
   f.app.map().add_layer<core::GridLayer>("map", "지도", slot);
 
-  f.drive.press("g");
+  f.drive.open_tab("g");
   CHECK(f.app.window().focus() == Window::Focus::Main);
   CHECK(f.drive.shows("┼"));          // 십자선
   CHECK(f.drive.shows("▀") || f.drive.shows("▄") || f.drive.shows("█"));  // 벽 (1/4 블록)
@@ -203,8 +203,8 @@ TEST(tui_tab_keys_are_unique_and_duplicates_are_reported) {
   for (const auto& id : registry.ids()) app.install(registry.create(id));
   CHECK(app.window().main_menu().duplicate_keys().empty());  // 기본 기능의 탭 글자는 겹치지 않는다 (지도 g · 진단 h)
   TuiDriver drive(app, 160, 45);
-  CHECK(drive.shows("g Map"));  // 오른쪽 탭 줄
-  CHECK(drive.shows("h Diagnostics"));
+  CHECK(drive.shows("Map"));  // 오른쪽 탭 줄
+  CHECK(drive.shows("Diagnostics"));
   CHECK(!drive.shows("주행"));  // 텔레옵은 srf-teleop 이 더할 때만
   app.window().main_menu().add<GoMenu>("g", "겹친 것", app.window(), [] { return nullptr; });
   CHECK(app.window().main_menu().duplicate_keys() == std::vector<std::string>({"g"}));
@@ -212,9 +212,9 @@ TEST(tui_tab_keys_are_unique_and_duplicates_are_reported) {
 
 TEST(tui_three_columns_collapse_and_narrow) {
   Fixture f;
-  f.drive.press("c");
-  CHECK(f.drive.shows("m Overview"));  // 오른쪽 탭
-  CHECK(f.drive.shows("c 카운터"));
+  f.drive.open_tab("c");
+  CHECK(f.drive.shows("Overview"));  // 오른쪽 탭
+  CHECK(f.drive.shows(" 카운터"));
   CHECK(f.drive.shows("▾ 카운터"));  // 오른쪽 패널 머리
   CHECK(f.drive.shows("2D map"));  // 가운데 보기 탭
   f.drive.press("space");  // 오른쪽 패널 접기
@@ -249,7 +249,7 @@ TEST(tui_multi_select_dialog) {
 TEST(tui_language_changes_on_the_spot) {
   Fixture f;
   f.app.window().main_menu().add<GoMenu>("k", i18n::tr_later("srf-viz.common.map"), f.app.window(), [] { return nullptr; });
-  CHECK(f.drive.shows("k Map"));
+  CHECK(f.drive.shows("Map"));
   const auto languages = i18n::languages();
   const auto ko = std::find(languages.begin(), languages.end(), "ko");
   CHECK(ko != languages.end());
@@ -257,8 +257,8 @@ TEST(tui_language_changes_on_the_spot) {
   for (auto at = languages.begin(); at != ko; ++at) f.drive.press("down");
   f.drive.press("enter");
   CHECK(i18n::language() == "ko");
-  CHECK(f.drive.shows("k 지도"));
+  CHECK(f.drive.shows("지도"));
   CHECK(f.drive.shows("요약"));
-  CHECK(f.drive.shows(" c 카운터"));
+  CHECK(f.drive.shows(" 카운터"));
   i18n::set_language("en");
 }

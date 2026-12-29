@@ -289,7 +289,7 @@ translation:
   "srf-viz.index.width_of_the_right_side": "Width of the right side"
   "srf-viz.input_dialog_model.empty": "(empty = %s)"
   "srf-viz.input_dialog_model.enter_ok_esc_cancel_ctrl": "Enter OK · Esc cancel · Ctrl+U clear"
-  "srf-viz.key_help.anywhere_tab_shift_tab_left": "  Anywhere   Tab / Shift+Tab  left → middle → right → its tabs → status bar · letter of a plugin = its tab · m overview · b back\n"
+  "srf-viz.key_help.anywhere_tab_shift_tab_left": "  Anywhere   Tab / Shift+Tab  left → middle → right → its tabs (←→) → status bar · b back\n"
   "srf-viz.key_help.ctrl_l_draw_everything_again": "             Ctrl+L draw everything again if the screen is broken (terminal)\n"
   "srf-viz.key_help.ctrl_w_close_the_view": "             Ctrl+W close the view tab (not the map) · Ctrl+T open a closed view (Qt, web: × on the tab, + ▾ at the end)\n"
   "srf-viz.key_help.e_stop_of_every_robot": "             ! E-STOP of every connected robot, at once · t: of one robot, and the reset (terminal)\n"

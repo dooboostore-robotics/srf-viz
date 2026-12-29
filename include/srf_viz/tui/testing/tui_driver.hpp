@@ -14,6 +14,7 @@ class TuiDriver {
   explicit TuiDriver(App& app, int width = 120, int height = 40) : app_(app), width_(width), height_(height) {}
 
   TuiDriver& press(const std::string& key);
+  TuiDriver& open_tab(const std::string& id);  // 오른쪽 탭 (메인 항목의 key)
   TuiDriver& type(std::string_view text);
   // tick 한 번 + 그리기 → 화면 글 (줄 끝 공백은 뗀다)
   const std::string& draw();

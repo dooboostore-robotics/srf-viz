@@ -48,7 +48,9 @@ int Launcher::run() {
   int code = 0;
   {
     StderrRedirect redirect(log_path);
-    srf_engine::App engine(nullptr, network);
+    auto context = options_.context;
+    context.network = network;
+    srf_engine::App engine(nullptr, context);
     App app(engine.context(), {.title = options_.title, .fixed_frame = options_.fixed_frame});
     for (const auto& id : ids) app.install(registry_.create(id));
     code = InteractiveTerminal().run(app);

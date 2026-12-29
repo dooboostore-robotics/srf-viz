@@ -70,7 +70,7 @@ void App::install(std::unique_ptr<Plugin> plugin) {
   if (!plugin) return;
   plugin->install(*this);
   plugins_.push_back(std::move(plugin));
-  // 플러그인 탭 글자가 겹치면 뒤 것은 글자로 못 연다 — 바로 보이게 알린다
+  // 탭의 이름이 겹치면 뒤 것은 못 연다 — 바로 보이게 알린다
   for (const auto& key : window_.main_menu().duplicate_keys()) window_.toast(i18n::text("srf-viz.app.menu_key_used_twice", key.c_str()) + " (" + plugins_.back()->info().id + ")", core::Tone::Error);
 }
 

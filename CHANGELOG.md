@@ -9,12 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Terminal: `LaunchOptions::context` (threads, remappings and packages of the App, from the `main` of a project), `Window::open_tab(id)`, the keys `shift+left` and `shift+right`.
 - Qt: `TipHandle` (`srf_viz/qt/tip_handle.hpp`), the handle at the tip of an arm as in the web. **Breaking**: `SceneView` tells `moveit_target_dragged(transform, turned)` and `moveit_grip_dragged(open)` instead of `moveit_target_dragged(x, y, z)` and `moveit_pitch_dragged(degrees)`.
 - For the panels of libraries: `srf-viz/tip_handle` (`TipHandle`: a handle at the tip of an arm to move and turn it and to open the gripper), `srf-viz/scene3d` (`Scene3d`: a 3D canvas of a tab with its eye and floor) and `srf-viz/pose`.
 - `srf-viz/util`: `drawDepth(canvas, image)`, the depth picture of the camera tabs (was in realsense-srf).
 
 ### Changed
 
+- **Breaking**: the tabs on the right of the terminal viewer have no letter keys, and `m` no longer goes to the overview. `Tab` goes to the tabs, `←` `→` open the next one. In tests: `TuiDriver::open_tab(id)`.
 - Qt: a graph too narrow for its names and values leaves some out instead of writing over the title.
 - The Qt viewer that comes with srf-viz is `build/qt/srf_viz_qt` (was `srf_viz_app`), like `srf_viz_web` and `srf_viz_tui`. The `main.cpp` of the three stand in the same place: `src/qt`, `src/web`, `src/tui` (was `src/tui/launch`).
 - `viz/web/front/` of a library is a `pnpm` project of its own, with its own esbuild and TypeScript: `build.mjs` there makes the one file (`pnpm build`). What stays outside of it is said by the esbuild plugin of srf-viz, `src/web/front/esbuild_plugin.mjs`.

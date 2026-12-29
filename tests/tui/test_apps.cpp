@@ -42,8 +42,8 @@ TEST(tui_apps_lists_apps_cards_and_detail_with_overlap) {
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::AppsTuiPlugin>());
   tui::TuiDriver drive(app, 130, 34);
-  CHECK(drive.shows(" a Apps"));
-  drive.press("a");  // 탭 글자 = 바로 그 탭
+  CHECK(drive.shows(" Apps"));
+  drive.open_tab("a");
   CHECK(drive.shows("Main › Apps"));
   CHECK(drive.shows("Nothing on srf/apps yet"));
 
@@ -97,7 +97,7 @@ TEST(tui_apps_app_target_from_select) {
   other.publish("srf/apps", msgs::String{report("pak", kPak, "pa23", kPa23, "out", 12.0)});
   other.publish("srf/apps", msgs::String{report("pa23", kPa23, "pak", kPak, "in", 15.0)});
   CHECK(wait_shows(drive, "Targets ★ pak#aaaaaa"));  // 머리 줄: 처음 들은 App = 대상 + ★
-  drive.press("a");  // a = Apps 탭
+  drive.open_tab("a");
   CHECK(drive.shows("Main › Apps"));
   CHECK(wait_shows(drive, "1) ● pa23#bbbbbb · just now"));
   drive.press("1").press("enter");
@@ -136,7 +136,7 @@ TEST(tui_apps_warns_about_a_clock_that_is_off) {
   options.time_source = std::make_shared<ShiftedTime>();
   srf_engine::Context other(options);
   CHECK(wait_shows(drive, "● pak#"));  // 먼저 목록에 온 뒤에 연다: 알림은 고른 App 의 것이고, 처음 고른 줄은 맨 위다
-  drive.press("a");
+  drive.open_tab("a");
   bool warned = false;
   for (int i = 0; i < 800 && !warned; ++i) {
     const bool told = drive.shows("The clock is off. Set it with chrony.");

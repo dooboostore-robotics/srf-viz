@@ -3,8 +3,8 @@
 // 오른쪽 Page 쌓기 · 창 쌓기 · 포커스 고리 · 키 나누기 (Chain of Responsibility) · 미뤄 둔 화면/창 바꾸기 (Command 큐).
 // 화면의 Window 는 이것을 갖고 그리기와 자기 입력 바꾸기만 한다.
 //   키: 창이 떠 있으면 창 → Tab 고리 (왼쪽 → 가운데 → 오른쪽 → 그 탭 줄 → 상태바) → 포커스된 부품 → 오른쪽 화면의 항목 키 → 못 받은 키는 전역 키
-//       오른쪽 칸에 쌓인 화면의 항목 키는 어느 칸에 포커스가 있든 그 항목을 바로 실행하고, 전역 탭 글자보다 먼저다 (page_key).
-//       (q 끝 · ? 도움말 · m 개요 · b 뒤로 · Esc 오른쪽으로 · [ ] 칸 접기 · < > 가운데 보기 · 플러그인 글자 = 오른쪽 탭).
+//       오른쪽 칸에 쌓인 화면의 항목 키는 어느 칸에 포커스가 있든 그 항목을 바로 실행한다 (page_key). 탭에는 단축키가 없다.
+//       (q 끝 · ? 도움말 · b 뒤로 · Esc 오른쪽으로 · [ ] 칸 접기 · < > 가운데 보기).
 //   화면 · 창을 바꾸는 일은 키 처리가 끝난 뒤에 한다 (지금 키를 처리 중인 메뉴 항목 · 창이 그 도중에 지워지지 않게).
 // Page · Dialog · Component 는 화면마다의 타입 (Page::menu() · status() · main_view() · visible_items() · Dialog::handle() …).
 #include <algorithm>
@@ -85,10 +85,10 @@ class WindowModel {
   [[nodiscard]] const std::string& active_tab() const { return tab_; }
   // 탭 줄에서 고른 탭: 화면을 여는 탭은 옮기는 대로 열려 active_tab 과 같고, 창만 여는 탭 (텔레옵) 은 Enter 를 기다린다
   [[nodiscard]] const std::string& chosen_tab() const { return focus_ == Focus::Tabs && tab_cursor_ ? *tab_cursor_ : tab_; }
-  // 그 키의 메인 항목을 연다 (어디서나 — 창 · 입력창이 떠 있으면 키가 여기 오지 않는다). 그런 항목이 없으면 false
-  bool switch_tab(const Key& key) {
+  // 그 이름 (메인 항목의 key) 의 탭을 연다. 사람은 탭 줄에서 ←→ 로 옮긴다: 탭에는 단축키가 없다. 그런 탭이 없으면 false
+  bool open_tab(const std::string& id) {
     for (auto* item : main_.visible_items()) {
-      if (!item->key().empty() && key == item->key()) {
+      if (!item->key().empty() && id == item->key()) {
         activate_main(*item);
         return true;
       }
@@ -339,7 +339,6 @@ class WindowModel {
       return back_key(key);
     }
     auto& menu = page().menu();
-    if (stack_.empty() && switch_tab(key)) return true;  // 개요: 플러그인 글자 = 바로 그 탭
     if (page_key(key)) return true;                      // 쌓인 화면: 항목 키 = 바로 실행
     if (menu.on_key(key)) return true;
     if (key == "enter") {
@@ -391,9 +390,6 @@ class WindowModel {
       quit_ = true;
     } else if (key == "?") {
       show_help();
-    } else if (key == "m" || key == "M") {
-      if (!stack_.empty()) home();
-      set_focus(Focus::Right);
     } else if (key == "esc") {
       set_focus(Focus::Right);
     } else if ((key == "b" || key == "B") && !stack_.empty()) {
@@ -408,8 +404,6 @@ class WindowModel {
       if (!close_view(view_)) frontend_.toast(tr("srf-viz.window_model.the_last_view_stays_open"), Tone::Warn);
     } else if (key == "ctrl+t") {
       open_view_menu();
-    } else {
-      switch_tab(key);  // r · 그 밖: 다시 그리기만 (화면은 매번 다시 그린다)
     }
   }
 

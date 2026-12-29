@@ -1,6 +1,6 @@
 #pragma once
 // 키 하나. 세 화면 (TUI · Qt · Web) 이 같은 이름을 쓴다:
-//   "up" "down" "left" "right" "enter" "esc" "tab" "shift+tab" "backspace" "delete" "pgup" "pgdn" "home" "end" "space"
+//   "up" "down" "left" "right" "enter" "esc" "tab" "shift+tab" "shift+left" "shift+right" "backspace" "delete" "pgup" "pgdn" "home" "end" "space"
 //   "ctrl+u" … · 글자 키는 그 글자 (UTF-8 한 글자): "a" "A" "+" "[" "가"
 #include <string>
 #include <string_view>

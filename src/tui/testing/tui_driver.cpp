@@ -13,6 +13,12 @@ TuiDriver& TuiDriver::press(const std::string& key) {
   return *this;
 }
 
+TuiDriver& TuiDriver::open_tab(const std::string& id) {
+  app_.window().open_tab(id);
+  app_.window().tick();
+  return *this;
+}
+
 TuiDriver& TuiDriver::type(std::string_view text) {
   for (const auto& glyph : ftxui::Utf8ToGlyphs(std::string(text))) press(glyph == " " ? std::string("space") : glyph);
   return *this;

@@ -61,7 +61,7 @@ TEST(tui_log_alert_cell_opens_log_and_filters) {
   tui::App app(context, {.title = "t"});
   app.install(std::make_unique<features::LogTuiPlugin>("l"));
   tui::TuiDriver drive(app, 120, 30);
-  CHECK(drive.shows(" l Log"));
+  CHECK(drive.shows(" Log"));
   CHECK(!drive.shows("warnings"));
   say(other, 20, "planner up");
   say(other, 40, "local boom");
