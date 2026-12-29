@@ -22,6 +22,7 @@
 
 #include "srf_engine/msgs.hpp"
 #include "srf_viz/qt/robot_model.hpp"
+#include "srf_viz/qt/tip_handle.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 
 class QFocusEvent;
@@ -41,6 +42,9 @@ struct ArmPreview {
   srf_engine::msgs::Vector3 tcp{};
   std::vector<srf_engine::msgs::Vector3> tcp_path;
   std::optional<srf_engine::msgs::Transform> target;  // 목표 TCP 프레임
+  QString target_label;
+  std::optional<TipHandle::Grip> grip;                   // 목표의 그리퍼 벌림
+  std::array<bool, 3> turns{true, true, true};           // 이 팔이 손끝을 돌릴 수 있는 축
   std::vector<std::pair<srf_engine::msgs::Transform, std::array<double, 3>>> touch_boxes;  // 손이 닿아도 되는 물체: 자리 · 온 길이 (반투명)
 };
 
@@ -73,7 +77,8 @@ class SceneView : public QWidget {
   void fixed_frame_changed();
   void set_arm_preview(ArmPreview preview);
   void clear_arm_preview();
-  void set_moveit_interactive(bool enabled) { moveit_interactive_ = enabled; }
+  void let_go() { handle_held_.reset(), handle_over_.reset(); }  // the handle is another arm's now
+  void set_moveit_interactive(bool enabled) { moveit_interactive_ = enabled; }  // the target is a handle to drag (TipHandle)
   [[nodiscard]] QString help_text() const;
 
   // 플러그인 그림 (웹 host.addOverlay 의 3D 쪽): at(x, y, z) = map 좌표 → 화면 점 (카메라 뒤 · TF 없음이면 nullopt)
@@ -94,8 +99,8 @@ class SceneView : public QWidget {
   void tool_pose(double x, double y, double yaw);
   void goal_draft_changed();
   void goal_send_requested();
-  void moveit_target_dragged(double x, double y, double z);
-  void moveit_pitch_dragged(double degrees);
+  void moveit_target_dragged(const srf_engine::msgs::Transform& target, bool turned);  // base_link. Also once when it is taken hold of, before it moves
+  void moveit_grip_dragged(double open);                                  // m
   void moveit_drag_finished();
 
  protected:
@@ -156,6 +161,7 @@ class SceneView : public QWidget {
   };
   void draw_voxels(QPainter& painter, const std::shared_ptr<const srf_engine::msgs::PointCloud2>& cloud, VoxelCache& cache) const;
   void draw_arm_preview(QPainter& painter) const;
+  [[nodiscard]] std::optional<TipHandle::Eye> handle_eye() const;  // none = where base_link is is not known
 
   void draw_line(QPainter& painter, const QVector3D& a, const QVector3D& b, const QColor& color,
                  double width = 1.0) const;
@@ -198,7 +204,8 @@ class SceneView : public QWidget {
   mutable VoxelCache local_voxels_;
   ArmPreview arm_preview_;
   bool moveit_interactive_ = false;
-  bool moveit_dragging_ = false;
+  TipHandle handle_;
+  std::optional<TipHandle::Part> handle_held_, handle_over_;
   bool tool_dragging_ = false;
   QPoint tool_start_;
   std::optional<QVector3D> tool_start_ground_;

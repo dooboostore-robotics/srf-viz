@@ -475,7 +475,6 @@ aside {
 .view-add-menu button { text-align: left; padding: 5px 10px; border: none; background: transparent; color: var(--text); font-size: 12px; white-space: nowrap; }
 .view-add-menu button:hover { background: #1a2130; }
 .view-add-menu .muted { padding: 5px 10px; font-size: 12px; }
-.moveit-canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
 .moveit-grip-value {
   color: #ffb36b;
   font-size: 11px;

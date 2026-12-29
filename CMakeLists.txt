@@ -142,6 +142,7 @@ if(SRF_BUILD_TESTS)
     add_test(NAME srf_viz_hole_fill_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_hole_fill.mjs)
     add_test(NAME srf_viz_splats3d_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_splats3d.mjs)
     add_test(NAME srf_viz_mesh3d_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mesh3d.mjs)
+    add_test(NAME srf_viz_tip_handle_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_tip_handle.mjs)
     add_test(NAME srf_viz_urdf_mesh_js COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_urdf_mesh.mjs)
   endif()
 endif()
@@ -170,6 +171,7 @@ if(SRF_BUILD_VIZ)
       src/qt/viz_cli.cpp
       src/qt/map_view.cpp
       src/qt/scene_view.cpp
+      src/qt/tip_handle.cpp
       src/qt/point_cloud_view.cpp
       src/qt/key_bindings.cpp
       src/qt/costmap_color.cpp
@@ -196,6 +198,7 @@ if(SRF_BUILD_VIZ)
       include/srf_viz/qt/viz_cli.hpp
       include/srf_viz/qt/map_view.hpp
       include/srf_viz/qt/scene_view.hpp
+      include/srf_viz/qt/tip_handle.hpp
       include/srf_viz/qt/point_cloud_view.hpp
       include/srf_viz/qt/key_bindings.hpp
       include/srf_viz/qt/costmap_color.hpp
@@ -227,7 +230,7 @@ if(SRF_BUILD_VIZ)
 
     # Stand-alone viewer: an empty grid with the built-in panels, to try the viewer itself.
     if(SRF_BUILD_TESTS)
-      add_executable(srf_viz_qt_tests tests/qt/test_qt.cpp tests/qt/main.cpp)
+      add_executable(srf_viz_qt_tests tests/qt/test_qt.cpp tests/qt/test_tip_handle.cpp tests/qt/main.cpp)
       target_include_directories(srf_viz_qt_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src)
       target_link_libraries(srf_viz_qt_tests PRIVATE srf_viz::qt srf_viz::qt_plugins)
       target_compile_options(srf_viz_qt_tests PRIVATE -Wall -Wextra -Wpedantic)

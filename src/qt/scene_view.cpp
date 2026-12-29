@@ -1169,7 +1169,20 @@ void SceneView::draw_waypoints(QPainter& painter) const {
 
 void SceneView::set_arm_preview(ArmPreview preview) {
   arm_preview_ = std::move(preview);
+  handle_.turns = arm_preview_.turns;
   update();
+}
+
+std::optional<TipHandle::Eye> SceneView::handle_eye() const {
+  const auto base = model_.transform_in_fixed("base_link");
+  if (!base) return std::nullopt;
+  const double cy = std::cos(camera_.yaw), sy = std::sin(camera_.yaw), cp = std::cos(camera_.pitch), sp = std::sin(camera_.pitch);
+  const auto seen = [turn = srf_engine::math::conjugate(base->transform.rotation)](double x, double y, double z) { return srf_engine::math::rotate(turn, {x, y, z}); };
+  return TipHandle::Eye{[this, base = base->transform](const srf_engine::msgs::Vector3& point) -> std::optional<QPointF> {
+    const srf_engine::msgs::Vector3 p = srf_engine::math::apply(base, point);
+    const Projected at = project(QVector3D(static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z)));
+    return at.visible ? std::optional(at.point) : std::nullopt;
+  }, seen(-sy, cy, 0.0), seen(-cy * sp, -sy * sp, cp), seen(-cy * cp, -sy * cp, -sp)};
 }
 
 void SceneView::clear_arm_preview() {
@@ -1246,7 +1259,9 @@ void SceneView::draw_arm_preview(QPainter& painter) const {
                QColor(135, 245, 175));
   }
 
-  if (arm_preview_.target) {
+  if (arm_preview_.target && moveit_interactive_) {
+    if (const auto eye = handle_eye()) handle_.draw(painter, *eye, *arm_preview_.target, arm_preview_.grip, handle_held_ ? handle_held_ : handle_over_, arm_preview_.target_label);
+  } else if (arm_preview_.target) {
     const srf_engine::msgs::Transform& target = *arm_preview_.target;
     const QVector3D origin = to_fixed(target.translation);
     const auto axis = [&](const srf_engine::msgs::Vector3& local) {
@@ -1325,20 +1340,10 @@ void SceneView::mousePressEvent(QMouseEvent* event) {
       return;
     }
   }
-  if (event->button() == Qt::LeftButton && moveit_interactive_ && arm_preview_.target) {
-    const auto base = model_.transform_in_fixed("base_link");
-    if (base) {
-      const srf_engine::msgs::Vector3 fixed = srf_engine::math::apply(base->transform, arm_preview_.target->translation);
-      const Projected projected = project(QVector3D(static_cast<float>(fixed.x), static_cast<float>(fixed.y),
-                                                    static_cast<float>(fixed.z)));
-      if (projected.visible) {
-        const double distance = std::hypot(projected.point.x() - event->position().x(),
-                                           projected.point.y() - event->position().y());
-        if (distance <= 30.0) {
-          moveit_dragging_ = true;
-          return;
-        }
-      }
+  if (const auto eye = event->button() == Qt::LeftButton && moveit_interactive_ && arm_preview_.target ? handle_eye() : std::nullopt) {
+    if ((handle_held_ = handle_.pick(*eye, *arm_preview_.target, arm_preview_.grip, event->position()))) {
+      emit moveit_target_dragged(*arm_preview_.target, false);  // what is seen is what is dragged, also when another screen gave the target
+      return;
     }
   }
   if (const auto map = map_in_fixed(); map && event->button() == Qt::LeftButton && (goal_ || tool_ == "goal")) {
@@ -1383,38 +1388,26 @@ void SceneView::mouseMoveEvent(QMouseEvent* event) {
   const QPoint current = event->position().toPoint();
   const QPoint delta = current - last_mouse_;
   last_mouse_ = current;
-  if (moveit_dragging_ && arm_preview_.target) {
-    const auto base = model_.transform_in_fixed("base_link");
-    if (!base) {
-      return;
-    }
-    srf_engine::msgs::Vector3 fixed = srf_engine::math::apply(base->transform, arm_preview_.target->translation);
-    if ((event->modifiers() & Qt::ControlModifier) != 0) {
-      // Ctrl+상하 드래그: 그리퍼 접근 pitch
-      const srf_engine::msgs::Vector3 tool = srf_engine::math::rotate(arm_preview_.target->rotation, {1.0, 0.0, 0.0});
-      const double current_pitch = -std::asin(std::clamp(tool.z, -1.0, 1.0));
-      const double pitch = std::clamp(current_pitch + static_cast<double>(delta.y()) * 0.004, -1.55, 1.55);
-      const double yaw = srf_engine::math::yaw_of(arm_preview_.target->rotation);
-      arm_preview_.target->rotation = srf_engine::math::from_rpy(0.0, pitch, yaw);
+  if (const auto eye = moveit_interactive_ && arm_preview_.target ? handle_eye() : std::nullopt) {
+    if (handle_held_ && handle_held_->kind == TipHandle::Kind::Finger) {
+      if (!arm_preview_.grip) return;
+      arm_preview_.grip->open = handle_.open(*eye, *arm_preview_.target, *arm_preview_.grip, handle_held_->which, delta);
       update();
-      emit moveit_pitch_dragged(pitch * 180.0 / kPi);
+      emit moveit_grip_dragged(arm_preview_.grip->open);
       return;
     }
-    if ((event->modifiers() & Qt::ShiftModifier) != 0) {
-      fixed.z += -static_cast<double>(delta.y()) * camera_.distance * 0.0015;
-    } else {
-      const auto point = screen_to_plane(current, static_cast<float>(fixed.z));
-      if (!point) {
-        return;
-      }
-      fixed.x = point->x();
-      fixed.y = point->y();
+    if (handle_held_) {
+      arm_preview_.target = handle_.drag(*eye, *arm_preview_.target, *handle_held_, current - delta, current);
+      update();
+      emit moveit_target_dragged(*arm_preview_.target, handle_held_->kind == TipHandle::Kind::Ring);
+      return;
     }
-    srf_engine::msgs::Vector3 target = srf_engine::math::apply(srf_engine::math::inverse(base->transform), fixed);
-    target.z = std::clamp(target.z, -0.15, 0.85);
-    arm_preview_.target->translation = target;
-    update();
-    emit moveit_target_dragged(target.x, target.y, target.z);
+    if (const auto over = event->buttons() == Qt::NoButton ? handle_.pick(*eye, *arm_preview_.target, arm_preview_.grip, event->position()) : std::nullopt; over != handle_over_) {
+      handle_over_ = over;
+      setCursor(over ? Qt::OpenHandCursor : Qt::ArrowCursor);
+      update();
+    }
+  } else if (handle_held_) {
     return;
   }
   if (goal_drag_ != 0 && goal_) {
@@ -1463,8 +1456,8 @@ void SceneView::mouseMoveEvent(QMouseEvent* event) {
 }
 
 void SceneView::mouseReleaseEvent(QMouseEvent* event) {
-  if (moveit_dragging_ && event->button() == Qt::LeftButton) {
-    moveit_dragging_ = false;
+  if (handle_held_ && event->button() == Qt::LeftButton) {
+    handle_held_.reset();
     emit moveit_drag_finished();
     return;
   }
@@ -1538,8 +1531,8 @@ void SceneView::keyPressEvent(QKeyEvent* event) {
 
 void SceneView::focusOutEvent(QFocusEvent* event) {
   (void)event;
-  if (moveit_dragging_) {
-    moveit_dragging_ = false;
+  if (handle_held_) {
+    handle_held_.reset();
     emit moveit_drag_finished();
   }
   orbiting_ = false;
