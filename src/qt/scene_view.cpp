@@ -6,6 +6,7 @@
 #include "srf_viz/qt/costmap_color.hpp"
 #include "srf_viz/qt/key_bindings.hpp"
 
+#include <QtMath>
 #include <QAction>
 #include <QFocusEvent>
 #include <QFont>
@@ -191,7 +192,9 @@ void SceneView::compute_matrix() {
   QMatrix4x4 view;
   view.lookAt(eye, camera_.target, QVector3D(0.0F, 0.0F, 1.0F));
   QMatrix4x4 projection;
-  projection.perspective(58.0F, static_cast<float>(view_width_) / static_cast<float>(view_height_), 0.03F, 250.0F);
+  const float ratio = static_cast<float>(view_width_) / static_cast<float>(view_height_);
+  constexpr float kHalf = 0.55431F;  // tan(29°): half the shorter side, as in the web, so that a narrow view cuts nothing off
+  projection.perspective(qRadiansToDegrees(2.0F * std::atan(kHalf / std::min(1.0F, ratio))), ratio, 0.03F, 250.0F);
   matrix_ = projection * view;
 }
 

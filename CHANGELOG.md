@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `srf-viz/util`: `drawDepth(canvas, image)`, the depth picture of the camera tabs (was in realsense-srf).
 
 - Qt: COLLADA meshes (`.dae`) of a URDF, with the colours of their materials, as in the web. They are read beside the screen thread.
+- Qt 3D: a view that is higher than wide shows as much as the web does (58° across its shorter side), so nothing is cut off at the sides.
 - Qt 3D: the slider "point size" at the bottom right, as in the web (`SceneView::point_scale`).
 - Qt, for the tabs of plugins: `SceneView::look_from`, `set_ghosts`, `eye` and `draw_way`, and `RobotModel::moved_links`: where the links would stand with other joint values.
 
