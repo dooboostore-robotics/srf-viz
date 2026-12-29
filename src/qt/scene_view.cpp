@@ -1,5 +1,7 @@
 #include "srf_viz/qt/scene_view.hpp"
 
+#include "app_readout.hpp"
+
 #include "srf_viz/qt/costmap_color.hpp"
 #include "srf_viz/qt/key_bindings.hpp"
 
@@ -13,7 +15,6 @@
 #include <QPolygonF>
 #include <QResizeEvent>
 #include <QStringList>
-#include <QToolBar>
 #include <QTransform>
 #include <QVector4D>
 #include <QWheelEvent>
@@ -84,29 +85,10 @@ SceneView::SceneView(VizModel& model, QWidget* parent) : QWidget(parent), model_
   setMouseTracking(true);
   setMinimumSize(320, 240);
   for (const auto& key : {"grid", "tf", "model", "scan", "imu", "odom", "filtered", "map", "global_costmap",
-                          "local_costmap", "plan", "local_plan", "trail", "logs", "collision", "axes",
-                          "joint_axes"}) {
+                          "local_costmap", "plan", "local_plan", "trail", "axes"}) {
     enabled_[key] = true;
   }
-  enabled_["collision"] = false;
-  enabled_["joint_axes"] = false;
-  view_tools_ = new QToolBar(this);
-  view_tools_->setObjectName("view-tools");
-  view_tools_->setMovable(false);
-  view_tools_->setFloatable(false);
-  view_tools_->setToolButtonStyle(Qt::ToolButtonTextOnly);  // 모양은 창 스타일 (QToolBar#view-tools)
-  const auto add_tool = [this](const char* text, const char* key, bool checked) {
-    QAction* action = say(view_tools_->addAction(QString()), text);
-    action->setCheckable(true);
-    action->setChecked(checked);
-    connect(action, &QAction::toggled, this, [this, key](bool on) { set_enabled(key, on); });
-  };
-  add_tool(i18n::tr_later("srf-viz.scene.visual"), "model", true);
-  add_tool(i18n::tr_later("srf-viz.scene.collision"), "collision", false);
-  add_tool(i18n::tr_later("srf-viz.scene.axes"), "axes", true);
-  add_tool(i18n::tr_later("srf-viz.scene.joint_axes"), "joint_axes", false);
-  add_tool(i18n::tr_later("srf-viz.common.grid"), "grid", true);
-  add_tool(i18n::tr_later("srf-viz.common.scan"), "scan", true);
+  // off: collision · joint_axes until chosen, logs · status (the text over the picture) because the web has none
   fps_clock_.start();
   reset_camera();
 }
@@ -167,10 +149,6 @@ void SceneView::fixed_frame_changed() {
   global_costmap_cached_.reset();
   local_costmap_cached_.reset();
   update();
-}
-
-QString SceneView::help_text() const {
-  return QObject::tr("srf-viz.scene.f_follow_c_overview_backspace");
 }
 
 void SceneView::update_camera() {
@@ -286,13 +264,18 @@ srf_engine::msgs::Transform SceneView::link_transform(const std::string& frame) 
 
 void SceneView::draw_line(QPainter& painter, const QVector3D& a, const QVector3D& b, const QColor& color,
                           double width) const {
-  const Projected pa = project(a);
-  const Projected pb = project(b);
-  if (!pa.visible || !pb.visible) {
-    return;
-  }
+  // the part behind the eye is cut off, the rest of the line stays
+  QVector4D from = matrix_ * QVector4D(a, 1.0F), to = matrix_ * QVector4D(b, 1.0F);
+  const float near_from = from.z() + from.w(), near_to = to.z() + to.w();
+  if (near_from <= 0.0F && near_to <= 0.0F) return;
+  if (near_from <= 0.0F) from += (to - from) * (near_from / (near_from - near_to) + 1e-4F);
+  else if (near_to <= 0.0F) to += (from - to) * (near_to / (near_to - near_from) + 1e-4F);
+  if (from.w() <= 1e-6F || to.w() <= 1e-6F) return;
+  const auto at = [this](const QVector4D& clip) {
+    return QPointF((clip.x() / clip.w() + 1.0F) * 0.5F * static_cast<float>(view_width_), (1.0F - clip.y() / clip.w()) * 0.5F * static_cast<float>(view_height_));
+  };
   painter.setPen(QPen(color, width));
-  painter.drawLine(pa.point, pb.point);
+  painter.drawLine(at(from), at(to));
 }
 
 void SceneView::draw_face(QPainter& painter, const std::vector<QVector3D>& points, const QColor& fill,
@@ -371,18 +354,14 @@ void SceneView::draw_label(QPainter& painter, const QVector3D& position, const Q
 }
 
 void SceneView::draw_grid(QPainter& painter) const {
-  constexpr double kStep = 0.5;
-  constexpr int kHalf = 20;
-  for (int i = -kHalf; i <= kHalf; ++i) {
-    const double coordinate = i * kStep;
-    const QColor color = i % 2 == 0 ? QColor(70, 78, 92, 70) : QColor(55, 62, 74, 45);
-    draw_line(painter, QVector3D(static_cast<float>(coordinate), -static_cast<float>(kHalf) * static_cast<float>(kStep), 0.0F),
-              QVector3D(static_cast<float>(coordinate), static_cast<float>(kHalf) * static_cast<float>(kStep), 0.0F), color);
-    draw_line(painter, QVector3D(-static_cast<float>(kHalf) * static_cast<float>(kStep), static_cast<float>(coordinate), 0.0F),
-              QVector3D(static_cast<float>(kHalf) * static_cast<float>(kStep), static_cast<float>(coordinate), 0.0F), color);
+  // 1 m, the two through the origin a little brighter (web draw3dGrid)
+  constexpr int kExtent = 10;
+  for (int i = -kExtent; i <= kExtent; ++i) {
+    const QColor color(i == 0 ? "#2a3850" : "#1a2434");
+    const auto at = static_cast<float>(i), end = static_cast<float>(kExtent);
+    draw_line(painter, QVector3D(at, -end, 0.0F), QVector3D(at, end, 0.0F), color);
+    draw_line(painter, QVector3D(-end, at, 0.0F), QVector3D(end, at, 0.0F), color);
   }
-  draw_line(painter, QVector3D(-10.0F, 0.0F, 0.0F), QVector3D(10.0F, 0.0F, 0.0F), QColor(230, 90, 90, 150), 1.5);
-  draw_line(painter, QVector3D(0.0F, -10.0F, 0.0F), QVector3D(0.0F, 10.0F, 0.0F), QColor(90, 220, 120, 150), 1.5);
 }
 
 void SceneView::draw_axes(QPainter& painter) const {
@@ -410,8 +389,7 @@ void SceneView::draw_axes(QPainter& painter) const {
               QColor(90, 235, 120, 200), 1.2);
     draw_line(painter, origin, origin + QVector3D(static_cast<float>(z.x), static_cast<float>(z.y), static_cast<float>(z.z)),
               QColor(110, 150, 255, 200), 1.2);
-    const bool important = frame == "map" || frame == "odom";
-    if (important || camera_.distance <= 5.0) {
+    if (enabled("frame_names")) {  // off: the web writes no names here
       draw_label(painter, origin, QString::fromStdString(frame), QColor(190, 200, 215, 190));
     }
   }
@@ -461,23 +439,15 @@ void SceneView::draw_grid_image(QPainter& painter, const srf_engine::msgs::Occup
     const srf_engine::msgs::Vector3 in_fixed = srf_engine::math::apply(frame_transform, in_map);
     return QVector3D(static_cast<float>(in_fixed.x), static_cast<float>(in_fixed.y), 0.002F);
   };
-  // 이미지 row 0이 y=height_m이 되도록 뒤집어 그린다.
-  const QPointF tl = project(to_fixed(0.0, height_m)).point;
-  const QPointF tr = project(to_fixed(width_m, height_m)).point;
-  const QPointF br = project(to_fixed(width_m, 0.0)).point;
-  const QPointF bl = project(to_fixed(0.0, 0.0)).point;
-  const bool visible = project(to_fixed(0.0, height_m)).visible && project(to_fixed(width_m, height_m)).visible &&
-                       project(to_fixed(width_m, 0.0)).visible && project(to_fixed(0.0, 0.0)).visible;
-  if (!visible) {
-    return;
-  }
-  QPolygonF source;
-  source << QPointF(0.0, 0.0) << QPointF(width, 0.0) << QPointF(width, height) << QPointF(0.0, height);
-  QTransform transform;
-  const bool ok = QTransform::quadToQuad(source, QPolygonF() << tl << tr << br << bl, transform);
-  if (!ok) {
-    return;
-  }
+  // Row 0 of the picture is the far side (y = height_m). The pixel (u, v) goes to the screen by one 3 x 3 matrix: a map around the eye is drawn too, Qt cuts what is behind
+  const auto clip = [&](double x, double y) { return matrix_ * QVector4D(to_fixed(x, y), 1.0F); };
+  const QVector4D origin = clip(0.0, height_m);
+  const QVector4D along_u = (clip(width_m, height_m) - origin) / static_cast<float>(width), along_v = (clip(0.0, 0.0) - origin) / static_cast<float>(height);
+  const auto screen = [this](const QVector4D& c) {
+    return QVector3D((c.x() + c.w()) * 0.5F * static_cast<float>(view_width_), (c.w() - c.y()) * 0.5F * static_cast<float>(view_height_), c.w());
+  };
+  const QVector3D u = screen(along_u), v = screen(along_v), o = screen(origin);
+  const QTransform transform(u.x(), u.y(), u.z(), v.x(), v.y(), v.z(), o.x(), o.y(), o.z());
   painter.save();
   painter.setTransform(transform);
   painter.drawImage(QPointF(0.0, 0.0), image);
@@ -790,7 +760,7 @@ void SceneView::draw_trail(QPainter& painter) {
     trail_app_ = focus;
     trail_.clear();
   }
-  if (!enabled("trail")) {
+  if (!draws("trail")) {
     return;
   }
   const auto filtered = model_.filtered();
@@ -885,6 +855,7 @@ void SceneView::draw_logs(QPainter& painter) const {
 }
 
 void SceneView::draw_hud(QPainter& painter) const {
+  if (!enabled("status")) return;
   const auto pose = robot_pose();
   const auto scan = model_.scan();
   double nearest = std::numeric_limits<double>::infinity();
@@ -934,7 +905,7 @@ void SceneView::paintEvent(QPaintEvent* event) {
   (void)event;
   QPainter painter(this);
   painter.setRenderHint(QPainter::Antialiasing, true);
-  painter.fillRect(rect(), QColor(10, 12, 17));
+  painter.fillRect(rect(), QColor("#080b10"));
   update_camera();
   compute_matrix();
 
@@ -963,27 +934,27 @@ void SceneView::paintEvent(QPaintEvent* event) {
       }
     }
   }
-  if (enabled("plan")) {
+  if (draws("plan")) {
     draw_path(painter, model_.plan(), QColor(80, 235, 130, 230));
   }
-  if (enabled("local_plan")) {
+  if (draws("local_plan")) {
     draw_path(painter, model_.local_plan(), QColor(255, 220, 90, 220));
   }
   draw_trail(painter);
-  if (enabled("axes")) {
+  if (draws("axes")) {
     draw_axes(painter);
   }
-  if (enabled("joint_axes")) {
+  if (draws("joint_axes")) {
     draw_joint_axes(painter);
   }
-  if (enabled("model")) {
+  if (draws("model")) {
     draw_robot(painter);
   }
   draw_arm_preview(painter);
-  if (enabled("scan")) {
+  if (draws("scan")) {
     draw_scan(painter);
   }
-  if (enabled("imu")) {
+  if (draws("imu")) {
     draw_imu(painter);
   }
   draw_odometry_arrows(painter);
@@ -1015,6 +986,7 @@ void SceneView::paintEvent(QPaintEvent* event) {
     fps_clock_.restart();
   }
   draw_hud(painter);
+  draw_app_readout(painter, model_);
   model_.robot_model().draw_note(painter, rect());
 }
 
@@ -1377,9 +1349,10 @@ void SceneView::mousePressEvent(QMouseEvent* event) {
     tool_current_ground_ = tool_start_ground_;
     return;
   }
-  if (event->button() == Qt::LeftButton) {
+  const bool shift = (event->modifiers() & Qt::ShiftModifier) != 0;
+  if (event->button() == Qt::LeftButton && !shift) {
     orbiting_ = true;
-  } else if (event->button() == Qt::RightButton || event->button() == Qt::MiddleButton) {
+  } else if (event->button() == Qt::LeftButton || event->button() == Qt::RightButton || event->button() == Qt::MiddleButton) {
     panning_ = true;
   }
 }

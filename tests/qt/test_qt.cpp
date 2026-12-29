@@ -1,6 +1,7 @@
 // Qt 뷰어 순수 논리 시험: 토픽 창 글 (echo_text) · VizModel 토픽 구독 끄기 / 켜기 · 가운데 보기 탭 닫기 / "+ ▾" 다시 열기 (offscreen).
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QKeyEvent>
@@ -13,7 +14,7 @@
 #include <QSpinBox>
 #include <QTabBar>
 #include <QTabWidget>
-#include <QTableWidget>
+#include <QToolBar>
 #include <QToolButton>
 
 #include <atomic>
@@ -36,14 +37,18 @@
 #include "srf_engine/util/i18n/language.hpp"
 #include "srf_viz/qt/background.hpp"
 #include "srf_viz/qt/plugins/registry.hpp"
+#include "srf_viz/qt/map_view.hpp"
 #include "srf_viz/qt/point_cloud_view.hpp"
 #include "srf_viz/qt/robot_model.hpp"
+#include "srf_viz/qt/scene_view.hpp"
 #include "srf_viz/qt/topic_dialog.hpp"
 #include "srf_viz/qt/topic_echo.hpp"
 #include "srf_viz/qt/topic_picker.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/qt/viz_window.hpp"
 #include "srf_viz/qt/translator.hpp"
+#include "qt/app_topics/app_topics_box.hpp"
+#include "qt/app_topics/topic_line.hpp"
 #include "qt/plugins/apps/apps_view.hpp"
 #include "support/check.hpp"
 
@@ -243,25 +248,25 @@ TEST(window_view_tabs_close_and_reopen) {
     auto* add = window.findChild<QToolButton*>("viewAdd");
     CHECK(tabs != nullptr && add != nullptr);
     window.add_tab(new QWidget(), "Apps");  // 플러그인 탭도 × (가운데 보기는 모두 닫을 수 있다)
-    CHECK(tabs->count() == 3 && tabs->tabText(0) == "3D" && tabs->tabText(1) == "Map");
+    CHECK(tabs->count() == 3 && tabs->tabText(0) == "2D" && tabs->tabText(1) == "3D");
     CHECK(tabs->tabBar()->tabButton(1, QTabBar::RightSide) != nullptr && tabs->tabBar()->tabButton(2, QTabBar::RightSide) != nullptr);
     CHECK(menu_titles(add) == QStringList({"-"}));  // 모두 열려 있다
-    emit tabs->tabCloseRequested(0);  // 3D 닫기 → "+ ▾" 에 · 기억
-    CHECK(tabs->count() == 2 && tabs->tabText(0) == "Map");
-    CHECK(QSettings("srf", "viz").value("closed_views").toStringList() == QStringList({"3D"}));
-    CHECK(menu_titles(add) == QStringList({"3D"}));
+    emit tabs->tabCloseRequested(0);  // 2D 닫기 → "+ ▾" 에 · 기억
+    CHECK(tabs->count() == 2 && tabs->tabText(0) == "3D");
+    CHECK(QSettings("srf", "viz").value("closed_views").toStringList() == QStringList({"2D"}));
+    CHECK(menu_titles(add) == QStringList({"2D"}));
     add->menu()->actions().front()->trigger();  // 다시 열면 제자리 (맨 앞) 에, 보인다
-    CHECK(tabs->count() == 3 && tabs->tabText(0) == "3D" && tabs->currentIndex() == 0);
+    CHECK(tabs->count() == 3 && tabs->tabText(0) == "2D" && tabs->currentIndex() == 0);
     CHECK(tabs->tabBar()->tabButton(0, QTabBar::RightSide) != nullptr);
     CHECK(QSettings("srf", "viz").value("closed_views").toStringList().isEmpty());
-    emit tabs->tabCloseRequested(1);  // Map 닫은 채 끝낸다
+    emit tabs->tabCloseRequested(1);  // 3D 닫은 채 끝낸다
   }
   {
     srf_engine::Context context;  // 다음 실행 (노드 이름이 겹치지 않게 새 Context)
-    srf_viz::qt::VizWindow window(context);  // 다음 실행: Map 은 닫힌 채 시작
+    srf_viz::qt::VizWindow window(context);  // 다음 실행: 3D 는 닫힌 채 시작
     auto* tabs = window.findChild<QTabWidget*>("view-panel");
-    CHECK(tabs->count() == 1 && tabs->tabText(0) == "3D");
-    CHECK(menu_titles(window.findChild<QToolButton*>("viewAdd")) == QStringList({"Map"}));
+    CHECK(tabs->count() == 1 && tabs->tabText(0) == "2D");
+    CHECK(menu_titles(window.findChild<QToolButton*>("viewAdd")) == QStringList({"3D"}));
   }
   QSettings("srf", "viz").remove("closed_views");
 }
@@ -615,7 +620,7 @@ TEST(background_work_asks_the_reference_and_ends_before_the_window) {
   CHECK(wait_for([&] { QCoreApplication::processEvents(); return done; }));
 }
 
-TEST(left_table_lists_the_topics_of_the_chosen_apps_and_folds) {
+TEST(left_side_lists_the_topics_of_the_chosen_apps_and_folds) {
   setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   QSettings("srf", "viz").clear();
@@ -638,12 +643,13 @@ TEST(left_table_lists_the_topics_of_the_chosen_apps_and_folds) {
   const auto a = base.create_publisher<srf_engine::msgs::Twist>("only_pak");
   const auto b = other.create_publisher<srf_engine::msgs::Twist>("only_pa23");
   srf_viz::qt::VizWindow window(viz);
-  const auto* table = window.findChild<QTableWidget*>("topicsTable");
   const auto texts = [&] {
     std::string out;
-    for (int row = 0; row < table->rowCount(); ++row)
-      for (int column = 0; column < 2; ++column)
-        if (const auto* item = table->item(row, column); item != nullptr && (column == 0 || table->columnSpan(row, 0) == 1)) out += item->text().toStdString() + "\n";
+    for (const auto* box : window.findChildren<srf_viz::qt::AppTopicsBox*>()) {
+      if (box->isHidden()) continue;
+      out += (box->findChild<QLabel*>("appFold")->text() + " " + box->findChild<QLabel*>("appName")->text()).toStdString() + "\n";
+      for (const auto* line : box->findChildren<srf_viz::qt::TopicLine*>()) if (line->isVisibleTo(box)) out += line->topic().toStdString() + "\n";
+    }
     return out;
   };
   const auto has = [&](const char* text) { return texts().find(text) != std::string::npos; };
@@ -661,8 +667,23 @@ TEST(left_table_lists_the_topics_of_the_chosen_apps_and_folds) {
   window.model().set_targeted("pa23", true);
   CHECK(wait([&] { return has("▾ pa23") && has("only_pa23"); }));
   CHECK(has("only_pak"));
-  emit const_cast<QTableWidget*>(table)->cellClicked(0, 0);  // 첫 머리 줄 (이름순: pa23)
+  for (auto* box : window.findChildren<srf_viz::qt::AppTopicsBox*>()) if (box->app() == "pa23") box->fold(true);
   CHECK(has("▸ pa23") && !has("only_pa23") && has("only_pak"));
+
+  // the table in the views: a column per display with a switch, the first one is the check box of the list on the left
+  window.add_display_tool("model");
+  const auto box = [&](const char* name) { return window.scene().findChild<QCheckBox*>(name); };
+  CHECK(wait([&] { return box("pak/1") != nullptr && box("pa23/1") != nullptr; }));
+  CHECK(window.scene().draws("model") && box("pak/16") == nullptr);
+  box("pak/1")->click();
+  CHECK(!window.scene().draws("model") && window.scene().draws("scan") && !window.map_view().draws("model"));
+  CHECK(wait([&] { return box("pak/1") != nullptr && !box("pak/1")->isChecked() && box("pa23/1")->isChecked(); }));
+  box("pak/64")->click();
+  CHECK(!window.map_view().draws("scan"));
+  CHECK(wait([&] {
+    for (const auto* one : window.findChildren<srf_viz::qt::AppTopicsBox*>()) if (one->app() == "pak") return !one->findChild<QCheckBox*>()->isChecked();
+    return false;
+  }));
 }
 
 // "나에게 붙여줘": 단추 → 부탁할 App 고르기 → 그 App 이 이 화면으로 붙어 온다. 주소를 적으면 붙지 못한 까닭이 나온다
@@ -720,6 +741,36 @@ TEST(apps_tab_asks_an_app_to_connect_here) {
   dialog->findChild<QLineEdit*>()->setText("127.0.0.1:1");
   for (auto* button : dialog->findChildren<QPushButton*>()) if (button->text() == "Connect to me") { button->click(); break; }
   CHECK(wait([&] { return says("127.0.0.1:1: "); }));
+}
+
+// The switches above the views: the grid by the viewer, the others by the plugins that ask for them (as in the web). 2D and 3D share them and they are kept
+TEST(displays_are_switched_in_the_tool_lines) {
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  QSettings("srf", "viz").clear();
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  srf_engine::Context context, later;  // two runs of the viewer
+  const auto display = [](const srf_viz::qt::VizWindow& window, const char* key) { return window.findChild<QAction*>(QString("displays/") + key); };
+  {
+    srf_viz::qt::VizWindow window(context);
+    CHECK(display(window, "grid") != nullptr && display(window, "scan") == nullptr);
+    for (const char* key : {"scan", "scan", "collision"}) window.add_display_tool(key);
+    auto* scan = display(window, "scan");
+    CHECK(scan->isChecked() && !display(window, "collision")->isChecked());
+    int lines = 0;
+    for (const auto* line : window.findChildren<QToolBar*>()) lines += static_cast<int>(line->actions().count(scan));
+    CHECK(lines == 2);
+    scan->trigger();
+    CHECK(!window.scene().enabled("scan") && !window.map_view().enabled("scan"));
+    CHECK(window.scene().enabled("plan"));  // no switch: drawn while its topic is subscribed
+  }
+  srf_viz::qt::VizWindow window(later);
+  CHECK(window.scene().enabled("scan"));  // nobody asked for the switch: what was kept does not hide it for good
+  window.add_display_tool("scan");
+  CHECK(!window.scene().enabled("scan"));
 }
 
 TEST(topic_picker_lists_remembers_and_says_what_is_missing) {
@@ -818,11 +869,12 @@ TEST(window_changes_the_language_on_the_spot) {
     auto* language = window.findChild<QComboBox*>("language");
     auto* status = srf_viz::qt::say(new QLabel(&window), "srf-viz.common.map");
     status->setText("robot_1");
-    CHECK(language != nullptr && language->currentText() == "EN" && tabs->tabText(1) == "Map");
+    CHECK(language != nullptr && language->currentText() == "EN" && window.findChild<QLabel*>("connection") != nullptr);
+    window.set_connection_status(true, "");
     language->setCurrentIndex(language->findData("ko"));
     emit language->activated(language->currentIndex());
-    CHECK(tabs->tabText(1) == QString::fromUtf8("지도") && tabs->tabText(0) == "3D");
-    CHECK(window.findChild<QTableWidget*>("topicsTable")->horizontalHeaderItem(1)->text() == QString::fromUtf8("토픽"));
+    CHECK(tabs->tabText(0) == "2D");
+    CHECK(window.findChild<QLabel*>("hint")->text().startsWith(QString::fromUtf8("끌기")) || window.findChild<QLabel*>("hint")->text().startsWith(QString::fromUtf8("왼쪽 끌기")));
     CHECK(window.findChild<QToolButton*>("targetButton")->toolTip() == QObject::tr("srf-viz.viz_window.choose_the_targets_robots_that"));
     CHECK(status->text() == "robot_1");
     CHECK(QSettings("srf", "viz").value("language").toString() == "ko");

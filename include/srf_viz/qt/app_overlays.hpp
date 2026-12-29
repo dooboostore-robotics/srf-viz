@@ -16,16 +16,18 @@ class VizModel;
 // 다른 로봇은 몸 · Scan · Plan · Trail 을 그 로봇이 낸 마지막 값 (VizModel::robot_snapshots) 으로 그린다.
 class AppOverlays {
  public:
-  enum Layer : unsigned { kBody = 1, kScan = 2, kPlan = 4, kTrail = 8, kAll = 15 };
+  enum Layer : unsigned { kBody = 1, kScan = 2, kPlan = 4, kTrail = 8, kTf = 16, kLocalPlan = 32, kShown = 64, kAll = 127 };  // kShown: the App at all, the others keep what was chosen
 
   explicit AppOverlays(VizModel& model);
   void install(MapView2D& map_view, SceneView& scene);
 
-  // 로봇마다 켠 층 (기본 모두). 이 컴퓨터에 기억한다 (QSettings robots/<이름>/layers)
-  [[nodiscard]] unsigned layers(const std::string& app) const;
-  void set_layers(const std::string& app, unsigned layers);
+  // What is drawn of an App (all at first), kept on this computer (QSettings robots/<name>/drawn). chosen = the check box, draws = the App is shown and the layer is chosen
+  [[nodiscard]] bool chosen(const std::string& app, Layer layer) const { return (layers(app) & layer) != 0; }
+  [[nodiscard]] bool draws(const std::string& app, Layer layer) const { return chosen(app, kShown) && chosen(app, layer); }
+  void choose(const std::string& app, Layer layer, bool on);
 
  private:
+  [[nodiscard]] unsigned layers(const std::string& app) const;
   struct Trail {
     std::vector<QPointF> points;  // map 좌표
   };

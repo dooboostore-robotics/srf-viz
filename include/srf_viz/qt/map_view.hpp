@@ -9,6 +9,8 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -31,11 +33,11 @@ class MapView2D final : public QWidget {
   void set_tool(const std::string& tool);
   void set_waypoints(const std::vector<std::tuple<double, double, double>>& waypoints);
   void set_goal(std::optional<std::tuple<double, double, double>> goal);  // 보낸 주행 목표 (map 좌표 x · y · yaw): 십자 + 도착 방향 화살표
-  void set_show_tf(bool show);
-  void set_show_odom(bool show);
-  void set_show_filtered(bool show);
-  void set_show_global_costmap(bool show);
-  void set_show_local_costmap(bool show);
+  // the same keys as SceneView: grid · model · axes · scan · global_costmap · local_costmap
+  void set_enabled(const std::string& key, bool on);
+  [[nodiscard]] bool enabled(const std::string& key) const { return off_.count(key) == 0; }
+  [[nodiscard]] bool draws(const std::string& key) const { return enabled(key) && (!app_draws_ || app_draws_(key)); }  // switched on, and drawn of the reference App
+  void set_app_draws(std::function<bool(const std::string& key)> draws) { app_draws_ = std::move(draws); }  // which displays of the reference App are drawn
   [[nodiscard]] std::string tool() const { return tool_; }
 
   // 플러그인 그림 (웹 host.addOverlay 의 2D 쪽): 지도 · 로봇 위에 그린다. at(x, y) = map 좌표 → 화면 점, zoom = 1 m 의 화면 px
@@ -90,11 +92,9 @@ class MapView2D final : public QWidget {
   bool has_cursor_ = false;
   std::vector<std::tuple<double, double, double>> waypoints_;
   std::optional<std::tuple<double, double, double>> goal_;
-  bool show_tf_ = false;
-  bool show_odom_ = false;
-  bool show_filtered_ = false;
-  bool show_global_costmap_ = true;
-  bool show_local_costmap_ = true;
+  std::set<std::string> off_;
+  std::function<bool(const std::string&)> app_draws_;
+  bool centred_ = false;  // without a map: the origin was put in the middle of the shown view
   std::deque<std::pair<double, double>> trail_;
   std::string trail_app_;  // 보는 로봇이 바뀌면 지나온 길을 새로 시작한다 (앞 로봇 길과 이어지지 않게)
   std::vector<Overlay> overlays_;

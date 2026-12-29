@@ -46,6 +46,10 @@ class VizHost {
   virtual AppOverlays* app_overlays() { return nullptr; }
   // 가운데 지도 (three_d = false) · 3D 탭을 연다 (닫혀 있으면 다시 열고 앞으로)
   virtual void show_scene(bool three_d) { (void)three_d; }
+  // A switch above the 2D and 3D views (web addOverlay({ tool })): model · collision · axes · joint_axes · scan · global_costmap · local_costmap
+  virtual void add_display_tool(const std::string& key) { (void)key; }
+  // More words (a key of artifacts/lang) at the end of the line of help in the 2D and 3D views (web addHint)
+  virtual void add_hint(const QString& text) { (void)text; }
 };
 
 class IVizPlugin {

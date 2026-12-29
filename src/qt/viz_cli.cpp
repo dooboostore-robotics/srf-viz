@@ -36,7 +36,7 @@ void remove_plugin(std::vector<std::string>& plugins, const std::string& id) {
 }
 
 constexpr const char* kUsage =
-      "usage: %s [--server HOST[:PORT]] [--secret-key-file FILE] [--server-public-key KEY] [--security on|off] [--fixed-frame FRAME] [--tab 3d|map|moveit]\n"
+      "usage: %s [--server HOST[:PORT]] [--secret-key-file FILE] [--server-public-key KEY] [--security on|off] [--fixed-frame FRAME] [--tab 2d|3d|moveit]\n"
       "       [--plugins a,b,...] [--manual|--teleop|--manipulator|--no-manual] [--no-plugins]\n"
       "       [--distance M] [--screenshot PATH] [--duration SEC] [--peer-port PORT] [--config APP_YAML] [--lang en|ko]%s\n  %s\n";
 

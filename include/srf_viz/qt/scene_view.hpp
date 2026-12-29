@@ -30,7 +30,6 @@ class QKeyEvent;
 class QMouseEvent;
 class QPainter;
 class QResizeEvent;
-class QToolBar;
 class QWheelEvent;
 
 namespace srf_viz::qt {
@@ -55,7 +54,6 @@ class SceneView : public QWidget {
  public:
   explicit SceneView(VizModel& model, QWidget* parent = nullptr);
   // 3D 겹침 토글 (Visual · Collision · Axes …) — 창이 가운데 탭 줄 아래 도구 줄에 둔다
-  [[nodiscard]] QToolBar* view_tools() const { return view_tools_; }
 
   void set_enabled(const std::string& key, bool value);
   [[nodiscard]] bool enabled(const std::string& key) const;
@@ -75,11 +73,12 @@ class SceneView : public QWidget {
   [[nodiscard]] std::string tool() const { return tool_; }
   void reset_camera();
   void fixed_frame_changed();
+  [[nodiscard]] bool draws(const std::string& key) const { return enabled(key) && (!app_draws_ || app_draws_(key)); }  // switched on, and drawn of the reference App
+  void set_app_draws(std::function<bool(const std::string& key)> draws) { app_draws_ = std::move(draws); }  // which displays of the reference App are drawn
   void set_arm_preview(ArmPreview preview);
   void clear_arm_preview();
   void let_go() { handle_held_.reset(), handle_over_.reset(); }  // the handle is another arm's now
   void set_moveit_interactive(bool enabled) { moveit_interactive_ = enabled; }  // the target is a handle to drag (TipHandle)
-  [[nodiscard]] QString help_text() const;
 
   // 플러그인 그림 (웹 host.addOverlay 의 3D 쪽): at(x, y, z) = map 좌표 → 화면 점 (카메라 뒤 · TF 없음이면 nullopt)
   using Overlay = std::function<void(QPainter& painter, const std::function<std::optional<QPointF>(double, double, double)>& at)>;
@@ -115,9 +114,9 @@ class SceneView : public QWidget {
 
  private:
   struct Camera {
-    double yaw = -1.0;
-    double pitch = 1.0;
-    double distance = 7.0;
+    double yaw = -2.12;  // the first look of the web: from behind, x away to the right
+    double pitch = 0.62;
+    double distance = 2.6;
     QVector3D target{0.0F, 0.0F, 0.1F};
   };
   struct Projected {
@@ -176,10 +175,10 @@ class SceneView : public QWidget {
   VizModel& model_;
   Camera camera_;
   QMatrix4x4 matrix_;
-  QToolBar* view_tools_ = nullptr;
   int view_width_ = 1;
   int view_height_ = 1;
   std::map<std::string, bool> enabled_;
+  std::function<bool(const std::string&)> app_draws_;
   QPoint last_mouse_;
   bool orbiting_ = false;
   bool panning_ = false;

@@ -193,7 +193,7 @@ src/tui/plugins/<이름>/      srf-viz 기본 플러그인 — 플러그인마�
   topics   topics_page · topics_section · topics_plugin              log     log_page · log_alert_state · log_plugin
   diagnostics diagnostics_page · diagnostic_item · diag_state · diagnostics_plugin
   apps     apps_page · apps_section · app_item · app_detail_page · apps_plugin
-  map      map_page · displays_section · map_plugin
+  map      map_page · map_plugin
 tests/  core/ (단위 — test_presentation = 창 · 메뉴 · 화면 틀 규칙의 기준) · tui/ (헤드리스 시나리오 — 그리기 · 바꾸기만) · qt/ · test_web.cpp · test_*.mjs (웹의 JS, node) · support/
 ```
 

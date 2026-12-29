@@ -124,9 +124,7 @@ void AppsPlugin::initialize(VizHost& host) {
     if (column == kTargetColumn) {
       host_->model().set_targeted(app, item->checkState(column) == Qt::Checked);
     } else if (auto* overlays = host_->app_overlays(); overlays != nullptr) {
-      const unsigned bit = 1U << (column - kLayerColumn);
-      const unsigned layers = overlays->layers(app);
-      overlays->set_layers(app, item->checkState(column) == Qt::Checked ? (layers | bit) : (layers & ~bit));
+      overlays->choose(app, static_cast<AppOverlays::Layer>(1U << (column - kLayerColumn)), item->checkState(column) == Qt::Checked);
     }
     QTimer::singleShot(0, this, &AppsPlugin::refresh);  // 마지막 대상은 못 뺀다 — 다시 그린다
   });
@@ -224,9 +222,9 @@ void AppsPlugin::refresh() {
       item->setData(0, Qt::UserRole + 1, q(card.app));
       item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
       item->setCheckState(kTargetColumn, target ? Qt::Checked : Qt::Unchecked);
-      const unsigned layers = host_->app_overlays() != nullptr ? host_->app_overlays()->layers(card.app) : AppOverlays::kAll;
+      const auto* overlays = host_->app_overlays();
       for (int column = kLayerColumn; column < kColumns; ++column) {
-        item->setCheckState(column, (layers & (1U << (column - kLayerColumn))) != 0 ? Qt::Checked : Qt::Unchecked);
+        item->setCheckState(column, overlays == nullptr || overlays->chosen(card.app, static_cast<AppOverlays::Layer>(1U << (column - kLayerColumn))) ? Qt::Checked : Qt::Unchecked);
       }
     }
     const QString heard = card.age_sec < 1.0 ? QObject::tr("srf-viz.common.just_now") : QObject::tr("srf-viz.common.s_ago").arg(card.age_sec, 0, 'f', card.age_sec < 10 ? 1 : 0);

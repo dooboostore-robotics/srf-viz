@@ -94,14 +94,15 @@ unsigned AppOverlays::layers(const std::string& app) const {
   const auto found = layers_.find(app);
   if (found != layers_.end()) return found->second;
   const unsigned stored =
-      QSettings("srf", "viz").value(QString("robots/%1/layers").arg(QString::fromStdString(app)), static_cast<unsigned>(kAll)).toUInt();
+      QSettings("srf", "viz").value(QString("robots/%1/drawn").arg(QString::fromStdString(app)), static_cast<unsigned>(kAll)).toUInt();
   layers_[app] = stored;
   return stored;
 }
 
-void AppOverlays::set_layers(const std::string& app, unsigned layers) {
-  layers_[app] = layers;
-  QSettings("srf", "viz").setValue(QString("robots/%1/layers").arg(QString::fromStdString(app)), layers);
+void AppOverlays::choose(const std::string& app, Layer layer, bool on) {
+  const unsigned now = on ? layers(app) | layer : layers(app) & ~static_cast<unsigned>(layer);
+  layers_[app] = now;
+  QSettings("srf", "viz").setValue(QString("robots/%1/drawn").arg(QString::fromStdString(app)), now);
 }
 
 void AppOverlays::update_trails(const std::vector<std::string>& names, const std::vector<QPointF>& poses) {
@@ -115,6 +116,14 @@ void AppOverlays::update_trails(const std::vector<std::string>& names, const std
 }
 
 void AppOverlays::install(MapView2D& map_view, SceneView& scene) {
+  // the views draw the reference App themselves and ask here for each display
+  const auto reference = [this](const std::string& key) {
+    static const std::map<std::string, Layer> kLayers{{"model", kBody}, {"scan", kScan}, {"plan", kPlan}, {"local_plan", kLocalPlan}, {"trail", kTrail}, {"axes", kTf}};
+    const auto layer = kLayers.find(key);
+    return draws(model_.focus_robot(), layer == kLayers.end() ? kShown : layer->second);
+  };
+  map_view.set_app_draws(reference);
+  scene.set_app_draws(reference);
   // 두 화면이 같은 순서로 쓰는 공통 부분: 스냅샷을 읽고 trail 을 늘린다
   const auto collect = [this] {
     auto apps = model_.app_snapshots();
@@ -135,23 +144,23 @@ void AppOverlays::install(MapView2D& map_view, SceneView& scene) {
     const std::string focus = model_.focus_robot();
     for (const auto& app : collect()) {
       const QColor color = robot_color(app.name);
-      const unsigned on = layers(app.name);
+      const auto on = [&](Layer layer) { return draws(app.name, layer); };
       const bool mine = app.name == focus;
       if (!mine) {  // 대상 로봇의 몸 · scan · 경로는 코어가 그린다
-        if ((on & kTrail) != 0) {
+        if (on(kTrail)) {
           QPolygonF line;
           for (const auto& p : trails_[app.name].points) line << to_screen(p.x(), p.y());
           painter.setPen(QPen(QColor(color.red(), color.green(), color.blue(), 120), 1.2));
           painter.drawPolyline(line);
         }
-        if ((on & kScan) != 0) draw_scan(painter, app, at, color);
-        if ((on & kPlan) != 0) {
+        if (on(kScan)) draw_scan(painter, app, at, color);
+        if (on(kPlan)) {
           draw_path(painter, app.plan, at, QPen(color, 2.0));
-          draw_path(painter, app.local_plan, at, QPen(color.lighter(130), 1.2, Qt::DashLine));
         }
+        if (on(kLocalPlan)) draw_path(painter, app.local_plan, at, QPen(color.lighter(130), 1.2, Qt::DashLine));
       }
-      if ((on & kPlan) != 0) draw_goal_circle(painter, app, at, mine ? QColor(80, 235, 130) : color, 7.0);
-      if (!app.base || (!mine && (on & kBody) == 0)) continue;
+      if (on(kPlan)) draw_goal_circle(painter, app, at, mine ? QColor(80, 235, 130) : color, 7.0);
+      if (!app.base || !on(kShown) || (!mine && !on(kBody))) continue;
       const auto& base = *app.base;
       const QPointF center = to_screen(base.translation.x, base.translation.y);
       if (!mine) {
@@ -174,10 +183,10 @@ void AppOverlays::install(MapView2D& map_view, SceneView& scene) {
     const std::string focus = model_.focus_robot();
     for (const auto& app : collect()) {
       const QColor color = robot_color(app.name);
-      const unsigned on = layers(app.name);
+      const auto on = [&](Layer layer) { return draws(app.name, layer); };
       const bool mine = app.name == focus;
       if (!mine) {
-        if ((on & kTrail) != 0) {
+        if (on(kTrail)) {
           QPolygonF line;
           for (const auto& p : trails_[app.name].points) {
             if (const auto point = at(p.x(), p.y())) line << *point;
@@ -185,11 +194,11 @@ void AppOverlays::install(MapView2D& map_view, SceneView& scene) {
           painter.setPen(QPen(QColor(color.red(), color.green(), color.blue(), 120), 1.2));
           painter.drawPolyline(line);
         }
-        if ((on & kScan) != 0) draw_scan(painter, app, at, color);
-        if ((on & kPlan) != 0) draw_path(painter, app.plan, at, QPen(color, 2.0));
+        if (on(kScan)) draw_scan(painter, app, at, color);
+        if (on(kPlan)) draw_path(painter, app.plan, at, QPen(color, 2.0));
       }
-      if ((on & kPlan) != 0) draw_goal_circle(painter, app, at, mine ? QColor(80, 235, 130) : color, 6.0);
-      if (!app.base || (!mine && (on & kBody) == 0)) continue;
+      if (on(kPlan)) draw_goal_circle(painter, app, at, mine ? QColor(80, 235, 130) : color, 6.0);
+      if (!app.base || !on(kShown) || (!mine && !on(kBody))) continue;
       const auto& base = *app.base;
       if (!mine) {  // 바닥 사각 몸 (0.3 m) + 앞 방향
         QPolygonF body;

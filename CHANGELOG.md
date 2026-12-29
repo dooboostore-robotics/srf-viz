@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Qt: the viewer looks like the web viewer: the header, the topics of the chosen Apps on the left, the views 2D and 3D with one tool line, the boxed panels on the right, the line of help at the bottom, colours and fonts, and at the bottom left of the views the table that switches TF, scan, model, plan, local plan and trail for each App. The list "Displays" is gone from Qt and from the terminal; what is drawn is switched above the views. The table of fixed frame, TF and connection texts on the left is gone too. **Breaking**: `MapView2D::set_show_*` is `set_enabled(key, on)`, `--tab map` is `--tab 2d`, and a plugin writes its keys with `VizHost::add_hint` instead of the label `keyHelp` and asks for a switch with `VizHost::add_display_tool`.
+- Qt 3D: lines and maps that reach behind the eye are cut there instead of not being drawn.
 - The topics on the left of the three viewers are those of the Apps chosen in the target picker, one group per App that folds (web and Qt: a click on its name, terminal: `Enter` or `Space`). An App that connects later is asked for its topics at once.
 - Web: a request that was given up (no answer in time) is not sent any more when the connection comes back.
 - **Breaking**: the tabs on the right of the terminal viewer have no letter keys, and `m` no longer goes to the overview. `Tab` goes to the tabs, `←` `→` open the next one. In tests: `TuiDriver::open_tab(id)`.

@@ -2,7 +2,7 @@
 
 #include <QMainWindow>
 #include <QPointer>
-#include <QSet>
+#include <QStringList>
 
 #include <map>
 #include <memory>
@@ -11,20 +11,17 @@
 
 #include "srf_engine/context.hpp"
 #include "srf_viz/core/models/e_stop/e_stop_model.hpp"
-#include "srf_viz/core/presentation/menus/fold_state.hpp"
 #include "srf_viz/qt/app_overlays.hpp"
 #include "srf_viz/qt/scene_view.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/qt/viz_plugin.hpp"
 
-class QCheckBox;
 class QAction;
-class QComboBox;
+class QCheckBox;
 class QDockWidget;
 class QFrame;
 class QLabel;
 class QPushButton;
-class QTableWidget;
 class QTabWidget;
 class QTimer;
 class QToolBar;
@@ -32,8 +29,13 @@ class QToolButton;
 
 namespace srf_viz::qt {
 
+class AppLayersTable;
+class AppTopicsPanel;
+class DisplayTools;
 class MapView2D;
+class Toast;
 class TopicDialog;
+class VizHeader;
 
 // 코어 Viz 창. 화면/토픽/TF/디스플레이 토글만 담당한다.
 // 텔레옵, SLAM, 지도, 주행 목표, 매니퓰레이터는 플러그인으로 붙인다.
@@ -53,6 +55,8 @@ class VizWindow : public QMainWindow, public VizHost {
   void show_tab(QWidget* tab) override;
   [[nodiscard]] AppOverlays* app_overlays() override { return app_overlays_.get(); }
   void show_scene(bool three_d) override { show_tab(three_d ? scene_page_ : map_page_); }
+  void add_display_tool(const std::string& key) override;
+  void add_hint(const QString& text) override;
   void load_plugins(VizPluginRegistry& registry, const std::vector<std::string>& ids);
 
   void set_fixed_frame(const std::string& frame);
@@ -63,11 +67,9 @@ class VizWindow : public QMainWindow, public VizHost {
   [[nodiscard]] bool save_screenshot(const QString& path);
 
  private:
-  void build_panel(QWidget* panel);
-  void refresh_topics();
-  void fill_topic_row(int line, const VizModel::TopicRow& row);
+  QLabel* hint_line(QWidget& view);  // web #hint: what the mouse does, at the bottom left of the view
+  void write_hints();
   void open_topic(const std::string& topic);
-  void remember_topic_off(const QString& topic, bool off);
   // 가운데 보기 탭: closable 이면 × (닫으면 탭만 빠지고 위젯은 산다 — 탭 줄 끝 "+ ▾" 에서 다시 연다). 닫힘은 QSettings 에 기억한다
   void add_view(QWidget* page, const QString& title, bool closable);
   void add_close_button(int index, bool closable);
@@ -82,7 +84,7 @@ class VizWindow : public QMainWindow, public VizHost {
   std::vector<View> views_;  // 등록 차례 (닫힌 것도) — 다시 열 때 이 차례 자리에 끼운다
   QToolButton* add_view_ = nullptr;
   QWidget* scene_page_ = nullptr;  // 3D 탭 = 도구 줄 + scene_
-  QWidget* map_page_ = nullptr;    // Map 탭 = 도구 줄 (Fit map) + map_view_
+  QWidget* map_page_ = nullptr;    // 2D 탭 = 도구 줄 + map_view_
 
   VizModel model_;
   std::vector<std::unique_ptr<IVizPlugin>> plugins_;
@@ -92,28 +94,27 @@ class VizWindow : public QMainWindow, public VizHost {
   QWidget* right_panel_ = nullptr;   // 탭 버튼 (웹처럼 여러 줄로 흐른다) + control_tabs_
   QWidget* tab_buttons_ = nullptr;
   std::vector<QPointer<QLabel>> route_lines_;  // 패널 머리 줄 "→ ★ … +1" (웹 .panel-route)
-  QToolButton* target_button_ = nullptr;      // 머리 줄 오른쪽 끝 대상 고르기 (◨ 왼쪽)
-  QAction* follow_action_ = nullptr;          // 3D 도구 줄 follow (F)
+  VizHeader* header_ = nullptr;
+  QCheckBox* follow_ = nullptr;  // 3D 도구 줄 (F)
+  std::unique_ptr<DisplayTools> display_tools_;
+  QLabel* scene_hint_ = nullptr;
+  QLabel* map_hint_ = nullptr;
+  QStringList hints_;  // 플러그인이 더한 말
+  Toast* toast_ = nullptr;
   core::EStopModel e_stop_;                   // 대상 고르기 창의 단추 (웹 srf-e-stop)
   void open_targets();
   void refresh_targets();  // 1 초마다 · 고름이 바뀔 때: 버튼 글 · 패널 줄 · QSettings
   std::unique_ptr<AppOverlays> app_overlays_;
-  QWidget* left_panel_ = nullptr;  // Displays · Topics (접을 수 있다)
+  QWidget* left_panel_ = nullptr;  // 토픽 (접을 수 있다)
   bool left_hidden_ = false;       // 좌 · 우 패널 접기 (상태 표시줄 ◧ ◨ · Ctrl+[ · Ctrl+]) — QSettings 에 기억한다
   bool right_hidden_ = false;
   void apply_panes();
   MapView2D* map_view_ = nullptr;
-  QComboBox* fixed_frame_ = nullptr;
-  QTableWidget* table_ = nullptr;  // 고른 App 마다 머리 줄 하나, 그 아래 그 App 이 내는 토픽 (웹 App 토픽)
-  core::FoldState folded_apps_;    // App 이름마다
-  QSet<QString> topics_off_;  // 사용자가 끈 토픽 (웹 srf.viz.topics.off) — QSettings 에 기억, 다시 보이면 끈다
+  AppTopicsPanel* topics_ = nullptr;
+  std::vector<AppLayersTable*> layer_tables_;  // 2D and 3D
   QPointer<TopicDialog> topic_dialog_;
   QLabel* offline_ = nullptr;  // 로봇 연결 끊김 (웹 offline-overlay)
   bool was_connected_ = true;
-  QLabel* stats_label_ = nullptr;
-  QLabel* connection_label_ = nullptr;
-  QLabel* tf_label_ = nullptr;
-  std::map<std::string, QCheckBox*> toggles_;
   QTimer* paint_timer_ = nullptr;
   QTimer* refresh_timer_ = nullptr;
 };

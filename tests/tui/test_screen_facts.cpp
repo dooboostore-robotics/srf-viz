@@ -52,7 +52,7 @@ const std::vector<ScreenFacts>& screens() {
   static const std::vector<ScreenFacts> kScreens = {
       {"overview", "", {}, {{"경로", "Main"}, {"연결 상태", "● "}, {"대상 (머리)", "Targets ★ pak#aaaaaa (t)"}, {"진단 요약", "Diagnostics: 1 errors · 1 warnings"}, {"로그 요약", "✗ 1 errors · ⚠ 1 warnings"}, {"고르개: 대상 · 기준", "☑ ★"}, {"고르개: 대상 아님", "☐"}, {"App 의 소식", "just now", {"tab", "right", "right", "right", "right", "right", "right"}},
                              {"탭", " Overview "}, {"탭", " Map "}, {"탭", " Topics "}, {"탭", " Log"}, {"탭", " Diagnostics "}, {"탭", " Apps "}, {"보기 탭", "2D map"}, {"닫은 보기", "+ ▾ ^T"}, {"키 안내", "↑↓ move · Enter run"}, {"키 안내", "? help · q quit"}, {"요약", "Summary"}}},
-      {"left", "", {}, {{"왼쪽: App 수", "Apps 2", {"shift+tab", "shift+tab"}}, {"왼쪽: 토픽 묶음", "Topics 7", {"shift+tab", "shift+tab"}}, {"왼쪽: 겹침 묶음", "Displays 5", {"pgdn", "pgdn"}}}},
+      {"left", "", {}, {{"왼쪽: App 수", "Apps 2", {"shift+tab", "shift+tab"}}, {"왼쪽: 토픽 묶음", "Topics 7", {"shift+tab", "shift+tab"}}}},
       {"map", "g", {}, {{"경로", "Main › Map"}, {"가운데 좌표", "+ 3.00, 1.50"}, {"축척 · 단위", "cell 0."}, {"따라가기", "following"}, {"도구", "View"}, {"로봇", "●"}, {"겹침 1 (키 · 켜짐)", "1 ● Occupancy map"}, {"겹침 2", "2 ● Laser scan"}, {"겹침 3 (꺼짐)", "3 ○ Origin of"},
                        {"키: 확대", "+) Zoom in"}, {"키: 축소", "-) Zoom out"}, {"키: 모두", "f) Fit"}, {"키: 따라가기", "Follow the app (r)"}, {"키 안내", "↑↓←→ move · +/- zoom · f fit · r follow · digits layers"}}},
       {"topics", "t", {}, {{"토픽 이름", "cmd_vel"}, {"고르는 번호", "1) "}, {"받는지 (안 받음)", "○ "}, {"토픽 수", "Topics: "}, {"형식", "geometry_msgs/Twist"}}},
@@ -197,7 +197,7 @@ TEST(left_sections_are_in_the_order_of_the_web) {
   const std::string screen = drive.draw();
   const auto row = [&](const char* title) { return std::min(screen.find(std::string("▸ ") + title), screen.find(std::string("▾ ") + title)); };
   CHECK(row("Apps") != std::string::npos);
-  CHECK(row("Displays") < row("Topics") && row("Topics") < row("Apps"));
+  CHECK(row("Topics") < row("Apps"));
 }
 
 TEST(every_fact_is_reachable_at_80x24) { check_screens(80, 24); }

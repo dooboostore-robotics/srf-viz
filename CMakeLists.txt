@@ -180,6 +180,27 @@ if(SRF_BUILD_VIZ)
       src/qt/viz_plugin.cpp
       src/qt/topic_echo.cpp
       src/qt/app_overlays.cpp
+      src/qt/display_tools.cpp
+      src/qt/theme.cpp
+      src/qt/app_readout.cpp
+      src/qt/app_layers_table.cpp
+      src/qt/status_dot.cpp
+      src/qt/panel_box.cpp
+      src/qt/target_button.cpp
+      src/qt/target_button.hpp
+      src/qt/viz_header.cpp
+      src/qt/viz_header.hpp
+      src/qt/toast.cpp
+      src/qt/toast.hpp
+      src/qt/app_topics/topic_line.cpp
+      src/qt/app_topics/topic_line.hpp
+      src/qt/app_topics/app_topics_box.cpp
+      src/qt/app_topics/app_topics_box.hpp
+      src/qt/app_topics/app_topics_panel.cpp
+      src/qt/app_topics/app_topics_panel.hpp
+      include/srf_viz/qt/theme.hpp
+      include/srf_viz/qt/status_dot.hpp
+      include/srf_viz/qt/panel_box.hpp
       src/qt/robot_model.cpp
       src/qt/time_chart.cpp
       src/qt/attitude_view.cpp
@@ -207,7 +228,7 @@ if(SRF_BUILD_VIZ)
       include/srf_viz/qt/viz_plugin.hpp)
     add_library(srf_viz::qt ALIAS srf_viz_qt)
     set_target_properties(srf_viz_qt PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON)
-    target_include_directories(srf_viz_qt PUBLIC ${SRF_VIZ_INCLUDE})
+    target_include_directories(srf_viz_qt PUBLIC ${SRF_VIZ_INCLUDE} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/qt)
     target_link_libraries(srf_viz_qt PUBLIC srf_viz::core srf_engine::srf_engine srf_tf::srf_tf Qt6::Core Qt6::Gui Qt6::Widgets)
     target_compile_options(srf_viz_qt PRIVATE -Wall -Wextra -Wpedantic)
 
@@ -411,7 +432,6 @@ if(SRF_BUILD_VIZ_TUI)
   # 기본 플러그인 (src/tui/plugins/<이름>) — 모델은 src/core/models/<이름>
   add_library(srf_viz_features_tui STATIC
     src/tui/plugins/default_tui_plugins.cpp
-    src/tui/plugins/map/displays_section.cpp
     src/tui/plugins/map/map_page.cpp
     src/tui/plugins/map/map_plugin.cpp
     src/tui/plugins/topics/topics_page.cpp

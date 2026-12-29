@@ -178,7 +178,7 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 Desktop viewer (Qt6 Widgets): TF, URDF meshes, map/costmap, scans, paths, logs, plugin panels (`diagnostics`, `apps` — the default list; `teleop` from [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop), `resources` from [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent), `slam` and `navigation` from [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins), `moveit` and `manipulator` from [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation#viewer-plugins)), remote mode.
 
 ```bash
-./build/qt/srf_viz_qt --server 127.0.0.1:9000     # attach to an App; --plugins a,b,… · --tab 3d|map|moveit
+./build/qt/srf_viz_qt --server 127.0.0.1:9000     # attach to an App; --plugins a,b,… · --tab 2d|3d|moveit
 ```
 
 Also: `--lang en|ko` (else the choice made in the `EN`/`KO` box at the top right, which changes the open window at once, else the system language), `--fixed-frame F` (`odom`), `--no-plugins`, `--distance M` (3D camera), `--screenshot FILE` with `--duration SECONDS` (saves the window after that time and quits), `--peer-port PORT`. An unknown option is an error.

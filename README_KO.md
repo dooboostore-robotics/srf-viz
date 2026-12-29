@@ -178,7 +178,7 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 데스크톱 뷰어(Qt6 Widgets): TF, URDF mesh, map/costmap, scan, 경로, 로그, plugin 패널(`diagnostics`, `apps` — 기본 목록; [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) 의 `teleop`, [srf-system-agent](https://github.com/dooboostore-robotics/srf-system-agent) 의 `resources`, [srf-nav](https://github.com/dooboostore-robotics/srf-nav/blob/main/README_KO.md#뷰어-플러그인) 의 `slam` 과 `navigation`, [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation/blob/main/README_KO.md#뷰어-플러그인) 의 `moveit` 과 `manipulator`), remote 모드.
 
 ```bash
-./build/qt/srf_viz_qt --server 127.0.0.1:9000     # attach to an App; --plugins a,b,… · --tab 3d|map|moveit
+./build/qt/srf_viz_qt --server 127.0.0.1:9000     # attach to an App; --plugins a,b,… · --tab 2d|3d|moveit
 ```
 
 그 밖에: `--lang en|ko`(없으면 오른쪽 위 `EN`/`KO` 칸에서 고른 것, 그것도 없으면 시스템 언어. 칸에서 바꾸면 떠 있는 창이 바로 바뀐다), `--fixed-frame F`(`odom`), `--no-plugins`, `--distance M`(3D 카메라), `--screenshot FILE` 과 `--duration SECONDS`(그 시간 뒤에 창을 저장하고 끝낸다), `--peer-port PORT`. 모르는 옵션은 오류다.

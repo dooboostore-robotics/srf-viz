@@ -333,10 +333,14 @@ void RobotModel::draw_note(QPainter& painter, const QRect& area) const {
   const auto& [name, why] = *errors_.begin();
   QString text = QObject::tr("srf-viz.robot_model.robot_meshes_not_loaded_drawn").arg(errors_.size()).arg(QString::fromStdString(name), QString::fromStdString(why));
   painter.save();
-  const QRect line(area.left() + 8, area.bottom() - 30, area.width() - 16, 22);
-  text = painter.fontMetrics().elidedText(text, Qt::ElideMiddle, line.width() - 16);
-  painter.fillRect(line, QColor(60, 18, 18, 215));
-  painter.setPen(QColor(255, 190, 180));
+  text = painter.fontMetrics().elidedText(text, Qt::ElideMiddle, static_cast<int>(area.width() * 0.7) - 20);
+  const int wide = painter.fontMetrics().horizontalAdvance(text) + 20;
+  const QRect line(area.center().x() - wide / 2, area.top() + 32, wide, 26);  // web #mesh-note
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.setPen(QColor("#ff6b6b"));
+  painter.setBrush(QColor(8, 11, 16, 230));
+  painter.drawRoundedRect(line, 6, 6);
+  painter.setPen(QColor("#d7e0ec"));
   painter.drawText(line.adjusted(8, 0, -8, 0), Qt::AlignVCenter | Qt::AlignLeft, text);
   painter.restore();
 }

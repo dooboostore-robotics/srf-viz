@@ -200,7 +200,6 @@ void VizModel::store_log(const srf_engine::msgs::Log& log) {
 }
 
 void VizModel::store_diagnostics(const srf_engine::msgs::DiagnosticArray& message) {
-  const double now = monotonic_now();
   std::lock_guard<std::mutex> lock(mutex_);
   mark_seen();
   if (muted_.count("diagnostics") != 0) {
@@ -223,12 +222,7 @@ void VizModel::store_diagnostics(const srf_engine::msgs::DiagnosticArray& messag
     }
   }
   diagnostics_ = std::move(merged);
-  auto& stat = stats_["diagnostics"];
-  ++stat.count;
-  if (stat.count == 1) {
-    stat.first = now;
-  }
-  stat.last = now;
+  count_message("diagnostics");
 }
 
 double VizModel::monotonic_now() {

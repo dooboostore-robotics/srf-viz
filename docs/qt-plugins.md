@@ -47,8 +47,8 @@ int main(int argc, char** argv) {
 }
 ```
 
-`VizWindow` builds **only the base UI**: fixed frame, Follow, Reset, Displays, Topics, TF and the like.
-SLAM/map, goals, teleop and arm panels are all plugins. A plugin that adds keys says so itself: it puts them in front of the text of the `keyHelp` label and the status bar (`host.window()`).
+`VizWindow` builds **only the base UI**: the header, the topics of the chosen Apps on the left, the 2D and 3D views with their tool line and the panels on the right, all placed and coloured as in the web viewer.
+SLAM/map, goals, teleop and arm panels are all plugins. A plugin that adds keys says so itself with `host.add_hint(text)` (the line at the bottom of the views), and asks for the switches it needs above the views with `host.add_display_tool(key)`: `model` · `collision` · `axes` · `joint_axes` · `scan` · `global_costmap` · `local_costmap`.
 `Viz` owns the Context, window, plugin loading, timers, screenshots and shutdown;
 `main.cpp` only passes external parameters through `VizOptions`.
 

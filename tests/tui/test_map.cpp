@@ -54,18 +54,7 @@ TEST(tui_map_page_draws_map_app_and_toggles_layers) {
   drive.press("1");  // 지도에서 숫자 = 그 겹침 켜고 끄기
   CHECK(drive.shows("1 ○ Occupancy map"));
   CHECK(!layer->visible());
-  // 왼쪽 칸 Displays 묶음 (처음엔 접힘): 머리 Enter 로 펴고, 줄 Enter 로 켜고 끄기
-  CHECK(drive.shows("▸ Displays"));
-  drive.press("shift+tab");
-  CHECK(app.window().focus() == tui::Window::Focus::Left);
-  drive.press("enter");
-  CHECK(drive.shows("▾ Displays"));
-  CHECK(drive.shows("○ Occupancy map"));
-  drive.press("down").press("enter");
+  drive.press("1");
   CHECK(layer->visible());
-  CHECK(drive.shows("● Occupancy map"));
-  drive.press("enter").press("[");  // 다시 끄고 · 왼쪽 칸 접기
-  CHECK(!layer->visible());
-  CHECK(!drive.shows("Displays"));
-  CHECK(app.window().focus() == tui::Window::Focus::Right);
+  CHECK(!drive.shows("Displays"));  // 왼쪽 칸에는 없다 (웹 · Qt 와 같다)
 }
