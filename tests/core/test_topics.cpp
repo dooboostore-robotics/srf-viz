@@ -81,7 +81,9 @@ TEST(topic_catalog_lists_published_topics_and_refreshes_on_period) {
   srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
   auto unused = other.subscribe<srf_engine::msgs::Twist>("only_subscribed", [](const srf_engine::msgs::Twist&) {});
   other.publish("cmd_vel", twist(1));
-  TopicCatalog catalog(context);
+  QueueDispatcher dispatcher;
+  Robots apps(context, dispatcher);
+  TopicCatalog catalog(context, apps);
   int changed = 0;
   Connection c = catalog.changed.connect([&] { ++changed; });
   const auto t0 = TopicCatalog::Clock::now();
@@ -97,6 +99,52 @@ TEST(topic_catalog_lists_published_topics_and_refreshes_on_period) {
   catalog.tick(t0 + 4s);
   CHECK(changed == 2);  // 그대로면 알리지 않는다
   CHECK(catalog.entries().front().name == "cmd_vel");
+}
+
+namespace {
+// 이 컴퓨터 안에서 viz 에 붙은 App
+srf_engine::Context::Options network_named(const std::string& name, const srf_engine::Context* server = nullptr) {
+  srf_engine::Context::Options options;
+  options.network.name = name;
+  options.network.security = false;
+  options.network.announce = false;
+  if (server == nullptr) options.network.host = "127.0.0.1";
+  else options.network.servers = {"127.0.0.1:" + std::to_string(server->peer_network()->port())};
+  return options;
+}
+}  // namespace
+
+TEST(topic_catalog_lists_the_topics_of_the_chosen_apps) {
+  srf_engine::Context viz(network_named("viz"));
+  srf_engine::Context pak(network_named("pak", &viz)), pa23(network_named("pa23", &viz));
+  srf_engine::Node base(pak, "base"), other(pa23, "base");
+  const auto odom = base.create_publisher<srf_engine::msgs::Twist>("odom_x");
+  const auto odom2 = other.create_publisher<srf_engine::msgs::Twist>("odom_x");
+  const auto scan = other.create_publisher<srf_engine::msgs::Twist>("scan_x");
+  QueueDispatcher dispatcher;
+  Robots apps(viz, dispatcher);
+  Store store(viz, dispatcher, apps);
+  TopicsModel model(store);
+  const auto has = [&](const std::string& app, const std::string& topic) {
+    const auto& entries = model.catalog().entries();
+    return std::any_of(entries.begin(), entries.end(), [&](const auto& entry) { return entry.app == app && entry.name == topic; });
+  };
+  const auto shows = [&](auto pred) { return pump_until(dispatcher, [&] { apps.refresh(); model.tick(); return pred(); }, 5000ms); };
+  apps.seen("pak"), apps.seen("pa23");
+  apps.set_focus("pak");
+  apps.select_none();
+  CHECK(shows([&] { return has("pak", "odom_x"); }));
+  CHECK(!has("pa23", "odom_x") && !has("pa23", "scan_x") && !has("pak", "scan_x"));
+  apps.set_targeted("pa23", true);
+  CHECK(shows([&] { return has("pa23", "scan_x"); }));
+  CHECK(has("pak", "odom_x") && has("pa23", "odom_x"));
+  // 같은 토픽이라도 빈도는 App 마다
+  CHECK(model.toggle_subscribed("odom_x"));
+  CHECK(pump_until(dispatcher, [&] { odom.publish(twist(1)); return model.hz("odom_x", "pak").value_or(0) > 0; }, 5000ms));
+  CHECK(model.hz("odom_x", "pa23") == 0.0);
+  apps.set_targeted("pak", false);
+  CHECK(shows([&] { return !has("pak", "odom_x"); }));
+  CHECK(has("pa23", "scan_x"));
 }
 
 TEST(topic_probe_counts_per_app_and_follows_focus) {

@@ -2,6 +2,7 @@
 // 토픽 한 칸의 형식 없는 부분 (TopicSlot 의 부모): 이름 · 형식 · 수신 빈도 · 판(version) · 보낸 로봇들 · changed 신호.
 #include <atomic>
 #include <cstdint>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -23,7 +24,7 @@ class SlotBase {
 
   [[nodiscard]] const std::string& name() const { return name_; }
   [[nodiscard]] const std::string& type() const { return type_; }
-  [[nodiscard]] double hz() const;
+  [[nodiscard]] double hz(const std::string& app = {}) const;  // app = 그 App 이 보낸 것만 ("" = 모두)
   [[nodiscard]] std::optional<double> age() const;  // 마지막 수신부터 [s]
   [[nodiscard]] std::uint64_t count() const;
   // 새 값이 올 때마다 오른다. 그리기 캐시가 바뀜을 알아챌 때 쓴다
@@ -49,7 +50,8 @@ class SlotBase {
   std::string name_;
   std::string type_;
   Dispatcher& dispatcher_;
-  Rate rate_;  // mutex_
+  Rate rate_;                          // mutex_
+  std::map<std::string, Rate> rates_;  // mutex_ · 보낸 App 마다
   std::atomic<std::uint64_t> version_{0};
   std::atomic<bool> notify_pending_{false};
   Lifetime lifetime_;

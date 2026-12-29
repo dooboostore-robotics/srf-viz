@@ -97,6 +97,7 @@ add_library(srf_viz_core STATIC
   src/core/presentation/menus/section_cursor.cpp
   src/core/models/map/map_layer_set.cpp
   src/core/models/topics/pretty_json.cpp
+  src/core/models/topics/app_topics.cpp
   src/core/models/topics/topic_catalog.cpp
   src/core/models/topics/topic_detail.cpp
   src/core/models/topics/topic_choice.cpp

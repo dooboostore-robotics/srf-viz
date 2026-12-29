@@ -16,7 +16,7 @@ void TopicsTuiPlugin::install(tui::App& app) {
     return std::make_unique<TopicsPage>(app.store(), app.bus(), app.robots(), model, p.get<std::string>("name"));
   });
   app.window().main_menu().add<tui::GoMenu>(menu_key_, i18n::tr_later("srf-viz.topics.topics_list_content"), app.window(), [&app] { return app.navigator().make("topics"); });
-  app.window().left().add<TopicsSection>(1, model, app.window());
+  app.window().left().add<TopicsSection>(1, model, app.robots(), app.window());
 }
 
 }  // namespace srf_viz::features

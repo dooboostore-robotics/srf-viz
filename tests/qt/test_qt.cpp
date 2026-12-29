@@ -611,6 +611,56 @@ TEST(background_work_asks_the_reference_and_ends_before_the_window) {
   CHECK(wait_for([&] { QCoreApplication::processEvents(); return done; }));
 }
 
+TEST(left_table_lists_the_topics_of_the_chosen_apps_and_folds) {
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  QSettings("srf", "viz").clear();
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  const auto options = [](const std::string& name, const srf_engine::Context* server) {
+    srf_engine::Context::Options o;
+    o.network.name = name;
+    o.network.security = false;
+    o.network.announce = false;
+    if (server == nullptr) o.network.host = "127.0.0.1";
+    else o.network.add_server("127.0.0.1", server->peer_network()->port());
+    return o;
+  };
+  srf_engine::Context viz(options("viz", nullptr));
+  srf_engine::Context pak(options("pak", &viz)), pa23(options("pa23", &viz));
+  srf_engine::Node base(pak, "base"), other(pa23, "base");
+  const auto a = base.create_publisher<srf_engine::msgs::Twist>("only_pak");
+  const auto b = other.create_publisher<srf_engine::msgs::Twist>("only_pa23");
+  srf_viz::qt::VizWindow window(viz);
+  const auto* table = window.findChild<QTableWidget*>("topicsTable");
+  const auto texts = [&] {
+    std::string out;
+    for (int row = 0; row < table->rowCount(); ++row)
+      for (int column = 0; column < 2; ++column)
+        if (const auto* item = table->item(row, column); item != nullptr && (column == 0 || table->columnSpan(row, 0) == 1)) out += item->text().toStdString() + "\n";
+    return out;
+  };
+  const auto has = [&](const char* text) { return texts().find(text) != std::string::npos; };
+  const auto wait = [&](auto pred) {
+    for (int i = 0; i < 800 && !pred(); ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      QCoreApplication::processEvents();
+    }
+    return pred();
+  };
+  window.model().set_focus_robot("pak");
+  window.model().select_no_targets();
+  CHECK(wait([&] { return has("▾ pak") && has("only_pak"); }));
+  CHECK(!has("only_pa23"));
+  window.model().set_targeted("pa23", true);
+  CHECK(wait([&] { return has("▾ pa23") && has("only_pa23"); }));
+  CHECK(has("only_pak"));
+  emit const_cast<QTableWidget*>(table)->cellClicked(0, 0);  // 첫 머리 줄 (이름순: pa23)
+  CHECK(has("▸ pa23") && !has("only_pa23") && has("only_pak"));
+}
+
 TEST(topic_picker_lists_remembers_and_says_what_is_missing) {
   setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);

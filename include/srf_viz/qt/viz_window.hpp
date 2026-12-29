@@ -11,6 +11,7 @@
 
 #include "srf_engine/context.hpp"
 #include "srf_viz/core/models/e_stop/e_stop_model.hpp"
+#include "srf_viz/core/presentation/menus/fold_state.hpp"
 #include "srf_viz/qt/app_overlays.hpp"
 #include "srf_viz/qt/scene_view.hpp"
 #include "srf_viz/qt/viz_model.hpp"
@@ -64,6 +65,7 @@ class VizWindow : public QMainWindow, public VizHost {
  private:
   void build_panel(QWidget* panel);
   void refresh_topics();
+  void fill_topic_row(int line, const VizModel::TopicRow& row);
   void open_topic(const std::string& topic);
   void remember_topic_off(const QString& topic, bool off);
   // 가운데 보기 탭: closable 이면 × (닫으면 탭만 빠지고 위젯은 산다 — 탭 줄 끝 "+ ▾" 에서 다시 연다). 닫힘은 QSettings 에 기억한다
@@ -102,7 +104,8 @@ class VizWindow : public QMainWindow, public VizHost {
   void apply_panes();
   MapView2D* map_view_ = nullptr;
   QComboBox* fixed_frame_ = nullptr;
-  QTableWidget* table_ = nullptr;
+  QTableWidget* table_ = nullptr;  // 고른 App 마다 머리 줄 하나, 그 아래 그 App 이 내는 토픽 (웹 App 토픽)
+  core::FoldState folded_apps_;    // App 이름마다
   QSet<QString> topics_off_;  // 사용자가 끈 토픽 (웹 srf.viz.topics.off) — QSettings 에 기억, 다시 보이면 끈다
   QPointer<TopicDialog> topic_dialog_;
   QLabel* offline_ = nullptr;  // 로봇 연결 끊김 (웹 offline-overlay)

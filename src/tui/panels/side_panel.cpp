@@ -64,7 +64,7 @@ Element SidePanel::render(const RenderContext& context) {
     const Section& section = *sections_[at.section].section;
     Element row;
     if (!at.row) {
-      const std::size_t count = rows[at.section].size();
+      const std::size_t count = section.count(rows[at.section]);
       row = hbox({text(std::string(folds_.marker(section.id())) + " " + section.title()) | bold, text(" " + std::to_string(count)) | dim});
       if (context.focused && !selected) row = row | color(Color::Cyan);
     } else {

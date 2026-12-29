@@ -2,9 +2,11 @@
 
 namespace srf_viz::core {
 
-double SlotBase::hz() const {
+double SlotBase::hz(const std::string& app) const {
   std::lock_guard<std::mutex> lock(mutex_);
-  return rate_.hz();
+  if (app.empty()) return rate_.hz();
+  const auto found = rates_.find(app);
+  return found == rates_.end() ? 0.0 : found->second.hz();
 }
 
 std::optional<double> SlotBase::age() const {
@@ -18,10 +20,10 @@ std::uint64_t SlotBase::count() const {
 }
 
 void SlotBase::received(const std::string& origin) {
-  (void)origin;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     rate_.tick();
+    if (!origin.empty()) rates_[origin].tick();
   }
   bumped();
 }

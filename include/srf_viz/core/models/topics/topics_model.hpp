@@ -41,9 +41,10 @@ class TopicsModel {
   bool toggle_subscribed(const std::string& name);
   [[nodiscard]] bool subscribed(const std::string& name) const { return subscribed_.count(name) != 0; }
   // 받는 빈도 [Hz] — 구독 중인 토픽 (켠 것 · 고른 것 · Store 가 받는 것) 만, 아니면 nullopt (모두 구독하지 않는다)
-  [[nodiscard]] std::optional<double> hz(const std::string& name) const;
+  //   app = 그 App 이 보낸 것만 ("" = 모두)
+  [[nodiscard]] std::optional<double> hz(const std::string& name, const std::string& app = {}) const;
 
-  // 1 초마다 잰 빈도의 기록 (받는 토픽만, 물결용). app = 고른 토픽에서 그 App 이 보낸 것만
+  // 1 초마다 잰 빈도의 기록 (받는 토픽만, 물결용). app = 그 App 이 보낸 것만 ("" = 모두)
   [[nodiscard]] const std::vector<double>& trail(const std::string& name, const std::string& app = {}) const;
 
   // 고른 토픽이 바뀜 · 고른 토픽에 새 값 (몰아서)

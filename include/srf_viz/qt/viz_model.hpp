@@ -17,6 +17,8 @@
 #include "srf_engine/qos.hpp"
 #include "srf_tf/buffer.hpp"
 #include "srf_tf/tf_topics.hpp"
+#include "srf_viz/core/models/topics/app_topics.hpp"
+#include "srf_viz/core/rate.hpp"
 
 namespace srf_viz::qt {
 
@@ -36,6 +38,11 @@ class VizModel {
     bool core = true;        // 코어가 늘 받는 토픽 (아니면 붙은 App 이 알린 토픽 — 켜면 주기만 센다)
     bool latched = false;
     srf_engine::SubscriptionStats stats{};  // 이 viz 의 구독들이 센 것 (받음 · 버림 · 나이 · deadline)
+  };
+  // 헤더에서 고른 App 하나가 내는 토픽들. 주기 · recent 는 그 App 이 보낸 것만
+  struct AppTopicRows {
+    std::string app;  // "" = 붙은 App 이 없다: 이 App 안의 것
+    std::vector<TopicRow> rows;
   };
 
   explicit VizModel(srf_engine::Context& context);
@@ -136,6 +143,8 @@ class VizModel {
   [[nodiscard]] std::vector<srf_engine::msgs::Log> logs() const;
 
   [[nodiscard]] std::vector<TopicRow> topic_rows() const;
+  // 왼쪽 표: 고른 App (대상) 마다 한 묶음 (화면 스레드에서 자주. App 에게 무엇을 내는지 묻는다)
+  [[nodiscard]] std::vector<AppTopicRows> app_topic_rows();
   // 토픽 구독 켜기 · 끄기 (웹 Topics 체크박스 · topic/subscribe). 코어 토픽은 끄면 받은 것을 버리고 화면이 그 값을 더 안 바꾼다.
   // 코어가 모르는 토픽 (붙은 App 이 알린 것) 은 켜면 타입 codec 으로 받아 주기 · 수만 센다. 화면 스레드에서 부른다
   void set_topic_subscribed(const std::string& topic, bool on);
@@ -168,6 +177,7 @@ class VizModel {
     double first = 0.0;
     double last = 0.0;
     bool latched = false;
+    std::map<std::string, core::Rate> apps{};  // 보낸 App 마다
   };
   void count_message(const std::string& topic);  // mutex_ 안에서
 
@@ -195,7 +205,9 @@ class VizModel {
           std::lock_guard<std::mutex> lock(mutex_);
           if (origin.remote()) {
             origins_[origin.name].latest[topic] = value;
-          }          if (!focused || muted_.count(topic) != 0) {
+            if (muted_.count(topic) == 0) stats_[topic].apps[origin.name].tick();
+          }
+          if (!focused || muted_.count(topic) != 0) {
             return;
           }
           target = std::move(value);
@@ -272,6 +284,7 @@ class VizModel {
   std::map<std::string, std::shared_ptr<srf_engine::detail::SubscriptionBase>> extra_subscriptions_;  // 켠 원격 토픽 (화면 스레드)
   std::map<std::string, std::string> remote_topics_;
   double remote_requested_ = -1e9;
+  core::AppTopics app_topics_{context_};  // 고른 App 이 내는 토픽
   std::string fixed_frame_ = "map";
   std::unique_ptr<RobotModel> robot_model_;
 };

@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The topics on the left of the three viewers are those of the Apps chosen in the target picker, one group per App that folds (web and Qt: a click on its name, terminal: `Enter` or `Space`). An App that connects later is asked for its topics at once.
+- Web: a request that was given up (no answer in time) is not sent any more when the connection comes back.
 - **Breaking**: the tabs on the right of the terminal viewer have no letter keys, and `m` no longer goes to the overview. `Tab` goes to the tabs, `←` `→` open the next one. In tests: `TuiDriver::open_tab(id)`.
 - Qt: a graph too narrow for its names and values leaves some out instead of writing over the title.
 - The Qt viewer that comes with srf-viz is `build/qt/srf_viz_qt` (was `srf_viz_app`), like `srf_viz_web` and `srf_viz_tui`. The `main.cpp` of the three stand in the same place: `src/qt`, `src/web`, `src/tui` (was `src/tui/launch`).

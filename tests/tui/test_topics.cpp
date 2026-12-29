@@ -180,6 +180,31 @@ TEST(tui_topics_left_section_space_subscribes_and_shows_hz) {
   CHECK(off(drive.draw()));
 }
 
+TEST(tui_topics_left_section_groups_and_folds_by_app) {
+  srf_engine::Context::Options options;
+  options.network.name = "viz";
+  options.network.security = false;
+  options.network.host = "127.0.0.1";
+  options.network.announce = false;
+  srf_engine::Context context(options);
+  options.network.name = "pak";
+  options.network.host.clear();
+  options.network.servers = {"127.0.0.1:" + std::to_string(context.peer_network()->port())};
+  srf_engine::Context pak(options);
+  srf_engine::Node node(pak, "base");
+  const auto publisher = node.create_publisher<srf_engine::msgs::Twist>("a_topic");
+  tui::App app(context, {.title = "t"});
+  app.install(std::make_unique<features::TopicsTuiPlugin>("t"));
+  tui::TuiDriver drive(app, 160, 45);
+  app.robots().seen("pak");
+  CHECK(draw_until(drive, [&] { return drive.last().find("▾ pak") != std::string::npos && drive.last().find("○ a_topic") != std::string::npos; }, 8000ms));
+  drive.press("shift+tab").press("shift+tab").press("down").press("enter");  // 머리 줄 "▾ pak#…"
+  CHECK(drive.shows("▸ pak"));
+  CHECK(!drive.shows("○ a_topic"));
+  drive.press("space");
+  CHECK(drive.shows("▾ pak") && drive.shows("○ a_topic"));
+}
+
 TEST(tui_topics_shows_dropped_age_and_deadline) {
   auto time = std::make_shared<srf_engine::SimulatedTimeSource>(1.0);
   srf_engine::Context::Options options;

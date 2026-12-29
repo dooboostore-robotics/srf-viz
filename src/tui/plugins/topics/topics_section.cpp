@@ -17,11 +17,25 @@ std::string rate(double hz) {
 }
 }  // namespace
 
+std::vector<TopicsSection::Row> TopicsSection::layout() const {
+  std::vector<Row> out;
+  std::string app;
+  for (const auto& entry : model_->catalog().entries()) {
+    if (entry.app != app) out.push_back({app = entry.app, ""});
+    if (!folds_.folded(app)) out.push_back({app, entry.name});
+  }
+  return out;
+}
+
 tui::Lines TopicsSection::rows() {
   tui::Lines out;
-  for (const auto& e : model_->catalog().entries()) {
-    tui::Line line{.text = std::string(model_->subscribed(e.name) ? "● " : "○ ") + e.name, .tone = core::Tone::Dim};
-    if (const auto& trail = model_->trail(e.name); !trail.empty()) {
+  for (const auto& [app, topic] : layout()) {
+    if (topic.empty()) {
+      out.push_back({std::string(folds_.marker(app)) + " " + apps_.label(app), core::Tone::Normal, true});
+      continue;
+    }
+    tui::Line line{.text = std::string(model_->subscribed(topic) ? "● " : "○ ") + topic, .tone = core::Tone::Dim};
+    if (const auto& trail = model_->trail(topic, app); !trail.empty()) {
       line.tone = core::Tone::Normal;
       line.figure = core::Wave{trail};
       line.value = rate(trail.back());
@@ -33,10 +47,11 @@ tui::Lines TopicsSection::rows() {
 }
 
 void TopicsSection::activate(std::size_t row) {
-  const auto& entries = model_->catalog().entries();
-  if (row >= entries.size()) return;
+  const auto rows = layout();
+  if (row >= rows.size()) return;
+  if (rows[row].topic.empty()) return folds_.toggle(rows[row].app);
   window_.home();  // 오른쪽에 쌓인 화면 위가 아니라 새로 (b · m 으로 개요)
-  window_.navigate("topics", core::Params().set("name", entries[row].name));
+  window_.navigate("topics", core::Params().set("name", rows[row].topic));
 }
 
 void TopicsSection::tick() {
@@ -46,9 +61,10 @@ void TopicsSection::tick() {
 }
 
 bool TopicsSection::toggle(std::size_t row) {
-  const auto& entries = model_->catalog().entries();
-  if (row >= entries.size()) return false;
-  model_->toggle_subscribed(entries[row].name);
+  const auto rows = layout();
+  if (row >= rows.size()) return false;
+  if (rows[row].topic.empty()) folds_.toggle(rows[row].app);
+  else model_->toggle_subscribed(rows[row].topic);
   return true;
 }
 

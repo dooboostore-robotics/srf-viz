@@ -441,6 +441,7 @@ function targetsChanged() {
   renderTargetMenu();
   viewAppsSignature = '';
   renderViewApps();
+  renderAppPanels();
   window.dispatchEvent(new CustomEvent('app-targets'));
 }
 // 로봇이 붙고 떨어질 때 (0.5 초마다): 저장한 고름 적용 · 대상 1 대 이상 · 기준은 대상 안 · 다시 켠 로봇은 새 꼬리표로
@@ -699,23 +700,24 @@ function addRouteLine(parent, all, note = '') {
   refresh();
 }
 
-// ---- 왼쪽 Robots: 로봇마다 보이기 · 표시 켜고 끄기 · 그 로봇이 내는 토픽 (Hz) ----
+// ---- 왼쪽 App 토픽: 헤더에서 고른 App (대상) 마다 보이기 · 표시 켜고 끄기 · 그 App 이 내는 토픽 (Hz) ----
 const displayList = [];  // addDisplay 가 모은다: { key, label, color, topics }
 let appPanelsBuilt = '';
 function renderAppPanels() {
   const holder = document.getElementById('app-panels');
   if (!holder) return;
-  holder.closest('section').hidden = apps.size === 0;
-  const signature = [...apps.keys()].join('|') + '#' + displayList.length + '#' + state.focus;
+  const shown = targetOrigins().map((origin) => apps.get(origin));
+  holder.closest('section').hidden = !shown.length;
+  const signature = shown.map((app) => app.origin).join('|') + '#' + displayList.length + '#' + state.focus;
   if (signature !== appPanelsBuilt) {
     appPanelsBuilt = signature;
-    const open = new Set([...holder.querySelectorAll('details[open]')].map((item) => item.dataset.app));
+    const folded = new Set([...holder.querySelectorAll('details:not([open])')].map((item) => item.dataset.app));
     holder.replaceChildren();
-    for (const app of [...apps.values()].sort((a, b) => a.origin.localeCompare(b.origin))) {
+    for (const app of shown) {
       const details = document.createElement('details');
       details.className = 'app-panel';
       details.dataset.app = app.origin;
-      details.open = open.has(app.origin);
+      details.open = !folded.has(app.origin);  // 새로 고른 App 은 펼쳐서
       const summary = document.createElement('summary');
       const visible = document.createElement('input');
       visible.type = 'checkbox';
@@ -836,16 +838,22 @@ function renderAppPanels() {
   }
 }
 setInterval(renderAppPanels, 1000);
-// App 마다 내는 토픽 (전체 소개 — app/info → 그 App 의 srf/apps/<id>): 5 초마다. App 아래 토픽 목록이 이것으로 (아직 메시지가 안 온 토픽도)
+// App 마다 내는 토픽 (전체 소개 — app/info → 그 App 의 srf/apps/<id>): 처음 보이면 바로, 그 뒤로 5 초마다. App 아래 토픽 목록이 이것으로 (아직 메시지가 안 온 토픽도)
 setInterval(() => {
+  const now = performance.now();
   for (const app of apps.values()) {
-    if (performance.now() - app.at > 5000) continue;  // 끊긴 App 은 건너뛴다
+    if (now - app.at > 5000 || now - app.asked < 5000) continue;  // 끊긴 App 은 건너뛴다
+    app.asked = now;
     rpc('app/info', { app: app.origin }, 3000).then((info) => {
-      if (Array.isArray(info?.publishes)) app.publishes = new Set(info.publishes);
+      if (Array.isArray(info?.publishes)) {
+        const first = !app.publishes;
+        app.publishes = new Set(info.publishes);
+        if (first) renderAppPanels();
+      }
       if (typeof info?.receives === 'number') app.silent = info.receives === 0;
     }).catch(() => {});
   }
-}, 5000);
+}, 500);
 
 function toast(message, ms = 4000, ok = false) {  // ok: 됐다는 말 · 알림 (초록), 아니면 안 됐다는 말 (빨강)
   $('toast').show(message, ms, ok);  // components/Toast.ts

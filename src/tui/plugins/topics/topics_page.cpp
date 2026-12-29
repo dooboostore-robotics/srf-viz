@@ -98,9 +98,10 @@ void TopicsPage::rebuild() {
     return;
   }
   const std::string watching = model_->watching();
+  const bool several = entries.front().app != entries.back().app;
   for (std::size_t i = 0; i < entries.size(); ++i) {
-    const std::string name = entries[i].name;
-    add<tui::ActionItem>(std::to_string(i + 1), [this, name] { return name + (model_->watching() == name ? " ●" : ""); },
+    const std::string name = entries[i].name, from = several ? " · " + apps_.label(entries[i].app) : "";
+    add<tui::ActionItem>(std::to_string(i + 1), [this, name, from] { return name + from + (model_->watching() == name ? " ●" : ""); },
                          [this, name] { model_->watch(name); });
     if (name == watching) menu().focus_index(i);  // 목록이 바뀌어도 고른 줄에 머문다
   }
@@ -116,12 +117,14 @@ tui::Lines TopicsPage::overview() const {
   if (entries.empty()) return {{tr("srf-viz.topics.no_topics_check_the_connection"), core::Tone::Dim}};
   tui::Lines lines = {{i18n::text("srf-viz.topics.topics_choose_one_by_number", entries.size()), core::Tone::Accent, true},
                       {""}};
+  std::string app;
   for (const auto& entry : entries) {
+    if (entry.app != app) lines.push_back({apps_.label(app = entry.app), core::Tone::Normal, true});
     const auto* stats = model_->catalog().stats(entry.name);
     const std::string type = entry.type.empty() ? "?" : entry.type;
     const std::string note = (entry.remote ? std::string(std::string("· ") + tr("srf-viz.topics.remote") + " ") : std::string()) + (stats ? "· " + srf_engine::to_string(*stats) : "");
     tui::Line line{.text = std::string(model_->subscribed(entry.name) ? "● " : "○ ") + entry.name, .tone = core::Tone::Dim, .value = type, .note = note};
-    if (const auto& trail = model_->trail(entry.name); !trail.empty()) {  // 받는 토픽만 밝게
+    if (const auto& trail = model_->trail(entry.name, entry.app); !trail.empty()) {  // 받는 토픽만 밝게
       line.tone = core::Tone::Normal;
       line.figure = core::Wave{trail};
       line.value = hz_text(trail.back());

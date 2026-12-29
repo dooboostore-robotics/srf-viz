@@ -34,8 +34,10 @@ try {
   // sent while connecting: kept, and goes out in order when it opens
   assert.match(await evaluate('last().url'), /^ws:.*\/ws\?parts=1$/);
   assert.equal(await evaluate("host.sendString('early', 'one')"), true);
+  assert.equal(await evaluate("host.rpc('gave/up', {}, 10).catch((error) => error.message)"), 'gave/up timeout');
   await evaluate("globalThis.early = host.rpc('early/rpc', { a: 1 }).then((value) => value.b); last().open(); 0");
   assert.deepEqual(await evaluate("[bytes().length, bytes()[0].includes('early'), texts()[0].type, texts().find((item) => item.method === 'early/rpc').params, texts().find((item) => item.method === 'early/rpc').lang]"), [1, true, 'listen', { a: 1 }, 'en']);
+  assert.equal(await evaluate("texts().some((item) => item.method === 'gave/up')"), false);  // the page said that it failed: it must not happen later
 
   // rpc: a result, an error, a message as the answer
   await evaluate("answer('early/rpc', { ok: true, result: { b: 2 } }); 0");
@@ -106,6 +108,13 @@ try {
     await kept.evaluate("srfViz.host.setReference('robot_c#cc'); from('robot_b#bb'); 0");
     await sleep(1200);
     assert.deepEqual(await kept.evaluate('[srfViz.host.reference(), srfViz.host.targets().length]'), ['robot_c#cc', 3]);
+    // the topics on the left: of the chosen Apps only, one more chosen adds its own
+    const listed = "[...document.querySelectorAll('#app-panels .app-panel')].map((panel) => [panel.dataset.app, panel.open, panel.querySelectorAll('.app-topic').length])";
+    const pick = (origin, part) => kept.evaluate(`document.querySelector('.target-menu') || document.querySelector('#target-button').click(); document.querySelector('.target-row[data-origin="${origin}"] ${part}').click(); 0`);
+    await pick('robot_a#aa', '.target-name');
+    assert.deepEqual(await kept.evaluate(listed), [['robot_a#aa', true, 1]]);
+    await pick('robot_b#bb', 'input');
+    assert.deepEqual(await kept.evaluate(listed), [['robot_a#aa', true, 1], ['robot_b#bb', true, 1]]);
   } finally {
     await kept.close();
   }

@@ -23,6 +23,8 @@ class Section {
   [[nodiscard]] bool starts_folded() const { return folded_; }
   // 그릴 때마다 · 키를 받을 때마다 다시 부른다
   [[nodiscard]] virtual Lines rows() = 0;
+  // 머리 제목 옆의 수
+  [[nodiscard]] virtual std::size_t count(const Lines& rows) const { return rows.size(); }
   // 줄에서 Enter
   virtual void activate(std::size_t row) = 0;
   // 줄에서 Space (켜고 끄기). 받았으면 true

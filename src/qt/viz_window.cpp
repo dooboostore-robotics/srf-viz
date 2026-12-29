@@ -51,6 +51,7 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <set>
 #include <sstream>
 #include <utility>
 #include <vector>
@@ -71,6 +72,8 @@ namespace srf_viz::qt {
 namespace {
 
 using EStop = core::EStopModel::EStop;
+
+constexpr int kAppRole = Qt::UserRole + 1;  // 토픽 표에서 App 머리 줄의 App 이름 (토픽 줄에는 없다)
 
 // E-STOP · E-PAUSE 단추 (웹 components/EStop.ts 와 같다). 줄의 것은 토글이다: 칠해짐 = 걸림. 누르면 걸려 있어도 언제나 멈춤이고, 걸린 것을 1 초 누르고 있어야 풀린다:
 //   걸린 줄 모르고 급하게 누른 것이 팔에 토크를 돌려주지 않게
@@ -855,6 +858,11 @@ void VizWindow::build_panel(QWidget* panel) {
     remember_topic_off(topic, !on);
   });
   connect(table_, &QTableWidget::cellClicked, this, [this](int row, int column) {
+    if (const auto* head = table_->item(row, 0); head != nullptr && head->data(kAppRole).isValid()) {
+      folded_apps_.toggle(head->data(kAppRole).toString().toStdString());
+      refresh_topics();
+      return;
+    }
     if (column == 0) return;
     if (const auto* item = table_->item(row, 0)) open_topic(item->data(Qt::UserRole).toString().toStdString());
   });
@@ -1082,53 +1090,41 @@ void VizWindow::load_plugins(VizPluginRegistry& registry, const std::vector<std:
 
 void VizWindow::refresh_topics() {
   (void)model_.remote_topics();  // 붙은 App 이 알린 토픽 목록을 새로 (2 초마다 다시 묻는다)
-  auto rows = model_.topic_rows();
-  for (auto& row : rows) {  // 사용자가 끈 토픽은 다시 보여도 끈다 (웹: 플러그인이 다시 구독해도 끈 것 유지)
-    if (row.subscribed && topics_off_.contains(QString::fromStdString(row.topic))) {
-      model_.set_topic_subscribed(row.topic, false);
-      row.subscribed = false;
+  auto groups = model_.app_topic_rows();
+  std::size_t lines = 0;
+  std::set<std::string> names, live;
+  for (auto& [app, rows] : groups) {
+    for (auto& row : rows) {  // 사용자가 끈 토픽은 다시 보여도 끈다 (웹: 플러그인이 다시 구독해도 끈 것 유지)
+      if (row.subscribed && topics_off_.contains(QString::fromStdString(row.topic))) {
+        model_.set_topic_subscribed(row.topic, false);
+        row.subscribed = false;
+      }
+      names.insert(row.topic);
+      if (row.recent) live.insert(row.topic);
     }
+    lines += app.empty() ? rows.size() : 1 + (folded_apps_.folded(app) ? 0 : rows.size());
   }
   const QSignalBlocker blocker(table_);
-  table_->setRowCount(static_cast<int>(rows.size()));
-  for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
-    const auto& row = rows[static_cast<std::size_t>(i)];
-    const QString name = QString::fromStdString(row.topic);
-    auto* check_item = new QTableWidgetItem();
-    check_item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
-    check_item->setCheckState(row.subscribed ? Qt::Checked : Qt::Unchecked);
-    check_item->setData(Qt::UserRole, name);
-    check_item->setToolTip(QObject::tr("srf-viz.common.subscribe_on_or_off"));
-    auto* topic_item = new QTableWidgetItem(name);
-    auto* type_item = new QTableWidgetItem(QString::fromStdString(row.type));
-    const bool latched = row.latched || row.topic == "map" || row.topic == "robot_description" || row.topic == "tf_static" ||
-                         row.topic.find("costmap") != std::string::npos || row.topic == "plan";
-    auto* hz_item = new QTableWidgetItem(row.count == 0 || latched ? "-" : QString::number(row.hz, 'f', 1));
-    topic_item->setToolTip(QObject::tr("srf-viz.viz_window.click_open_the_topic")
-                               .arg(name, QString::fromStdString(row.type), row.core ? "core" : "App", latched ? "latched" : "default"));
-    type_item->setToolTip(QString::fromStdString(row.type));
-    const QString counted = QString::fromStdString(srf_engine::to_string(row.stats));  // 받음 · 버림 · 나이 · deadline
-    hz_item->setToolTip(counted);
-    auto* stats_item = new QTableWidgetItem(QString::fromStdString(core::short_stats(row.stats)));
-    stats_item->setToolTip(counted);
-    stats_item->setForeground(row.stats.attention() ? QColor("#ff6b6b") : QColor(130, 140, 158));
-    const QColor color = !row.subscribed ? QColor(90, 98, 112) : row.recent ? QColor(110, 230, 165) : QColor(125, 135, 150);
-    topic_item->setForeground(color);
-    type_item->setForeground(QColor(130, 140, 158));
-    hz_item->setForeground(color);
-    table_->setItem(i, 0, check_item);
-    table_->setItem(i, 1, topic_item);
-    table_->setItem(i, 2, hz_item);
-    table_->setItem(i, 3, stats_item);
-    table_->setItem(i, 4, type_item);
-  }
-  std::size_t live = 0;
-  for (const auto& row : rows) {
-    live += row.recent ? 1 : 0;
+  table_->clearSpans();
+  table_->setRowCount(static_cast<int>(lines));
+  int i = 0;
+  for (const auto& [app, rows] : groups) {
+    if (!app.empty()) {  // 머리 줄: 누르면 접고 편다
+      auto* head = new QTableWidgetItem(QString::fromStdString(std::string(folded_apps_.marker(app)) + " " + model_.app_label(app)));
+      head->setFlags(Qt::ItemIsEnabled);
+      head->setData(kAppRole, QString::fromStdString(app));
+      QFont font = table_->font();
+      font.setBold(true);
+      head->setFont(font);
+      table_->setItem(i, 0, head);
+      table_->setSpan(i++, 0, 1, table_->columnCount());
+      if (folded_apps_.folded(app)) continue;
+    }
+    for (const auto& row : rows) fill_topic_row(i++, row);
   }
   stats_label_->setText(QObject::tr("srf-viz.viz_window.topics_live_nodes")
-                            .arg(rows.size())
-                            .arg(live)
+                            .arg(names.size())
+                            .arg(live.size())
                             .arg(model_.node().context().node_names().size()));
 
   if (tf_label_ != nullptr) {
@@ -1162,6 +1158,37 @@ void VizWindow::refresh_topics() {
     }
     tf_label_->setText(QObject::tr("srf-viz.viz_window.tf_frames").arg(all.size()).arg(chain_text));
   }
+}
+
+void VizWindow::fill_topic_row(int i, const VizModel::TopicRow& row) {
+  const QString name = QString::fromStdString(row.topic);
+  auto* check_item = new QTableWidgetItem();
+  check_item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
+  check_item->setCheckState(row.subscribed ? Qt::Checked : Qt::Unchecked);
+  check_item->setData(Qt::UserRole, name);
+  check_item->setToolTip(QObject::tr("srf-viz.common.subscribe_on_or_off"));
+  auto* topic_item = new QTableWidgetItem(name);
+  auto* type_item = new QTableWidgetItem(QString::fromStdString(row.type));
+  const bool latched = row.latched || row.topic == "map" || row.topic == "robot_description" || row.topic == "tf_static" ||
+                       row.topic.find("costmap") != std::string::npos || row.topic == "plan";
+  auto* hz_item = new QTableWidgetItem(row.count == 0 || latched ? "-" : QString::number(row.hz, 'f', 1));
+  topic_item->setToolTip(QObject::tr("srf-viz.viz_window.click_open_the_topic")
+                             .arg(name, QString::fromStdString(row.type), row.core ? "core" : "App", latched ? "latched" : "default"));
+  type_item->setToolTip(QString::fromStdString(row.type));
+  const QString counted = QString::fromStdString(srf_engine::to_string(row.stats));  // 받음 · 버림 · 나이 · deadline
+  hz_item->setToolTip(counted);
+  auto* stats_item = new QTableWidgetItem(QString::fromStdString(core::short_stats(row.stats)));
+  stats_item->setToolTip(counted);
+  stats_item->setForeground(row.stats.attention() ? QColor("#ff6b6b") : QColor(130, 140, 158));
+  const QColor color = !row.subscribed ? QColor(90, 98, 112) : row.recent ? QColor(110, 230, 165) : QColor(125, 135, 150);
+  topic_item->setForeground(color);
+  type_item->setForeground(QColor(130, 140, 158));
+  hz_item->setForeground(color);
+  table_->setItem(i, 0, check_item);
+  table_->setItem(i, 1, topic_item);
+  table_->setItem(i, 2, hz_item);
+  table_->setItem(i, 3, stats_item);
+  table_->setItem(i, 4, type_item);
 }
 
 void VizWindow::open_topic(const std::string& topic) {

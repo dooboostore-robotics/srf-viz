@@ -34,7 +34,7 @@ let socket: WebSocket | null = null;
 let self = '';         // 이 viz 자신의 App 꼬리표 "이름#id" (viz/self)
 let appWasAway = false;
 let sequence = 0;
-let outbox: (string | Uint8Array<ArrayBuffer>)[] = [];
+let outbox: { data: string | Uint8Array<ArrayBuffer>; id?: number }[] = [];
 let joining: { number: number; topic: string; origin: string; body: Uint8Array<ArrayBuffer>; got: number } | null = null;  // 모으는 중인 것
 let incoming: Incoming[] = [];
 const pendings = new Map<number, Pending>();
@@ -46,9 +46,9 @@ export const isOpen = () => socket?.readyState === WebSocket.OPEN;
 export const selfOrigin = () => self;
 
 /** 새로고침 직후처럼 아직 연결 중이면 모아뒀다가 열리면 보낸다 (첫 클릭 유실 방지). false = 못 보냈다 */
-function send(data: string | Uint8Array<ArrayBuffer>) {
+function send(data: string | Uint8Array<ArrayBuffer>, id?: number) {
   if (isOpen()) socket!.send(data);
-  else if (socket?.readyState === WebSocket.CONNECTING) outbox = [...outbox, data].slice(-OUTBOX);
+  else if (socket?.readyState === WebSocket.CONNECTING) outbox = [...outbox, { data, id }].slice(-OUTBOX);
   else return false;
   return true;
 }
@@ -69,13 +69,14 @@ export function rpc(method: string, params: Reply = {}, timeoutMs = 10000, app =
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => settle(id, undefined, `${method} timeout`), timeoutMs);
     pendings.set(id, { resolve, reject, timer });
-    if (!send(JSON.stringify({ id, method, params, lang: document.documentElement.lang, app: app || undefined }))) settle(id, undefined, 'websocket not connected');
+    if (!send(JSON.stringify({ id, method, params, lang: document.documentElement.lang, app: app || undefined }), id)) settle(id, undefined, 'websocket not connected');
   });
 }
 function settle(id: number, value: unknown, error = 'rpc failed') {
   const pending = pendings.get(id);
   if (!pending) return;
   pendings.delete(id);
+  outbox = outbox.filter((one) => one.id !== id);  // 실패했다고 한 명령이 붙은 뒤에 나가면 안 된다
   clearTimeout(pending.timer);
   if (value) pending.resolve(value); else pending.reject(new Error(error));
 }
@@ -167,7 +168,7 @@ export function connect(to: GatewayListener) {
     tellListening();
     listener.open();
     rpc('viz/self').then((app) => { if (app?.name && app?.id) self = `${app.name}#${app.id}`; }).catch(() => {});
-    for (const data of outbox.splice(0)) now.send(data);
+    for (const { data } of outbox.splice(0)) now.send(data);
   };
   now.onclose = () => {
     forgetParts();

@@ -17,7 +17,7 @@
 | id | 하는 일 |
 |---|---|
 | `map` | 함께 쓰는 지도 (격자 · costmap · scan · 로봇 · 경로), 층마다 켜고 끄기 |
-| `topics` | 토픽 목록. **연 것 하나만** 구독한다 (속도 · 크기 · JSON) |
+| `topics` | 고른 App의 토픽, App마다 한 묶음 (이름에서 `Enter` · `Space`로 접는다). **연 것 하나만** 구독한다 (속도 · 크기 · JSON) |
 | `log` | `rosout`, 수준 거르기와 알림 |
 | `diagnostics` | 전체 상태와 모든 항목 |
 | `apps` | `srf/apps`를 내는 App마다 카드 하나 |

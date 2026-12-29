@@ -91,6 +91,7 @@ void VizModel::count_message(const std::string& topic) {
   }
   const double now = monotonic_now();
   auto& stat = stats_[topic];
+  if (const auto from = srf_engine::net::message_origin(); from.remote()) stat.apps[from.name].tick();
   ++stat.count;
   if (stat.count == 1) {
     stat.first = now;
@@ -383,6 +384,33 @@ std::vector<VizModel::TopicRow> VizModel::topic_rows() const {
   }
   std::sort(rows.begin(), rows.end(), [](const TopicRow& a, const TopicRow& b) { return a.topic < b.topic; });
   return rows;
+}
+
+std::vector<VizModel::AppTopicRows> VizModel::app_topic_rows() {
+  const auto apps = targets();
+  app_topics_.tick(apps);
+  const auto all = topic_rows();
+  if (apps.empty()) return {{"", all}};
+  core::AppTopics::Topics types;
+  for (const auto& row : all) types.emplace(row.topic, row.type);
+  std::vector<AppTopicRows> out;
+  for (const auto& app : apps) {
+    AppTopicRows group{app, {}};
+    for (const auto& [topic, type] : app_topics_.of(app, types)) {
+      const auto known = std::find_if(all.begin(), all.end(), [&name = topic](const auto& row) { return row.topic == name; });
+      TopicRow row = known == all.end() ? TopicRow{topic, type, 0, 0.0, false, false, false, false, {}} : *known;
+      std::lock_guard<std::mutex> lock(mutex_);
+      core::Rate rate;  // 이 App 에게서 받은 것이 없으면 0
+      if (const auto stat = stats_.find(topic); stat != stats_.end())
+        if (const auto from = stat->second.apps.find(app); from != stat->second.apps.end()) rate = from->second;
+      row.count = rate.count();
+      row.hz = rate.hz();
+      row.recent = rate.age().value_or(1e9) < 2.0;
+      group.rows.push_back(std::move(row));
+    }
+    out.push_back(std::move(group));
+  }
+  return out;
 }
 
 std::optional<srf_engine::msgs::PoseStamped> VizModel::pose_in_fixed(const std::string& frame, std::optional<double> stamp) const {

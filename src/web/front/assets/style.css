@@ -687,6 +687,8 @@ srf-diagnostics { display: grid; gap: 6px; }  /* like .panel .body, in which its
 /* 왼쪽 Robots: 로봇마다 보이기 · 표시 켜고 끄기 · 토픽 Hz (멀티 로봇) */
 .app-panel { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 6px; }
 .app-panel summary { display: flex; align-items: center; gap: 6px; padding: 5px 8px; cursor: pointer; font-size: 13px; }
+.app-panel summary::after { content: "▸"; margin-left: auto; color: #58708d; }
+.app-panel[open] summary::after { content: "▾"; }
 .app-panel .app-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-panel .app-displays { padding: 2px 8px 6px 26px; }
 .app-topics { padding: 0 4px 6px 8px; }
