@@ -290,7 +290,7 @@ translation:
   "srf-viz.input_dialog_model.enter_ok_esc_cancel_ctrl": "Enter 확인 · Esc 취소 · Ctrl+U 비우기"
   "srf-viz.key_help.anywhere_tab_shift_tab_left": "  어디서나   Tab / Shift+Tab  왼쪽 → 가운데 → 오른쪽 → 탭 줄 (←→) → 상태 줄 · b 뒤로\n"
   "srf-viz.key_help.ctrl_l_draw_everything_again": "             Ctrl+L 화면이 깨지면 모두 다시 그리기 (터미널)\n"
-  "srf-viz.key_help.ctrl_w_close_the_view": "             Ctrl+W 보기 탭 닫기 (지도는 빼고) · Ctrl+T 닫은 보기 다시 열기 (Qt · 웹: 탭의 × · 탭 줄 끝의 + ▾)\n"
+  "srf-viz.key_help.ctrl_w_close_the_view": "             Ctrl+W 보기 탭 닫기 (마지막 하나는 남는다) · Ctrl+T 닫은 보기 다시 열기 (Qt · 웹: 탭의 × · 탭 줄 끝의 + ▾)\n"
   "srf-viz.key_help.e_stop_of_every_robot": "             ! 붙어 있는 모든 로봇의 E-STOP, 바로 · t: 로봇 하나만, 풀기 (터미널)\n"
   "srf-viz.key_help.fold_the_left_right_side": "             [ / ] 왼쪽 / 오른쪽 접기 · < / > 보기 바꾸기 · r 앱 따라가기 · L 언어 · ? 도움말 · q 끝내기\n"
   "srf-viz.key_help.form_tab_next_shift_tab": "  폼         Tab/↓ 다음 칸 · Shift+Tab/↑ 앞 칸 · ←→ 고르기 · Space 켜기 · Enter 확인 · Esc 취소\n"

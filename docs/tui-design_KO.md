@@ -177,7 +177,7 @@ include/srf_viz/core/
                     multi_select_dialog_model · pager_dialog_model · busy_dialog_model · form_dialog_model
            menus/   menu_cursor (↑↓ · 숫자 이어 치기 · 항목 키) · menu_entry (모델이 내는 메뉴 줄 설명) · section_cursor · fold_state (접기)
            pages/   main_menu_model
-           window/  window_focus · pane_layout (세 칸의 폭) · key_help · window_model<Page, Dialog, Component> (쌓기 · 창 · Tab 고리 · 키 나누기 · 미뤄 둔 바꾸기)
+           window/  window_focus · pane_layout (세 칸의 폭) · key_help · page_stack<Page> (오른쪽에 쌓인 화면) · view_tabs<Page> (가운데 보기 탭, 닫은 것) · dialog_stack<Dialog> · next_in · window_model<Page, Dialog, Component> (이것들을 묶는다: Tab 고리 · 키 나누기 · 미뤄 둔 바꾸기)
 include/srf_viz/tui/
   component · style · app · window · ui · busy_handle · background · fill_ask · plugin · plugin_registry (= core::PluginRegistry<tui::Plugin>)
   terminal (FTXUI 어댑터) · frame_patch (바뀐 칸만 쓰기)

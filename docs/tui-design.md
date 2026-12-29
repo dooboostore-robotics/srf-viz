@@ -178,7 +178,7 @@ include/srf_viz/core/
                     multi_select_dialog_model · pager_dialog_model · busy_dialog_model · form_dialog_model
            menus/   menu_cursor (↑↓ · multi-digit numbers · item keys) · menu_entry (a menu line described by a model) · section_cursor · fold_state (folding)
            pages/   main_menu_model
-           window/  window_focus · pane_layout (widths of the three columns) · key_help · window_model<Page, Dialog, Component> (stack · dialogs · Tab ring · key dispatch · deferred changes)
+           window/  window_focus · pane_layout (widths of the three columns) · key_help · page_stack<Page> (pages of the right side) · view_tabs<Page> (tabs in the middle, and the closed ones) · dialog_stack<Dialog> · next_in · window_model<Page, Dialog, Component> (holds these: Tab ring · key dispatch · deferred changes)
 include/srf_viz/tui/
   component · style · app · window · ui · busy_handle · background · fill_ask · plugin · plugin_registry (= core::PluginRegistry<tui::Plugin>)
   terminal (FTXUI adapter) · frame_patch (writes only changed cells)
