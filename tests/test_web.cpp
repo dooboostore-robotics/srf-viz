@@ -596,6 +596,34 @@ void on_demand_topic_reaches_only_the_browsers_that_listen() {
   assert(late.gather().empty());
 }
 
+// 화면들이 고른 App 을 합쳐 알린다. 떠난 화면의 것은 빠지고, 알린 화면이 하나도 없으면 그대로 둔다
+void picked_apps_of_the_browsers_are_joined() {
+  using Names = std::vector<std::string>;
+  HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
+  std::mutex mutex;
+  Names picked{"nobody told"};
+  server.set_picked_handler([&](const Names& names) { std::lock_guard<std::mutex> lock(mutex); picked = names; });
+  server.start();
+  const auto told = [&](const Names& want) {
+    for (int i = 0; i < 300; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(10)))
+      if (std::lock_guard<std::mutex> lock(mutex); picked == want) return true;
+    return false;
+  };
+  Browser first(server.port());
+  first.say(R"({"type":"apps","names":[]})");
+  first.say(R"({"type":"apps","names":"pak"})");
+  first.say(R"({"type":"apps","names":["pak",3,"","pak#zz","/.*/"]})");
+  assert(told({"pak"}));
+  {
+    Browser second(server.port());
+    second.say(R"({"type":"apps","names":["pa23"]})");
+    assert(told({"pa23", "pak"}));
+  }
+  assert(told({"pak"}));
+  first.say(R"({"type":"apps","names":["pa23"]})");
+  assert(told({"pa23"}));
+}
+
 // 느린 화면: 큰 것의 조각 사이에 작은 토픽이 오고, 보내는 중에 바뀐 latched 는 새 것만 온전히 온다. 보내다 그만 들으면 그 뒤 다시 들을 때 처음부터
 void big_message_lets_small_topics_through() {
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
@@ -631,6 +659,7 @@ int main() {
   a_big_answer_reaches_only_the_browser_that_asked();
   on_demand_topic_reaches_only_the_browsers_that_listen();
   big_message_lets_small_topics_through();
+  picked_apps_of_the_browsers_are_joined();
   slow_browser_loses_no_part_of_a_keep_all_topic();
   late_browser_gets_every_tf_static_of_an_app();
   only_the_pin_page_is_served_before_login();

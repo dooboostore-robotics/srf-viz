@@ -91,6 +91,15 @@ export function onEvent(name: string, callback: (params: Reply) => void) {
 function tellListening(fresh = false) {
   if (isOpen()) socket!.send(JSON.stringify({ type: 'listen', fresh, topics: [...onDemand.keys()] }));
 }
+/** 이 화면이 고른 App 들 (이름): 게이트웨이는 고른 App 의 것만 로봇에서 받는다 (여러 화면이 고른 것을 합친다) */
+let picked: string[] = [];
+function tellPicked() {
+  if (isOpen() && picked.length) socket!.send(JSON.stringify({ type: 'apps', names: picked }));
+}
+export function pickApps(names: string[]) {
+  picked = names;
+  tellPicked();
+}
 export function listenOnDemand(topic: string, change: 1 | -1) {
   const count = (onDemand.get(topic) ?? 0) + change;
   if (count > 0) onDemand.set(topic, count); else onDemand.delete(topic);
@@ -166,6 +175,7 @@ export function connect(to: GatewayListener) {
   now.binaryType = 'arraybuffer';
   now.onopen = () => {
     tellListening();
+    tellPicked();
     listener.open();
     rpc('viz/self').then((app) => { if (app?.name && app?.id) self = `${app.name}#${app.id}`; }).catch(() => {});
     for (const { data } of outbox.splice(0)) now.send(data);

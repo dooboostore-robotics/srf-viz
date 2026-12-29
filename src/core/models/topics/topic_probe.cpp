@@ -12,7 +12,7 @@ TopicProbe::TopicProbe(std::string name, std::string type, Dispatcher& dispatche
     : SlotBase(std::move(name), std::move(type), dispatcher, apps), codec_(codec) {}
 
 std::shared_ptr<TopicProbe> TopicProbe::open(srf_engine::Context& context, Dispatcher& dispatcher, Robots& apps, std::string name,
-                                             std::string type) {
+                                             std::string type, const std::string& node) {
   const auto* codec = srf_engine::net::find_topic_type(std::string_view(type));
   std::shared_ptr<TopicProbe> probe(new TopicProbe(std::move(name), std::move(type), dispatcher, apps, codec));
   if (codec == nullptr || codec->subscribe == nullptr) return probe;
@@ -25,7 +25,7 @@ std::shared_ptr<TopicProbe> TopicProbe::open(srf_engine::Context& context, Dispa
           const auto from = srf_engine::net::message_origin();
           if (const auto live = weak.lock()) live->accept(from.name, from.node, message);
         },
-        srf_engine::QOS_DEFAULT);
+        srf_engine::QOS_DEFAULT, node);
   } catch (const std::exception& e) {
     probe->error_ = srf_engine::i18n::local_message(e);
   }

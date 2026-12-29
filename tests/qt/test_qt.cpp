@@ -779,6 +779,56 @@ TEST(background_work_asks_the_reference_and_ends_before_the_window) {
   CHECK(wait_for([&] { QCoreApplication::processEvents(); return done; }));
 }
 
+// 고른 App 의 것만 받고, 플러그인이 스스로 구독한 토픽도 켜진 것으로 보이고 끌 수 있다
+TEST(model_receives_only_from_the_targets_and_switches_plugin_topics) {
+  const auto options = [](const std::string& name, const srf_engine::Context* server) {
+    srf_engine::Context::Options o;
+    o.network.name = name, o.network.security = false, o.network.announce = false;
+    if (server == nullptr) o.network.host = "127.0.0.1";
+    else o.network.add_server("127.0.0.1", server->peer_network()->port());
+    return o;
+  };
+  srf_engine::Context viz(options("viz", nullptr));
+  srf_engine::Context pak(options("pak", &viz)), pa23(options("pa23", &viz));
+  srf_engine::Node base(pak, "base"), other(pa23, "base");
+  const auto speed = base.create_publisher<srf_engine::msgs::Twist>("plugin_speed");
+  const auto speed2 = other.create_publisher<srf_engine::msgs::Twist>("plugin_speed");
+  std::atomic<int> got{0};
+  srf_viz::qt::VizModel model(viz);
+  auto plugin = model.node().subscribe<srf_engine::msgs::Twist>("plugin_speed", [&](const srf_engine::msgs::Twist&) { ++got; });
+  std::size_t from_pak = 9, from_pa23 = 9;
+  const auto wanted = [&](std::size_t a, std::size_t b) {
+    return wait_for([&] {
+      (void)model.app_topic_rows();
+      from_pak = pak.topics().subscription_count("plugin_speed"), from_pa23 = pa23.topics().subscription_count("plugin_speed");
+      return from_pak == a && from_pa23 == b;
+    });
+  };
+  const auto row = [&] {
+    for (const auto& topic : model.topic_rows()) if (topic.topic == "plugin_speed") return topic;
+    return srf_viz::qt::VizModel::TopicRow{};
+  };
+  model.set_focus_robot("pak");
+  model.select_no_targets();
+  CHECK(wanted(1, 0));
+  CHECK(wait_for([&] {
+    (void)model.app_topic_rows();
+    {
+      const srf_engine::net::detail::PublishTargetScope robot({});  // 화면이 고른 App 앞으로가 아니라, 로봇이 내는 것처럼
+      speed.publish(srf_engine::msgs::Twist{});
+    }
+    return row().subscribed && row().count > 0 && got > 0;
+  }));
+  model.set_topic_subscribed("plugin_speed", false);
+  CHECK(wanted(0, 0) && !row().subscribed);
+  model.set_topic_subscribed("plugin_speed", true);
+  CHECK(wanted(1, 0) && row().subscribed);
+  model.set_targeted("pa23", true);
+  CHECK(wanted(1, 1));
+  plugin.cancel();  // 플러그인이 그만 받으면 세는 것도 놓는다
+  CHECK(wanted(0, 0));
+}
+
 TEST(left_side_lists_the_topics_of_the_chosen_apps_and_folds) {
   setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);

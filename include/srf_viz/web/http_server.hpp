@@ -60,6 +60,9 @@ class HttpServer {
     text_on_connect_ = std::move(handler);
   }
 
+  // 브라우저들이 고른 App (이름) 을 합친 것이 바뀔 때마다 ({"type":"apps","names":[…]}). 알린 브라우저가 하나도 없는 동안은 그대로 둔다. start() 전에 부른다
+  void set_picked_handler(std::function<void(const std::vector<std::string>&)> handler) { picked_handler_ = std::move(handler); }
+
   void set_builtin_views(std::string json) { builtin_views_ = std::move(json); }
   // GET /package/<패키지>/<경로> → packages[<패키지>]/<경로> (URDF 의 package:// 메시 — 보통 context.packages()). start() 전에 부른다
   void set_packages(std::map<std::string, std::string> packages) { packages_ = std::move(packages); }
@@ -68,6 +71,7 @@ class HttpServer {
   struct Client;
   void accept_loop();
   void listen(Client& client, const srf_engine::Json& message);
+  void tell_picked();
   void handle_client(int fd, const std::string& peer);
   bool admit(int fd, const std::string& peer, const std::string& method, const std::string& target, const HttpHeaders& headers);
   bool serve_static(int fd, const std::string& target);
@@ -85,6 +89,8 @@ class HttpServer {
   TextHandler text_handler_;
   std::string builtin_views_ = R"(["map","3d"])";  // GET /builtin_views.json — 코어가 만들 뷰 (app.js 가 뷰를 만들기 전에 읽는다)
   std::function<std::string()> text_on_connect_;
+  std::function<void(const std::vector<std::string>&)> picked_handler_;
+  std::mutex picked_mutex_;  // 바뀐 차례대로 알린다. clients_mutex_ 보다 먼저
   std::atomic<bool> stopping_{false};
   int listen_fd_ = -1;
   std::thread accept_thread_;

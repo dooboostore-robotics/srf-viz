@@ -24,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The three viewers receive only from the Apps chosen as targets: the others no longer send their topics (`core::Reception`; the web viewer joins what all its browsers chose). Needs peer protocol 20 of srf-engine on every machine. `ContextLink::set_app_muted` and `muted_apps` are `reception().mute` and `muted_apps`; `TopicSpec::from_all` keeps a topic coming from every App.
+- Qt: a topic that a plugin subscribes to itself is ticked in the list on the left, with its Hz, and can be switched off, as in the web.
 - Qt 3D: the first view is as high as in the web.
 - Qt 3D: the parts of a robot are painted side by side, large meshes on a grid of 2 mm: 18 ms instead of 85 ms for the two arms of an OpenArm. A robot that stands still on the screen is painted once.
 - **Breaking**: `srf_viz::qt::load_stl` is `RobotMesh::read` (`srf_viz/qt/robot_mesh.hpp`).

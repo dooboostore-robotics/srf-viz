@@ -147,6 +147,35 @@ TEST(topic_catalog_lists_the_topics_of_the_chosen_apps) {
   CHECK(has("pa23", "scan_x"));
 }
 
+// 고르지 않은 App 은 보내지도 않는다: 그 App 이 아는 구독 수가 0 이 된다
+TEST(reception_asks_only_the_picked_apps) {
+  srf_engine::Context viz(network_named("viz"));
+  srf_engine::Context pak(network_named("pak", &viz)), pa23(network_named("pa23", &viz));
+  QueueDispatcher dispatcher;
+  Robots apps(viz, dispatcher);
+  Store store(viz, dispatcher, apps);
+  store.topic<srf_engine::msgs::Twist>("odom_x");
+  const auto wanted = [&](std::size_t from_pak, std::size_t from_pa23) {
+    return pump_until(dispatcher, [&] { return pak.topics().subscription_count("odom_x") == from_pak && pa23.topics().subscription_count("odom_x") == from_pa23; }, 5000ms);
+  };
+  apps.seen("pak"), apps.seen("pa23");
+  apps.set_focus("pak");
+  apps.select_none();
+  CHECK(wanted(1, 0));
+  apps.set_targeted("pa23", true);
+  CHECK(wanted(1, 1));
+  auto& reception = store.reception();
+  reception.mute("odom_x", "pak", true);
+  CHECK(wanted(0, 1) && reception.muted("odom_x", "pak") && !reception.muted("odom_x"));
+  reception.mute("odom_x", true);
+  CHECK(wanted(0, 0) && reception.muted("odom_x"));
+  reception.mute("odom_x", false), reception.mute("odom_x", "pak", false);
+  apps.set_targeted("pa23", false);
+  CHECK(wanted(1, 0));
+  reception.from_all("odom_x");
+  CHECK(wanted(1, 1));
+}
+
 TEST(topic_probe_counts_per_app_and_follows_focus) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;

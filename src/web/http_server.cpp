@@ -27,6 +27,7 @@
 #include <thread>
 #include <utility>
 
+#include "srf_engine/net/app_filter.hpp"
 #include "srf_engine/net/net_protocol.hpp"
 #include "srf_engine/util/i18n/language.hpp"
 #include "srf_engine/util/i18n/error.hpp"
@@ -44,6 +45,18 @@ namespace {
 
 constexpr std::size_t kMaxRequest = 16u * 1024u;
 constexpr std::size_t kMaxQueue = 256;
+constexpr std::size_t kMaxPicked = 64;  // 한 화면이 고르는 App
+
+// 브라우저가 보낸 글이 App 이름인가: "이름#id" · "/regex/" 는 고르는 글이라 로봇에게 다르게 읽힌다
+bool is_app_name(const std::string& text) {
+  if (text.empty() || text.size() > 255) return false;
+  try {
+    srf_engine::net::check_app_name(text);
+    return true;
+  } catch (const std::invalid_argument&) {
+    return false;
+  }
+}
 
 bool send_all(int fd, const std::uint8_t* data, std::size_t size) {
   std::size_t offset = 0;
@@ -335,6 +348,7 @@ struct HttpServer::Client {
   const bool parts;  // 조각을 합칠 줄 아는 화면 (/ws?parts=1). 옛 app.js 를 띄워 둔 탭에는 전처럼 통째로 보낸다
   // 아래는 cache_mutex_: 고른 동안만 받는 토픽 (set_on_demand) 가운데 이 화면이 듣는 것 · 이 화면이 마지막으로 받은 것 (낸 App 마다)
   std::set<std::string> listens;
+  std::set<std::string> picked;  // clients_mutex_ · 이 화면이 고른 App (이름). 비면 아직 알리지 않았다
   std::map<std::string, std::weak_ptr<const std::vector<std::uint8_t>>> given;
   std::thread writer;
 };
@@ -600,6 +614,20 @@ void HttpServer::handle_client(int fd, const std::string& peer) {
           if (const auto message = srf_engine::Json::parse(text)) listen(*client, *message);
           continue;
         }
+        if (text.starts_with(R"({"type":"apps")")) {
+          if (const auto message = srf_engine::Json::parse(text); message && (*message)["names"].is_array()) {
+            {
+              std::lock_guard<std::mutex> lock(clients_mutex_);
+              client->picked.clear();
+              for (const auto& name : (*message)["names"].as_array()) {
+                if (client->picked.size() == kMaxPicked) break;
+                if (is_app_name(name.as_string())) client->picked.insert(name.as_string());
+              }
+            }
+            tell_picked();
+          }
+          continue;
+        }
         if (text_handler_) {
           std::weak_ptr<Client> weak = client;
           text_handler_(text,
@@ -634,6 +662,7 @@ void HttpServer::handle_client(int fd, const std::string& peer) {
       std::lock_guard<std::mutex> lock(clients_mutex_);
       clients_.erase(std::remove(clients_.begin(), clients_.end(), client), clients_.end());
     }
+    tell_picked();
     return;
   }
 
@@ -723,6 +752,17 @@ std::shared_ptr<const std::vector<std::uint8_t>> changed_message(const std::stri
   return std::make_shared<const std::vector<std::uint8_t>>(text.begin(), text.end());
 }
 }  // namespace
+
+void HttpServer::tell_picked() {
+  if (!picked_handler_) return;
+  std::lock_guard<std::mutex> turn(picked_mutex_);
+  std::set<std::string> all;
+  {
+    std::lock_guard<std::mutex> lock(clients_mutex_);
+    for (const auto& client : clients_) all.insert(client->picked.begin(), client->picked.end());
+  }
+  if (!all.empty()) picked_handler_({all.begin(), all.end()});
+}
 
 void HttpServer::listen(Client& client, const srf_engine::Json& message) {
   std::set<std::string> topics;

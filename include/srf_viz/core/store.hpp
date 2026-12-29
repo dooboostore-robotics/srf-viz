@@ -12,7 +12,9 @@
 #include "srf_engine/context.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_engine/qos.hpp"
+#include "srf_viz/core/connection.hpp"
 #include "srf_viz/core/dispatcher.hpp"
+#include "srf_viz/core/reception.hpp"
 #include "srf_viz/core/robots.hpp"
 #include "srf_viz/core/topic_slot.hpp"
 
@@ -62,6 +64,7 @@ class Store {
   [[nodiscard]] srf_engine::Context& context() { return context_; }
   [[nodiscard]] srf_engine::Node& node() { return node_; }
   [[nodiscard]] Robots& robots() { return apps_; }
+  [[nodiscard]] Reception& reception() { return reception_; }
   [[nodiscard]] Dispatcher& dispatcher() { return dispatcher_; }
 
  private:
@@ -69,6 +72,8 @@ class Store {
   Dispatcher& dispatcher_;
   Robots& apps_;
   srf_engine::Node node_;
+  Reception reception_;  // 대상 (Robots::targets) 의 것만 받는다
+  Connection targets_changed_;
   std::map<std::string, std::shared_ptr<SlotBase>> slots_;  // 화면 스레드에서만 더한다
 };
 

@@ -1,5 +1,7 @@
 #include "diagnostics_view.hpp"
 
+#include <algorithm>
+
 #include "srf_engine/net/message_origin.hpp"
 
 namespace srf_viz {
@@ -38,7 +40,7 @@ DiagnosticsView::DiagnosticsView(srf_engine::Node& node) {
         std::lock_guard<std::mutex> lock(mutex_);
         for (const auto& status : array.status) {
           if (status.message == srf_engine::DIAGNOSTIC_OFF) raw_.erase(prefix + status.name);  // 껐거나 노드가 끝났다: STALE 로 남기지 않는다
-          else raw_[prefix + status.name] = Raw{status, Clock::now()};
+          else raw_[prefix + status.name] = Raw{status, Clock::now(), origin.remote() ? origin.name : std::string()};
         }
       }, srf_engine::QOS_DIAGNOSTICS);
   aggregated_subscription_ = node.subscribe<srf_engine::msgs::DiagnosticArray>(
@@ -55,7 +57,7 @@ DiagnosticsView::DiagnosticsView(srf_engine::Node& node) {
       });
 }
 
-DiagnosticsSnapshot DiagnosticsView::snapshot() const {
+DiagnosticsSnapshot DiagnosticsView::snapshot(const std::vector<std::string>& apps) const {
   const auto now = Clock::now();
   std::lock_guard<std::mutex> lock(mutex_);
   DiagnosticsSnapshot snapshot;
@@ -78,6 +80,7 @@ DiagnosticsSnapshot DiagnosticsView::snapshot() const {
     return snapshot;
   }
   for (const auto& [name, raw] : raw_) {
+    if (!apps.empty() && !raw.app.empty() && std::find(apps.begin(), apps.end(), raw.app) == apps.end()) continue;
     DiagnosticsRow row = row_of(raw.status, 0, name);
     if (now - raw.received > kRawStale) {
       row.level = 3;

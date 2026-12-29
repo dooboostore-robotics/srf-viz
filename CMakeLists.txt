@@ -55,6 +55,7 @@ add_library(srf_viz_core STATIC
   src/core/hole_fill.cpp
   src/core/fill_choice.cpp
   src/core/worker.cpp
+  src/core/reception.cpp
   src/core/robots.cpp
   src/core/store.cpp
   src/core/bus.cpp

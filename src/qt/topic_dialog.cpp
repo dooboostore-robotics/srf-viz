@@ -126,7 +126,7 @@ void TopicDialog::watch(bool on) {
         codec->to_json(json, message);
         echo->json = std::move(json);
       },
-      current->latched ? srf_engine::QOS_LATCHED : srf_engine::QOS_DEFAULT);
+      current->latched ? srf_engine::QOS_LATCHED : srf_engine::QOS_DEFAULT, model_.node().name());
 }
 
 void TopicDialog::show_endpoints() {

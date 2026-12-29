@@ -87,7 +87,7 @@ cmake --build build --target srf_viz_web -j 4
 |---|---|
 | 위 줄 | WebSocket 상태 (붙은 로봇 App이 없으면 로봇 연결 상태), 그리고 오른쪽 끝 ◨ 옆의 **대상 고르기** "대상 [★ robot1#9b9993 +1 ▾]" (아래 *대상* 참고). `Fit`과 **따라가기 (F)** 는 2D · 3D 도구 줄에 있고, 커서 좌표는 "★ robot x y z yaw" 옆의 지도 정보 줄에 있다 |
 | 가운데: 그리는 것 | 각 창에서 켜고 끈다: 2D · 3D 창 위 도구 줄과 창 안의 App 표. Grid (core) + 표시 플러그인이 더하는 것: Map (srf-map), Global/Local costmap · Plan · Local plan (srf-nav), Robot model · URDF visual/collision · TF axes · Axes · Joint axes (srf-tf), Odom · Odometry filtered · Robot trail (srf-localization), Laser scan (lds03-srf), Map zones / markers (srf-map) … 플러그인이 없으면 격자만 그린다. |
-| 왼쪽: App Topics | 대상 고르기에서 고른 App마다 한 묶음, 그 App을 2D · 3D에 그릴지 정하는 네모가 있다. 이름을 누르면 접힌다. 고른 App이 떨어지면 빨간 점으로 남는다. App마다 아래에 그것이 내는 토픽: 구독 스위치(끄면 게이트웨이가 그 App의 토픽을 넘기지 않는다), 이름, Hz. 플러그인은 기다리는데 아무 App도 내지 않는 토픽은 viz 자신 아래에 `아무도 내지 않는다`으로 나온다. 이름을 누르면 자세히 나온다 (아래 그림) |
+| 왼쪽: App Topics | 대상 고르기에서 고른 App마다 한 묶음, 그 App을 2D · 3D에 그릴지 정하는 네모가 있다. 이름을 누르면 접힌다. 고른 App이 떨어지면 빨간 점으로 남는다. App마다 아래에 그것이 내는 토픽: 구독 스위치(끄면 그 App에게서 그 토픽을 더 받지 않는다), 이름, Hz. 플러그인은 기다리는데 아무 App도 내지 않는 토픽은 viz 자신 아래에 `아무도 내지 않는다`으로 나온다. 이름을 누르면 자세히 나온다 (아래 그림) |
 | 왼쪽: Topics | 아는 App이 없을 때, 게이트웨이의 토픽과 kind, 출처(core / 플러그인 이름), 실시간 Hz, 구독 스위치. 비면 숨는다 |
 | 가운데 | `2D` / `3D` 탭 (플러그인이 탭을 더할 수 있다) |
 | 오른쪽 | 플러그인 탭 |
@@ -183,6 +183,7 @@ WebSocket 하나(`/ws`)에 **바이너리**와 **글** 프레임이 함께 흐�
 | 브라우저 → 게이트웨이 | 바이너리 `kFramePublish = 2` | 브라우저가 내는 것 (`cmd_vel_teleop` Twist, JointState …). 게이트웨이가 자기 Context에 내고 → PeerNetwork → 로봇. Twist는 `QOS_CMD_VEL`, String은 `QOS_KEEP_ALL`, 나머지는 `QOS_DEFAULT` |
 | 게이트웨이 → 브라우저 | 바이너리 `kWebPart = 100` | 256 KiB를 넘는 메시지(또는 그 뒤에서 기다리는 같은 토픽의 더 작은 메시지)의 64 KiB 조각 하나: `[u8 100][u32 number][u32 offset][u32 total][bytes]`. 작은 토픽이 그 사이로 지나간다. `app.js`가 조각을 붙이고 토픽 콜백은 한 번 돈다. `/ws?parts=1`에만 쓴다: 옛 `app.js`가 도는 탭은 메시지를 통째로 받는다 |
 | 브라우저 → 게이트웨이 | 글 | `{"type":"listen","fresh":…,"topics":[…]}`: 이 브라우저가 지금 보여 주는 `on_demand` 토픽 |
+| 브라우저 → 게이트웨이 | 글 | `{"type":"apps","names":[…]}`: 이 브라우저가 고른 대상 (App 이름). 게이트웨이는 브라우저들이 고른 App을 합쳐 그 App들에게서만 받는다. 고르지 않은 App은 `srf/apps` 와 `from_all` 토픽 (바닥 지도 고르개의 지도) 만 보낸다 |
 | 게이트웨이 → 브라우저 | 글 | `{"type":"incoming","items":[{topic, origin, part}]}`: 로봇에서 오고 있는 큰 메시지. `{"type":"changed","topic","origin"}`: 이 브라우저가 듣지 않는 동안 `on_demand` 토픽이 바뀌었다 |
 | 양쪽 | 글 | JSON RPC 요청과 응답, RPC 이벤트, 로봇 상태 `{"type":"robot","connected":true}` |
 

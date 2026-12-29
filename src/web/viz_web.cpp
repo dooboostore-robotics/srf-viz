@@ -51,6 +51,7 @@ std::vector<ContextLink::TopicSpec> default_forward_topics() {
       {"joint_states", Kind::JointState, srf_engine::QOS_DEFAULT},
       {"diagnostics", Kind::Diagnostics, srf_engine::QOS_DIAGNOSTICS},
       {"rosout", Kind::Log, srf_engine::QOS_DEFAULT},
+      {"srf/apps", Kind::String, srf_engine::QOS_DEFAULT, true},  // 고르지 않은 App 도 목록에
   };
   return topics;
 }
@@ -135,6 +136,7 @@ bool VizWeb::initialize(std::string& error) {
   link_->set_frame_handler([this](const srf_engine::net::Frame& frame) {
     server_->broadcast_binary(srf_engine::net::encode_body(frame));
   });
+  server_->set_picked_handler([this](const std::vector<std::string>& apps) { link_->reception().pick(apps); });
   link_->set_status_handler([this](bool connected) {
     app_connected_.store(connected);
     std::printf("[viz-web] robot %s: %s\n", connected ? "connected" : "disconnected",
@@ -177,7 +179,9 @@ bool VizWeb::initialize(std::string& error) {
       if (found == topics.end()) {
         topics.push_back(extra);
       } else {
+        const bool from_all = found->from_all || extra.from_all;
         *found = extra;
+        found->from_all = from_all;
       }
     }
     std::set<std::string> extra_names;
@@ -209,7 +213,9 @@ bool VizWeb::initialize(std::string& error) {
 void VizWeb::add_topic(const ContextLink::TopicSpec& topic) {
   for (auto& existing : options_.forward_topics) {
     if (existing.name == topic.name) {
+      const bool from_all = existing.from_all || topic.from_all;  // 하나라도 모두에게서 받아야 하면
       existing = topic;
+      existing.from_all = from_all;
       return;
     }
   }
@@ -358,7 +364,7 @@ void VizWeb::register_topic_rpc() {
     std::string error;
     const std::string app = params["app"].as_string();
     const bool ok = set_topic_subscription(params["name"].as_string(), true, error);
-    if (ok && !app.empty()) link_->set_app_muted(params["name"].as_string(), app, false);
+    if (ok && !app.empty()) link_->reception().mute(params["name"].as_string(), app, false);
     srf_engine::Json result = srf_engine::Json::object();
     result["ok"] = ok;
     if (!error.empty()) {
@@ -372,7 +378,7 @@ void VizWeb::register_topic_rpc() {
     const std::string app = params["app"].as_string();
     bool ok = true;
     if (app.empty()) ok = set_topic_subscription(params["name"].as_string(), false, error);
-    else if (link_) link_->set_app_muted(params["name"].as_string(), app, true);  // 그 App 만 끈다 (다른 App 의 것은 계속)
+    else if (link_) link_->reception().mute(params["name"].as_string(), app, true);  // 그 App 만 끈다 (다른 App 의 것은 계속)
     srf_engine::Json result = srf_engine::Json::object();
     result["ok"] = ok;
     if (!error.empty()) {
@@ -481,7 +487,7 @@ srf_engine::Json VizWeb::topic_list_json() const {
       item["stats_short"] = core::short_stats(counted[name]);
       item["attention"] = counted[name].attention();
       srf_engine::Json muted = srf_engine::Json::array();  // App 단위로 끈 App 이름들
-      if (link_) for (const auto& app : link_->muted_apps(name)) muted.push(app);
+      if (link_) for (const auto& app : link_->reception().muted_apps(name)) muted.push(app);
       item["muted"] = std::move(muted);
       array.push(std::move(item));
     }

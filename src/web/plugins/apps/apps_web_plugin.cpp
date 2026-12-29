@@ -18,7 +18,6 @@ namespace srf_viz::web {
 AppsWebPlugin::AppsWebPlugin() : VizWebPlugin({"apps", "Apps", "/plugins/apps.js"}) {}
 
 void AppsWebPlugin::configure(VizWebHost& host) {
-  host.add_topic({"srf/apps", srf_engine::net::Kind::String, srf_engine::QOS_DEFAULT});
   auto& context = host.context();
   host.rpc().add("apps/detail", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
     const std::string id = params["id"].as_string();

@@ -39,7 +39,11 @@ void SlotBase::bumped() {
 }
 
 Store::Store(srf_engine::Context& context, Dispatcher& dispatcher, Robots& apps, const std::string& node_name)
-    : context_(context), dispatcher_(dispatcher), apps_(apps), node_(context, node_name) {}
+    : context_(context), dispatcher_(dispatcher), apps_(apps), node_(context, node_name), reception_(context, node_name) {
+  reception_.from_all("srf/apps");
+  reception_.pick(apps_.targets());
+  targets_changed_ = apps_.changed.connect([this] { reception_.pick(apps_.targets()); });
+}
 
 Store::~Store() { node_.shutdown(); }
 

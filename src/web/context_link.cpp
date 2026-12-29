@@ -3,7 +3,6 @@
 #include "srf_engine/net/publish_target_scope.hpp"
 #include "srf_engine/util/strings.hpp"
 
-#include <set>
 
 #include <chrono>
 #include <cstdio>
@@ -49,10 +48,7 @@ struct ContextLink::Impl {
               return;
             }
             const auto from = srf_engine::net::message_origin();
-            if (from.remote()) {  // App 단위 구독: 끈 App 의 것은 넘기지 않는다
-              std::lock_guard<std::mutex> lock(muted_mutex);
-              if (const auto it = muted.find(name); it != muted.end() && it->second.count(from.name) != 0) return;
-            }
+            if (from.remote() && reception.muted(name, from.name)) return;
             srf_engine::net::RpcWriter writer;
             codec->encode(writer, message);
             // 로봇 둘이 같은 이름의 토픽을 내도 브라우저가 가를 수 있게, 낸 앱을 "토픽\0이름#id" 로 붙인다 (이 App 안에서 낸 것은 그대로)
@@ -62,7 +58,8 @@ struct ContextLink::Impl {
             }
             handler(srf_engine::net::Frame{srf_engine::net::kFrameTopic, std::move(wire_name), kind, std::move(writer.data)});
           },
-          topic.qos);
+          topic.qos, reception.node());
+      if (topic.from_all) reception.from_all(name);
       subscriptions.emplace(name, std::move(subscription));
       return true;
     } catch (...) {
@@ -188,10 +185,9 @@ struct ContextLink::Impl {
   }
 
   srf_engine::Context& context;
+  core::Reception reception{context, "viz_web"};
   std::map<std::string, std::shared_ptr<srf_engine::detail::SubscriptionBase>> subscriptions;
   std::mutex handler_mutex;
-  mutable std::mutex muted_mutex;
-  std::map<std::string, std::set<std::string>> muted;  // 토픽 → 넘기지 않을 App 이름
   FrameHandler frame_handler;
   StatusHandler status_handler;
   IncomingHandler incoming_handler;
@@ -222,20 +218,7 @@ bool ContextLink::subscribe(const TopicSpec& topic) { return impl_ && impl_->sub
 
 bool ContextLink::unsubscribe(const std::string& name) { return impl_ && impl_->unsubscribe(name); }
 
-void ContextLink::set_app_muted(const std::string& topic, const std::string& app, bool muted) {
-  if (!impl_) return;
-  std::lock_guard<std::mutex> lock(impl_->muted_mutex);
-  auto& apps = impl_->muted[topic];
-  if (muted) apps.insert(app);
-  else apps.erase(app);
-}
-
-std::vector<std::string> ContextLink::muted_apps(const std::string& topic) const {
-  if (!impl_) return {};
-  std::lock_guard<std::mutex> lock(impl_->muted_mutex);
-  const auto it = impl_->muted.find(topic);
-  return it == impl_->muted.end() ? std::vector<std::string>{} : std::vector<std::string>(it->second.begin(), it->second.end());
-}
+core::Reception& ContextLink::reception() { return impl_->reception; }
 
 bool ContextLink::subscribed(const std::string& name) const {
   return impl_ && impl_->subscribed(name);

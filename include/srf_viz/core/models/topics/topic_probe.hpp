@@ -39,7 +39,7 @@ class TopicProbe final : public SlotBase {
 
   // Factory Method: 구독 콜백이 약한 참조를 쥐어야 해서 shared_ptr 로만 만든다
   [[nodiscard]] static std::shared_ptr<TopicProbe> open(srf_engine::Context& context, Dispatcher& dispatcher, Robots& apps,
-                                                        std::string name, std::string type);
+                                                        std::string name, std::string type, const std::string& node = {});  // node: 누구 것을 받을지 정한 노드 (Reception)
   ~TopicProbe() override;
 
   // 이 형식을 풀 코덱이 있나 (없으면 받을 수 없다)

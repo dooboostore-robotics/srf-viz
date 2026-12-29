@@ -35,13 +35,15 @@ class DiagnosticsView {
  public:
   explicit DiagnosticsView(srf_engine::Node& node);
 
-  [[nodiscard]] DiagnosticsSnapshot snapshot() const;
+  // apps: 이 App 들의 것과 이 App 자신의 것만 (비면 모두). 대상에서 뺀 App 은 더 보내지 않는다: STALE 로 남기지 않는다
+  [[nodiscard]] DiagnosticsSnapshot snapshot(const std::vector<std::string>& apps = {}) const;
 
  private:
   using Clock = std::chrono::steady_clock;
   struct Raw {
     srf_engine::msgs::DiagnosticStatus status;
     Clock::time_point received;
+    std::string app;  // 보낸 App. 비면 이 App
   };
 
   mutable std::mutex mutex_;

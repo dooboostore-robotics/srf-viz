@@ -436,6 +436,7 @@ function targetsChanged() {
   if (signature === targetsSignature) return;
   targetsSignature = signature;
   const reference = originName(state.focus);
+  gateway.pickApps([...new Set(targetOrigins().map(originName))]);
   if (!choosingTargets) keep({ targets: [reference, ...[...targetNames].filter((name) => name !== reference)].filter(Boolean) });
   renderTargetButton();
   renderTargetMenu();

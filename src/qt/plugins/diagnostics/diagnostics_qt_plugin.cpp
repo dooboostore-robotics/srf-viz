@@ -127,7 +127,7 @@ void DiagnosticsPlugin::refresh() {
   if (!active_ || view_ == nullptr) {
     return;
   }
-  const DiagnosticsSnapshot snapshot = view_->snapshot();
+  const DiagnosticsSnapshot snapshot = view_->snapshot(host_->model().targets());
   const QString source = snapshot.aggregated ? QString("diagnostics_agg") : "diagnostics (" + QObject::tr("srf-viz.common.collected_here") + ")";
   if (snapshot.toplevel) {
     summary_->setText((QObject::tr("srf-viz.diagnostics.overall") + ": <b>%1</b> · %2")

@@ -19,6 +19,7 @@
 #include "srf_tf/tf_topics.hpp"
 #include "srf_viz/core/models/topics/app_topics.hpp"
 #include "srf_viz/core/rate.hpp"
+#include "srf_viz/core/reception.hpp"
 
 namespace srf_viz::qt {
 
@@ -52,6 +53,7 @@ class VizModel {
   VizModel& operator=(const VizModel&) = delete;
 
   [[nodiscard]] srf_engine::Node& node() { return node_; }
+  [[nodiscard]] core::Reception& reception() { return reception_; }  // 플러그인: 대상이 아닌 App 에게서도 받을 토픽 (from_all)
   // URDF package:// 메시를 푸는 표 (viz App 의 Context::Options::packages)
   [[nodiscard]] const std::map<std::string, std::string>& packages() const { return context_.packages(); }
   [[nodiscard]] srf_tf::Buffer& tf_buffer() { return buffer_; }
@@ -145,8 +147,8 @@ class VizModel {
   [[nodiscard]] std::vector<TopicRow> topic_rows() const;
   // 왼쪽 표: 고른 App (대상) 마다 한 묶음 (화면 스레드에서 자주. App 에게 무엇을 내는지 묻는다)
   [[nodiscard]] std::vector<AppTopicRows> app_topic_rows();
-  // 토픽 구독 켜기 · 끄기 (웹 Topics 체크박스 · topic/subscribe). 코어 토픽은 끄면 받은 것을 버리고 화면이 그 값을 더 안 바꾼다.
-  // 코어가 모르는 토픽 (붙은 App 이 알린 것) 은 켜면 타입 codec 으로 받아 주기 · 수만 센다. 화면 스레드에서 부른다
+  // 토픽 구독 켜기 · 끄기 (웹 Topics 체크박스 · topic/subscribe). 코어나 플러그인이 구독한 토픽은 끄면 더 받지 않고 화면이 그 값을 더 안 바꾼다.
+  // 아무도 구독하지 않은 토픽 (붙은 App 이 알린 것) 은 켜면 타입 codec 으로 받아 주기 · 수만 센다. 화면 스레드에서 부른다
   void set_topic_subscribed(const std::string& topic, bool on);
   // 붙은 App 들이 알린 토픽 → 타입 이름. 2 초마다 다시 묻는다 (peer 가 없으면 빈 것). 화면 스레드에서 부른다
   [[nodiscard]] std::map<std::string, std::string> remote_topics();
@@ -205,9 +207,9 @@ class VizModel {
           std::lock_guard<std::mutex> lock(mutex_);
           if (origin.remote()) {
             origins_[origin.name].latest[topic] = value;
-            if (muted_.count(topic) == 0) stats_[topic].apps[origin.name].tick();
+            if (!reception_.muted(topic)) stats_[topic].apps[origin.name].tick();
           }
-          if (!focused || muted_.count(topic) != 0) {
+          if (!focused || reception_.muted(topic)) {
             return;
           }
           target = std::move(value);
@@ -221,6 +223,9 @@ class VizModel {
         qos);
   }
 
+  std::shared_ptr<srf_engine::detail::SubscriptionBase> count_only(const std::string& topic, const std::string& type);  // 풀 수 없는 형식이면 nullptr
+  void show_robot(const std::string& name);  // 기준을 바꾸고 그 로봇의 마지막 값으로 채운다
+  void follow_plugins();  // counters_ 를 플러그인의 구독에 맞춘다
   void subscribe_stats_only(const std::string& topic, const std::string& type, srf_engine::QoS qos);
   void store_log(const srf_engine::msgs::Log& log);
   // 여러 노드가 각자 diagnostics를 내므로 이름 기준으로 합친다 (diagnostic_aggregator 흉내).
@@ -241,6 +246,7 @@ class VizModel {
 
   srf_engine::Context& context_;
   srf_engine::Node node_;
+  core::Reception reception_{context_, node_.name()};  // 대상의 것만 받는다. mutex_ 를 쥔 채로 바꾸지 않는다
   srf_tf::Buffer buffer_;
   std::string focus_;                     // mutex_
   std::map<std::string, std::string> ids_;  // mutex_ · 보낸 App 이름 → 지금 id (16 hex)
@@ -280,8 +286,8 @@ class VizModel {
   std::shared_ptr<const srf_engine::msgs::String> slam_status_;
   std::deque<srf_engine::msgs::Log> logs_;
   std::map<std::string, double> seen_;  // mutex_: App 이름 → 마지막으로 받은 때
-  std::set<std::string> muted_;  // mutex_: 끈 코어 토픽
   std::map<std::string, std::shared_ptr<srf_engine::detail::SubscriptionBase>> extra_subscriptions_;  // 켠 원격 토픽 (화면 스레드)
+  std::map<std::string, std::shared_ptr<srf_engine::detail::SubscriptionBase>> counters_;  // 플러그인이 스스로 구독한 토픽: 주기 · 수만 센다 (화면 스레드)
   std::map<std::string, std::string> remote_topics_;
   double remote_requested_ = -1e9;
   core::AppTopics app_topics_{context_};  // 고른 App 이 내는 토픽

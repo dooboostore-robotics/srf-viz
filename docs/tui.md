@@ -17,7 +17,7 @@ Only the cells that changed are written, at most ten times a second (plus once p
 | id | What it does |
 |---|---|
 | `map` | Shared map (grid · costmap · scan · robots · paths) with layer toggles |
-| `topics` | Topics of the chosen Apps, one group per App (`Enter` or `Space` on its name folds it); subscribes to **only the one** you open (rate · size · JSON) |
+| `topics` | Topics of the chosen Apps (the others send nothing here), one group per App (`Enter` or `Space` on its name folds it); subscribes to **only the one** you open (rate · size · JSON) |
 | `log` | `rosout` with level filter and alert |
 | `diagnostics` | Overall state and every status |
 | `apps` | One card per App that publishes `srf/apps`; `a` asks an App to connect to this viewer ([Connect to me](web.md)) |

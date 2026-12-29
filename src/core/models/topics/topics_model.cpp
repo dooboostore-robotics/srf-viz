@@ -22,7 +22,7 @@ bool TopicsModel::toggle_subscribed(const std::string& name) {
   }
   const TopicEntry* entry = catalog_.find(name);
   if (entry == nullptr) return false;
-  subscribed_.emplace(name, TopicProbe::open(store_.context(), store_.dispatcher(), store_.robots(), entry->name, entry->type));
+  subscribed_.emplace(name, TopicProbe::open(store_.context(), store_.dispatcher(), store_.robots(), entry->name, entry->type, store_.reception().node()));
   return true;
 }
 
@@ -59,7 +59,7 @@ void TopicsModel::watch(const std::string& name) {
   const TopicEntry* entry = catalog_.find(name);
   if (entry == nullptr) return;
   unwatch();
-  probe_ = TopicProbe::open(store_.context(), store_.dispatcher(), store_.robots(), entry->name, entry->type);
+  probe_ = TopicProbe::open(store_.context(), store_.dispatcher(), store_.robots(), entry->name, entry->type, store_.reception().node());
   probe_changed_ = probe_->changed.connect([this] { changed.emit(); });
   changed.emit();
 }
