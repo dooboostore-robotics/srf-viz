@@ -96,7 +96,7 @@ class MapView2D final : public QWidget {
   bool has_cursor_ = false;
   std::vector<std::tuple<double, double, double>> waypoints_;
   std::optional<std::tuple<double, double, double>> goal_;
-  std::set<std::string> off_;
+  std::set<std::string> off_{"global_costmap", "local_costmap"};  // until chosen, as in the web
   std::function<bool(const std::string&)> app_draws_;
   bool centred_ = false;  // without a map: the origin was put in the middle of the shown view
   std::deque<std::pair<double, double>> trail_;

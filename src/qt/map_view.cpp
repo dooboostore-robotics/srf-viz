@@ -137,18 +137,12 @@ void MapView2D::rebuild_image() {
   origin_y_ = map->info.origin.position.y;
   resolution_ = map->info.resolution;
   image_ = QImage(static_cast<int>(width), static_cast<int>(height), QImage::Format_ARGB32);
+  image_.fill(Qt::transparent);  // the unknown stays the background, as in the web
   for (std::uint32_t y = 0; y < height; ++y) {
     for (std::uint32_t x = 0; x < width; ++x) {
       const std::int8_t value = map->data[static_cast<std::size_t>(y) * width + x];
-      QColor color;
-      if (value < 0) {
-        color = QColor(205, 205, 205);  // 모름 (PGM의 205)
-      } else if (value >= 50) {
-        color = QColor(18, 18, 22);  // 벽 (PGM의 검정)
-      } else {
-        color = QColor(252, 252, 252);  // 빈 곳 (PGM의 흰색)
-      }
-      image_.setPixelColor(static_cast<int>(x), static_cast<int>(height - 1 - y), color);
+      if (value < 0) continue;
+      image_.setPixelColor(static_cast<int>(x), static_cast<int>(height - 1 - y), value >= 65 ? QColor(28, 34, 44) : QColor(150, 160, 172));  // wall, free
     }
   }
   if (!fitted_once_) {
@@ -222,14 +216,10 @@ void MapView2D::paintEvent(QPaintEvent* event) {
     }
   }
   if (!image_.isNull() && map_shown) {
-    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
     const double height_m = image_.height() * resolution_ * zoom_;
     const QRectF target(offset_x_, offset_y_ - height_m, image_.width() * resolution_ * zoom_, height_m);
     painter.drawImage(target, image_);
-    painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
-    painter.setPen(QPen(QColor(0, 150, 230, 150), 1.0));
-    painter.setBrush(Qt::NoBrush);
-    painter.drawRect(target);
   }
   painter.setBrush(Qt::NoBrush);
   if (enabled("grid")) {  // 1 m, over the whole view
@@ -241,11 +231,14 @@ void MapView2D::paintEvent(QPaintEvent* event) {
   }
 
   if (enabled("global_costmap")) {
+    painter.setOpacity(0.55);  // the map shows through
     draw_costmap(painter, model_.global_costmap(), global_costmap_image_, global_costmap_cache_);
   }
   if (enabled("local_costmap")) {
+    painter.setOpacity(0.6);
     draw_costmap(painter, model_.local_costmap(), local_costmap_image_, local_costmap_cache_);
   }
+  painter.setOpacity(1.0);
 
   const auto tf = [&](const std::string& target_frame, const std::string& source_frame) -> std::optional<srf_engine::msgs::TransformStamped> {
     try {

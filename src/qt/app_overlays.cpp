@@ -1,5 +1,6 @@
 #include "srf_viz/qt/app_overlays.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <optional>
@@ -33,18 +34,31 @@ srf_engine::msgs::Point point_of(const srf_engine::msgs::Transform& t, double x,
 // shortcut: map 프레임 경로만 그린다 (odom 경로는 로봇마다 map→odom 이 달라 건너뛴다), odom 경로를 내는 planner 가 생기면 app.base 처럼 잇는다
 bool in_map(const srf_engine::msgs::Path& path) { return path.header.frame_id.empty() || path.header.frame_id == "map"; }
 
-void draw_label(QPainter& painter, const QPointF& at, const QString& text, const QColor& color) {
-  QFont font = painter.font();
-  font.setPointSizeF(9.0);
-  font.setBold(true);
-  painter.setFont(font);
-  const QRectF box = QFontMetricsF(font).boundingRect(text).adjusted(-4, -2, 4, 2).translated(at + QPointF(10, -10));
-  painter.setPen(QPen(color, 2.0));  // 그려지는 로봇은 모두 대상 — 굵은 테 (★ 기준은 초록 · ★ 글자)
-  painter.setBrush(QColor(13, 16, 22, 210));
-  painter.drawRoundedRect(box, 3, 3);
-  painter.setPen(QColor(235, 240, 248));
-  painter.drawText(box, Qt::AlignCenter, text);
-}
+// The names of the Apps, over everything else and one above the other where they would meet (web drawAppTag)
+class Tags {
+ public:
+  explicit Tags(QPainter& painter) : painter_(painter) {
+    QFont font = painter.font();
+    font.setPixelSize(12);
+    font.setBold(true);
+    painter_.setFont(font);
+  }
+
+  void add(QPointF at, const std::string& name, bool reference) {
+    while (std::any_of(placed_.begin(), placed_.end(), [&](const QPointF& tag) { return std::abs(tag.x() - at.x()) < 90 && std::abs(tag.y() - at.y()) < 14; })) at.ry() -= 15;
+    placed_.push_back(at);
+    const QString text = QString::fromStdString((reference ? "★ " : "") + name);
+    const QColor color(reference ? "#7dffb2" : "#eaf2ff");
+    painter_.setPen(QPen(color, 2.0));
+    painter_.setBrush(QColor(8, 11, 16, 217));
+    painter_.drawRect(QRectF(at.x() + 8, at.y() - 25, painter_.fontMetrics().horizontalAdvance(text) + 8, 18));
+    painter_.drawText(at + QPointF(12, -12), text);
+  }
+
+ private:
+  QPainter& painter_;
+  std::vector<QPointF> placed_;
+};
 
 // 경로 끝 (목표) — 웹 2D 의 목표 원
 template <class At>
@@ -170,10 +184,11 @@ void AppOverlays::install(MapView2D& map_view, SceneView& scene) {
     return apps;
   };
 
-  map_view.add_overlay([this, collect, &map_view](QPainter& painter, const std::function<QPointF(double, double)>& to_screen, double zoom) {
+  map_view.add_overlay([this, collect, &map_view](QPainter& painter, const std::function<QPointF(double, double)>& to_screen, double) {
     const auto at = [&](double x, double y) { return std::optional<QPointF>(to_screen(x, y)); };
     const std::string focus = model_.focus_robot();
-    for (const auto& app : collect()) {
+    const auto apps = collect();
+    for (const auto& app : apps) {
       const QColor color = robot_color(app.name);
       const auto on = [&](Layer layer) { return draws(app.name, layer) && switched_on(map_view, layer); };
       const bool mine = app.name == focus;
@@ -192,10 +207,8 @@ void AppOverlays::install(MapView2D& map_view, SceneView& scene) {
         if (on(kTf)) draw_frames(painter, app, [&](double x, double y, double) { return at(x, y); }, 0.16, false);
       }
       if (on(kPlan)) draw_goal_circle(painter, app, at, mine ? QColor(80, 235, 130) : color, 7.0);
-      if (!app.base || !on(kShown) || (!mine && !on(kBody))) continue;
-      const auto& base = *app.base;
-      const QPointF center = to_screen(base.translation.x, base.translation.y);
-      if (!mine) {
+      if (app.base && !mine && on(kBody)) {
+        const auto& base = *app.base;
         QPolygonF triangle;
         for (const auto& [x, y] : {std::pair{0.27, 0.0}, {-0.14, 0.12}, {-0.14, -0.12}}) {
           const auto p = point_of(base, x, y);
@@ -205,15 +218,18 @@ void AppOverlays::install(MapView2D& map_view, SceneView& scene) {
         painter.setBrush(QColor(color.red(), color.green(), color.blue(), 190));
         painter.drawPolygon(triangle);
       }
-      draw_label(painter, center + QPointF(0.0, -std::max(6.0, 0.15 * zoom)), QString::fromStdString((mine ? "★ " : "") + model_.app_label(app.name)),
-                 mine ? QColor(110, 230, 165) : color);
     }
+    if (model_.robot_rows().size() < 2) return;  // one App: nothing to tell apart
+    Tags tags(painter);
+    for (const auto& app : apps)
+      if (app.base && draws(app.name, kShown)) tags.add(to_screen(app.base->translation.x, app.base->translation.y), model_.app_label(app.name), app.name == focus);
   });
 
   scene.add_overlay([this, collect, &scene](QPainter& painter, const std::function<std::optional<QPointF>(double, double, double)>& project) {
     const auto at = [&](double x, double y) { return project(x, y, 0.02); };
     const std::string focus = model_.focus_robot();
-    for (const auto& app : collect()) {
+    const auto apps = collect();
+    for (const auto& app : apps) {
       const QColor color = robot_color(app.name);
       const auto on = [&](Layer layer) { return draws(app.name, layer) && switched_on(scene, layer); };
       const bool mine = app.name == focus;
@@ -231,9 +247,8 @@ void AppOverlays::install(MapView2D& map_view, SceneView& scene) {
         if (on(kTf)) draw_frames(painter, app, project, 0.12, true);
       }
       if (on(kPlan)) draw_goal_circle(painter, app, at, mine ? QColor(80, 235, 130) : color, 6.0);
-      if (!app.base || !on(kShown) || (!mine && !on(kBody))) continue;
-      const auto& base = *app.base;
-      if (!mine) {  // 바닥 사각 몸 (0.3 m) + 앞 방향
+      if (app.base && !mine && on(kBody)) {  // 바닥 사각 몸 (0.3 m) + 앞 방향
+        const auto& base = *app.base;
         QPolygonF body;
         for (const auto& [x, y] : {std::pair{0.18, 0.15}, {0.18, -0.15}, {-0.18, -0.15}, {-0.18, 0.15}}) {
           const auto p = point_of(base, x, y);
@@ -247,9 +262,13 @@ void AppOverlays::install(MapView2D& map_view, SceneView& scene) {
         const auto to = project(nose.x, nose.y, base.translation.z + 0.05);
         if (from && to) painter.drawLine(*from, *to);
       }
-      if (const auto top = project(base.translation.x, base.translation.y, base.translation.z + 0.45)) {
-        draw_label(painter, *top, QString::fromStdString((mine ? "★ " : "") + model_.app_label(app.name)), mine ? QColor(110, 230, 165) : color);
-      }
+    }
+    if (model_.robot_rows().size() < 2) return;
+    Tags tags(painter);
+    for (const auto& app : apps) {
+      if (!app.base || !draws(app.name, kShown)) continue;
+      const auto& at = app.base->translation;
+      if (const auto top = project(at.x, at.y, at.z + 0.45)) tags.add(*top, model_.app_label(app.name), app.name == focus);
     }
   });
 }

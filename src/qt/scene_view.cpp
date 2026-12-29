@@ -86,11 +86,10 @@ SceneView::SceneView(VizModel& model, QWidget* parent) : QWidget(parent), model_
   setAttribute(Qt::WA_InputMethodEnabled, false);
   setMouseTracking(true);
   setMinimumSize(320, 240);
-  for (const auto& key : {"grid", "tf", "model", "scan", "imu", "odom", "filtered", "map", "global_costmap",
-                          "local_costmap", "plan", "local_plan", "trail", "axes"}) {
+  for (const auto& key : {"grid", "tf", "model", "scan", "imu", "odom", "filtered", "map", "plan", "local_plan", "trail", "axes"}) {
     enabled_[key] = true;
   }
-  // off: collision · joint_axes until chosen, logs · status (the text over the picture) because the web has none
+  // off: the costmaps · collision · joint_axes until chosen, logs · status (the text over the picture) because the web has none
   fps_clock_.start();
   reset_camera();
 }
@@ -501,18 +500,6 @@ void SceneView::draw_map(QPainter& painter) const {
     const srf_engine::msgs::Vector3 in_fixed = srf_engine::math::apply(frame_transform, in_map);
     return project(QVector3D(static_cast<float>(in_fixed.x), static_cast<float>(in_fixed.y), 0.01F));
   };
-  const double width_m = grid->info.width * resolution;
-  const double height_m = grid->info.height * resolution;
-  const auto corner = [&](double x, double y) { return to_fixed(x, y); };
-  const auto tl = corner(0.0, height_m);
-  const auto tr = corner(width_m, height_m);
-  const auto br = corner(width_m, 0.0);
-  const auto bl = corner(0.0, 0.0);
-  if (tl.visible && tr.visible && br.visible && bl.visible) {
-    painter.setPen(QPen(QColor(0, 150, 230, 150), 1.0));
-    painter.setBrush(Qt::NoBrush);
-    painter.drawPolygon(QPolygonF() << tl.point << tr.point << br.point << bl.point);
-  }
 
   const std::uint32_t width = grid->info.width;
   const std::uint32_t height = grid->info.height;
@@ -885,11 +872,15 @@ void SceneView::paintEvent(QPaintEvent* event) {
   }
   draw_map(painter);
   if (enabled("global_costmap")) {
+    painter.setOpacity(0.6);
     draw_costmap(painter, model_.global_costmap(), global_costmap_image_, global_costmap_cached_, "global costmap");
+    painter.setOpacity(1.0);
     draw_voxels(painter, model_.global_costmap_voxels(), global_voxels_);
   }
   if (enabled("local_costmap")) {
+    painter.setOpacity(0.7);
     draw_costmap(painter, model_.local_costmap(), local_costmap_image_, local_costmap_cached_, "local costmap");
+    painter.setOpacity(1.0);
     draw_voxels(painter, model_.local_costmap_voxels(), local_voxels_);
   }
   if (const auto map = map_in_fixed()) {
