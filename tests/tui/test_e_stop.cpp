@@ -59,6 +59,7 @@ TEST(tui_e_stop_key_state_and_reset) {
   CHECK(!drive.shows("E-STOP"));  // nothing outside the window while none is on
   drive.press("t");
   CHECK(shows("! E-STOP all") && shows("e E-STOP  "));  // the button of the line, not the help under it
+  CHECK(wait_for([&] { return !drive.shows("not known yet"); }));  // until then the button is dim and a press does nothing
   drive.press("e");
   CHECK(shows("[r Reset]"));
   drive.press("e");  // a second press does nothing else
