@@ -183,6 +183,7 @@ if(SRF_BUILD_VIZ)
       src/qt/display_tools.cpp
       src/qt/theme.cpp
       src/qt/app_readout.cpp
+      src/qt/point_size.cpp
       src/qt/app_layers_table.cpp
       src/qt/status_dot.cpp
       src/qt/panel_box.cpp

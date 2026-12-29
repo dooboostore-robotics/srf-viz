@@ -135,12 +135,29 @@ void SceneView::set_tool(const std::string& tool) {
 }
 
 void SceneView::reset_camera() {
-  camera_ = Camera{};
-  follow_ = true;
+  camera_ = home_.value_or(Camera{});
+  follow_ = !home_;
   follow_target_ = camera_.target;
   trail_.clear();
-  emit follow_changed(true);
+  emit follow_changed(follow_);
   update();
+}
+
+void SceneView::look_from(double yaw, double pitch, double distance, const QVector3D& target) {
+  home_ = Camera{yaw, pitch, distance, target};
+  reset_camera();
+}
+
+void SceneView::draw_way(QPainter& painter, const std::string& frame, const std::vector<srf_engine::msgs::Vector3>& points, const QColor& color, double width) const {
+  const auto at = model_.transform_in_fixed(frame);
+  if (!at) return;
+  std::optional<QVector3D> last;
+  for (const auto& point : points) {
+    const auto p = srf_engine::math::apply(at->transform, point);
+    const QVector3D now(static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z));
+    if (last) draw_line(painter, *last, now, color, width);
+    last = now;
+  }
 }
 
 void SceneView::fixed_frame_changed() {
@@ -355,9 +372,9 @@ void SceneView::draw_label(QPainter& painter, const QVector3D& position, const Q
 
 void SceneView::draw_grid(QPainter& painter) const {
   // 1 m, the two through the origin a little brighter (web draw3dGrid)
-  constexpr int kExtent = 10;
+  constexpr int kExtent = 5;
   for (int i = -kExtent; i <= kExtent; ++i) {
-    const QColor color(i == 0 ? "#2a3850" : "#1a2434");
+    const QColor color(i == 0 ? "#2a3850" : "#141c27");
     const auto at = static_cast<float>(i), end = static_cast<float>(kExtent);
     draw_line(painter, QVector3D(at, -end, 0.0F), QVector3D(at, end, 0.0F), color);
     draw_line(painter, QVector3D(-end, at, 0.0F), QVector3D(end, at, 0.0F), color);
@@ -950,6 +967,14 @@ void SceneView::paintEvent(QPaintEvent* event) {
   if (draws("model")) {
     draw_robot(painter);
   }
+  for (const auto& ghost : ghosts_) {
+    auto parts = model_.robot_model().visuals([&ghost](const std::string& link) {
+      const auto found = ghost.links.find(link);
+      return found == ghost.links.end() ? std::nullopt : std::optional(found->second);
+    });
+    for (auto& part : parts) part.color = ghost.color;
+    draw_parts(painter, parts, 102);
+  }
   draw_arm_preview(painter);
   if (draws("scan")) {
     draw_scan(painter);
@@ -1090,11 +1115,11 @@ void SceneView::draw_voxels(QPainter& painter, const std::shared_ptr<const srf_e
     }
   }
   for (const auto& [rgba, points] : haze) {
-    painter.setPen(QPen(QColor::fromRgba(rgba), 7.0, Qt::SolidLine, Qt::RoundCap));
+    painter.setPen(QPen(QColor::fromRgba(rgba), 7.0 * point_scale_, Qt::SolidLine, Qt::RoundCap));
     painter.drawPoints(points.constData(), static_cast<int>(points.size()));
   }
   for (const auto& [rgb, points] : shell) {
-    painter.setPen(QPen(QColor(rgb), 5.0));
+    painter.setPen(QPen(QColor(rgb), 5.0 * point_scale_));
     painter.drawPoints(points.constData(), static_cast<int>(points.size()));
   }
 }
@@ -1145,8 +1170,8 @@ void SceneView::set_arm_preview(ArmPreview preview) {
   update();
 }
 
-std::optional<TipHandle::Eye> SceneView::handle_eye() const {
-  const auto base = model_.transform_in_fixed("base_link");
+std::optional<TipHandle::Eye> SceneView::eye(const std::string& frame) const {
+  const auto base = model_.transform_in_fixed(frame);
   if (!base) return std::nullopt;
   const double cy = std::cos(camera_.yaw), sy = std::sin(camera_.yaw), cp = std::cos(camera_.pitch), sp = std::sin(camera_.pitch);
   const auto seen = [turn = srf_engine::math::conjugate(base->transform.rotation)](double x, double y, double z) { return srf_engine::math::rotate(turn, {x, y, z}); };
@@ -1232,7 +1257,7 @@ void SceneView::draw_arm_preview(QPainter& painter) const {
   }
 
   if (arm_preview_.target && moveit_interactive_) {
-    if (const auto eye = handle_eye()) handle_.draw(painter, *eye, *arm_preview_.target, arm_preview_.grip, handle_held_ ? handle_held_ : handle_over_, arm_preview_.target_label);
+    if (const auto seen = eye("base_link")) handle_.draw(painter, *seen, *arm_preview_.target, arm_preview_.grip, handle_held_ ? handle_held_ : handle_over_, arm_preview_.target_label);
   } else if (arm_preview_.target) {
     const srf_engine::msgs::Transform& target = *arm_preview_.target;
     const QVector3D origin = to_fixed(target.translation);
@@ -1312,7 +1337,7 @@ void SceneView::mousePressEvent(QMouseEvent* event) {
       return;
     }
   }
-  if (const auto eye = event->button() == Qt::LeftButton && moveit_interactive_ && arm_preview_.target ? handle_eye() : std::nullopt) {
+  if (const auto eye = event->button() == Qt::LeftButton && moveit_interactive_ && arm_preview_.target ? this->eye("base_link") : std::nullopt) {
     if ((handle_held_ = handle_.pick(*eye, *arm_preview_.target, arm_preview_.grip, event->position()))) {
       emit moveit_target_dragged(*arm_preview_.target, false);  // what is seen is what is dragged, also when another screen gave the target
       return;
@@ -1361,7 +1386,7 @@ void SceneView::mouseMoveEvent(QMouseEvent* event) {
   const QPoint current = event->position().toPoint();
   const QPoint delta = current - last_mouse_;
   last_mouse_ = current;
-  if (const auto eye = moveit_interactive_ && arm_preview_.target ? handle_eye() : std::nullopt) {
+  if (const auto eye = moveit_interactive_ && arm_preview_.target ? this->eye("base_link") : std::nullopt) {
     if (handle_held_ && handle_held_->kind == TipHandle::Kind::Finger) {
       if (!arm_preview_.grip) return;
       arm_preview_.grip->open = handle_.open(*eye, *arm_preview_.target, *arm_preview_.grip, handle_held_->which, delta);

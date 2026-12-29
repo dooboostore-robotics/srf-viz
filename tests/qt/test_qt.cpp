@@ -486,6 +486,19 @@ TEST(app_model_draws_each_visual_and_moves_the_links_on_the_arm) {
   const auto posed = model.robot_model().posed_links({{{0, 0, 1}, {}}, {{0, 0, 2}, {}}});
   CHECK(posed.size() == 2 && posed.at("end_effector_link").translation.z == 2.0);
   CHECK(model.robot_model().posed_links({{{0, 0, 1}, {}}}).empty());  // 길이가 다른 사슬
+  // 관절값으로 본 자세: 그 관절 아래 것만 옮긴다
+  srf_engine::msgs::TFMessage tf;
+  for (const auto& [parent, child, x] : {std::tuple{"map", "base_link", 0.5}, {"base_link", "arm", 0.0}, {"arm", "end_effector_link", 0.2}}) {
+    srf_engine::msgs::TransformStamped stamped;
+    stamped.header.frame_id = parent, stamped.child_frame_id = child, stamped.transform.translation.x = x, stamped.transform.rotation.w = 1.0;
+    tf.transforms.push_back(stamped);
+  }
+  node.publish("tf", tf, srf_engine::QOS_TF);
+  CHECK(wait_for([&] { return model.transform_in_fixed("end_effector_link").has_value(); }));
+  CHECK(model.robot_model().moved_links({{"j", 0.0}}).empty());
+  const auto moved = model.robot_model().moved_links({{"j", 0.5}});
+  CHECK(moved.size() == 2 && !moved.contains("base_link") && !moved.contains("finger"));
+  if (moved.contains("arm")) CHECK(std::abs(moved.at("arm").translation.x - 0.5) < 1e-9 && std::abs(moved.at("arm").rotation.x - std::sin(0.25)) < 1e-9);
   node.shutdown();
   std::filesystem::remove_all(folder);
 }

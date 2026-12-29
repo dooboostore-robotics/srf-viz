@@ -50,6 +50,8 @@ class RobotModel {
   // 팔의 다른 자세 (moveit_arm: base_link → end_effector_link 사슬의 링크 자세들) 로 옮긴 링크들 (base_link 기준) — 지금 자세와 다른 것만.
   // 사슬에 매달린 링크 (그리퍼 · 손목 카메라) 도 따라간다
   [[nodiscard]] std::map<std::string, srf_engine::msgs::Transform> posed_links(const std::vector<srf_engine::msgs::Transform>& chain);
+  // the robot with these joints (name → rad, m) and the others as they are: the links that would stand somewhere else, in the fixed frame (web urdfTransforms)
+  [[nodiscard]] std::map<std::string, srf_engine::msgs::Transform> moved_links(const std::map<std::string, double>& joints);
   // 위에서 본 그림 (2D 지도): 메시 · 기울기마다 한 번 만들어 두고 자리와 방향만 바꿔 그린다. at = 그리려는 프레임 → 화면 점, zoom = 1 m 의 화면 px
   void draw_from_above(QPainter& painter, std::vector<Part> parts, const std::function<QPointF(double, double)>& at, double zoom);
   // 못 읽은 메시를 아래쪽 한 줄로

@@ -117,9 +117,9 @@ QPushButton#panelHead QLabel { color: #9fb0c7; }
 QPushButton#panelHead:hover QLabel { color: #d7e0ec; }
 QPushButton#panelHead[folded="true"] { border-bottom: none; }
 QFrame#panel QScrollArea, QFrame#panel QScrollArea > QWidget > QWidget { background: transparent; border: none; }
-QFrame#appLayers { background: rgba(8, 11, 16, 210); border: 1px solid #1f2a3a; border-radius: 6px; }
+QFrame#appLayers, QFrame#sceneControls { background: rgba(8, 11, 16, 210); border: 1px solid #1f2a3a; border-radius: 6px; }
 QFrame#appLayers QLabel { font-size: 12px; }
-QLabel#appLayersTitle { color: #7f8ea3; }
+QLabel#appLayersTitle, QFrame#sceneControls QLabel { color: #7f8ea3; font-size: 12px; }
 QFrame#appLayers QLabel#appLayersHead { color: #7f8ea3; font-size: 11px; }
 QLabel#appLayersReference { color: #7dffb2; font-weight: 600; }
 QToolButton#panelArrow { background: transparent; border: none; color: #9fb0c7; }

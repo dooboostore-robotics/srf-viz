@@ -22,8 +22,8 @@ class QTimer;
 
 namespace srf_viz::qt {
 
-// SceneView::add_overlay 안에서 색 점을 그린다 (비슷한 색끼리 한 번에). CPU 로 칠하므로 화면 안의 점이 30000 개를 넘으면 솎는다
-void draw_points(QPainter& painter, const std::function<std::optional<QPointF>(double, double, double)>& at, const core::ColorPoints& points);
+// SceneView::add_overlay 안에서 색 점을 그린다 (비슷한 색끼리 한 번에). CPU 로 칠하므로 화면 안의 점이 30000 개를 넘으면 솎는다. scale = 점 크기 (SceneView::point_scale)
+void draw_points(QPainter& painter, const std::function<std::optional<QPointF>(double, double, double)>& at, const core::ColorPoints& points, double scale);
 
 class PointCloudView : public QWidget {
   Q_OBJECT

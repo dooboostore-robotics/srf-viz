@@ -232,6 +232,44 @@ std::vector<RobotModel::Part> RobotModel::collisions(const Lookup& lookup) {
   return parts;
 }
 
+std::map<std::string, msgs::Transform> RobotModel::moved_links(const std::map<std::string, double>& joints) {
+  refresh();
+  std::map<std::string, msgs::Transform> moved;
+  if (!app_) return moved;
+  std::map<std::string, const srf_engine::UrdfJoint*> above;
+  for (const auto& joint : app_->joints) above[joint.child] = &joint;
+  const auto now = [this](const std::string& link) -> std::optional<msgs::Transform> {
+    const auto at = model_.transform_in_fixed(link);
+    return at ? std::optional(at->transform) : std::nullopt;
+  };
+  std::map<std::string, std::optional<msgs::Transform>> known;
+  const std::function<std::optional<msgs::Transform>(const std::string&)> pose = [&](const std::string& link) -> std::optional<msgs::Transform> {
+    if (const auto found = known.find(link); found != known.end()) return found->second;
+    auto& at = known[link] = now(link);
+    const auto found = above.find(link);
+    if (found == above.end()) return at;
+    const auto& joint = *found->second;
+    const auto parent = pose(joint.parent), stands = now(joint.parent);
+    if (!parent || !stands) return at;
+    const auto value = joint.movable() ? joints.find(joint.name) : joints.end();
+    if (value != joints.end()) {
+      const msgs::Vector3 axis{joint.axis[0], joint.axis[1], joint.axis[2]};
+      const msgs::Transform motion = joint.type == "prismatic" ? msgs::Transform{{axis.x * value->second, axis.y * value->second, axis.z * value->second}, {}} : msgs::Transform{{}, math::from_axis_angle(axis, value->second)};
+      at = math::compose(*parent, math::compose({{joint.xyz[0], joint.xyz[1], joint.xyz[2]}, math::from_rpy(joint.rpy[0], joint.rpy[1], joint.rpy[2])}, motion));
+    } else if (at) {
+      at = math::compose(*parent, math::compose(math::inverse(*stands), *at));
+    }
+    return at;
+  };
+  for (const auto& link : app_->links) {
+    const auto to = pose(link.name), from = now(link.name);
+    if (!to || !from) continue;
+    const auto way = math::compose(math::inverse(*from), *to);
+    if (std::hypot(way.translation.x, way.translation.y, way.translation.z) > 0.002 || std::abs(way.rotation.w) < 0.999999) moved[link.name] = *to;
+  }
+  return moved;
+}
+
 std::map<std::string, msgs::Transform> RobotModel::posed_links(const std::vector<msgs::Transform>& chain) {
   refresh();
   std::map<std::string, msgs::Transform> posed;

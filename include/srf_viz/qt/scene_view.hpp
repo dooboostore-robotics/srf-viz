@@ -60,6 +60,8 @@ class SceneView : public QWidget {
   void set_follow(bool follow);
   [[nodiscard]] bool follow() const { return follow_; }
   void set_camera_distance(double distance);
+  void set_point_scale(double scale) { point_scale_ = scale, update(); }  // how big the points of clouds are, 1 = as they are
+  [[nodiscard]] double point_scale() const { return point_scale_; }
   void set_tool(const std::string& tool);
   void set_waypoints(const std::vector<std::tuple<double, double, double>>& waypoints);
   // 주행 목표 표식 (map 좌표, 높이 · 방향 포함). draft = 3D 에서 놓기만 하고 아직 안 보낸 목표:
@@ -72,6 +74,16 @@ class SceneView : public QWidget {
   [[nodiscard]] const std::optional<GoalMarker>& goal() const { return goal_; }
   [[nodiscard]] std::string tool() const { return tool_; }
   void reset_camera();
+  // for a view that a plugin owns: where it looks from at first and after "Reset": the angles of the eye around the target (rad) and how far it is (m). It does not follow the robot
+  void look_from(double yaw, double pitch, double distance, const QVector3D& target);
+  // see-through robots over the real one: links (RobotModel::moved_links) in the fixed frame
+  struct Ghost {
+    std::map<std::string, srf_engine::msgs::Transform> links;
+    QColor color;
+  };
+  void set_ghosts(std::vector<Ghost> ghosts) { ghosts_ = std::move(ghosts), update(); }
+  [[nodiscard]] std::optional<TipHandle::Eye> eye(const std::string& frame) const;  // none = where that frame is is not known
+  void draw_way(QPainter& painter, const std::string& frame, const std::vector<srf_engine::msgs::Vector3>& points, const QColor& color, double width) const;  // a line through points of this frame
   void fixed_frame_changed();
   [[nodiscard]] bool draws(const std::string& key) const { return enabled(key) && (!app_draws_ || app_draws_(key)); }  // switched on, and drawn of the reference App
   void set_app_draws(std::function<bool(const std::string& key)> draws) { app_draws_ = std::move(draws); }  // which displays of the reference App are drawn
@@ -115,8 +127,8 @@ class SceneView : public QWidget {
  private:
   struct Camera {
     double yaw = -2.12;  // the first look of the web: from behind, x away to the right
-    double pitch = 0.62;
-    double distance = 2.6;
+    double pitch = 0.95;
+    double distance = 2.4;
     QVector3D target{0.0F, 0.0F, 0.1F};
   };
   struct Projected {
@@ -160,7 +172,6 @@ class SceneView : public QWidget {
   };
   void draw_voxels(QPainter& painter, const std::shared_ptr<const srf_engine::msgs::PointCloud2>& cloud, VoxelCache& cache) const;
   void draw_arm_preview(QPainter& painter) const;
-  [[nodiscard]] std::optional<TipHandle::Eye> handle_eye() const;  // none = where base_link is is not known
 
   void draw_line(QPainter& painter, const QVector3D& a, const QVector3D& b, const QColor& color,
                  double width = 1.0) const;
@@ -174,6 +185,8 @@ class SceneView : public QWidget {
 
   VizModel& model_;
   Camera camera_;
+  std::optional<Camera> home_;  // look_from
+  std::vector<Ghost> ghosts_;
   QMatrix4x4 matrix_;
   int view_width_ = 1;
   int view_height_ = 1;
@@ -183,6 +196,7 @@ class SceneView : public QWidget {
   bool orbiting_ = false;
   bool panning_ = false;
   bool follow_ = true;
+  double point_scale_ = 1.0;
   QVector3D follow_target_{0.0F, 0.0F, 0.1F};
   std::deque<QVector3D> trail_;
   std::string trail_app_;  // 보는 로봇이 바뀌면 지나온 길을 새로 시작한다

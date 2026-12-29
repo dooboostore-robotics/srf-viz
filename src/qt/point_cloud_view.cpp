@@ -44,7 +44,7 @@ QImage to_image(const core::PointCanvas& canvas, QRgb background) {
 
 }  // namespace
 
-void draw_points(QPainter& painter, const std::function<std::optional<QPointF>(double, double, double)>& at, const core::ColorPoints& points) {
+void draw_points(QPainter& painter, const std::function<std::optional<QPointF>(double, double, double)>& at, const core::ColorPoints& points, double scale) {
   constexpr std::size_t kPainted = 30000;
   const QRectF window = painter.window();
   std::vector<std::pair<QPointF, std::uint32_t>> seen;
@@ -56,7 +56,7 @@ void draw_points(QPainter& painter, const std::function<std::optional<QPointF>(d
   QHash<std::uint32_t, QVector<QPointF>> buckets;
   for (std::size_t i = 0; i < seen.size(); i += seen.size() / kPainted + 1) buckets[seen[i].second].push_back(seen[i].first);
   for (auto it = buckets.cbegin(); it != buckets.cend(); ++it) {
-    painter.setPen(QPen(QColor::fromRgb(it.key() | 0x080808u), 2));
+    painter.setPen(QPen(QColor::fromRgb(it.key() | 0x080808u), 2.0 * scale));
     painter.drawPoints(it.value().constData(), static_cast<int>(it.value().size()));
   }
 }

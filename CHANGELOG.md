@@ -15,8 +15,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - For the panels of libraries: `srf-viz/tip_handle` (`TipHandle`: a handle at the tip of an arm to move and turn it and to open the gripper), `srf-viz/scene3d` (`Scene3d`: a 3D canvas of a tab with its eye and floor) and `srf-viz/pose`.
 - `srf-viz/util`: `drawDepth(canvas, image)`, the depth picture of the camera tabs (was in realsense-srf).
 
+- Qt 3D: the slider "point size" at the bottom right, as in the web (`SceneView::point_scale`).
+- Qt, for the tabs of plugins: `SceneView::look_from`, `set_ghosts`, `eye` and `draw_way`, and `RobotModel::moved_links`: where the links would stand with other joint values.
+
 ### Changed
 
+- Qt 3D: the first view is as high as in the web.
 - Qt: the viewer looks like the web viewer: the header, the topics of the chosen Apps on the left, the views 2D and 3D with one tool line, the boxed panels on the right, the line of help at the bottom, colours and fonts, and at the bottom left of the views the table that switches TF, scan, model, plan, local plan and trail for each App. The list "Displays" is gone from Qt and from the terminal; what is drawn is switched above the views. The table of fixed frame, TF and connection texts on the left is gone too. **Breaking**: `MapView2D::set_show_*` is `set_enabled(key, on)`, `--tab map` is `--tab 2d`, and a plugin writes its keys with `VizHost::add_hint` instead of the label `keyHelp` and asks for a switch with `VizHost::add_display_tool`.
 - Qt 3D: lines and maps that reach behind the eye are cut there instead of not being drawn.
 - The topics on the left of the three viewers are those of the Apps chosen in the target picker, one group per App that folds (web and Qt: a click on its name, terminal: `Enter` or `Space`). An App that connects later is asked for its topics at once.

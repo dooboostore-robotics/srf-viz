@@ -2,6 +2,7 @@
 
 #include "app_layers_table.hpp"
 #include "app_topics/app_topics_panel.hpp"
+#include "point_size.hpp"
 #include "srf_viz/qt/display_tools.hpp"
 #include "srf_viz/qt/panel_box.hpp"
 #include "srf_viz/qt/theme.hpp"
@@ -488,7 +489,7 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent) : QMainWindo
     tools3d->addWidget(follow_);
     display_tools_ = std::make_unique<DisplayTools>(*scene_, *map_view_, std::vector<QToolBar*>{tools3d, map_tools});
     display_tools_->add("grid");
-    scene_hint_ = hint_line(*scene_);
+    scene_hint_ = hint_line(*scene_, new PointSize(*scene_));
     map_hint_ = hint_line(*map_view_);
     on_language(this, [this] { write_hints(); });
     scene_page_ = wrap_view(scene_, tools3d);
@@ -672,14 +673,17 @@ VizWindow::~VizWindow() {
   }
 }
 
-QLabel* VizWindow::hint_line(QWidget& view) {
+QLabel* VizWindow::hint_line(QWidget& view, QWidget* corner) {
   auto* line = new QLabel(&view);
   line->setObjectName("hint");
   line->setAttribute(Qt::WA_TransparentForMouseEvents);
   auto* column = new QVBoxLayout(&view);
   column->setContentsMargins(10, 0, 10, 8);
   column->addStretch(1);
-  column->addWidget(line);
+  auto* row = new QHBoxLayout();
+  row->addWidget(line, 1, Qt::AlignBottom);
+  if (corner != nullptr) row->addWidget(corner);
+  column->addLayout(row);
   return line;
 }
 

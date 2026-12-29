@@ -67,7 +67,7 @@ class VizWindow : public QMainWindow, public VizHost {
   [[nodiscard]] bool save_screenshot(const QString& path);
 
  private:
-  QLabel* hint_line(QWidget& view);  // web #hint: what the mouse does, at the bottom left of the view
+  QLabel* hint_line(QWidget& view, QWidget* corner = nullptr);  // web #hint: what the mouse does, at the bottom left of the view. corner: what stands at the bottom right
   void write_hints();
   void open_topic(const std::string& topic);
   // 가운데 보기 탭: closable 이면 × (닫으면 탭만 빠지고 위젯은 산다 — 탭 줄 끝 "+ ▾" 에서 다시 연다). 닫힘은 QSettings 에 기억한다
