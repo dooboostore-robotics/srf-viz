@@ -103,7 +103,6 @@ void AppLayersTable::build(const std::vector<std::string>& apps, const std::vect
     const auto chosen = [&](const std::string& app) { return !off && overlays_.chosen(app, column.layer); };
     cells->addWidget(check(std::all_of(apps.begin(), apps.end(), chosen), c == 0 ? QObject::tr("srf-viz.viewer.show_or_hide_all_apps") : QObject::tr("srf-viz.viewer.show_or_hide_for_all").replace("%s", QObject::tr(column.label)), apps, column), 1, at, Qt::AlignCenter);
     for (std::size_t r = 0; r < apps.size(); ++r) {
-      if (column.layer == AppOverlays::kTf && apps[r] != reference) continue;  // shortcut: only the frames of the reference are drawn, when Qt draws them for every App give all a box
       const QString about = off ? QObject::tr("srf-viz.viewer.off_in_the_tool_bar").replace("%s", QObject::tr(column.label)) : c == 0 ? QObject::tr("srf-viz.viewer.show_or_hide_this_robot") : QString::fromStdString(model_.app_label(apps[r])) + ": " + QObject::tr(column.label);
       auto* box = check(chosen(apps[r]), about, {apps[r]}, column);
       box->setObjectName(QString("%1/%2").arg(QString::fromStdString(apps[r])).arg(static_cast<unsigned>(column.layer)));

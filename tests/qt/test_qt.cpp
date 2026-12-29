@@ -170,6 +170,7 @@ TEST(model_keeps_last_values_per_app_and_restores_on_focus) {
     if (other.name == "b") chained = other.base && other.base->translation.x == 6.0 && other.plan;  // map→odom 1 + odom→base 5
   }
   CHECK(chained);
+  for (const auto& one : model.app_snapshots()) CHECK(one.frames.size() == (one.name == "a" ? 2U : 0U));  // 기준 (b) 의 TF 는 화면이 스스로 그린다
   node.shutdown();
 }
 
@@ -880,10 +881,11 @@ TEST(left_side_lists_the_topics_of_the_chosen_apps_and_folds) {
   CHECK(has("▸ pa23") && !has("only_pa23") && has("only_pak"));
 
   // the table in the views: a column per display with a switch, the first one is the check box of the list on the left
-  window.add_display_tool("model");
+  window.add_display_tool("model"), window.add_display_tool("axes");
   const auto box = [&](const char* name) { return window.scene().findChild<QCheckBox*>(name); };
   CHECK(wait([&] { return box("pak/1") != nullptr && box("pa23/1") != nullptr; }));
-  CHECK(window.scene().draws("model") && box("pak/16") == nullptr);
+  CHECK(window.scene().draws("model"));
+  CHECK(wait([&] { return box("pak/16") != nullptr && box("pa23/16") != nullptr; }));  // TF of every App
   box("pak/1")->click();
   CHECK(!window.scene().draws("model") && window.scene().draws("scan") && !window.map_view().draws("model"));
   CHECK(wait([&] { return box("pak/1") != nullptr && !box("pak/1")->isChecked() && box("pa23/1")->isChecked(); }));

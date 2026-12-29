@@ -107,6 +107,7 @@ class VizModel {
     std::shared_ptr<const srf_engine::msgs::LaserScan> scan;
     std::shared_ptr<const srf_engine::msgs::Path> plan;
     std::shared_ptr<const srf_engine::msgs::Path> local_plan;
+    std::vector<srf_engine::msgs::Transform> frames;  // map (없으면 odom) → TF 프레임마다. 기준 로봇의 것은 비운다 (화면이 스스로 그린다)
   };
   [[nodiscard]] std::vector<AppSnapshot> app_snapshots() const;
   // 로봇 연결이 끊겼을 때 (웹 clearRobotData): 지도 · 경로 · 센서 값 · TF 를 지운다 — 옛 화면이 살아 있는 것처럼 보이지 않게

@@ -710,6 +710,10 @@ std::vector<VizModel::AppSnapshot> VizModel::app_snapshots() const {
       if (snapshot.base) {
         if (const auto body = chain(data.tf, data.tf_static, root, "base_link")) snapshot.base->translation.z = body->translation.z;  // 드론: base_footprint 는 바닥에 남는다
         if (snapshot.scan) snapshot.scan_frame = chain(data.tf, data.tf_static, root, snapshot.scan->header.frame_id);
+        if (name != focus_)
+          for (const auto* frames : {&data.tf, &data.tf_static})
+            for (const auto& [frame, stamped] : *frames)
+              if (const auto at = chain(data.tf, data.tf_static, root, frame)) snapshot.frames.push_back(*at);
         break;
       }
     }

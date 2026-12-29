@@ -86,6 +86,38 @@ void draw_scan(QPainter& painter, const Snapshot& app, const At& at, const QColo
   }
 }
 
+// TF 프레임의 축 (기준 로봇과 같은 길이 · 색). at(x, y, z)
+template <class At>
+void draw_frames(QPainter& painter, const Snapshot& app, const At& at, double length, bool up) {
+  for (const auto& frame : app.frames) {
+    const auto& o = frame.translation;
+    const std::optional<QPointF> origin = at(o.x, o.y, o.z);
+    if (!origin) continue;
+    const auto axis = [&](const srf_engine::msgs::Point& tip, const QColor& color) {
+      const auto p = srf_engine::math::apply(frame, tip);
+      painter.setPen(QPen(color, 1.2));
+      if (const std::optional<QPointF> end = at(p.x, p.y, p.z)) painter.drawLine(*origin, *end);
+    };
+    axis({length, 0.0, 0.0}, QColor(255, 90, 90, 200));
+    axis({0.0, length, 0.0}, QColor(90, 235, 120, 200));
+    if (up) axis({0.0, 0.0, length}, QColor(110, 150, 255, 200));
+  }
+}
+
+// 표시의 열쇠 (도구 줄의 단추) → App 표의 칸
+const std::map<std::string, AppOverlays::Layer>& layers_by_key() {
+  static const std::map<std::string, AppOverlays::Layer> layers{{"model", AppOverlays::kBody}, {"scan", AppOverlays::kScan}, {"plan", AppOverlays::kPlan}, {"local_plan", AppOverlays::kLocalPlan}, {"trail", AppOverlays::kTrail}, {"axes", AppOverlays::kTf}};
+  return layers;
+}
+
+// 도구 줄에서 끈 것은 어느 App 의 것도 그리지 않는다. 몸은 남긴다 (이름표가 붙는 자리)
+template <class View>
+bool switched_on(const View& view, AppOverlays::Layer layer) {
+  for (const auto& [key, one] : layers_by_key())
+    if (one == layer && layer != AppOverlays::kBody) return view.enabled(key);
+  return true;
+}
+
 }  // namespace
 
 AppOverlays::AppOverlays(VizModel& model) : model_(model) {}
@@ -118,9 +150,8 @@ void AppOverlays::update_trails(const std::vector<std::string>& names, const std
 void AppOverlays::install(MapView2D& map_view, SceneView& scene) {
   // the views draw the reference App themselves and ask here for each display
   const auto reference = [this](const std::string& key) {
-    static const std::map<std::string, Layer> kLayers{{"model", kBody}, {"scan", kScan}, {"plan", kPlan}, {"local_plan", kLocalPlan}, {"trail", kTrail}, {"axes", kTf}};
-    const auto layer = kLayers.find(key);
-    return draws(model_.focus_robot(), layer == kLayers.end() ? kShown : layer->second);
+    const auto layer = layers_by_key().find(key);
+    return draws(model_.focus_robot(), layer == layers_by_key().end() ? kShown : layer->second);
   };
   map_view.set_app_draws(reference);
   scene.set_app_draws(reference);
@@ -139,12 +170,12 @@ void AppOverlays::install(MapView2D& map_view, SceneView& scene) {
     return apps;
   };
 
-  map_view.add_overlay([this, collect](QPainter& painter, const std::function<QPointF(double, double)>& to_screen, double zoom) {
+  map_view.add_overlay([this, collect, &map_view](QPainter& painter, const std::function<QPointF(double, double)>& to_screen, double zoom) {
     const auto at = [&](double x, double y) { return std::optional<QPointF>(to_screen(x, y)); };
     const std::string focus = model_.focus_robot();
     for (const auto& app : collect()) {
       const QColor color = robot_color(app.name);
-      const auto on = [&](Layer layer) { return draws(app.name, layer); };
+      const auto on = [&](Layer layer) { return draws(app.name, layer) && switched_on(map_view, layer); };
       const bool mine = app.name == focus;
       if (!mine) {  // 대상 로봇의 몸 · scan · 경로는 코어가 그린다
         if (on(kTrail)) {
@@ -158,6 +189,7 @@ void AppOverlays::install(MapView2D& map_view, SceneView& scene) {
           draw_path(painter, app.plan, at, QPen(color, 2.0));
         }
         if (on(kLocalPlan)) draw_path(painter, app.local_plan, at, QPen(color.lighter(130), 1.2, Qt::DashLine));
+        if (on(kTf)) draw_frames(painter, app, [&](double x, double y, double) { return at(x, y); }, 0.16, false);
       }
       if (on(kPlan)) draw_goal_circle(painter, app, at, mine ? QColor(80, 235, 130) : color, 7.0);
       if (!app.base || !on(kShown) || (!mine && !on(kBody))) continue;
@@ -178,12 +210,12 @@ void AppOverlays::install(MapView2D& map_view, SceneView& scene) {
     }
   });
 
-  scene.add_overlay([this, collect](QPainter& painter, const std::function<std::optional<QPointF>(double, double, double)>& project) {
+  scene.add_overlay([this, collect, &scene](QPainter& painter, const std::function<std::optional<QPointF>(double, double, double)>& project) {
     const auto at = [&](double x, double y) { return project(x, y, 0.02); };
     const std::string focus = model_.focus_robot();
     for (const auto& app : collect()) {
       const QColor color = robot_color(app.name);
-      const auto on = [&](Layer layer) { return draws(app.name, layer); };
+      const auto on = [&](Layer layer) { return draws(app.name, layer) && switched_on(scene, layer); };
       const bool mine = app.name == focus;
       if (!mine) {
         if (on(kTrail)) {
@@ -196,6 +228,7 @@ void AppOverlays::install(MapView2D& map_view, SceneView& scene) {
         }
         if (on(kScan)) draw_scan(painter, app, at, color);
         if (on(kPlan)) draw_path(painter, app.plan, at, QPen(color, 2.0));
+        if (on(kTf)) draw_frames(painter, app, project, 0.12, true);
       }
       if (on(kPlan)) draw_goal_circle(painter, app, at, mine ? QColor(80, 235, 130) : color, 6.0);
       if (!app.base || !on(kShown) || (!mine && !on(kBody))) continue;
