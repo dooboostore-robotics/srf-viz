@@ -10,9 +10,12 @@ namespace srf_viz::web {
 
 using HttpHeaders = std::map<std::string, std::string>;  // 이름은 소문자
 
+[[nodiscard]] std::string pc_name();  // 이 컴퓨터의 이름 (소문자)
+[[nodiscard]] bool is_ip(const std::string& name);  // IPv4 · IPv6 주소 (괄호 없이)
+
 // 브라우저로 연 다른 사이트가 시킨 요청이 아닌가. Host 는 IP · localhost · 이 PC 의 이름 (그대로 또는 .local) 만 받는다 — 남의 도메인을
-// 이 서버의 IP 로 돌려놓는 DNS 리바인딩을 막는다. Origin 이 있으면 (WebSocket 은 늘 있다) Host 와 같아야 한다.
-[[nodiscard]] bool own_page_request(const HttpHeaders& headers);
+// 이 서버의 IP 로 돌려놓는 DNS 리바인딩을 막는다. Origin 이 있으면 (WebSocket 은 늘 있다) 이 서버의 방식 (secure = https) 과 Host 까지 같아야 한다.
+[[nodiscard]] bool own_page_request(const HttpHeaders& headers, bool secure);
 
 // 이 PC 에서 바로 연 것인가 (PIN 을 묻지 않는다). 프록시가 넘긴 것은 상대가 loopback 이어도 아니다.
 [[nodiscard]] bool from_this_pc(const std::string& peer, const HttpHeaders& headers);

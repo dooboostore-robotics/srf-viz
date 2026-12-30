@@ -1,59 +1,11 @@
 #include "srf_engine/util/base64.hpp"
 #include "srf_engine/util/hash.hpp"
 #include "srf_viz/web/websocket.hpp"
+#include "web/connection/connection.hpp"
 
-#include <arpa/inet.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
-#include <array>
-#include <cerrno>
-#include <cstring>
 #include <vector>
 
-#ifndef MSG_NOSIGNAL
-#define MSG_NOSIGNAL 0
-#endif
-
 namespace srf_viz::web {
-
-namespace {
-
-
-bool recv_exact(int fd, std::uint8_t* buffer, std::size_t size) {
-  std::size_t offset = 0;
-  while (offset < size) {
-    const ssize_t received = ::recv(fd, buffer + offset, size - offset, 0);
-    if (received == 0) {
-      return false;
-    }
-    if (received < 0) {
-      if (errno == EINTR) {
-        continue;
-      }
-      return false;
-    }
-    offset += static_cast<std::size_t>(received);
-  }
-  return true;
-}
-
-bool send_all(int fd, const std::uint8_t* data, std::size_t size) {
-  std::size_t offset = 0;
-  while (offset < size) {
-    const ssize_t sent = ::send(fd, data + offset, size - offset, MSG_NOSIGNAL);
-    if (sent < 0) {
-      if (errno == EINTR) {
-        continue;
-      }
-      return false;
-    }
-    offset += static_cast<std::size_t>(sent);
-  }
-  return true;
-}
-
-}  // namespace
 
 std::string websocket_accept(const std::string& key) {
   const std::string magic = key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -61,9 +13,9 @@ std::string websocket_accept(const std::string& key) {
   return srf_engine::base64::encode(digest.data(), digest.size());
 }
 
-bool websocket_read_frame(int fd, bool& final, std::uint8_t& opcode, std::vector<std::uint8_t>& payload) {
+bool websocket_read_frame(Connection& connection, bool& final, std::uint8_t& opcode, std::vector<std::uint8_t>& payload) {
   std::uint8_t header[2] = {};
-  if (!recv_exact(fd, header, sizeof(header))) {
+  if (!connection.receive_all(header, sizeof(header))) {
     return false;
   }
   final = (header[0] & 0x80u) != 0;
@@ -75,13 +27,13 @@ bool websocket_read_frame(int fd, bool& final, std::uint8_t& opcode, std::vector
   }
   if (length == 126) {
     std::uint8_t extended[2] = {};
-    if (!recv_exact(fd, extended, sizeof(extended))) {
+    if (!connection.receive_all(extended, sizeof(extended))) {
       return false;
     }
     length = (static_cast<std::uint64_t>(extended[0]) << 8) | extended[1];
   } else if (length == 127) {
     std::uint8_t extended[8] = {};
-    if (!recv_exact(fd, extended, sizeof(extended))) {
+    if (!connection.receive_all(extended, sizeof(extended))) {
       return false;
     }
     length = 0;
@@ -93,11 +45,11 @@ bool websocket_read_frame(int fd, bool& final, std::uint8_t& opcode, std::vector
     return false;
   }
   std::uint8_t mask[4] = {};
-  if (!recv_exact(fd, mask, sizeof(mask))) {
+  if (!connection.receive_all(mask, sizeof(mask))) {
     return false;
   }
   payload.resize(static_cast<std::size_t>(length));
-  if (!payload.empty() && !recv_exact(fd, payload.data(), payload.size())) {
+  if (!payload.empty() && !connection.receive_all(payload.data(), payload.size())) {
     return false;
   }
   for (std::size_t index = 0; index < payload.size(); ++index) {
@@ -106,7 +58,7 @@ bool websocket_read_frame(int fd, bool& final, std::uint8_t& opcode, std::vector
   return true;
 }
 
-bool websocket_send_frame(int fd, std::uint8_t opcode, const std::uint8_t* data, std::size_t size) {
+bool websocket_send_frame(Connection& connection, std::uint8_t opcode, const std::uint8_t* data, std::size_t size) {
   std::uint8_t header[10] = {};
   std::size_t header_size = 2;
   header[0] = static_cast<std::uint8_t>(0x80u | (opcode & 0x0Fu));
@@ -124,14 +76,14 @@ bool websocket_send_frame(int fd, std::uint8_t opcode, const std::uint8_t* data,
     }
     header_size = 10;
   }
-  if (!send_all(fd, header, header_size)) {
+  if (!connection.send(header, header_size)) {
     return false;
   }
-  return size == 0 || send_all(fd, data, size);
+  return size == 0 || connection.send(data, size);
 }
 
-bool websocket_send_frame(int fd, std::uint8_t opcode, const std::vector<std::uint8_t>& payload) {
-  return websocket_send_frame(fd, opcode, payload.data(), payload.size());
+bool websocket_send_frame(Connection& connection, std::uint8_t opcode, const std::vector<std::uint8_t>& payload) {
+  return websocket_send_frame(connection, opcode, payload.data(), payload.size());
 }
 
 }  // namespace srf_viz::web

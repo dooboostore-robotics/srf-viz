@@ -27,3 +27,11 @@ prefer otherwise. Please give us a reasonable time to release a fix before discl
 
 Keep in mind that srf robots run real hardware: a vulnerability that allows remote control or code execution
 (for example through the peer network or the web viewer) can have physical consequences.
+
+## The web viewer on a network
+
+The web viewer speaks plain HTTP unless it is started with `--https FOLDER` ([docs/web.md](docs/web.md#https)). With HTTPS:
+
+- TLS 1.2 or newer. Plain HTTP on the same port gets a redirect and nothing else. The PIN is asked all the same.
+- `server.key` in that folder is the one secret. The viewer refuses to start when other users can read it, and never sends, prints or logs it. Whoever has it can pretend to be this viewer to the phones that trust its `authority.crt`: then remove the profile from the phones and make a new folder.
+- The key of the authority is never written. `authority.crt` is public, and is given to anyone who reaches the port (`/certificate`), before the login. Compare its fingerprint before you trust a downloaded one.

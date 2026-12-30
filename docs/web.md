@@ -57,6 +57,8 @@ cmake --build build --target srf_viz_web -j 4
 | `--config APP_YAML` | — | app.yaml with a `network` section: `secret_key_file`, `servers`, `apps`, and in `clients` the Apps that may connect to `--peer-port` |
 | `--port PORT` | `8080` | Web server port (1–65535) |
 | `--bind ADDRESS` | `127.0.0.1` | IPv4 address to listen on. The default is this PC only; `0.0.0.0` opens it to other devices, which must enter the PIN |
+| `--https FOLDER` | — (HTTP) | Serve over HTTPS only, with the certificate in this folder ([HTTPS](#https)) |
+| `--make-certificate FOLDER` | | Make that folder once and stop. `--name NAME_OR_IP` (repeatable) adds a name or an address to the certificate |
 | `--www DIR` | `artifacts/web/` in the source tree | Static files folder (`share/srf/viz-web` when installed) |
 | `--peer-port PORT` | `0` (off) | Peer port that other srf apps (e.g. object-detector) connect to through this gateway; they reach the robot's topics, services and actions without a second robot connection |
 | `--lang en\|ko` | system language | Language of the terminal texts (`LC_ALL`, `LC_MESSAGES`, `LANG`; anything but Korean is English) |
@@ -79,7 +81,42 @@ The terminal shows the addresses to open and a random 6-digit PIN, new at every 
 - The PIN is written to the terminal itself (`/dev/tty`), not to stdout: it does not end up in a redirected log, a topic, `rosout` or a web response. Started without a terminal (a service, `ssh host command` without `-t`), it is not shown and only this PC can open the viewer.
 - This PC (`http://localhost:PORT` or `http://127.0.0.1:PORT`) is not asked for the PIN. An SSH tunnel (`ssh -L 8080:localhost:8080 pc`) counts as this PC: whoever has it can log in to the PC anyway, and it is encrypted.
 - Wrong PINs: after 5 from one address, or 20 from all addresses together, each further try waits 1, 2, 4 … seconds (at most 5 minutes per address, 1 minute overall), so guessing gets about 1,440 tries a day out of 1,000,000. Open sessions and this PC never wait. Someone who keeps guessing can keep *new* logins from other devices out; use this PC then, the terminal shows the address that is guessing.
-- One check in `HttpServer::admit` covers every request — static files, `/plugins.json`, `/package`, the WebSocket. The `Host` must be an IP address, `localhost` or this PC's name (also with `.local`), and the `Origin` must match it, so a page of another site opened in your browser cannot reach the robot (cross-site WebSocket, DNS rebinding).
+- One check in `HttpServer::admit` covers every request — static files, `/plugins.json`, `/package`, the WebSocket. The `Host` must be an IP address, `localhost` or this PC's name (also with `.local`), and the `Origin` must be this server's own (`http://` or `https://`, as it was started, and the same host), so a page of another site opened in your browser cannot reach the robot (cross-site WebSocket, DNS rebinding).
+
+### HTTPS
+
+A browser gives a page the camera, the microphone, motion sensors and the position only over HTTPS (or on `localhost`). HTTPS also keeps the PIN and everything else from anyone listening on the network. It is off until you ask for it.
+
+```bash
+./build/web/srf_viz_web --make-certificate secrets/https --name 192.168.0.5   # once; the address of this PC
+./build/web/srf_viz_web --server 192.168.0.10:9000 --bind 0.0.0.0 --https secrets/https
+```
+
+The first command makes the folder (its parent must exist) and stops. If the folder is already there, it changes nothing and says so.
+
+| File | |
+|---|---|
+| `server.key` | Secret: the key of the server. Only your user can read it (0600, the folder 0700); never copy or commit it |
+| `server.crt` | The certificate of the server, for `localhost`, `127.0.0.1`, `::1`, the name of this PC, that name with `.local`, and what `--name` gave. Valid for 823 days (an iPhone refuses more than 825) |
+| `authority.crt` | The certificate to install on phones. Public |
+
+The authority signs this one certificate and its key is thrown away without ever being written, so nobody can make another certificate that your phone would trust because of it. The authority certificate also names the only hosts it is good for (critical name constraints).
+
+- The PIN is asked as over HTTP. The session cookie is `Secure` and has the prefix `__Host-`.
+- The same port answers plain HTTP only with a redirect to `https://`: no page, no login.
+- A page of the viewer opens only by IP address, `localhost` or the name of this PC. Another name given with `--name` is in the certificate, but the `Host` check still refuses it.
+- When the address of the PC changes, open it as `https://<name of the PC>.local:PORT/` (needs mDNS on the network), or make a new folder with the new address. A new folder has a new `authority.crt`: install that one and remove the old one from the phones.
+- It needs OpenSSL 3 when the viewer is built (`libssl-dev` on Ubuntu). Without it the viewer is built with HTTP only, and `--https` ends with an error.
+
+**Installing it on an iPhone, once.** These steps follow Apple's way of installing a certificate; they have **not been tried on a real iPhone yet**.
+
+1. Get `authority.crt` onto the phone. The sure way is to send the file yourself (AirDrop, mail). Or open `https://<address>:PORT/certificate` in Safari; it works before the login. Safari warns that it does not know the site yet: show the details and visit it anyway.
+2. If you downloaded it, compare the SHA-256 fingerprint on the phone with the one that `--make-certificate` printed before you trust it: whoever controls the network could have handed you another certificate. To see it on the PC again: `openssl x509 -in secrets/https/authority.crt -noout -fingerprint -sha256`.
+3. Settings → General → VPN & Device Management → the downloaded profile "srf-viz …" → Install.
+4. Settings → General → About → Certificate Trust Settings → turn on "srf-viz …".
+5. Open `https://<address>:PORT/` in Safari and enter the PIN. There must be no warning now.
+
+To take it back, remove the profile in VPN & Device Management.
 
 ### Screen
 
@@ -470,8 +507,8 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 
 ## Caveats and limits
 
-- **Plain HTTP**: the PIN and the session cookie travel unencrypted. Someone who can listen in on the same network (open Wi-Fi, a shared switch) can read them and drive the robot until the viewer restarts. On networks you do not trust keep the default `--bind 127.0.0.1` and use an SSH tunnel.
-- **Do not forward the port from this PC** (reverse proxy, `ssh -R` / `ssh -g`, `socat`, a tunnel service): what such a program passes on arrives from this PC itself, and with `Host: localhost` or `127.0.0.1` it is not asked for the PIN. nginx sends exactly that by default, so everyone who reaches the proxy gets in. A proxy that keeps its own domain name as `Host` is refused.
+- **Plain HTTP, unless you start it with [`--https`](#https)**: the PIN and the session cookie travel unencrypted. Someone who can listen in on the same network (open Wi-Fi, a shared switch) can read them and drive the robot until the viewer restarts. On networks you do not trust use `--https`, or keep the default `--bind 127.0.0.1` and use an SSH tunnel.
+- **Do not forward the port from this PC** (reverse proxy, `ssh -R` / `ssh -g`, `socat`, a tunnel service): what such a program passes on arrives from this PC itself, and with `Host: localhost` or `127.0.0.1` it is not asked for the PIN. nginx sends exactly that by default, so everyone who reaches the proxy gets in. A proxy that keeps its own domain name as `Host` is refused, and so is one that speaks HTTPS in front of a viewer that runs over HTTP: use `--https` instead.
 - The PIN protects the web page only. The peer port (`--peer-port`) and the robots' own ports are protected by keys only with `network.security: true`: then list who may attach in `network.clients` (`--config` for the peer port). Security is off by default, and then anyone on the network can attach.
 - The `teleop` plugin (srf-teleop) publishes on `cmd_vel_teleop` (twist_mux teleop priority). In apps without twist_mux (e.g. the simulator demo) the robot will not move.
 - Topics without a supported kind (types with no codec) cannot be forwarded. Also, the browser (`decodeFrame` in `app.js`) **decodes only built-in kinds** — user types (64–255) reach the gateway but arrive at plugins as `null`. The easiest way to ship your own data is a String (JSON) topic.

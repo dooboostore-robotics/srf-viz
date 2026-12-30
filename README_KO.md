@@ -63,20 +63,20 @@ flowchart LR
 
 ### 1. 준비물
 
-CMake 3.25 이상, C++20 컴파일러, git, zlib · zstd · libsodium(srf-engine 용). 웹 뷰어와 터미널 뷰어는 그 밖에 필요한 게 없다. Qt 뷰어는 Qt 6.4 이상이 필요하고, 없으면 건너뛴다.
+CMake 3.25 이상, C++20 컴파일러, git, zlib · zstd · libsodium(srf-engine 용). 웹 뷰어와 터미널 뷰어는 그 밖에 필요한 게 없고, [HTTPS](docs/web_KO.md#https)를 쓰려면 OpenSSL 3이 있어야 한다(없으면 웹 뷰어는 HTTP만 된다). Qt 뷰어는 Qt 6.4 이상이 필요하고, 없으면 건너뛴다.
 
 **macOS** — Xcode Command Line Tools(컴파일러, git, zlib)와 [Homebrew](https://brew.sh):
 
 ```bash
 xcode-select --install
-brew install cmake zstd libsodium
+brew install cmake zstd libsodium openssl@3
 brew install qt        # optional: the Qt viewer
 ```
 
 **Ubuntu 24.04 / 26.04**:
 
 ```bash
-sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev libsodium-dev
+sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev libsodium-dev libssl-dev
 sudo apt install -y qt6-base-dev        # optional: the Qt viewer
 ```
 
@@ -206,7 +206,7 @@ costmap 표시를 켜면 `<global|local>_costmap/costmap_voxels`(`PointCloud2`)�
 # browser: http://localhost:8080/
 ```
 
-기본은 이 PC 에서만 열린다. 휴대폰이나 다른 PC 에서 보려면 `--bind 0.0.0.0` 을 더하고, 터미널에 나온 주소를 열어 PIN 6 자리를 넣는다 (켤 때마다 바뀐다). 암호화하지 않는 HTTP 라 같은 망에서 엿들을 수 있다: 믿지 못하는 망에서는 SSH 터널을 쓴다 — [docs/web.md](docs/web_KO.md#다른-기기에서-열기).
+기본은 이 PC 에서만 열린다. 휴대폰이나 다른 PC 에서 보려면 `--bind 0.0.0.0` 을 더하고, 터미널에 나온 주소를 열어 PIN 6 자리를 넣는다 (켤 때마다 바뀐다). 암호화하지 않는 HTTP 라 같은 망에서 엿들을 수 있다. `--https` 로 켜면 암호화하고, 화면이 휴대폰의 카메라와 센서도 쓸 수 있다 — [docs/web.md](docs/web_KO.md#https).
 
 ![웹 뷰어 2D: 구역·마커가 있는 저장된 지도, 로봇, 경로, scan, teleop 패널](docs/images/web-2d.jpg)
 

@@ -31,6 +31,7 @@
 #include "srf_engine/util/json.hpp"
 #include "srf_viz/web/http_server.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "web/tls/tls_context.hpp"
 
 namespace srf_viz::web {
 
@@ -169,6 +170,10 @@ bool VizWeb::initialize(std::string& error) {
            (app_connected_.load() ? "true" : "false") + "}";
   });
   try {
+    if (!options_.https_folder.empty()) {
+      tls_ = std::make_shared<TlsContext>(options_.https_folder);
+      server_->set_tls(tls_);
+    }
     server_->start();
     auto topics = default_forward_topics();
     for (const auto& extra : options_.forward_topics) {
@@ -507,7 +512,7 @@ int VizWeb::run() {
   g_stop.store(false);
   std::signal(SIGINT, stop_handler);
   std::signal(SIGTERM, stop_handler);
-  std::printf("[viz-web] http://%s:%u/  (server %s:%u)\n",
+  std::printf("[viz-web] %s://%s:%u/  (server %s:%u)\n", tls_ ? "https" : "http",
               options_.bind_address == "0.0.0.0" || options_.bind_address == "127.0.0.1" ? "localhost" : options_.bind_address.c_str(),
               static_cast<unsigned>(server_->port()), options_.robot_host.c_str(),
               static_cast<unsigned>(options_.robot_port));
@@ -545,7 +550,13 @@ void VizWeb::show_pin() const {
       }
       ::freeifaddrs(interfaces);
     }
-    for (const auto& address : addresses) text += "    http://" + address + ":" + std::to_string(server_->port()) + "/\n";
+    if (tls_) {  // 인증서에 없는 주소로 열면 브라우저가 막는다
+      std::erase_if(addresses, [this](const std::string& address) { return !tls_->covers_ip(address); });
+      addresses.insert(addresses.begin(), pc_name() + ".local");
+    }
+    const std::string port = ":" + std::to_string(server_->port()) + "/";
+    for (const auto& address : addresses) text += (tls_ ? "    https://" : "    http://") + address + port + "\n";
+    if (tls_) text += i18n::text("srf-viz.tls.install_the_certificate", "https://" + addresses.front() + port + "certificate");
   }
   text += "\n";
   if (::write(terminal, text.data(), text.size()) < 0) std::printf(tr("srf-viz.viz_web.viz_web_cannot_write_the"));

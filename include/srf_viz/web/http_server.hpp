@@ -22,6 +22,10 @@ struct Frame;
 
 namespace srf_viz::web {
 
+class Connection;
+class Socket;
+class TlsContext;
+
 // HTTP 정적 파일 + /ws WebSocket. 브라우저와 로컬 토픽(ContextLink) 사이에서 프레임만 중계한다.
 class HttpServer {
  public:
@@ -38,6 +42,8 @@ class HttpServer {
   HttpServer(const HttpServer&) = delete;
   HttpServer& operator=(const HttpServer&) = delete;
 
+  // HTTPS 로만 연다 (평문으로 온 GET 은 https 로 돌려보낸다). start() 전에 부른다. 안 부르면 HTTP
+  void set_tls(std::shared_ptr<const TlsContext> tls) { tls_ = std::move(tls); }
   void start();
   [[nodiscard]] std::uint16_t port() const { return bound_port_; }
   // 다른 기기가 넣을 숫자. 켠 터미널에만 보인다 — 로그 · 토픽 · 응답에 싣지 않는다
@@ -72,13 +78,13 @@ class HttpServer {
   void accept_loop();
   void listen(Client& client, const srf_engine::Json& message);
   void tell_picked();
-  void handle_client(int fd, const std::string& peer);
-  bool admit(int fd, const std::string& peer, const std::string& method, const std::string& target, const HttpHeaders& headers);
-  bool serve_static(int fd, const std::string& target);
-  void serve_package(int fd, const std::string& target);
-  void start_websocket(int fd, const std::string& request);
+  void handle_client(std::shared_ptr<Socket> socket, const std::string& peer);
+  bool admit(Connection& connection, const std::string& peer, const std::string& method, const std::string& target, const HttpHeaders& headers);
+  bool serve_static(Connection& connection, const std::string& target);
+  void serve_package(Connection& connection, const std::string& target);
 
   PinLogin login_;
+  std::shared_ptr<const TlsContext> tls_;
   std::string bind_address_;
   std::uint16_t port_ = 8080;
   std::uint16_t bound_port_ = 0;
@@ -101,6 +107,7 @@ class HttpServer {
   struct Worker {
     std::thread thread;
     std::shared_ptr<std::atomic<bool>> done;
+    std::weak_ptr<Socket> socket;  // 끌 때 깨운다. 닫는 것은 스레드의 몫
   };
   std::vector<Worker> threads_;
   // 늦게 붙은 브라우저에도 지도/상태/모델 목록을 주기 위해 최신 프레임을 토픽별로 보관한다.

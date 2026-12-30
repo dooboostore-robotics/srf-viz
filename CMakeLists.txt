@@ -311,12 +311,30 @@ if(SRF_BUILD_VIZ_WEB)
     src/web/http_server.cpp
     src/web/web_auth.cpp
     src/web/web_rpc.cpp
-    src/web/websocket.cpp)
+    src/web/websocket.cpp
+    src/web/connection/connection.cpp
+    src/web/connection/plain_connection.cpp
+    src/web/connection/socket.cpp)
   add_library(srf_viz::web ALIAS srf_viz_web_core)
   target_include_directories(srf_viz_web_core PUBLIC ${SRF_VIZ_INCLUDE})
   target_link_libraries(srf_viz_web_core PUBLIC Threads::Threads srf_engine::srf_engine srf_viz::core)
   target_compile_definitions(srf_viz_web_core PUBLIC SRF_VIZ_WEB_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/artifacts/web")
+  target_include_directories(srf_viz_web_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
   target_compile_options(srf_viz_web_core PRIVATE -Wall -Wextra -Wpedantic)
+  # HTTPS (--https). Without OpenSSL 3 (a cross build without its arm64 files) the viewer is made all the same, with HTTP only
+  find_package(OpenSSL 3 QUIET COMPONENTS SSL)
+  if(OpenSSL_FOUND)
+    target_sources(srf_viz_web_core PRIVATE
+      src/web/tls/certificate.cpp
+      src/web/tls/certificate_folder.cpp
+      src/web/tls/socket_bio.cpp
+      src/web/tls/tls_connection.cpp
+      src/web/tls/tls_context.cpp)
+    target_link_libraries(srf_viz_web_core PRIVATE OpenSSL::SSL)
+  else()
+    target_sources(srf_viz_web_core PRIVATE src/web/tls/without_openssl.cpp)
+    message(STATUS "srf_viz: no OpenSSL 3 (libssl-dev), the web viewer has HTTP only")
+  endif()
 
   # The page: made again when its sources changed. Without Node, pnpm or the packages checkout (a robot) the committed artifacts/web is served as it is
   find_program(NODE_EXECUTABLE node)
@@ -362,14 +380,21 @@ if(SRF_BUILD_VIZ_WEB)
 
   if(SRF_BUILD_TESTS)
     add_executable(srf_viz_web_tests tests/test_web.cpp)
+    target_include_directories(srf_viz_web_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_link_libraries(srf_viz_web_tests PRIVATE srf_viz::web)
     add_test(NAME srf_viz_web_tests COMMAND srf_viz_web_tests)
+    if(OpenSSL_FOUND)  # the same tests again over TLS, and those of TLS itself
+      target_sources(srf_viz_web_tests PRIVATE tests/web/test_tls.cpp)
+      target_compile_definitions(srf_viz_web_tests PRIVATE SRF_VIZ_WEB_TEST_TLS)
+      target_link_libraries(srf_viz_web_tests PRIVATE OpenSSL::SSL)
+    endif()
     add_test(NAME srf_viz_web_built COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_built.py)
     if(NODE_EXECUTABLE)  # 진짜 Chrome 으로: 없으면 건너뛴다
       add_test(NAME srf_viz_web_host COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_host.mjs $<TARGET_FILE:srf_viz_web>)
       add_test(NAME srf_viz_web_parts COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_parts.mjs $<TARGET_FILE:srf_viz_web>)
       add_test(NAME srf_viz_web_connection COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_connection.mjs $<TARGET_FILE:srf_viz_web>)
-      set_tests_properties(srf_viz_web_host srf_viz_web_parts srf_viz_web_connection PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+      add_test(NAME srf_viz_web_https COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/web/test_https.mjs $<TARGET_FILE:srf_viz_web>)
+      set_tests_properties(srf_viz_web_host srf_viz_web_parts srf_viz_web_connection srf_viz_web_https PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     endif()
   endif()
 

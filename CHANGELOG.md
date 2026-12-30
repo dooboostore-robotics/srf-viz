@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Web: HTTPS with `--https FOLDER`, and `--make-certificate FOLDER`, which makes the certificate of this PC once. A phone installs it from `/certificate`; then its browser gives the page the camera, the microphone and the sensors. Needs OpenSSL 3 when it is built. HTTP stays the default.
 - Qt: the tab of a panel can have a shorter name than its title (`dock->setProperty("srfTab", key)`), as the name of a plugin in the web.
 - Web: a panel can import what a library named `…-srf` exports (`from 'openarm-srf'`), as from `srf-…`.
 - Qt: `picture_of(image)` (`qt/picture.hpp`): the picture in an image message, depth in the colours of the web's `drawDepth`.
@@ -30,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Web: the `Origin` of a request must be the one this server was started with. A viewer over HTTP no longer takes `https://` pages of a proxy in front of it: use `--https`.
 - Qt: every chosen App is drawn as the reference is, with its own map, costmaps, scan, paths, trail and robot model (was: a square with a line), and the names lie over the point clouds, as in the web. `AppScope` (`srf_viz/qt/app_scope.hpp`): inside it `VizModel` gives the values and the TF of that App. **Breaking**: `VizModel::app_snapshots` is gone (`drawn_apps` + `AppScope`), `tf_buffer()` is const.
 - Qt, as in the web: the colours of the map (the unknown stays the background, no frame around it), the costmaps are off until chosen and let the map show through, the names of the Apps stand one above the other instead of over each other, and only when there is more than one App.
 - Qt: the TF axes of every chosen App in 2D and 3D, with a box for each in the table of layers (was: only of the reference). A display switched off in the tool line is off for every App, as in the web.

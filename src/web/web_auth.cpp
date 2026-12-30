@@ -24,12 +24,6 @@ std::string host_name(const std::string& host) {
   return host.substr(0, host.front() == '[' ? host.find(']') + 1 : host.find(':'));
 }
 
-bool is_ip(const std::string& name) {
-  unsigned char address[sizeof(in6_addr)];
-  if (name.front() == '[') return ::inet_pton(AF_INET6, name.substr(1, name.size() - 2).c_str(), address) == 1;
-  return ::inet_pton(AF_INET, name.c_str(), address) == 1;
-}
-
 std::string random_pin() {
   constexpr std::uint64_t kPins = 1000000;
   constexpr std::uint64_t kFair = (std::uint64_t{1} << 32) / kPins * kPins;  // 나머지로 앞 번호가 더 나오지 않게 끝자락은 버린다
@@ -46,17 +40,26 @@ constexpr auto kForget = std::chrono::hours(1);  // 이만큼 조용하면 틀�
 
 }  // namespace
 
-bool own_page_request(const HttpHeaders& headers) {
+std::string pc_name() {
+  char self[256] = {};
+  (void)::gethostname(self, sizeof(self) - 1);
+  return srf_engine::strings::lower(self);
+}
+
+bool is_ip(const std::string& name) {
+  unsigned char address[sizeof(in6_addr)];
+  return ::inet_pton(AF_INET, name.c_str(), address) == 1 || ::inet_pton(AF_INET6, name.c_str(), address) == 1;
+}
+
+bool own_page_request(const HttpHeaders& headers, bool secure) {
   const std::string host = header(headers, "host");
   if (host.empty()) return false;
   const std::string name = host_name(host);
   if (name.empty()) return false;
-  char self[256] = {};
-  (void)::gethostname(self, sizeof(self) - 1);
-  const std::string pc = srf_engine::strings::lower(self);
-  if (!is_ip(name) && name != "localhost" && name != pc && name != pc + ".local") return false;
+  const std::string pc = pc_name();
+  if (!is_ip(name.front() == '[' ? name.substr(1, name.size() - 2) : name) && name != "localhost" && name != pc && name != pc + ".local") return false;
   const std::string origin = header(headers, "origin");
-  return origin.empty() || origin == "http://" + host || origin == "https://" + host;
+  return origin.empty() || origin == (secure ? "https://" : "http://") + host;
 }
 
 bool from_this_pc(const std::string& peer, const HttpHeaders& headers) {

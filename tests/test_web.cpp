@@ -1,10 +1,5 @@
 // 웹 Viz 플러그인 검사: 레지스트리 순서·덮어쓰기, plugins.json, configure()가 서비스 전에 불리고 add_www 폴더가 서빙되는지.
 #undef NDEBUG  // assert는 Release 빌드에서도 검사한다 (connect/send도 assert 안에 있다)
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
@@ -33,26 +28,29 @@
 #include "srf_viz/web/http_server.hpp"
 #include "srf_viz/web/viz_web.hpp"
 #include "srf_viz/web/viz_web_plugins.hpp"
+#include "support/web_client.hpp"
+#include "web/test_tls.hpp"
+#include "web/tls/tls_context.hpp"
 
 using namespace srf_viz::web;
 
 namespace {
 
+std::string g_https;  // 이 폴더의 인증서로 같은 시험을 한 번 더. 비면 평문
+
+std::string authority() { return g_https.empty() ? "" : g_https + "/authority.crt"; }
+std::string scheme() { return g_https.empty() ? "http://" : "https://"; }
+
+void start(HttpServer& server) {
+  if (!g_https.empty()) server.set_tls(std::make_shared<TlsContext>(g_https));
+  server.start();
+}
+
 // headers: Host 줄부터 (기본은 이 PC 에서 연 브라우저). WebSocket 이 열리면 101 까지만 읽는다
 std::string http(std::uint16_t port, const std::string& request_line, const std::string& headers) {
-  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
-  sockaddr_in address{};
-  address.sin_family = AF_INET;
-  address.sin_port = htons(port);
-  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  assert(::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
-  const std::string request = request_line + " HTTP/1.1\r\n" + headers + "Connection: close\r\n\r\n";
-  assert(::send(fd, request.data(), request.size(), 0) == static_cast<ssize_t>(request.size()));
-  std::string response;
-  char buffer[4096];
-  for (ssize_t n; response.find(" 101 ") == std::string::npos && (n = ::recv(fd, buffer, sizeof(buffer), 0)) > 0;) response.append(buffer, static_cast<std::size_t>(n));
-  ::close(fd);
-  return response;
+  WebClient client(port, authority());
+  client.send(request_line + " HTTP/1.1\r\n" + headers + "Connection: close\r\n\r\n");
+  return client.response();
 }
 
 std::string http_get(std::uint16_t port, const std::string& path) { return http(port, "GET " + path, "Host: localhost\r\n"); }
@@ -223,7 +221,7 @@ void web_rpc_app_routes_service_calls_to_that_app() {
 void only_the_pin_page_is_served_before_login() {
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {}, [] { return std::string("[\"plugins\"]"); });
   server.set_packages({{"demo", SRF_VIZ_WEB_ROOT}});
-  server.start();
+  start(server);
   const auto port = server.port();
   const std::string address = "10.0.0.5:" + std::to_string(port);
   const std::string phone = "Host: " + address + "\r\n";
@@ -247,11 +245,11 @@ void only_the_pin_page_is_served_before_login() {
   assert(session.size() > std::string("Cookie: a=b; srf_viz_=\r\n").size() + 32);
   assert(starts(http(port, "GET /app.js", phone + session), "200"));
   assert(starts(http(port, "GET /package/demo/app.js", phone + session), "200"));
-  assert(starts(http(port, "GET /ws", phone + session + upgrade + "Origin: http://" + address + "\r\n"), "101"));
+  assert(starts(http(port, "GET /ws", phone + session + upgrade + "Origin: " + scheme() + address + "\r\n"), "101"));
   assert(starts(http(port, "GET /ws", phone + session + upgrade + "Origin: http://evil.example\r\n"), "403"));
   assert(starts(http(port, "GET /app.js", phone + "Cookie: srf_viz_" + std::to_string(port) + "=\r\n"), "401"));
   HttpServer again("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});  // 다시 켜면 세션은 무효
-  again.start();
+  start(again);
   std::string old = session;
   old.replace(old.find(std::to_string(port)), std::to_string(port).size(), std::to_string(again.port()));
   assert(starts(http(again.port(), "GET /app.js", phone + old), "401"));
@@ -262,8 +260,8 @@ void only_the_pin_page_is_served_before_login() {
     const std::string answer = http(port, "GET " + path, local);
     assert(starts(answer, "200") && answer.substr(0, answer.find("\r\n\r\n")).find(policy) != std::string::npos);
   }
-  assert(starts(http(port, "GET /ws", local + upgrade + "Origin: http://localhost:" + std::to_string(port) + "\r\n"), "101"));
-  for (const std::string origin : {"http://evil.example", "http://localhost:3000", "null"}) {
+  assert(starts(http(port, "GET /ws", local + upgrade + "Origin: " + scheme() + "localhost:" + std::to_string(port) + "\r\n"), "101"));
+  for (const std::string origin : {std::string("http://evil.example"), scheme() + "localhost:3000", (g_https.empty() ? "https://localhost:" : "http://localhost:") + std::to_string(port), std::string("null")}) {
     assert(starts(http(port, "GET /ws", local + upgrade + "Origin: " + origin + "\r\n"), "403"));
   }
   for (const std::string host : {"", "Host: evil.example\r\n", "Host: localhost.evil.example\r\n", "Host: [\r\n", "Host: :80\r\n"}) {
@@ -304,7 +302,7 @@ void wrong_pins_wait_longer_but_open_sessions_stay() {
 // 늦게 붙은 브라우저도 App 마다 tf_static 을 모두 받는다 (낸 노드마다 메시지가 따로다: URDF 고정 관절 · map → odom)
 void late_browser_gets_every_tf_static_of_an_app() {
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
-  server.start();
+  start(server);
   const std::string topic = std::string("tf_static") + '\0' + "robot#0123456789abcdef";
   for (const std::string payload : {"URDF-JOINTS", "MAP-TO-ODOM"}) {
     std::vector<std::uint8_t> frame{srf_engine::net::kFrameTopic, static_cast<std::uint8_t>(topic.size()), 0};
@@ -313,73 +311,48 @@ void late_browser_gets_every_tf_static_of_an_app() {
     frame.insert(frame.end(), payload.begin(), payload.end());
     server.broadcast_binary(frame);
   }
-  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
-  sockaddr_in address{};
-  address.sin_family = AF_INET, address.sin_port = htons(server.port()), address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  assert(::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
-  const timeval timeout{2, 0};
-  assert(::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0);
-  const std::string request = "GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
-  assert(::send(fd, request.data(), request.size(), 0) == static_cast<ssize_t>(request.size()));
+  WebClient client(server.port(), authority());
+  client.wait(2000);
+  client.send("GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n");
   std::string got;
   char buffer[4096];
   const auto both = [&] { return got.find("URDF-JOINTS") != std::string::npos && got.find("MAP-TO-ODOM") != std::string::npos; };
-  for (ssize_t n; !both() && (n = ::recv(fd, buffer, sizeof(buffer), 0)) > 0;) got.append(buffer, static_cast<std::size_t>(n));
-  ::close(fd);
+  for (ssize_t n; !both() && (n = client.receive(buffer, sizeof(buffer))) > 0;) got.append(buffer, static_cast<std::size_t>(n));
   assert(both());
 }
 
 // 시험용 화면: /ws 에 붙어 온 메시지를 하나씩 읽는다
 struct Browser {
-  explicit Browser(std::uint16_t port, const std::string& path = "/ws?parts=1") : fd(::socket(AF_INET, SOCK_STREAM, 0)) {
-    sockaddr_in address{};
-    address.sin_family = AF_INET, address.sin_port = htons(port), address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    const int small = 65536;  // 느린 화면: 커널이 대신 받아 두지 않게
-    assert(::setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &small, sizeof(small)) == 0);
-    assert(::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
-    const std::string request = "GET " + path + " HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
-    assert(::send(fd, request.data(), request.size(), 0) == static_cast<ssize_t>(request.size()));
-    wait(5000);
-    for (std::string head; head.find("\r\n\r\n") == std::string::npos;) head += take(1);
+  // 받는 버퍼를 작게 (느린 화면): 커널이 대신 받아 두지 않게
+  explicit Browser(std::uint16_t port, const std::string& path = "/ws?parts=1") : client(port, authority(), 65536) {
+    client.send("GET " + path + " HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n");
+    client.wait(5000);
+    for (std::string head; head.find("\r\n\r\n") == std::string::npos;) head += client.take(1);
     std::this_thread::sleep_for(std::chrono::milliseconds(200));  // 101 을 보낸 뒤에 받는 목록에 든다
-  }
-  ~Browser() { ::close(fd); }
-  void wait(int ms) {
-    const timeval timeout{ms / 1000, (ms % 1000) * 1000};
-    assert(::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0);
-  }
-  std::string take(std::size_t size) {
-    std::string out(size, '\0');
-    for (std::size_t at = 0; at < size;) {
-      const ssize_t n = ::recv(fd, out.data() + at, size - at, 0);
-      if (n <= 0) return {};
-      at += static_cast<std::size_t>(n);
-    }
-    return out;
   }
   // 프레임 하나의 몸. 조용하면 ""
   std::string next() {
-    const std::string head = take(2);
+    const std::string head = client.take(2);
     if (head.empty()) return {};
     std::size_t size = static_cast<std::uint8_t>(head[1]);
     if (size >= 126) {
-      const std::string more = take(size == 126 ? 2 : 8);
+      const std::string more = client.take(size == 126 ? 2 : 8);
       size = 0;
       for (const char c : more) size = size << 8 | static_cast<std::uint8_t>(c);
     }
-    const std::string body = take(size);
+    const std::string body = client.take(size);
     bytes += body.size();
     return body;
   }
   void say(const std::string& text, int first = 0x81) {  // first: 끝 표시 (0x80) 와 opcode
     std::string frame{static_cast<char>(first), static_cast<char>(0x80 | 126), static_cast<char>(text.size() >> 8), static_cast<char>(text.size() & 255), 0, 0, 0, 0};
     frame += text;
-    assert(::send(fd, frame.data(), frame.size(), 0) == static_cast<ssize_t>(frame.size()));
+    client.send(frame);
   }
   void listen(const std::string& topics, bool fresh = false) { say(R"({"type":"listen","fresh":)" + std::string(fresh ? "true" : "false") + R"(,"topics":[)" + topics + "]}"); }
   // 조용해질 때까지 읽어 합친 것들: 토픽 이름 + 첫 바이트 (번호). app.js 의 joinPart 와 같은 규칙
   std::vector<std::string> gather() {
-    wait(400);
+    client.wait(400);
     std::vector<std::string> out;
     std::string joined;
     std::uint32_t number = 0;
@@ -405,7 +378,7 @@ struct Browser {
     }
     return out;
   }
-  int fd;
+  WebClient client;
   std::size_t bytes = 0, largest = 0;
 };
 
@@ -424,7 +397,7 @@ using Got = std::vector<std::string>;
 void slow_browser_loses_no_part_with_parts() {
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
   server.set_keep_all("map_mesh_loaded", true);
-  server.start();
+  start(server);
   Browser browser(server.port());
   Got sent;
   for (int part = 0; part < 27; ++part) {
@@ -440,7 +413,7 @@ void slow_browser_loses_no_part_with_parts() {
 // 한 App 의 여러 노드가 같은 순간에 낸 /tf (관절 · map → odom · odom → base_footprint) 는 하나도 빠지지 않는다
 void tf_of_every_node_arrives() {
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
-  server.start();
+  start(server);
   Browser browser(server.port());
   Got sent;
   for (std::uint8_t node = 1; node <= 30; ++node) {
@@ -454,7 +427,7 @@ void tf_of_every_node_arrives() {
 void a_message_in_pieces_arrives_whole() {
   std::string got;
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {}, {}, [&got](const std::string& text, HttpServer::TextReply reply, HttpServer::BinaryReply) { got = text, reply("{}"); });
-  server.start();
+  start(server);
   Browser browser(server.port());
   const std::string a(60000, 'a'), b(60000, 'b'), c(60000, 'c');
   browser.say(a, 0x01), browser.say(b, 0x00), browser.say("ping", 0x89), browser.say(c, 0x80);
@@ -462,8 +435,8 @@ void a_message_in_pieces_arrives_whole() {
   browser.say("whole");
   assert(browser.next() == "{}" && got == "whole");
   browser.say("no start", 0x80);
-  browser.wait(2000);
-  assert(browser.take(1).empty() && got == "whole");
+  browser.client.wait(2000);
+  assert(browser.client.take(1).empty() && got == "whole");
 }
 
 // 큰 답 (add_message): 부른 브라우저에게만, 그동안 다른 명령은 기다리지 않는다. 실패는 까닭과 함께 글로
@@ -482,7 +455,7 @@ void a_big_answer_reaches_only_the_browser_that_asked() {
   });
   rpc.start();
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {}, {}, [&rpc](const std::string& text, HttpServer::TextReply reply, HttpServer::BinaryReply send) { rpc.handle(text, std::move(reply), std::move(send)); });
-  server.start();
+  start(server);
   {
     Browser asks(server.port()), other(server.port());
     asks.say(R"({"id":16843009,"method":"big","params":{},"app":"robot#0123456789abcdef"})");  // 번호의 네 바이트도 1 (gather 가 본문이 한 값인지 본다)
@@ -501,26 +474,12 @@ void a_big_answer_reaches_only_the_browser_that_asked() {
 void slow_browser_loses_no_part_of_a_keep_all_topic() {
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
   server.set_keep_all("map_mesh_loaded", true);
-  server.start();
-  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
-  sockaddr_in address{};
-  address.sin_family = AF_INET, address.sin_port = htons(server.port()), address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  assert(::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
-  const timeval timeout{5, 0};
-  assert(::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0);
-  const std::string request = "GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
-  assert(::send(fd, request.data(), request.size(), 0) == static_cast<ssize_t>(request.size()));
-  const auto take = [fd](std::size_t size) {
-    std::string out(size, '\0');
-    for (std::size_t at = 0; at < size;) {
-      const ssize_t n = ::recv(fd, out.data() + at, size - at, 0);
-      if (n <= 0) return std::string();
-      at += static_cast<std::size_t>(n);
-    }
-    return out;
-  };
+  start(server);
+  WebClient client(server.port(), authority());
+  client.wait(5000);
+  client.send("GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n");
   for (std::string head; head.find("\r\n\r\n") == std::string::npos;) {
-    const std::string byte = take(1);
+    const std::string byte = client.take(1);
     assert(!byte.empty());
     head += byte;
   }
@@ -541,22 +500,21 @@ void slow_browser_loses_no_part_of_a_keep_all_topic() {
   }
   int next = 0;
   while (next < kParts) {
-    const std::string head = take(2);
+    const std::string head = client.take(2);
     assert(head.size() == 2);
     std::size_t size = static_cast<std::uint8_t>(head[1]);
     if (size >= 126) {
-      const std::string more = take(size == 126 ? 2 : 8);
+      const std::string more = client.take(size == 126 ? 2 : 8);
       size = 0;
       for (const char c : more) size = size << 8 | static_cast<std::uint8_t>(c);
     }
-    const std::string body = take(size);
+    const std::string body = client.take(size);
     assert(body.size() == size);
     if (body.compare(3, 15, "map_mesh_loaded") != 0) continue;
     const std::size_t at = 3 + static_cast<std::uint8_t>(body[1]) + 1;
     assert(static_cast<std::uint8_t>(body[at]) == next);
     ++next;
   }
-  ::close(fd);
 }
 
 // 고른 동안만 듣는 토픽: 듣는 화면에게만 한 번, 이미 받은 그대로면 다시 주지 않고, 안 듣는 사이 바뀌면 바뀌었다고만
@@ -564,7 +522,7 @@ void on_demand_topic_reaches_only_the_browsers_that_listen() {
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
   server.set_latched("splats", true);
   server.set_on_demand("splats");
-  server.start();
+  start(server);
   constexpr std::size_t kBig = 6'000'000;
   Browser first(server.port()), second(server.port());
   first.listen(R"("splats")");
@@ -603,7 +561,7 @@ void picked_apps_of_the_browsers_are_joined() {
   std::mutex mutex;
   Names picked{"nobody told"};
   server.set_picked_handler([&](const Names& names) { std::lock_guard<std::mutex> lock(mutex); picked = names; });
-  server.start();
+  start(server);
   const auto told = [&](const Names& want) {
     for (int i = 0; i < 300; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(10)))
       if (std::lock_guard<std::mutex> lock(mutex); picked == want) return true;
@@ -629,7 +587,7 @@ void big_message_lets_small_topics_through() {
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
   server.set_latched("splats", true);
   server.set_on_demand("splats");
-  server.start();
+  start(server);
   constexpr std::size_t kBig = 20'000'000;
   Browser browser(server.port());
   browser.listen(R"("splats")");
@@ -650,9 +608,7 @@ void big_message_lets_small_topics_through() {
   assert(browser.gather() == Got{"splats3"});
 }
 
-}  // namespace
-
-int main() {
+void suite() {
   slow_browser_loses_no_part_with_parts();
   tf_of_every_node_arrives();
   a_message_in_pieces_arrives_whole();
@@ -689,6 +645,7 @@ int main() {
   options.bind_address = "127.0.0.1";
   options.port = 0;
   options.robot_host.clear();
+  options.https_folder = g_https;
   VizWeb web(options, registry, context);
   std::string error;
   assert(web.initialize(error));
@@ -745,6 +702,26 @@ int main() {
   context_link_send_reaches_only_the_chosen_app();
   context_link_send_by_id_tag_splits_same_named_apps();
   web_rpc_app_routes_service_calls_to_that_app();
+}
+
+}  // namespace
+
+int main() {
+  suite();
+  VizWebOptions broken;
+  broken.port = 0;
+  broken.https_folder = "/nowhere";  // 켜라 한 HTTPS 를 못 켜면 HTTP 로 뜨지 않고 끝난다
+  srf_engine::Context context;
+  std::string error;
+  assert(!VizWeb(broken, VizWebPluginRegistry(), context).initialize(error) && !error.empty());
+#ifdef SRF_VIZ_WEB_TEST_TLS
+  g_https = make_test_certificate();
+  suite();
+  test_tls(g_https);
+  std::filesystem::remove_all(g_https);
+#else
+  assert(error.find("OpenSSL") != std::string::npos);
+#endif
   std::printf("all tests passed (viz_web)\n");
   return 0;
 }

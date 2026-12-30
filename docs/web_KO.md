@@ -57,6 +57,8 @@ cmake --build build --target srf_viz_web -j 4
 | `--config APP_YAML` | — | `network` 칸이 있는 app.yaml: `secret_key_file`, `servers`, `apps`, 그리고 `clients`에 `--peer-port`로 붙을 수 있는 App들 |
 | `--port PORT` | `8080` | 웹 서버 포트 (1–65535) |
 | `--bind ADDRESS` | `127.0.0.1` | 들을 IPv4 주소. 기본은 이 PC뿐이다. `0.0.0.0`이면 다른 기기에도 열리고, 그 기기는 PIN을 넣어야 한다 |
+| `--https FOLDER` | — (HTTP) | 이 폴더의 인증서로 HTTPS로만 연다 ([HTTPS](#https)) |
+| `--make-certificate FOLDER` | | 그 폴더를 한 번 만들고 끝난다. `--name 이름이나_IP`(여러 번 가능)는 인증서에 이름이나 주소를 더한다 |
 | `--www DIR` | 소스 트리의 `artifacts/web/` | 정적 파일 폴더 (설치했으면 `share/srf/viz-web`) |
 | `--peer-port PORT` | `0` (끔) | 다른 srf 앱(예: object-detector)이 이 게이트웨이를 거쳐 붙는 peer 포트. 로봇 연결을 하나 더 만들지 않고 로봇의 토픽, 서비스, 액션에 닿는다 |
 | `--lang en\|ko` | 시스템 언어 | 터미널에 찍는 글의 언어 (`LC_ALL`, `LC_MESSAGES`, `LANG`. 한국어가 아니면 영어) |
@@ -79,7 +81,42 @@ cmake --build build --target srf_viz_web -j 4
 - PIN은 stdout이 아니라 터미널 자체(`/dev/tty`)에 쓴다: 파일로 돌린 로그, 토픽, `rosout`, 웹 응답 어디에도 남지 않는다. 터미널 없이 시작했으면(서비스, `-t` 없는 `ssh host command`) 보여 주지 않고, 이 PC에서만 뷰어를 열 수 있다.
 - 이 PC(`http://localhost:PORT`, `http://127.0.0.1:PORT`)에는 PIN을 묻지 않는다. SSH 터널(`ssh -L 8080:localhost:8080 pc`)도 이 PC로 친다: 터널을 가진 사람은 어차피 PC에 들어올 수 있고, 터널은 암호화되어 있다.
 - 틀린 PIN: 한 주소에서 5번, 또는 모든 주소를 합쳐 20번을 넘으면 그다음부터 1, 2, 4 …초를 기다린다(주소마다 많아야 5분, 전체로는 1분). 그래서 넘겨짚기는 1,000,000가지 가운데 하루 약 1,440번이다. 이미 들어온 세션과 이 PC는 기다리지 않는다. 계속 넘겨짚는 사람이 다른 기기의 *새* 로그인을 막을 수는 있다. 그때는 이 PC를 쓴다. 터미널에 넘겨짚는 주소가 나온다.
-- 모든 요청(정적 파일, `/plugins.json`, `/package`, WebSocket)을 `HttpServer::admit` 한 곳에서 검사한다. `Host`는 IP 주소, `localhost`, 이 PC의 이름(`.local`을 붙인 것도) 가운데 하나여야 하고 `Origin`이 그와 맞아야 한다. 그래서 브라우저에 연 다른 사이트의 페이지가 로봇에 닿지 못한다(사이트를 건너는 WebSocket, DNS rebinding).
+- 모든 요청(정적 파일, `/plugins.json`, `/package`, WebSocket)을 `HttpServer::admit` 한 곳에서 검사한다. `Host`는 IP 주소, `localhost`, 이 PC의 이름(`.local`을 붙인 것도) 가운데 하나여야 하고 `Origin`이 이 서버의 것(켠 방식대로 `http://`나 `https://`, 그리고 같은 호스트)이어야 한다. 그래서 브라우저에 연 다른 사이트의 페이지가 로봇에 닿지 못한다(사이트를 건너는 WebSocket, DNS rebinding).
+
+### HTTPS
+
+브라우저는 HTTPS(또는 `localhost`)로 연 페이지에만 카메라, 마이크, 움직임 센서, 위치를 준다. 또 HTTPS면 PIN과 나머지 모두를 같은 네트워크에서 엿들을 수 없다. 켜라고 해야만 켜진다.
+
+```bash
+./build/web/srf_viz_web --make-certificate secrets/https --name 192.168.0.5   # 한 번만. 이 PC의 주소
+./build/web/srf_viz_web --server 192.168.0.10:9000 --bind 0.0.0.0 --https secrets/https
+```
+
+첫 명령은 폴더를 만들고 끝난다(그 위의 폴더는 있어야 한다). 폴더가 이미 있으면 아무것도 바꾸지 않고 그렇다고 말한다.
+
+| 파일 | |
+|---|---|
+| `server.key` | 비밀: 서버의 열쇠. 내 사용자만 읽는다(0600, 폴더는 0700). 복사하거나 커밋하지 않는다 |
+| `server.crt` | 서버의 인증서. `localhost`, `127.0.0.1`, `::1`, 이 PC의 이름, 그 이름에 `.local`을 붙인 것, `--name`으로 준 것에 쓴다. 823일 동안 쓴다(아이폰은 825일을 넘으면 받지 않는다) |
+| `authority.crt` | 휴대폰에 설치할 인증서. 공개해도 된다 |
+
+발급자는 이 인증서 하나에만 서명하고, 발급자의 열쇠는 어디에도 쓰지 않고 버린다. 그래서 휴대폰이 이 발급자를 믿는다고 해서 다른 인증서를 만들어 속일 수 있는 사람은 없다. 발급자 인증서에는 쓸 수 있는 이름도 적혀 있다(critical name constraints).
+
+- PIN은 HTTP일 때와 똑같이 묻는다. 세션 쿠키는 `Secure`이고 이름이 `__Host-`로 시작한다.
+- 같은 포트에 평문 HTTP로 오면 `https://`로 돌려보내기만 한다: 화면도 로그인도 없다.
+- 뷰어의 페이지는 IP 주소, `localhost`, 이 PC의 이름으로만 열린다. `--name`으로 준 다른 이름은 인증서에는 들어가지만 `Host` 검사가 여전히 거절한다.
+- PC의 주소가 바뀌면 `https://<PC 이름>.local:PORT/`로 열거나(네트워크에 mDNS가 있어야 한다), 새 주소로 새 폴더를 만든다. 새 폴더에는 새 `authority.crt`가 있으니 휴대폰에 그것을 설치하고 옛것은 지운다.
+- 뷰어를 빌드할 때 OpenSSL 3이 있어야 한다(Ubuntu의 `libssl-dev`). 없으면 HTTP만 되는 뷰어로 빌드되고, `--https`는 오류로 끝난다.
+
+**아이폰에 한 번 설치하기.** 애플의 인증서 설치 차례를 따른 것이고, **진짜 아이폰에서는 아직 안 해 봤다**.
+
+1. `authority.crt`를 휴대폰으로 옮긴다. 확실한 길은 파일을 직접 보내는 것이다(AirDrop, 메일). 아니면 Safari로 `https://<주소>:PORT/certificate`를 연다. 로그인 전에도 된다. Safari가 아직 모르는 사이트라고 경고하면 세부사항을 보고 그래도 방문한다.
+2. 내려받았으면 믿기 전에 휴대폰에 나온 SHA-256 지문을 `--make-certificate`가 찍은 것과 견준다: 네트워크를 쥔 사람이 다른 인증서를 건넸을 수 있다. PC에서 다시 보려면 `openssl x509 -in secrets/https/authority.crt -noout -fingerprint -sha256`.
+3. 설정 → 일반 → VPN 및 기기 관리 → 내려받은 프로파일 "srf-viz …" → 설치.
+4. 설정 → 일반 → 정보 → 인증서 신뢰 설정 → "srf-viz …"를 켠다.
+5. Safari로 `https://<주소>:PORT/`를 열고 PIN을 넣는다. 이제 경고가 없어야 한다.
+
+되돌리려면 VPN 및 기기 관리에서 프로파일을 지운다.
 
 ### 화면
 
@@ -470,8 +507,8 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 
 ## 주의할 점과 한계
 
-- **암호화하지 않는 HTTP다**: PIN과 세션 쿠키가 그대로 오간다. 같은 네트워크에서 엿들을 수 있는 사람(열린 Wi-Fi, 함께 쓰는 스위치)은 그것을 읽고 뷰어가 다시 시작할 때까지 로봇을 몰 수 있다. 믿지 못하는 네트워크에서는 기본값 `--bind 127.0.0.1`을 두고 SSH 터널을 쓴다.
-- **이 PC에서 포트를 밖으로 넘겨주지 않는다** (reverse proxy, `ssh -R` / `ssh -g`, `socat`, 터널 서비스): 그런 프로그램이 넘기는 것은 이 PC 자신에게서 온 것으로 보이고, `Host: localhost`나 `127.0.0.1`이면 PIN을 묻지 않는다. nginx의 기본이 바로 그것이라서 proxy에 닿는 누구나 들어온다. 자기 도메인 이름을 `Host`로 그대로 두는 proxy는 거절된다.
+- **[`--https`](#https)로 켜지 않으면 암호화하지 않는 HTTP다**: PIN과 세션 쿠키가 그대로 오간다. 같은 네트워크에서 엿들을 수 있는 사람(열린 Wi-Fi, 함께 쓰는 스위치)은 그것을 읽고 뷰어가 다시 시작할 때까지 로봇을 몰 수 있다. 믿지 못하는 네트워크에서는 `--https`를 쓰거나, 기본값 `--bind 127.0.0.1`을 두고 SSH 터널을 쓴다.
+- **이 PC에서 포트를 밖으로 넘겨주지 않는다** (reverse proxy, `ssh -R` / `ssh -g`, `socat`, 터널 서비스): 그런 프로그램이 넘기는 것은 이 PC 자신에게서 온 것으로 보이고, `Host: localhost`나 `127.0.0.1`이면 PIN을 묻지 않는다. nginx의 기본이 바로 그것이라서 proxy에 닿는 누구나 들어온다. 자기 도메인 이름을 `Host`로 그대로 두는 proxy는 거절된다. HTTP로 켠 뷰어 앞에서 HTTPS로 말하는 proxy도 거절된다: 그 대신 `--https`를 쓴다.
 - PIN은 웹 페이지만 지킨다. peer 포트(`--peer-port`)와 로봇 자신의 포트는 `network.security: true`일 때만 열쇠가 지킨다: 그때 누가 붙을 수 있는지 `network.clients`에 적는다(peer 포트는 `--config`). 보안은 기본이 끔이고, 그러면 같은 네트워크의 누구나 붙는다.
 - `teleop` 플러그인(srf-teleop)은 `cmd_vel_teleop`에 낸다(twist_mux의 teleop 우선순위). twist_mux가 없는 앱(예: 시뮬레이터 데모)에서는 로봇이 움직이지 않는다.
 - 지원하는 kind가 없는 토픽(codec 없는 타입)은 넘길 수 없다. 또 브라우저(`app.js`의 `decodeFrame`)는 **내장 kind만 푼다** — 사용자 타입(64–255)은 게이트웨이까지는 오지만 플러그인에는 `null`로 닿는다. 내 데이터를 보내는 가장 쉬운 길은 String (JSON) 토픽이다.

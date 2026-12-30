@@ -25,6 +25,7 @@ class Context;
 namespace srf_viz::web {
 
 class HttpServer;
+class TlsContext;
 
 struct VizWebOptions {
   std::string robot_host = "127.0.0.1";
@@ -37,6 +38,8 @@ struct VizWebOptions {
   std::string config;
   std::string bind_address = "127.0.0.1";  // 이 PC 만. 다른 기기에도 열려면 0.0.0.0 (--bind) — 다른 기기는 PIN 을 넣는다
   std::uint16_t port = 8080;
+  // --https FOLDER: --make-certificate 로 만든 폴더 (server.key · server.crt · authority.crt). 비우면 HTTP
+  std::string https_folder;
   // 다른 srf 앱 (object-detector 등) 이 이 게이트웨이에 붙을 peer 포트 (--peer-port, 0 = 받지 않는다). 붙은 앱은 로봇 토픽 · 서비스 · 액션을
   //   이 게이트웨이를 거쳐 받는다 (srf-engine 중계) — 로봇은 PC 쪽으로 한 번만 보낸다
   std::uint16_t peer_port = 0;
@@ -102,6 +105,7 @@ class VizWeb final : private VizWebHost {
   std::string manifest_;
   srf_engine::Context* context_ = nullptr;
   std::unique_ptr<ContextLink> link_;
+  std::shared_ptr<const TlsContext> tls_;  // --https 일 때만
   std::unique_ptr<HttpServer> server_;
   core::EStopModel e_stop_;  // rpc_ 보다 먼저: 처리기가 쓴다
   std::unique_ptr<WebRpc> rpc_;

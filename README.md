@@ -63,20 +63,20 @@ Copy the blocks in order. Each one was run as written on macOS and on clean Ubun
 
 ### 1. Prerequisites
 
-CMake 3.25 or newer, a C++20 compiler, git, zlib, zstd and libsodium (for srf-engine). The web and terminal viewers need nothing else; the Qt viewer needs Qt 6.4 or newer and is skipped without it.
+CMake 3.25 or newer, a C++20 compiler, git, zlib, zstd and libsodium (for srf-engine). The web and terminal viewers need nothing else, except OpenSSL 3 for [HTTPS](docs/web.md#https) (without it the web viewer has HTTP only); the Qt viewer needs Qt 6.4 or newer and is skipped without it.
 
 **macOS** — the Xcode Command Line Tools (compiler, git, zlib) and [Homebrew](https://brew.sh):
 
 ```bash
 xcode-select --install
-brew install cmake zstd libsodium
+brew install cmake zstd libsodium openssl@3
 brew install qt        # optional: the Qt viewer
 ```
 
 **Ubuntu 24.04 / 26.04**:
 
 ```bash
-sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev libsodium-dev
+sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev libsodium-dev libssl-dev
 sudo apt install -y qt6-base-dev        # optional: the Qt viewer
 ```
 
@@ -206,7 +206,7 @@ Panels: [docs/qt-plugins.md](docs/qt-plugins.md).
 # browser: http://localhost:8080/
 ```
 
-Only this PC can open it. For a phone or another PC add `--bind 0.0.0.0`, then open the address and enter the 6-digit PIN the terminal shows (new at every start). It is plain HTTP: on a network you do not trust use an SSH tunnel instead — [docs/web.md](docs/web.md#opening-it-from-another-device).
+Only this PC can open it. For a phone or another PC add `--bind 0.0.0.0`, then open the address and enter the 6-digit PIN the terminal shows (new at every start). It is plain HTTP; `--https` encrypts it, and lets the page use the camera and the sensors of a phone — [docs/web.md](docs/web.md#https).
 
 ![Web viewer, 2D: a saved map with zones and markers, the robot, its plan, the scan and the teleop panel](docs/images/web-2d.jpg)
 
