@@ -107,7 +107,7 @@ The authority signs this one certificate and its key is thrown away without ever
 - A page of the viewer opens only by IP address, `localhost` or the name of this PC. Another name given with `--name` is in the certificate, but the `Host` check still refuses it.
 - `.local` needs mDNS: the PC answers it (macOS does, on Ubuntu `avahi-daemon`) and the network lets it through (some office and guest networks do not). Where it does not work, open the viewer by IP address: put the address in the certificate with `--make-certificate secrets/https-ip --name 192.168.0.5`, and make a new folder when it changes. A new folder has a new `authority.crt`: install that one and remove the old one from the phones.
 - The folder must be outside every folder that the viewer serves (its pages, plugins and packages); the viewer does not start otherwise.
-- A connection has 5 seconds in all for the handshake and its request. At most 64 connections wait before the login; one more drops the oldest of them. Pages that are already open are not counted.
+- A connection has 5 seconds in all for the handshake and its request. At most 64 connections wait before the login; one more drops the oldest one of the address that has the most, and one of this PC only when there is no other. Pages that are already open are not counted.
 - It needs OpenSSL 3 when the viewer is built (`libssl-dev` on Ubuntu). Without it the viewer is built with HTTP only, and `--https` ends with an error.
 
 **Installing it on an iPhone, once.** These steps follow Apple's way of installing a certificate; they have **not been tried on a real iPhone yet**.

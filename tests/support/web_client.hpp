@@ -17,11 +17,16 @@
 
 class WebClient {
  public:
-  // authority: 믿을 발급자의 파일. 비면 평문
-  WebClient(std::uint16_t port, const std::string& authority, int receive_buffer = 0) : fd_(::socket(AF_INET, SOCK_STREAM, 0)) {
+  // authority: 믿을 발급자의 파일. 비면 평문. from: 다른 기기인 척할 주소 (127.0.0.2 …)
+  WebClient(std::uint16_t port, const std::string& authority, int receive_buffer = 0, const char* from = nullptr) : fd_(::socket(AF_INET, SOCK_STREAM, 0)) {
     if (receive_buffer > 0) assert(::setsockopt(fd_, SOL_SOCKET, SO_RCVBUF, &receive_buffer, sizeof(receive_buffer)) == 0);
     const int enabled = 1;  // 브라우저처럼: 아니면 조각의 꼬리가 다음 것을 기다린다 (Nagle)
     assert(::setsockopt(fd_, IPPROTO_TCP, TCP_NODELAY, &enabled, sizeof(enabled)) == 0);
+    if (from != nullptr) {
+      sockaddr_in own{};
+      own.sin_family = AF_INET, own.sin_addr.s_addr = inet_addr(from);
+      assert(::bind(fd_, reinterpret_cast<sockaddr*>(&own), sizeof(own)) == 0);
+    }
     sockaddr_in address{};
     address.sin_family = AF_INET, address.sin_port = htons(port), address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     assert(::connect(fd_, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);

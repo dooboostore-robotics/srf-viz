@@ -259,21 +259,34 @@ bool closed(WebClient& guest, int within_ms) {
   return got == 0 || (got < 0 && errno == ECONNRESET);
 }
 
-// 말없이 붙은 손님이 자리를 다 채워도 제대로 온 손님은 들어오고, 이미 들어온 화면은 그대로다
+// 한 기기가 말없이 붙어 자리를 다 채워도 제대로 온 손님은 들어오고, 이미 들어온 화면은 그대로다
 void silent_guests_do_not_take_every_place(const std::string& folder) {
   const auto server = serve(folder);
   WebClient viewer(server->port(), CertificateFolder(folder).authority());
   viewer.send("GET /ws HTTP/1.1\r\nHost: localhost\r\n" + kUpgrade + "\r\n");
   assert(starts(viewer.response(), "101"));
   const auto started = Clock::now();
+  WebClient phone(server->port(), CertificateFolder(folder).authority(), 0, "127.0.0.3");
   std::vector<std::unique_ptr<WebClient>> silent;
-  for (int i = 0; i < 150; ++i) silent.push_back(std::make_unique<WebClient>(server->port(), ""));
+  for (int i = 0; i < 150; ++i) silent.push_back(std::make_unique<WebClient>(server->port(), "", 0, "127.0.0.2"));
   assert(starts(ask(server->port(), CertificateFolder(folder).authority(), "GET /", "Host: localhost\r\n"), "200"));
+  phone.send("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");  // 먼저 와서 가장 오래 기다렸어도
+  assert(starts(phone.response(), "200"));
   assert(closed(*silent.front(), 2000) && !closed(*silent.back(), 100));
   assert(seconds_since(started) < 4.0);  // 마감 (5 초) 이 끊은 것이 아니다
   server->broadcast_text("still here");
   viewer.wait(2000);
   assert(viewer.take(12).substr(2) == "still here");
+}
+
+// 이 PC 의 것이 더 많고 더 오래됐어도, 다른 주소의 것부터 끊는다
+void this_pc_keeps_its_place(const std::string& folder) {
+  const auto server = serve(folder);
+  std::vector<std::unique_ptr<WebClient>> here;
+  for (int i = 0; i < 63; ++i) here.push_back(std::make_unique<WebClient>(server->port(), ""));
+  WebClient other(server->port(), "", 0, "127.0.0.2");
+  here.push_back(std::make_unique<WebClient>(server->port(), ""));
+  assert(closed(other, 2000) && !closed(*here.front(), 100));
 }
 
 // 스레드를 못 만들면 그 손님만 끊기고 서버는 산다
@@ -468,6 +481,7 @@ void test_tls(const std::string& folder) {
   stops_at_any_moment(folder);
   guests_that_do_not_finish_the_handshake(folder);
   silent_guests_do_not_take_every_place(folder);
+  this_pc_keeps_its_place(folder);
   a_guest_without_a_thread_is_only_closed(folder);
   the_key_is_never_served(folder);
   the_terminal_shows_what_the_certificate_covers(folder);

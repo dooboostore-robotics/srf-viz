@@ -449,19 +449,30 @@ void HttpServer::accept_loop() {
                                   handle_client(std::move(socket), from, progress->stage);
                                   progress->done.store(true);
                                 }),
-                                progress, watched});
+                                progress, address, watched});
     } catch (const std::system_error&) {  // 스레드를 못 만들었다: 이 손님의 소켓만 닫히고 (람다와 함께) 서버는 계속한다
     }
   }
 }
 
-// 들어오지 않은 연결이 꽉 찼으면 가장 오래 기다린 것을 끊는다. 새로 온 것을 막지 않으므로, 말없이 붙어만 있는 손님이 많아도 제대로 말하는 손님은 들어온다. threads_mutex_ 를 쥐고 부른다
+// 들어오지 않은 연결이 꽉 찼으면 하나를 끊는다 (새로 온 것은 막지 않는다): 가장 많이 기다리는 주소의 가장 오래된 것. 한 기기가 쏟아내도 다른 기기는 E-STOP 을 누르러 들어온다
+// 이 PC 의 것은 다른 주소의 것이 없을 때만. threads_mutex_ 를 쥐고 부른다
 void HttpServer::drop_the_oldest_waiting() {
   const auto waits = [](const Worker& worker) { return worker.progress->stage.load() == Stage::Waiting && !worker.progress->done.load(); };
-  if (static_cast<std::size_t>(std::count_if(threads_.begin(), threads_.end(), waits)) < kMostWaiting) return;
-  const auto oldest = std::find_if(threads_.begin(), threads_.end(), waits);
+  std::map<std::string, std::size_t> of_peer;
+  std::size_t all = 0;
+  for (const auto& worker : threads_) {
+    if (waits(worker)) ++of_peer[worker.peer], ++all;
+  }
+  if (all < kMostWaiting) return;
+  const auto rank = [&](const Worker& worker) -> std::size_t { return !waits(worker) ? 0 : worker.peer == "127.0.0.1" ? 1 : 1 + of_peer[worker.peer]; };
+  auto oldest = threads_.begin();  // 붙은 차례대로 있다
+  std::size_t most = 0;
+  for (auto it = threads_.begin(); it != threads_.end(); ++it) {
+    if (const auto its = rank(*it); its > most) oldest = it, most = its;
+  }
   auto waiting = Stage::Waiting;
-  if (oldest == threads_.end() || !oldest->progress->stage.compare_exchange_strong(waiting, Stage::Dropped)) return;  // 그 사이 들어왔다
+  if (!oldest->progress->stage.compare_exchange_strong(waiting, Stage::Dropped)) return;  // 그 사이 들어왔다
   if (const auto socket = oldest->socket.lock()) socket->shutdown();
 }
 

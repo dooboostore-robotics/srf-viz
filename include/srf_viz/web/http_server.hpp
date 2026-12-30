@@ -116,6 +116,7 @@ class HttpServer {
     };
     std::thread thread;
     std::shared_ptr<Progress> progress;
+    std::string peer;
     std::weak_ptr<Socket> socket;  // 끌 때 깨운다. 닫는 것은 스레드의 몫
   };
   std::vector<Worker> threads_;
