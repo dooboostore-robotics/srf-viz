@@ -7,8 +7,8 @@
 namespace srf_viz::web {
 
 TlsContext::TlsContext(const std::string&) { throw i18n::Error("srf-viz.tls.built_without_openssl"); }
-std::unique_ptr<Connection> TlsContext::accept(std::shared_ptr<Socket>) const { return nullptr; }
-bool TlsContext::covers_ip(const std::string&) const { return false; }
+std::unique_ptr<Connection> TlsContext::accept(std::shared_ptr<Socket>, Socket::Time) const { return nullptr; }
+bool TlsContext::covers(const std::string&) const { return false; }
 std::string CertificateFolder::make(const std::vector<std::string>&) const { throw i18n::Error("srf-viz.tls.built_without_openssl"); }
 
 }  // namespace srf_viz::web

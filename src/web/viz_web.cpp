@@ -31,6 +31,7 @@
 #include "srf_engine/util/json.hpp"
 #include "srf_viz/web/http_server.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "web/pin_notice.hpp"
 #include "web/tls/tls_context.hpp"
 
 namespace srf_viz::web {
@@ -534,14 +535,11 @@ void VizWeb::show_pin() const {
     std::fflush(stdout);
     return;
   }
-  std::string text = "\n  \033[1;7m PIN " + server_->pin() + " \033[0m  ";
-  if (options_.bind_address.rfind("127.", 0) == 0) {
-    text += tr("srf-viz.viz_web.open_on_this_pc_only");
-  } else {
-    text += tr("srf-viz.viz_web.enter_it_on_other_devices");
-    std::vector<std::string> addresses{options_.bind_address};
-    if (ifaddrs* interfaces = nullptr; options_.bind_address == "0.0.0.0" && ::getifaddrs(&interfaces) == 0) {
-      addresses.clear();
+  std::vector<std::string> addresses;
+  if (options_.bind_address.rfind("127.", 0) != 0) {
+    if (tls_) addresses.push_back(pc_name() + ".local");
+    if (options_.bind_address != "0.0.0.0") addresses.push_back(options_.bind_address);
+    else if (ifaddrs* interfaces = nullptr; ::getifaddrs(&interfaces) == 0) {
       for (const ifaddrs* it = interfaces; it != nullptr; it = it->ifa_next) {
         if (it->ifa_addr == nullptr || it->ifa_addr->sa_family != AF_INET || (it->ifa_flags & IFF_LOOPBACK) != 0) continue;
         char address[INET_ADDRSTRLEN] = {};
@@ -550,15 +548,8 @@ void VizWeb::show_pin() const {
       }
       ::freeifaddrs(interfaces);
     }
-    if (tls_) {  // 인증서에 없는 주소로 열면 브라우저가 막는다
-      std::erase_if(addresses, [this](const std::string& address) { return !tls_->covers_ip(address); });
-      addresses.insert(addresses.begin(), pc_name() + ".local");
-    }
-    const std::string port = ":" + std::to_string(server_->port()) + "/";
-    for (const auto& address : addresses) text += (tls_ ? "    https://" : "    http://") + address + port + "\n";
-    if (tls_) text += i18n::text("srf-viz.tls.install_the_certificate", "https://" + addresses.front() + port + "certificate");
   }
-  text += "\n";
+  const std::string text = pin_notice(server_->pin(), std::move(addresses), server_->port(), tls_.get());
   if (::write(terminal, text.data(), text.size()) < 0) std::printf(tr("srf-viz.viz_web.viz_web_cannot_write_the"));
   ::close(terminal);
 }

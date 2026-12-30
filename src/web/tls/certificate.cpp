@@ -80,10 +80,10 @@ Certificate Certificate::server(const std::string& title, const std::vector<std:
   return made;
 }
 
-std::string Certificate::fingerprint() const {
+std::string Certificate::fingerprint(const X509* certificate) {
   unsigned char digest[EVP_MAX_MD_SIZE];
   unsigned int size = 0;
-  check(X509_digest(certificate(), EVP_sha256(), digest, &size) == 1);
+  check(X509_digest(certificate, EVP_sha256(), digest, &size) == 1);
   std::string out;
   for (unsigned int i = 0; i < size; ++i) {
     char pair[4];

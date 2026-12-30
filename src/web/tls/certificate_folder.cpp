@@ -50,12 +50,13 @@ std::string CertificateFolder::make(const std::vector<std::string>& names) const
     if (!is_ip(name) && !is_host_name(name)) throw i18n::Error("srf-viz.tls.not_a_name", given.c_str());
     add(name);
   }
+  // 폴더보다 먼저: 여기서 실패하면 빈 폴더가 남아 다음에 "이미 있다" 가 되지 않게
+  const auto authority_made = Certificate::authority("srf-viz " + pc, all);
+  const auto server_made = Certificate::server(pc, all, authority_made);
   if (::mkdir(path_.c_str(), S_IRWXU) != 0) {
     if (errno == EEXIST) throw i18n::Error("srf-viz.tls.already_there", path_.c_str());
     throw i18n::Error("srf-viz.tls.cannot_write", path_.c_str(), std::strerror(errno));
   }
-  const auto authority_made = Certificate::authority("srf-viz " + pc, all);
-  const auto server_made = Certificate::server(pc, all, authority_made);
   const auto certificate = [](const Certificate& made) { return [&made](BIO* file) { return PEM_write_bio_X509(file, made.certificate()) == 1; }; };
   const bool written = write_new(server_key(), S_IRUSR | S_IWUSR, [&](BIO* file) { return PEM_write_bio_PrivateKey(file, server_made.key(), nullptr, nullptr, 0, nullptr, nullptr) == 1; }) &&
                        write_new(server(), S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH, certificate(server_made)) &&
@@ -66,7 +67,7 @@ std::string CertificateFolder::make(const std::vector<std::string>& names) const
     ::rmdir(path_.c_str());
     throw i18n::Error("srf-viz.tls.cannot_write", path_.c_str(), why.c_str());
   }
-  return authority_made.fingerprint();
+  return Certificate::fingerprint(authority_made.certificate());
 }
 
 }  // namespace srf_viz::web

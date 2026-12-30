@@ -92,7 +92,7 @@ cmake --build build --target srf_viz_web -j 4
 ./build/web/srf_viz_web --server 192.168.0.10:9000 --bind 0.0.0.0 --https secrets/https
 ```
 
-휴대폰은 `https://<PC 이름>.local:PORT/`로 연다: 터미널에 나오고, PC의 주소가 바뀌어도 그대로다. 첫 명령은 폴더를 만들고 끝난다(그 위의 폴더는 있어야 한다). 폴더가 이미 있으면 아무것도 바꾸지 않고 그렇다고 말한다.
+휴대폰은 `https://<PC 이름>.local:PORT/`로 연다: 터미널에 `authority.crt`의 SHA-256 지문과 함께 나오고(인증서에 있는 이름과 주소만 나온다), PC의 주소가 바뀌어도 그대로다. 첫 명령은 폴더를 만들고 끝난다(그 위의 폴더는 있어야 한다). 폴더가 이미 있으면 아무것도 바꾸지 않고 그렇다고 말한다.
 
 | 파일 | |
 |---|---|
@@ -106,12 +106,14 @@ cmake --build build --target srf_viz_web -j 4
 - 같은 포트에 평문 HTTP로 오면 `https://`로 돌려보내기만 한다: 화면도 로그인도 없다.
 - 뷰어의 페이지는 IP 주소, `localhost`, 이 PC의 이름으로만 열린다. `--name`으로 준 다른 이름은 인증서에는 들어가지만 `Host` 검사가 여전히 거절한다.
 - `.local`에는 mDNS가 있어야 한다: PC가 답하고(macOS는 그대로, Ubuntu는 `avahi-daemon`) 네트워크가 통과시켜야 한다(사무실이나 손님용 네트워크는 막는 곳이 있다). 안 되는 곳에서는 IP 주소로 연다: `--make-certificate secrets/https-ip --name 192.168.0.5`로 인증서에 주소를 넣고, 주소가 바뀌면 새 폴더를 만든다. 새 폴더에는 새 `authority.crt`가 있으니 휴대폰에 그것을 설치하고 옛것은 지운다.
+- 폴더는 뷰어가 웹으로 내주는 폴더(화면, 플러그인, 패키지) 밖에 있어야 한다. 안에 있으면 뷰어가 켜지지 않는다.
+- 연결 하나가 악수와 요청에 쓸 수 있는 시간은 모두 합쳐 5초다. 로그인 전의 연결은 64개까지 기다리고, 하나 더 오면 가장 오래된 것을 끊는다. 이미 열린 화면은 세지 않는다.
 - 뷰어를 빌드할 때 OpenSSL 3이 있어야 한다(Ubuntu의 `libssl-dev`). 없으면 HTTP만 되는 뷰어로 빌드되고, `--https`는 오류로 끝난다.
 
 **아이폰에 한 번 설치하기.** 애플의 인증서 설치 차례를 따른 것이고, **진짜 아이폰에서는 아직 안 해 봤다**.
 
 1. `authority.crt`를 휴대폰으로 옮긴다. 확실한 길은 파일을 직접 보내는 것이다(AirDrop, 메일). 아니면 Safari로 `https://<PC 이름>.local:PORT/certificate`를 연다. 로그인 전에도 된다. Safari가 아직 모르는 사이트라고 경고하면 세부사항을 보고 그래도 방문한다.
-2. 내려받았으면 믿기 전에 휴대폰에 나온 SHA-256 지문을 `--make-certificate`가 찍은 것과 견준다: 네트워크를 쥔 사람이 다른 인증서를 건넸을 수 있다. PC에서 다시 보려면 `openssl x509 -in secrets/https/authority.crt -noout -fingerprint -sha256`.
+2. 내려받았으면 설치하기 전에 휴대폰에 나온 SHA-256 지문을 뷰어의 터미널에 나온 것(`--make-certificate`가 찍은 것과 같다)과 견주고, 다르면 설치하지 않는다: 네트워크를 쥔 사람이 다른 인증서를 건넸을 수 있다. 휴대폰에서 보는 곳은 웹의 안내 글들에 따르면 설정 → 프로파일이 다운로드됨 → 더 많은 세부사항 → 인증서 → 지문이다. 애플의 문서에는 그 화면 설명이 없고, 우리도 직접 보지 못했다. PC에서 다시 보려면 `openssl x509 -in secrets/https/authority.crt -noout -fingerprint -sha256`.
 3. 설정 → 일반 → VPN 및 기기 관리 → 내려받은 프로파일 "srf-viz …" → 설치.
 4. 설정 → 일반 → 정보 → 인증서 신뢰 설정 → "srf-viz …"를 켠다.
 5. Safari로 `https://<PC 이름>.local:PORT/`를 열고 PIN을 넣는다. 이제 경고가 없어야 한다.

@@ -10,7 +10,7 @@ std::size_t PlainConnection::receive(std::uint8_t* buffer, std::size_t size) {
   while (true) {
     const ssize_t received = socket_->receive(buffer, size);
     if (received >= 0) return static_cast<std::size_t>(received);
-    if ((errno != EAGAIN && errno != EWOULDBLOCK) || !socket_->wait(POLLIN, receive_limit_)) return 0;
+    if ((errno != EAGAIN && errno != EWOULDBLOCK) || !socket_->wait(POLLIN, receive_until_)) return 0;
   }
 }
 

@@ -254,6 +254,9 @@ void only_the_pin_page_is_served_before_login() {
   old.replace(old.find(std::to_string(port)), std::to_string(port).size(), std::to_string(again.port()));
   assert(starts(http(again.port(), "GET /app.js", phone + old), "401"));
 
+  for (const std::string host : {"localhost:", "localhost:80a", "localhost:80:80", "localhost: 80", "[::1]evil.example", "[::1", "10.0.0.5:-1"}) assert(starts(http(port, "GET /", "Host: " + host + "\r\n"), "403"));
+  assert(starts(http(port, "GET /", "Host: [::1]:" + std::to_string(port) + "\r\n"), "200"));
+
   // 이 PC: PIN 없이. 다른 사이트의 페이지 · 리바인딩한 도메인 · 프록시는 아니다
   const std::string local = "Host: localhost:" + std::to_string(port) + "\r\n";
   for (const std::string path : {"/", "/index.html", "/app.js", "/package/demo/index.html"}) {

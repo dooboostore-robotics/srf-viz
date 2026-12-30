@@ -19,7 +19,7 @@ class Certificate {
 
   [[nodiscard]] X509* certificate() const { return certificate_.get(); }
   [[nodiscard]] EVP_PKEY* key() const { return key_.get(); }
-  [[nodiscard]] std::string fingerprint() const;  // SHA-256, "AB:CD:…"
+  [[nodiscard]] static std::string fingerprint(const X509* certificate);  // SHA-256, "AB:CD:…"
 
  private:
   explicit Certificate(const std::string& title);

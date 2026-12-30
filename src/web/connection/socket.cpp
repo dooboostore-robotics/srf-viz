@@ -7,7 +7,6 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include <algorithm>
 #include <cerrno>
 
 #ifndef MSG_NOSIGNAL
@@ -56,12 +55,15 @@ ssize_t Socket::send(const void* data, std::size_t size) {
   return unless_interrupted([&] { return ::send(fd_, data, size, MSG_NOSIGNAL); });
 }
 
-bool Socket::wait(short events, Milliseconds limit) const {
-  const auto end = std::chrono::steady_clock::now() + limit;
+bool Socket::wait(short events, Time until) const {
   while (true) {
+    int left = -1;
+    if (until != kForever) {
+      left = static_cast<int>(std::chrono::ceil<std::chrono::milliseconds>(until - std::chrono::steady_clock::now()).count());
+      if (left <= 0) return false;
+    }
     pollfd waiting{fd_, events, 0};
-    const auto left = std::chrono::ceil<Milliseconds>(end - std::chrono::steady_clock::now());
-    const int ready = ::poll(&waiting, 1, limit < Milliseconds::zero() ? -1 : static_cast<int>(std::max(left, Milliseconds::zero()).count()));
+    const int ready = ::poll(&waiting, 1, left);
     if (ready >= 0 || errno != EINTR) return ready > 0;
   }
 }

@@ -312,6 +312,7 @@ if(SRF_BUILD_VIZ_WEB)
     src/web/web_auth.cpp
     src/web/web_rpc.cpp
     src/web/websocket.cpp
+    src/web/pin_notice.cpp
     src/web/connection/connection.cpp
     src/web/connection/plain_connection.cpp
     src/web/connection/socket.cpp)

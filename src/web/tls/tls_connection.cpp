@@ -3,7 +3,6 @@
 #include <openssl/err.h>
 #include <poll.h>
 
-#include <algorithm>
 #include <new>
 
 #include "web/tls/socket_bio.hpp"
@@ -27,8 +26,7 @@ TlsConnection::~TlsConnection() {
 }
 
 template <typename Step>
-bool TlsConnection::until_done(Socket::Milliseconds limit, Step step) {
-  const auto end = std::chrono::steady_clock::now() + limit;
+bool TlsConnection::until_done(Socket::Time deadline, Step step) {
   while (true) {
     int wants = SSL_ERROR_NONE;
     {
@@ -39,18 +37,17 @@ bool TlsConnection::until_done(Socket::Milliseconds limit, Step step) {
       wants = SSL_get_error(ssl_, result);
     }
     if (wants != SSL_ERROR_WANT_READ && wants != SSL_ERROR_WANT_WRITE) return false;
-    const auto left = limit < Socket::Milliseconds::zero() ? limit : std::max(std::chrono::ceil<Socket::Milliseconds>(end - std::chrono::steady_clock::now()), Socket::Milliseconds::zero());
-    if (!socket_->wait(wants == SSL_ERROR_WANT_READ ? POLLIN : POLLOUT, left)) return false;
+    if (!socket_->wait(wants == SSL_ERROR_WANT_READ ? POLLIN : POLLOUT, deadline)) return false;
   }
 }
 
-bool TlsConnection::handshake(Socket::Milliseconds limit) {
-  return until_done(limit, [this] { return SSL_accept(ssl_); });
+bool TlsConnection::handshake(Socket::Time deadline) {
+  return until_done(deadline, [this] { return SSL_accept(ssl_); });
 }
 
 std::size_t TlsConnection::receive(std::uint8_t* buffer, std::size_t size) {
   std::size_t received = 0;
-  return until_done(receive_limit_, [&] { return SSL_read_ex(ssl_, buffer, size, &received); }) ? received : 0;
+  return until_done(receive_until_, [&] { return SSL_read_ex(ssl_, buffer, size, &received); }) ? received : 0;
 }
 
 bool TlsConnection::send(const std::uint8_t* data, std::size_t size) {

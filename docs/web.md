@@ -92,7 +92,7 @@ A browser gives a page the camera, the microphone, motion sensors and the positi
 ./build/web/srf_viz_web --server 192.168.0.10:9000 --bind 0.0.0.0 --https secrets/https
 ```
 
-Phones open `https://<name of the PC>.local:PORT/`: the terminal shows it, and it stays the same when the address of the PC changes. The first command makes the folder (its parent must exist) and stops. If the folder is already there, it changes nothing and says so.
+Phones open `https://<name of the PC>.local:PORT/`: the terminal shows it with the SHA-256 fingerprint of `authority.crt` (only names and addresses that are in the certificate are shown), and it stays the same when the address of the PC changes. The first command makes the folder (its parent must exist) and stops. If the folder is already there, it changes nothing and says so.
 
 | File | |
 |---|---|
@@ -106,12 +106,14 @@ The authority signs this one certificate and its key is thrown away without ever
 - The same port answers plain HTTP only with a redirect to `https://`: no page, no login.
 - A page of the viewer opens only by IP address, `localhost` or the name of this PC. Another name given with `--name` is in the certificate, but the `Host` check still refuses it.
 - `.local` needs mDNS: the PC answers it (macOS does, on Ubuntu `avahi-daemon`) and the network lets it through (some office and guest networks do not). Where it does not work, open the viewer by IP address: put the address in the certificate with `--make-certificate secrets/https-ip --name 192.168.0.5`, and make a new folder when it changes. A new folder has a new `authority.crt`: install that one and remove the old one from the phones.
+- The folder must be outside every folder that the viewer serves (its pages, plugins and packages); the viewer does not start otherwise.
+- A connection has 5 seconds in all for the handshake and its request. At most 64 connections wait before the login; one more drops the oldest of them. Pages that are already open are not counted.
 - It needs OpenSSL 3 when the viewer is built (`libssl-dev` on Ubuntu). Without it the viewer is built with HTTP only, and `--https` ends with an error.
 
 **Installing it on an iPhone, once.** These steps follow Apple's way of installing a certificate; they have **not been tried on a real iPhone yet**.
 
 1. Get `authority.crt` onto the phone. The sure way is to send the file yourself (AirDrop, mail). Or open `https://<name of the PC>.local:PORT/certificate` in Safari; it works before the login. Safari warns that it does not know the site yet: show the details and visit it anyway.
-2. If you downloaded it, compare the SHA-256 fingerprint on the phone with the one that `--make-certificate` printed before you trust it: whoever controls the network could have handed you another certificate. To see it on the PC again: `openssl x509 -in secrets/https/authority.crt -noout -fingerprint -sha256`.
+2. If you downloaded it, compare the SHA-256 fingerprint on the phone with the one in the terminal of the viewer (`--make-certificate` printed the same one) before you install it, and do not install it when they differ: whoever controls the network could have handed you another certificate. Guides on the web say where it is on the phone: Settings → Profile Downloaded → More Details → the certificate → Fingerprints; Apple's own pages do not describe that screen, and we have not seen it ourselves. To see it on the PC again: `openssl x509 -in secrets/https/authority.crt -noout -fingerprint -sha256`.
 3. Settings → General → VPN & Device Management → the downloaded profile "srf-viz …" → Install.
 4. Settings → General → About → Certificate Trust Settings → turn on "srf-viz …".
 5. Open `https://<name of the PC>.local:PORT/` in Safari and enter the PIN. There must be no warning now.

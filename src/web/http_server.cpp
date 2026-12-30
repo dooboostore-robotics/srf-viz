@@ -23,6 +23,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <utility>
 
@@ -42,6 +43,8 @@ namespace {
 
 constexpr std::size_t kMaxRequest = 16u * 1024u;
 constexpr std::size_t kMaxQueue = 256;
+constexpr std::size_t kMostWaiting = 64;  // 아직 들어오지 않은 (악수 · 요청 · PIN 전) 연결
+constexpr std::chrono::seconds kRequestLimit{5};  // 첫 바이트 · 악수 · 요청을 모두 합쳐
 constexpr std::size_t kMaxPicked = 64;  // 한 화면이 고르는 App
 
 // 브라우저가 보낸 글이 App 이름인가: "이름#id" · "/regex/" 는 고르는 글이라 로봇에게 다르게 읽힌다
@@ -151,10 +154,17 @@ bool send_response(Connection& connection, int status, const std::string& reason
          (body.empty() || connection.send(reinterpret_cast<const std::uint8_t*>(body.data()), body.size()));
 }
 
-bool read_request(Connection& connection, std::string& request) {
+// 고리로 이어진 길까지 풀어서 folder 안인가. 풀지 못하면 안이라고 본다
+bool is_inside(const std::filesystem::path& path, const std::filesystem::path& folder) {
+  std::error_code error;
+  const auto real = std::filesystem::weakly_canonical(path, error);
+  const auto rest = real.lexically_relative(folder);
+  return error || (!rest.empty() && *rest.begin() != "..");
+}
+
+bool read_request(Connection& connection, std::string& request, Socket::Time deadline) {
   std::uint8_t buffer[4096];
-  // 받기 제한 5 초는 receive 마다 새로 센다: 한 글자씩 흘려 스레드를 붙잡지 못하게 요청 하나의 시간도 묶는다
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  connection.receive_until(deadline);
   while (request.size() < kMaxRequest && std::chrono::steady_clock::now() < deadline) {
     const std::size_t received = connection.receive(buffer, sizeof(buffer));
     if (received == 0) {
@@ -363,6 +373,13 @@ HttpServer::~HttpServer() {
 }
 
 void HttpServer::start() {
+  if (tls_) {  // 열쇠가 든 폴더를 웹으로 내주게 되어 있으면 켜지 않는다
+    auto served = www_roots_;
+    for (const auto& [name, folder] : packages_) served.push_back(folder);
+    for (const auto& folder : served) {
+      if (is_inside(tls_->key_folder(), std::filesystem::weakly_canonical(folder.empty() ? "." : folder))) throw i18n::Error("srf-viz.tls.folder_is_served", tls_->key_folder().string(), folder);
+    }
+  }
   const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
   if (fd < 0) {
     throw i18n::Error("srf-viz.http_server.web_cannot_create_a_socket");
@@ -417,21 +434,35 @@ void HttpServer::accept_loop() {
     std::lock_guard<std::mutex> lock(threads_mutex_);
     threads_.erase(std::remove_if(threads_.begin(), threads_.end(),
                                   [](Worker& worker) {
-                                    if (!worker.done->load()) return false;
+                                    if (!worker.progress->done.load()) return false;
                                     worker.thread.join();
                                     return true;
                                   }),
                    threads_.end());
+    drop_the_oldest_waiting();
     char address[INET_ADDRSTRLEN] = {};
     (void)::inet_ntop(AF_INET, &peer.sin_addr, address, sizeof(address));
-    auto done = std::make_shared<std::atomic<bool>>(false);
+    const auto progress = std::make_shared<Worker::Progress>();
     const std::weak_ptr<Socket> watched = socket;
-    threads_.push_back(Worker{std::thread([this, socket = std::move(socket), done, from = std::string(address)]() mutable {
-                                handle_client(std::move(socket), from);
-                                done->store(true);
-                              }),
-                              done, watched});
+    try {
+      threads_.push_back(Worker{std::thread([this, socket = std::move(socket), progress, from = std::string(address)]() mutable {
+                                  handle_client(std::move(socket), from, progress->stage);
+                                  progress->done.store(true);
+                                }),
+                                progress, watched});
+    } catch (const std::system_error&) {  // 스레드를 못 만들었다: 이 손님의 소켓만 닫히고 (람다와 함께) 서버는 계속한다
+    }
   }
+}
+
+// 들어오지 않은 연결이 꽉 찼으면 가장 오래 기다린 것을 끊는다. 새로 온 것을 막지 않으므로, 말없이 붙어만 있는 손님이 많아도 제대로 말하는 손님은 들어온다. threads_mutex_ 를 쥐고 부른다
+void HttpServer::drop_the_oldest_waiting() {
+  const auto waits = [](const Worker& worker) { return worker.progress->stage.load() == Stage::Waiting && !worker.progress->done.load(); };
+  if (static_cast<std::size_t>(std::count_if(threads_.begin(), threads_.end(), waits)) < kMostWaiting) return;
+  const auto oldest = std::find_if(threads_.begin(), threads_.end(), waits);
+  auto waiting = Stage::Waiting;
+  if (oldest == threads_.end() || !oldest->progress->stage.compare_exchange_strong(waiting, Stage::Dropped)) return;  // 그 사이 들어왔다
+  if (const auto socket = oldest->socket.lock()) socket->shutdown();
 }
 
 // 모든 요청 (정적 · /package · WebSocket) 이 지나는 한 곳. false = 여기서 답하고 끝냈다.
@@ -482,12 +513,13 @@ bool HttpServer::admit(Connection& connection, const std::string& peer, const st
   return false;
 }
 
-void HttpServer::handle_client(std::shared_ptr<Socket> socket, const std::string& peer) {
+void HttpServer::handle_client(std::shared_ptr<Socket> socket, const std::string& peer, std::atomic<Stage>& stage) {
+  const auto deadline = std::chrono::steady_clock::now() + kRequestLimit;
   std::shared_ptr<Connection> connection;
-  if (tls_) connection = tls_->accept(std::move(socket));
+  if (tls_) connection = tls_->accept(std::move(socket), deadline);
   else connection = std::make_shared<PlainConnection>(std::move(socket));
   std::string request;
-  if (!connection || !read_request(*connection, request)) {
+  if (!connection || !read_request(*connection, request, deadline)) {
     return;
   }
   std::istringstream stream(request);
@@ -517,6 +549,7 @@ void HttpServer::handle_client(std::shared_ptr<Socket> socket, const std::string
   if (!admit(*connection, peer, method, target, headers)) {
     return;
   }
+  if (auto waiting = Stage::Waiting; !stage.compare_exchange_strong(waiting, Stage::Admitted)) return;  // 그 사이 자리를 내주었다
   if (method != "GET") {
     send_response(*connection, 405, "Method Not Allowed", "method not allowed", "text/plain");
     return;
@@ -534,9 +567,9 @@ void HttpServer::handle_client(std::shared_ptr<Socket> socket, const std::string
     if (!connection->send(reinterpret_cast<const std::uint8_t*>(response.data()), response.size())) {
       return;
     }
-    // 헤더 읽을 때 건 5 초 받기 제한을 푼다: 그대로 두면 5 초 동안 보낸 게 없는 브라우저를 끊고,
+    // 요청을 읽을 때 건 마감을 푼다: 그대로 두면 5 초 뒤에 브라우저를 끊고,
     //   브라우저는 끊길 때마다 받은 지도 등을 지워서 (clearRobotData) 캐시가 빈 때 지도가 안 나왔다
-    connection->set_receive_limit(Socket::kForever);
+    connection->receive_until(Socket::kForever);
     auto client = std::make_shared<Client>(connection, target.find("parts=1") != std::string::npos);
     {
       std::lock_guard<std::mutex> lock(cache_mutex_);
@@ -649,6 +682,16 @@ void HttpServer::handle_client(std::shared_ptr<Socket> socket, const std::string
   }
 }
 
+// 내줄 파일의 내용. 열쇠가 든 폴더의 것은 어떤 길로 (링크, 켠 뒤에 바뀐 폴더) 닿아도 없는 것으로 친다
+std::optional<std::string> HttpServer::read_served(const std::filesystem::path& path) const {
+  if (tls_ && is_inside(path, tls_->key_folder())) return std::nullopt;
+  std::ifstream file(path, std::ios::binary);
+  if (!file) return std::nullopt;
+  std::ostringstream buffer;
+  buffer << file.rdbuf();
+  return buffer.str();
+}
+
 bool HttpServer::serve_static(Connection& connection, const std::string& target) {
   if (target == "/builtin_views.json") {
     return send_response(connection, 200, "OK", builtin_views_, "application/json; charset=utf-8");
@@ -663,15 +706,12 @@ bool HttpServer::serve_static(Connection& connection, const std::string& target)
   }
   for (const auto& root : www_roots_) {
     std::filesystem::path path = std::filesystem::path(root) / target.substr(1);
-    std::ifstream file(path, std::ios::binary);
-    if (!file) {
+    const auto body = read_served(path);
+    if (!body) {
       continue;
     }
-    std::ostringstream buffer;
-    buffer << file.rdbuf();
-    const std::string body = buffer.str();
     // pin.html 은 혼자 서는 파일이라 스크립트가 안에 있다. 바깥에서 온 글은 거기 없다
-    return send_response(connection, 200, "OK", body, content_type(path.string()), target == "/pin.html" ? "" : kScriptPolicy);
+    return send_response(connection, 200, "OK", *body, content_type(path.string()), target == "/pin.html" ? "" : kScriptPolicy);
   }
   return false;
 }
@@ -692,14 +732,12 @@ void HttpServer::serve_package(Connection& connection, const std::string& target
     send_response(connection, 400, "Bad Request", "bad path", "text/plain");
     return;
   }
-  std::ifstream file(path, std::ios::binary);
-  if (!file || std::filesystem::is_directory(path)) {
+  const auto body = read_served(path);
+  if (!body || std::filesystem::is_directory(path)) {
     send_response(connection, 404, "Not Found", "not found", "text/plain");
     return;
   }
-  std::ostringstream buffer;
-  buffer << file.rdbuf();
-  send_response(connection, 200, "OK", buffer.str(), content_type(path.string()), kScriptPolicy);
+  send_response(connection, 200, "OK", *body, content_type(path.string()), kScriptPolicy);
 }
 
 namespace {

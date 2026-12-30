@@ -11,7 +11,9 @@
 
 #include "srf_viz/core/i18n.hpp"
 #include "srf_engine/util/i18n/error.hpp"
+#include "srf_viz/web/web_auth.hpp"
 #include "web/connection/plain_connection.hpp"
+#include "web/tls/certificate.hpp"
 #include "web/tls/certificate_folder.hpp"
 #include "web/tls/tls_connection.hpp"
 
@@ -19,15 +21,19 @@ namespace srf_viz::web {
 
 namespace {
 
-constexpr Socket::Milliseconds kHandshakeLimit{5000};
 constexpr std::uint8_t kTlsHandshake = 0x16;  // TLS 의 첫 바이트. HTTP 는 글자로 시작한다
 
-std::string read_authority(const std::string& path) {
+std::unique_ptr<X509, decltype(&X509_free)> read_certificate(const std::string& path) {
   const std::unique_ptr<BIO, decltype(&BIO_free)> file(BIO_new_file(path.c_str(), "r"), BIO_free);
-  const std::unique_ptr<X509, decltype(&X509_free)> certificate(file ? PEM_read_bio_X509(file.get(), nullptr, nullptr, nullptr) : nullptr, X509_free);
+  std::unique_ptr<X509, decltype(&X509_free)> certificate(file ? PEM_read_bio_X509(file.get(), nullptr, nullptr, nullptr) : nullptr, X509_free);
+  if (!certificate) throw i18n::Error("srf-viz.tls.cannot_read", path.c_str());
+  return certificate;
+}
+
+std::string bytes_of(X509* certificate) {
   unsigned char* bytes = nullptr;
-  const int size = certificate ? i2d_X509(certificate.get(), &bytes) : -1;
-  if (size <= 0) throw i18n::Error("srf-viz.tls.cannot_read", path.c_str());
+  const int size = i2d_X509(certificate, &bytes);
+  if (size <= 0) throw std::bad_alloc();
   std::string out(reinterpret_cast<const char*>(bytes), static_cast<std::size_t>(size));
   OPENSSL_free(bytes);
   return out;
@@ -52,22 +58,26 @@ TlsContext::TlsContext(const std::string& folder) {
                      SSL_CTX_use_PrivateKey_file(context, files.server_key().c_str(), SSL_FILETYPE_PEM) == 1 &&
                      SSL_CTX_check_private_key(context) == 1;
   if (!ready) throw i18n::Error("srf-viz.tls.cannot_read", folder.c_str());
-  authority_ = read_authority(files.authority());
+  const auto authority = read_certificate(files.authority());
+  authority_ = bytes_of(authority.get());
+  fingerprint_ = Certificate::fingerprint(authority.get());
+  key_folder_ = std::filesystem::canonical(files.server_key()).parent_path();
 }
 
-std::unique_ptr<Connection> TlsContext::accept(std::shared_ptr<Socket> socket) const {
+std::unique_ptr<Connection> TlsContext::accept(std::shared_ptr<Socket> socket, Socket::Time deadline) const {
   std::uint8_t first = 0;
   ssize_t seen = socket->peek(&first, 1);
-  if (seen < 0 && errno == EAGAIN && socket->wait(POLLIN, kHandshakeLimit)) seen = socket->peek(&first, 1);
+  if (seen < 0 && errno == EAGAIN && socket->wait(POLLIN, deadline)) seen = socket->peek(&first, 1);
   if (seen <= 0) return nullptr;
   if (first != kTlsHandshake) return std::make_unique<PlainConnection>(std::move(socket));
   auto connection = std::make_unique<TlsConnection>(std::move(socket), *context_);
-  if (!connection->handshake(kHandshakeLimit)) return nullptr;
+  if (!connection->handshake(deadline)) return nullptr;
   return connection;
 }
 
-bool TlsContext::covers_ip(const std::string& address) const {
-  return X509_check_ip_asc(SSL_CTX_get0_certificate(context_.get()), address.c_str(), 0) == 1;
+bool TlsContext::covers(const std::string& name) const {
+  X509* const certificate = SSL_CTX_get0_certificate(context_.get());
+  return is_ip(name) ? X509_check_ip_asc(certificate, name.c_str(), 0) == 1 : X509_check_host(certificate, name.data(), name.size(), 0, nullptr) == 1;
 }
 
 }  // namespace srf_viz::web

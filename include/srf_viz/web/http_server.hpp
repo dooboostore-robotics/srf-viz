@@ -3,11 +3,13 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <set>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -75,11 +77,14 @@ class HttpServer {
 
  private:
   struct Client;
+  enum class Stage { Waiting, Admitted, Dropped };  // 들어오기 전 (악수 · 요청 · PIN), 이 PC 이거나 로그인했다, 자리가 모자라 끊었다
   void accept_loop();
   void listen(Client& client, const srf_engine::Json& message);
   void tell_picked();
-  void handle_client(std::shared_ptr<Socket> socket, const std::string& peer);
+  void handle_client(std::shared_ptr<Socket> socket, const std::string& peer, std::atomic<Stage>& stage);
+  void drop_the_oldest_waiting();
   bool admit(Connection& connection, const std::string& peer, const std::string& method, const std::string& target, const HttpHeaders& headers);
+  [[nodiscard]] std::optional<std::string> read_served(const std::filesystem::path& path) const;
   bool serve_static(Connection& connection, const std::string& target);
   void serve_package(Connection& connection, const std::string& target);
 
@@ -105,8 +110,12 @@ class HttpServer {
   std::mutex threads_mutex_;
   // 요청마다 스레드 하나. 끝난 스레드는 다음 accept 때 join 해서 거둔다 (안 거두면 스택이 남아 요청마다 ~8 MB 가상 메모리가 샌다).
   struct Worker {
+    struct Progress {
+      std::atomic<bool> done{false};
+      std::atomic<Stage> stage{Stage::Waiting};
+    };
     std::thread thread;
-    std::shared_ptr<std::atomic<bool>> done;
+    std::shared_ptr<Progress> progress;
     std::weak_ptr<Socket> socket;  // 끌 때 깨운다. 닫는 것은 스레드의 몫
   };
   std::vector<Worker> threads_;

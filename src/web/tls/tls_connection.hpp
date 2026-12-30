@@ -14,7 +14,7 @@ class TlsConnection final : public Connection {
   TlsConnection(std::shared_ptr<Socket> socket, SSL_CTX& context);
   ~TlsConnection() override;
 
-  [[nodiscard]] bool handshake(Socket::Milliseconds limit);
+  [[nodiscard]] bool handshake(Socket::Time deadline);
   [[nodiscard]] std::size_t receive(std::uint8_t* buffer, std::size_t size) override;
   bool send(const std::uint8_t* data, std::size_t size) override;
   [[nodiscard]] bool secure() const override { return true; }
@@ -22,7 +22,7 @@ class TlsConnection final : public Connection {
  private:
   // step: OpenSSL 부르기 하나 (1 = 됐다). 더 읽거나 써야 한다고 하면 소켓을 기다렸다가 같은 인자로 다시
   template <typename Step>
-  bool until_done(Socket::Milliseconds limit, Step step);
+  bool until_done(Socket::Time deadline, Step step);
 
   std::mutex mutex_;  // ssl_
   SSL* const ssl_;

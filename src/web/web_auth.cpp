@@ -55,7 +55,8 @@ bool own_page_request(const HttpHeaders& headers, bool secure) {
   const std::string host = header(headers, "host");
   if (host.empty()) return false;
   const std::string name = host_name(host);
-  if (name.empty()) return false;
+  const std::string port = host.substr(name.size());
+  if (name.empty() || (!port.empty() && (port[0] != ':' || port.size() == 1 || port.find_first_not_of("0123456789", 1) != std::string::npos))) return false;
   const std::string pc = pc_name();
   if (!is_ip(name.front() == '[' ? name.substr(1, name.size() - 2) : name) && name != "localhost" && name != pc && name != pc + ".local") return false;
   const std::string origin = header(headers, "origin");

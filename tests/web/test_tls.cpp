@@ -6,11 +6,14 @@
 #include <openssl/pem.h>
 #include <openssl/x509v3.h>
 #include <poll.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <csignal>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -23,6 +26,7 @@
 #include "srf_viz/web/http_server.hpp"
 #include "srf_viz/web/viz_web_cli.hpp"
 #include "support/web_client.hpp"
+#include "web/pin_notice.hpp"
 #include "web/tls/certificate.hpp"
 #include "web/tls/certificate_folder.hpp"
 #include "web/tls/tls_context.hpp"
@@ -132,6 +136,17 @@ void files_are_private_and_never_made_twice(const std::string& folder) {
   }
   assert(!error_of([&] { CertificateFolder(folder + "/none/deep").make({}); }).empty());
 
+  // 쓰다가 실패하면 만든 것을 모두 치운다: 다음에 "이미 있다" 가 되지 않게
+  rlimit before_limit{};
+  assert(::getrlimit(RLIMIT_FSIZE, &before_limit) == 0);
+  const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+  const rlimit nothing{0, before_limit.rlim_max};
+  assert(::setrlimit(RLIMIT_FSIZE, &nothing) == 0);
+  const std::string failed = error_of([&] { CertificateFolder(folder + "-full").make({}); });
+  assert(::setrlimit(RLIMIT_FSIZE, &before_limit) == 0);
+  std::signal(SIGXFSZ, handler);
+  assert(!failed.empty() && !std::filesystem::exists(folder + "-full"));
+
   assert(error_of([&] { TlsContext(folder + "-none"); }).find("--make-certificate") != std::string::npos);
   assert(::chmod(files.server_key().c_str(), 0640) == 0);
   assert(error_of([&] { TlsContext context(folder); }).find("chmod 600") != std::string::npos);
@@ -213,7 +228,7 @@ void old_versions_are_refused(const std::string& folder) {
   }
 }
 
-// 악수를 시작만 하거나, 깨진 것을 보내거나, 하다가 떠나도 다른 손님은 바로 열리고, 매달린 손님은 제한 시간에 끊긴다
+// 악수를 시작만 하거나, 깨진 것을 보내거나, 하다가 떠나도 다른 손님은 바로 열리고, 매달린 손님은 하나뿐인 마감에 끊긴다: 조금씩 더 보내도 늘어나지 않는다
 void guests_that_do_not_finish_the_handshake(const std::string& folder) {
   const auto server = serve(folder);
   const auto started = Clock::now();
@@ -226,6 +241,8 @@ void guests_that_do_not_finish_the_handshake(const std::string& folder) {
   for (int i = 0; i < 20; ++i) WebClient(server->port(), "").send(std::string("\x16\x03\x01\x02\x00\x01", 6));  // 바로 떠난다
   assert(starts(ask(server->port(), CertificateFolder(folder).authority(), "GET /", "Host: localhost\r\n"), "200"));
   assert(seconds_since(started) < 2.0);
+  std::this_thread::sleep_for(std::chrono::seconds(3));
+  for (std::size_t i = 0; i < hanging.size(); i += 2) hanging[i]->send(std::string("\x16\x03\x01\x02\x00\x01\x00", 7));
   for (auto& guest : hanging) {
     guest->wait(8000);
     char byte = 0;
@@ -233,6 +250,81 @@ void guests_that_do_not_finish_the_handshake(const std::string& folder) {
     assert(got == 0 || (got < 0 && errno == ECONNRESET));
   }
   assert(seconds_since(started) > 4.0 && seconds_since(started) < 7.0);
+}
+
+bool closed(WebClient& guest, int within_ms) {
+  guest.wait(within_ms);
+  char byte = 0;
+  const ssize_t got = guest.receive(&byte, 1);
+  return got == 0 || (got < 0 && errno == ECONNRESET);
+}
+
+// 말없이 붙은 손님이 자리를 다 채워도 제대로 온 손님은 들어오고, 이미 들어온 화면은 그대로다
+void silent_guests_do_not_take_every_place(const std::string& folder) {
+  const auto server = serve(folder);
+  WebClient viewer(server->port(), CertificateFolder(folder).authority());
+  viewer.send("GET /ws HTTP/1.1\r\nHost: localhost\r\n" + kUpgrade + "\r\n");
+  assert(starts(viewer.response(), "101"));
+  const auto started = Clock::now();
+  std::vector<std::unique_ptr<WebClient>> silent;
+  for (int i = 0; i < 150; ++i) silent.push_back(std::make_unique<WebClient>(server->port(), ""));
+  assert(starts(ask(server->port(), CertificateFolder(folder).authority(), "GET /", "Host: localhost\r\n"), "200"));
+  assert(closed(*silent.front(), 2000) && !closed(*silent.back(), 100));
+  assert(seconds_since(started) < 4.0);  // 마감 (5 초) 이 끊은 것이 아니다
+  server->broadcast_text("still here");
+  viewer.wait(2000);
+  assert(viewer.take(12).substr(2) == "still here");
+}
+
+// 스레드를 못 만들면 그 손님만 끊기고 서버는 산다
+void a_guest_without_a_thread_is_only_closed(const std::string& folder) {
+  if (::geteuid() == 0) return;  // root 에게는 한도가 없다
+  const auto server = serve(folder);
+  rlimit before{};
+  assert(::getrlimit(RLIMIT_NPROC, &before) == 0);
+  const rlimit none{1, before.rlim_max};
+  assert(::setrlimit(RLIMIT_NPROC, &none) == 0);
+  WebClient guest(server->port(), "");
+  assert(closed(guest, 2000));
+  assert(::setrlimit(RLIMIT_NPROC, &before) == 0);
+  assert(starts(ask(server->port(), CertificateFolder(folder).authority(), "GET /", "Host: localhost\r\n"), "200"));
+}
+
+// 열쇠가 든 폴더는 웹으로 나가지 않는다: 켤 때도, 켠 뒤에 이어진 링크로도
+void the_key_is_never_served(const std::string& folder) {
+  namespace fs = std::filesystem;
+  const fs::path served = folder + "-served", link = folder + "-link";
+  fs::create_directories(served);
+  fs::create_directory_symlink(fs::path(folder).parent_path(), link);
+  const auto tls = std::make_shared<TlsContext>(folder);
+  for (const std::string& www : {folder, fs::path(folder).parent_path().string(), link.string()}) {
+    HttpServer as_www("127.0.0.1", 0, {www}, {}), as_package("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
+    as_www.set_tls(tls), as_package.set_tls(tls);
+    as_package.set_packages({{"demo", www}});
+    for (HttpServer* server : {&as_www, &as_package}) assert(error_of([&] { server->start(); }).find("Move it out") != std::string::npos);
+  }
+  HttpServer server("127.0.0.1", 0, {served.string()}, {});
+  server.set_tls(tls);
+  server.set_packages({{"demo", served.string()}});
+  server.start();
+  fs::create_directory_symlink(folder, served / "later");
+  std::ofstream(served / "open.txt") << "open";
+  const auto get = [&](const std::string& path) { return ask(server.port(), CertificateFolder(folder).authority(), "GET " + path, "Host: localhost\r\n"); };
+  for (const std::string root : {"/", "/package/demo/"}) assert(starts(get(root + "open.txt"), "200") && starts(get(root + "later/server.key"), "404"));
+  fs::remove(link);
+  fs::remove_all(served);
+}
+
+// 터미널은 인증서에 있는 주소만, 그 지문과 함께 안내한다
+void the_terminal_shows_what_the_certificate_covers(const std::string& folder) {
+  const TlsContext tls(folder);
+  const std::string text = pin_notice("PIN", {"other.local", "viz.example", "192.0.2.7", "192.0.2.8"}, 8443, &tls);
+  assert(text.find("https://viz.example:8443/\n") != std::string::npos && text.find("https://192.0.2.7:8443/\n") != std::string::npos);
+  assert(text.find("other.local") == std::string::npos && text.find("192.0.2.8") == std::string::npos);
+  const std::string print = Certificate::fingerprint(certificate(CertificateFolder(folder).authority()).get());
+  assert(print.size() == 95 && text.find("https://viz.example:8443/certificate\n    SHA-256 " + print) != std::string::npos);
+  assert(pin_notice("PIN", {"192.0.2.8"}, 8443, &tls).find("https://") == std::string::npos);
+  assert(pin_notice("PIN", {"192.0.2.8"}, 8443, nullptr).find("http://192.0.2.8:8443/\n") != std::string::npos);
 }
 
 std::vector<std::uint8_t> topic_frame(std::size_t size) {
@@ -375,4 +467,8 @@ void test_tls(const std::string& folder) {
   big_messages_both_ways_at_once(folder);
   stops_at_any_moment(folder);
   guests_that_do_not_finish_the_handshake(folder);
+  silent_guests_do_not_take_every_place(folder);
+  a_guest_without_a_thread_is_only_closed(folder);
+  the_key_is_never_served(folder);
+  the_terminal_shows_what_the_certificate_covers(folder);
 }

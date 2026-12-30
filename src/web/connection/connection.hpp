@@ -17,21 +17,21 @@ class Connection {
   Connection(const Connection&) = delete;
   Connection& operator=(const Connection&) = delete;
 
-  // 온 만큼 (size 까지). 0 = 끊겼거나, 제한 시간 동안 아무것도 안 왔다
+  // 온 만큼 (size 까지). 0 = 끊겼거나, 마감까지 아무것도 안 왔다
   [[nodiscard]] virtual std::size_t receive(std::uint8_t* buffer, std::size_t size) = 0;
   [[nodiscard]] bool receive_all(std::uint8_t* buffer, std::size_t size);
   // 모두 보낼 때까지. false = 끊겼다
   virtual bool send(const std::uint8_t* data, std::size_t size) = 0;
   [[nodiscard]] virtual bool secure() const = 0;
 
-  void set_receive_limit(Socket::Milliseconds limit) { receive_limit_ = limit; }  // 읽는 스레드에서만
+  void receive_until(Socket::Time deadline) { receive_until_ = deadline; }  // 처음에는 끝없이. 읽는 스레드에서만
   void shutdown() { socket_->shutdown(); }
 
  protected:
   explicit Connection(std::shared_ptr<Socket> socket) : socket_(std::move(socket)) {}
 
   const std::shared_ptr<Socket> socket_;
-  Socket::Milliseconds receive_limit_{5000};
+  Socket::Time receive_until_ = Socket::kForever;
 };
 
 }  // namespace srf_viz::web
