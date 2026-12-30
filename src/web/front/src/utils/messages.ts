@@ -7,7 +7,7 @@ const textEncoder = new TextEncoder();
 export const KIND_NAMES: Record<number, string> = {
   1: 'Twist', 2: 'String', 3: 'TF', 4: 'Scan', 5: 'Imu', 6: 'Odom',
   7: 'JointState', 8: 'Grid', 9: 'Path', 10: 'Diagnostics', 11: 'Log',
-  12: 'Pose', 13: 'PoseCov', 14: 'Empty', 15: 'Bool', 17: 'Image', 19: 'MapMarkers', 20: 'DiagnosticStatus', 21: 'PointCloud2', 22: 'NavSatFix', 23: 'CameraInfo', 24: 'Mesh',
+  12: 'Pose', 13: 'PoseCov', 14: 'Empty', 15: 'Bool', 17: 'Image', 19: 'MapMarkers', 20: 'DiagnosticStatus', 21: 'PointCloud2', 22: 'NavSatFix', 23: 'CameraInfo', 24: 'Mesh', 27: 'Joy', 28: 'JoyFeedback', 29: 'BatteryState', 30: 'Audio',
 };
 export const RPC_MESSAGE = 6;  // rpc 의 답이 메시지 하나 (메시 전체 …) 인 프레임: 토픽 칸은 어느 토픽의 것인지 (받는 중 표시), 종류 뒤에 rpc 번호 (web_rpc.hpp)
 
@@ -49,25 +49,35 @@ export class Reader {
 }
 
 export class Writer {
-  private data: number[] = [];
-  u8(value: number) { this.data.push(value & 0xff); }
-  u16(value: number) { this.data.push(value & 0xff, (value >> 8) & 0xff); }
-  u32(value: number) {
-    this.data.push(value & 0xff, (value >> 8) & 0xff, (value >> 16) & 0xff, (value >> 24) & 0xff);
+  private view = new DataView(new ArrayBuffer(256));  // 카메라 그림도 지나간다: 두 배씩 늘린다
+  private length = 0;
+  /** 다음 size 바이트의 자리 */
+  private room(size: number) {
+    const at = this.length;
+    this.length += size;
+    if (this.length > this.view.byteLength) {
+      const grown = new Uint8Array(Math.max(this.length, 2 * this.view.byteLength));
+      grown.set(new Uint8Array(this.view.buffer));
+      this.view = new DataView(grown.buffer);
+    }
+    return at;
   }
-  f64(value: number) {
-    const buffer = new ArrayBuffer(8);
-    new DataView(buffer).setFloat64(0, value, true);
-    this.data.push(...new Uint8Array(buffer));
-  }
+  u8(value: number) { const at = this.room(1); this.view.setUint8(at, value); }
+  u16(value: number) { const at = this.room(2); this.view.setUint16(at, value, true); }
+  u32(value: number) { const at = this.room(4); this.view.setUint32(at, value, true); }
+  f32(value: number) { const at = this.room(4); this.view.setFloat32(at, value, true); }
+  f64(value: number) { const at = this.room(8); this.view.setFloat64(at, value, true); }
   str(value: string) {
     const bytes = textEncoder.encode(value);
     if (bytes.length < 0xffff) this.u16(bytes.length);
     else { this.u16(0xffff); this.u32(bytes.length); }
-    for (const byte of bytes) this.data.push(byte);  // push(...bytes) 는 큰 문자열에서 인자 수 한도에 걸린다
+    this.bytes(bytes);
   }
-  bytes(value: Iterable<number>) { this.data.push(...value); }
-  result() { return new Uint8Array(this.data); }
+  bytes(value: Iterable<number>) {
+    const bytes = value instanceof Uint8Array ? value : Uint8Array.from(value), at = this.room(bytes.length);
+    new Uint8Array(this.view.buffer).set(bytes, at);
+  }
+  result() { return new Uint8Array(this.view.buffer as ArrayBuffer, 0, this.length).slice(); }
 }
 
 export function yawOf({ x, y, z, w }: Quaternion) {
@@ -152,6 +162,14 @@ const DECODERS = {
     roi: { x_offset: r.u32(), y_offset: r.u32(), height: r.u32(), width: r.u32(), do_rectify: r.bool() },
   }),
   24: (r: Reader) => decodeMesh(r),  // srf_msgs/Mesh
+  27: (r: Reader) => ({ header: header(r), axes: r.list(r.u32(), () => r.f32()), buttons: r.list(r.u32(), () => r.u32() | 0) }),  // sensor_msgs/Joy
+  28: (r: Reader) => ({ type: r.u8(), id: r.u8(), intensity: r.f32() }),  // sensor_msgs/JoyFeedback
+  29: (r: Reader) => ({  // sensor_msgs/BatteryState — 재지 못한 값은 NaN
+    header: header(r), voltage: r.f32(), temperature: r.f32(), current: r.f32(), charge: r.f32(), capacity: r.f32(), design_capacity: r.f32(), percentage: r.f32(),
+    power_supply_status: r.u8(), power_supply_health: r.u8(), power_supply_technology: r.u8(), present: r.bool(),
+    cell_voltage: r.list(r.u32(), () => r.f32()), cell_temperature: r.list(r.u32(), () => r.f32()), location: r.str(), serial_number: r.str(),
+  }),
+  30: (r: Reader) => ({ header: header(r), channels: r.u8(), sample_rate: r.u32(), sample_format: r.str(), data: r.bytes(r.u32()) }),  // srf_msgs/Audio
 };
 type Kind = keyof typeof DECODERS;
 /** 종류 번호 → 메시지의 모양 */

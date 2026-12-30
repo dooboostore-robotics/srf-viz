@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Web: HTTPS with `--https FOLDER`, and `--make-certificate FOLDER`, which makes the certificate of this PC once. A phone installs it from `/certificate`; then its browser gives the page the camera, the microphone and the sensors. Needs OpenSSL 3 when it is built. HTTP stays the default.
+- Web: `<srf-touch-pad>` (was in iphone-srf), `host.sending()`, and the browser reads `Joy`, `JoyFeedback`, `BatteryState` and `srf_msgs/Audio`. `Writer` takes large payloads (a camera image) and has `f32`. An `Image` published by a browser has `QOS_SENSOR_DATA`: old ones are dropped when the line to the robot is blocked.
 - Qt: the tab of a panel can have a shorter name than its title (`dock->setProperty("srfTab", key)`), as the name of a plugin in the web.
 - Web: a panel can import what a library named `…-srf` exports (`from 'openarm-srf'`), as from `srf-…`.
 - Qt: `picture_of(image)` (`qt/picture.hpp`): the picture in an image message, depth in the colours of the web's `drawDepth`.

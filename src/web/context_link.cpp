@@ -167,7 +167,16 @@ struct ContextLink::Impl {
       return false;
     }
     // 문자열 (터미널 입력 같은 명령) 은 버리지 않는다 — KEEP_LAST 면 선이 막힐 때 오래된 것부터 버려 글자가 빠진다
-    const srf_engine::QoS qos = frame.kind == srf_engine::net::Kind::Twist ? srf_engine::QOS_CMD_VEL : frame.kind == srf_engine::net::Kind::String ? srf_engine::QOS_KEEP_ALL : srf_engine::QOS_DEFAULT;
+    // 그림 (브라우저의 카메라) 은 반대로 새 것만 쓸모 있다: 로봇까지의 선이 막히면 옛 것부터 버린다
+    const auto qos_of = [](srf_engine::net::Kind kind) {
+      switch (kind) {
+        case srf_engine::net::Kind::Twist: return srf_engine::QOS_CMD_VEL;
+        case srf_engine::net::Kind::String: return srf_engine::QOS_KEEP_ALL;
+        case srf_engine::net::Kind::Image: return srf_engine::QOS_SENSOR_DATA;
+        default: return srf_engine::QOS_DEFAULT;
+      }
+    };
+    const srf_engine::QoS qos = qos_of(frame.kind);
     // 토픽 "이름\0a\0/b.*/": 고른 App 들에게만, 저마다 한 번 (publish to). 이름뿐이면 모두에게
     const auto nul = frame.topic.find('\0');
     const std::string topic = frame.topic.substr(0, nul);

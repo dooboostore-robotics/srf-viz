@@ -219,14 +219,14 @@ WebSocket 하나(`/ws`)에 **바이너리**와 **글** 프레임이 함께 흐�
 | 방향 | 종류 | 내용 |
 |---|---|---|
 | 게이트웨이 → 브라우저 | 바이너리 `kFrameTopic = 1` | 토픽 메시지. 본문 = `[u8 type][u16 topic_len][topic][u8 kind][payload]` (PeerNetwork와 같은 `net_protocol.hpp` 정의에서 맨 앞 길이만 뺀 것) |
-| 브라우저 → 게이트웨이 | 바이너리 `kFramePublish = 2` | 브라우저가 내는 것 (`cmd_vel_teleop` Twist, JointState …). 게이트웨이가 자기 Context에 내고 → PeerNetwork → 로봇. Twist는 `QOS_CMD_VEL`, String은 `QOS_KEEP_ALL`, 나머지는 `QOS_DEFAULT` |
+| 브라우저 → 게이트웨이 | 바이너리 `kFramePublish = 2` | 브라우저가 내는 것 (`cmd_vel_teleop` Twist, JointState …). 게이트웨이가 자기 Context에 내고 → PeerNetwork → 로봇. Twist는 `QOS_CMD_VEL`, String은 `QOS_KEEP_ALL`, Image는 `QOS_SENSOR_DATA`, 나머지는 `QOS_DEFAULT` |
 | 게이트웨이 → 브라우저 | 바이너리 `kWebPart = 100` | 256 KiB를 넘는 메시지(또는 그 뒤에서 기다리는 같은 토픽의 더 작은 메시지)의 64 KiB 조각 하나: `[u8 100][u32 number][u32 offset][u32 total][bytes]`. 작은 토픽이 그 사이로 지나간다. `app.js`가 조각을 붙이고 토픽 콜백은 한 번 돈다. `/ws?parts=1`에만 쓴다: 옛 `app.js`가 도는 탭은 메시지를 통째로 받는다 |
 | 브라우저 → 게이트웨이 | 글 | `{"type":"listen","fresh":…,"topics":[…]}`: 이 브라우저가 지금 보여 주는 `on_demand` 토픽 |
 | 브라우저 → 게이트웨이 | 글 | `{"type":"apps","names":[…]}`: 이 브라우저가 고른 대상 (App 이름). 게이트웨이는 브라우저들이 고른 App을 합쳐 그 App들에게서만 받는다. 고르지 않은 App은 `srf/apps` 와 `from_all` 토픽 (바닥 지도 고르개의 지도) 만 보낸다 |
 | 게이트웨이 → 브라우저 | 글 | `{"type":"incoming","items":[{topic, origin, part}]}`: 로봇에서 오고 있는 큰 메시지. `{"type":"changed","topic","origin"}`: 이 브라우저가 듣지 않는 동안 `on_demand` 토픽이 바뀌었다 |
 | 양쪽 | 글 | JSON RPC 요청과 응답, RPC 이벤트, 로봇 상태 `{"type":"robot","connected":true}` |
 
-`kind`는 메시지 타입 번호다: Twist 1, String 2, TF 3, Scan 4, Imu 5, Odometry 6, JointState 7, Grid 8, Path 9, Diagnostics 10, Log 11, Pose 12, PoseCov 13, Empty 14, Bool 15, Rpc 16, Image 17, ParameterEvent 18, MapMarkers 19, DiagnosticStatus 20, PointCloud2 21, NavSatFix 22, CameraInfo 23, Mesh 24 (1–63은 SRF용, 64–255는 사용자 타입).
+`kind`는 메시지 타입 번호다: Twist 1, String 2, TF 3, Scan 4, Imu 5, Odometry 6, JointState 7, Grid 8, Path 9, Diagnostics 10, Log 11, Pose 12, PoseCov 13, Empty 14, Bool 15, Rpc 16, Image 17, ParameterEvent 18, MapMarkers 19, DiagnosticStatus 20, PointCloud2 21, NavSatFix 22, CameraInfo 23, Mesh 24, ServiceEvent 25, TransitionEvent 26, Joy 27, JoyFeedback 28, BatteryState 29, Audio 30 (1–63은 SRF용, 64–255는 사용자 타입).
 
 ### 넘겨주는 토픽 (forward_topics)
 
@@ -419,6 +419,7 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 | `topicInfo(name)` | 게이트웨이가 아는 `{name, kind, qos, source, subscribed}` |
 | `sendString(topic, text)` | `std_msgs/String`을 낸다 (65,535바이트까지) |
 | `sendBinary(topic, kind, payload)`, `Writer` | 바이너리 메시지를 낸다 (`Writer`가 payload를 만든다. kind = `net_protocol`의 Kind) |
+| `sending()` | 아직 이 브라우저를 떠나지 못한 바이트, 연결이 없으면 `Infinity`. 잇달아 내는 큰 것(카메라)은 이것이 쌓이면 거른다 |
 | `plugin(name)` · `plugins()` · `requirePlugin(name, why)` · `controlPanel()` | 페이지의 다른 플러그인들, 오른쪽 탭들을 담은 요소 |
 | `robotPose()`, `lookup(target, source)`, `frameTransform(frame)`, `frameTransform3d(frame)`, `transformPoint(t, x, y)`, `yawOf(q)`, `tfFrames()` | TF buffer의 자세 `{x, y, z, yaw}` (`frameTransform`: 프레임 → map 또는 odom. `frameTransform3d`: roll과 pitch까지, `{r: 3×3, t: [x, y, z]}`) |
 | `urdfPrimitives(filter, visual)`, `urdfMeshItems(filter, visual)`, `urdfBoxes(filter)`, `urdfLinkFrames()`, `urdfLinkTransform(name)`, `urdfJointAxes()`, `urdfArmOrigin()`, `urdfWorkspace(pitch, q1)`, `armPoints()`, `isArmLink(name)`, `mat4Apply(m, p)` | URDF 정보 |
@@ -437,6 +438,8 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 메시(`srf_msgs/Mesh`, kind 24: 바뀐 블록만)도 같은 식이다: `import { BlockMesh, drawMesh } from '../mesh3d.js'`, `onTopic` 콜백에서 `mesh.apply(message)`, 그다음 `drawMesh(context2d, mesh, info, { frame, live, loaded })`. `false` = WebGL 없음, 대신 점을 그리고 그렇다고 알린다. 구독한 뒤 `mesh.waitWhole()`을 부르고, 내는 쪽에 메시 전체를 달라고 해서(`host.rpc('map/get_mesh', { topic })`, 답은 푼 메시지이고 이 브라우저에만 온다) `mesh.applyWhole(answer)`에 준다: 그 사이 온 메시지는 갖고 있다가 답보다 새것이면 적용한다. `apply`와 `applyWhole`은 메시지를 하나 잃었으면(`seq`가 건너뜀) `false`를 준다: 다시 달라고 한다. `qos: 'keep_all'`로, 메시를 보여 주는 동안만 구독한다 — 구독자가 없으면 내는 쪽이 만들지 않는다. `mesh.fill(diameter)`는 이 지름(m, `0` = 받은 그대로)까지의 남은 구멍을 Web Worker(`src/web/front/src/draw/hole_fill.ts`)에서 메워 메시와 함께 그린다. 몇 번이고 불러도 되고, `mesh.holes`가 메운 수다(일하는 동안 `null`). 규칙은 reconstruction 노드의 것이다: 구멍을 둘러싼 공이 지름보다 작고, 넓이가 가장 작게, 변은 많아야 1000개. 더한 삼각형의 약 7 %는 이미 있는 면의 뒷면에 놓인다(지도 둘에서 쟀다).
 
 `<srf-topic-picker>`(`components/TopicPicker.ts`)는 토픽을 고르는 패널 한 줄이다(RViz의 Topic 칸): `const picker = document.createElement('srf-topic-picker'); picker.start(host, { label, type: 'sensor_msgs/Imu', kind: 5, topic: 'imu/data', key: 'iphone.imu', qos, onMessage, onChange, allOrigins, watch }); body.append(picker)`, 그 뒤 `picker.topic`, `available`, `choose(name)`, `ready()`. 목록에는 기준 로봇이 내는 그 타입의 토픽이 있고, 아무 이름이나 칠 수도 있다. 고른 것은 주소(`topic.<key>`)에 남고 기본 `topic`을 이긴다. 지금 아무도 내지 않는 토픽이면 그렇다고 나온다. `onMessage`는 늘 고른 토픽을 받는다. `listening: false`와 `picker.listen(true / false)`를 쓰면 필요한 동안만 받는다(큰 토픽). `qos: 'latched'`면 그 토픽은 `on_demand`가 된다.
+
+`<srf-touch-pad>`(`components/TouchPad.ts`)는 마우스나 여러 손가락으로 누르는 자리다: `pad.size = { width, height }`(x · y의 단위와 생김새, 없으면 놓인 자리만큼 CSS 픽셀), `pad.press = (touch) => …`, 점을 그리는 `pad.show(touch)`, 손을 떼는 `pad.lift()`.
 
 가우시안 스플랫(3DGS `.ply`의 칸을 가진 `PointCloud2`): `import { SplatCloud, drawSplats } from '../splats3d.js'`, `cloud.apply(message)`, 그다음 그릴 때 `if (cloud.ready()) drawSplats(context2d, cloud, info, { frame })`. WebGL 2가 필요하다(`cloud.failed`).
 

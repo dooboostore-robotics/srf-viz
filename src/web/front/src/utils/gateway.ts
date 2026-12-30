@@ -42,6 +42,8 @@ const eventHandlers = new Map<string, Set<(params: Reply) => void>>();
 const onDemand = new Map<string, number>();  // 고른 동안만 듣는 토픽 (수십 MB 인 latched) → 듣는 부품 수
 
 export const isOpen = () => socket?.readyState === WebSocket.OPEN;
+/** 아직 이 브라우저를 떠나지 못한 바이트. Infinity = 연결이 없다 */
+export const sending = () => isOpen() ? socket!.bufferedAmount : Infinity;
 /** 이 viz 자신의 꼬리표. viz 가 낸 것 (출처 없는 메시지) 도 이 App 의 것으로 본다 */
 export const selfOrigin = () => self;
 

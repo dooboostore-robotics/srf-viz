@@ -1121,6 +1121,7 @@ const host = {
   sendJointState,
   // 바이너리 토픽 보내기 (kind = net_protocol Kind 번호, payload = Writer 로 만든 바이트)
   sendBinary,
+  sending: gateway.sending,  // 아직 못 나간 바이트 (Infinity = 연결이 없다): 카메라처럼 잇달아 내는 것은 이것이 쌓이면 거른다
   Writer,
   setArmTorque(on) {
     return rpc('arm/set_torque', { on: Boolean(on) }).catch((error) => {

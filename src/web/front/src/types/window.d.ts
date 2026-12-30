@@ -23,6 +23,7 @@ declare global {
     'srf-topic-list': import('../components/TopicList.ts').TopicList;
     'srf-topic-picker': import('../components/TopicPicker.ts').TopicPicker;
     'srf-topic-window': import('../components/TopicWindow.ts').TopicWindow;
+    'srf-touch-pad': import('../components/TouchPad.ts').TouchPad;
     'srf-view-tabs': import('../components/ViewTabs.ts').ViewTabs;
     'srf-view-tools': import('../components/ViewTools.ts').ViewTools;
   }
@@ -62,6 +63,8 @@ declare global {
       receivingText(topic: string, origin?: string): Said;
       /** payload = Writer 로 만든 바이트, kind = 종류 번호. 기준 ★ 에게 */
       sendBinary(topic: string, kind: number, payload: Iterable<number>): boolean;
+      /** 아직 이 브라우저를 떠나지 못한 바이트. Infinity = 연결이 없다 */
+      sending(): number;
       Writer: typeof import('../utils/messages.ts').Writer;
       // 화면
       addPanel(title: Said, options?: PanelOptions): HTMLElement;

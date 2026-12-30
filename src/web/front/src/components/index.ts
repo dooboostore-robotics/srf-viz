@@ -8,7 +8,8 @@ import Toast from './Toast.ts';
 import TopicList from './TopicList.ts';
 import TopicPicker from './TopicPicker.ts';
 import TopicWindow from './TopicWindow.ts';
+import TouchPad from './TouchPad.ts';
 import ViewTabs from './ViewTabs.ts';
 import ViewTools from './ViewTools.ts';
 
-export const componentFactories = [AppHeader, AppServers, Attitude, Diagnostics, EStop, TimeChart, Toast, TopicList, TopicPicker, TopicWindow, ViewTabs, ViewTools];
+export const componentFactories = [AppHeader, AppServers, Attitude, Diagnostics, EStop, TimeChart, Toast, TopicList, TopicPicker, TopicWindow, TouchPad, ViewTabs, ViewTools];
