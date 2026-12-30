@@ -34,18 +34,18 @@ export default (w: Window) => {
       return `
         <style>
           srf-touch-pad { display:block; }
-          srf-touch-pad .screen { position:relative; height:100%; ${this.size ? `aspect-ratio:${this.size.width}/${this.size.height}; ` : ''}margin:auto; box-sizing:border-box; border-radius:12px; background:#121821; box-shadow:0 0 0 1.5px #4a5a72 inset; cursor:crosshair; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+          srf-touch-pad .screen { position:relative; height:100%; margin:auto; box-sizing:border-box; border-radius:12px; background:#121821; box-shadow:0 0 0 1.5px #4a5a72 inset; cursor:crosshair; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
           srf-touch-pad.off .screen { opacity:.35; pointer-events:none; }
           srf-touch-pad i { position:absolute; width:20px; height:20px; margin:-10px; box-sizing:border-box; border:2px solid #9ccbff; border-radius:50%; background:#4aa3ff99; pointer-events:none; }
         </style>
-        <div class="screen"></div>
+        <div class="screen"${this.size ? ` style="aspect-ratio:${this.size.width}/${this.size.height}"` : ''}></div>
       `;
     }
 
     show(touch: Touch | null) {
-      const screen = this.querySelector<HTMLElement>('.screen');
-      if (!screen) return;
       this.classList.toggle('off', !touch);
+      const screen = this.querySelector<HTMLElement>('.screen');
+      if (!screen) return;  // not on the page yet
       const points = touch?.points ?? [];
       while (screen.children.length > points.length) screen.lastElementChild!.remove();
       while (screen.children.length < points.length) screen.append(w.document.createElement('i'));
