@@ -276,7 +276,7 @@ void VizWeb::register_topic_rpc() {
   // 토픽 하나의 발행자 · 구독자: App · 노드 · 진짜 QoS · 그 App 이 센 받음 · 버림 (브라우저가 토픽 창을 열어 둔 동안만 묻는다)
   rpc_->add("topic/detail", [this](const srf_engine::Json& params, const WebRpc::Notify&) {
     return core::TopicDetail::ask(*context_, params["name"].as_string()).json();
-  });
+  }, true);
   // App 하나의 전체 소개 (내는 토픽 · 구독 · 서비스 · 직접 연결): 그 App 의 srf/apps/<id> 서비스 (srf/apps 토픽은 가볍게 목록을 뺀다).
   //   app = 꼬리표 "이름#id" (id 16 자리) — App 목록에서 그 App 이 내는 토픽을 보인다
   rpc_->add("app/info", [this](const srf_engine::Json& params, const WebRpc::Notify&) {
@@ -294,7 +294,7 @@ void VizWeb::register_topic_rpc() {
       out["error"] = srf_viz::i18n::local_message(error);
     }
     return out;
-  });
+  }, true);  // slow: an App on a bad network lets it wait, and every other button with it
   // 이 viz 자신의 App (이름 · id): 브라우저가 viz 가 낸 것 (출처 없는 메시지) 을 이 App 의 것으로 보고, App 목록 · 패널 대상에 넣는다
   rpc_->add("viz/self", [this](const srf_engine::Json&, const WebRpc::Notify&) {
     srf_engine::Json out = srf_engine::Json::object();

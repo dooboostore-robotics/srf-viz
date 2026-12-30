@@ -356,7 +356,7 @@ void register_default_web_rpc(WebRpc& rpc, srf_engine::Context& context) {
     srf_engine::Json result = srf_engine::Json::object();
     result["values"] = std::move(values);
     return result;
-  });
+  }, true);
 
   // 읽기 전용 · 설명 (ROS 2 describe_parameters) — 화면이 바꿀 수 없는 칸을 잠근다
   rpc.add("params/describe", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
@@ -376,7 +376,7 @@ void register_default_web_rpc(WebRpc& rpc, srf_engine::Context& context) {
     srf_engine::Json result = srf_engine::Json::object();
     result["descriptors"] = std::move(descriptors);
     return result;
-  });
+  }, true);
 
   rpc.add("params/set", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
     const std::string node_name = params["node"].as_string();
@@ -417,7 +417,7 @@ void register_default_web_rpc(WebRpc& rpc, srf_engine::Context& context) {
     srf_engine::Json result = srf_engine::Json::object();
     result["results"] = std::move(results);
     return result;
-  });
+  }, true);
 
   rpc.add("controller/switch", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
     srf_engine::msgs::controller_manager_msgs::SwitchControllerRequest request;
