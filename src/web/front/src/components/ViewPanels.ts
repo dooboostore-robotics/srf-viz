@@ -21,7 +21,10 @@ export default (w: Window) => {
       const views = this.views.all(), active = this.views.active();
       for (const panel of [...this.children]) if (!views.some((view) => view.panel === panel)) panel.remove();
       for (const view of views) {
-        if (!view.panel) this.append(view.panel = createElement<HTMLElement>(w, 'div', { attrs: { class: 'view-panel' } }));
+        if (!view.panel) {
+          this.append(view.panel = createElement<HTMLElement>(w, 'div', { attrs: { class: 'view-panel' } }));
+          if (view.scene === 'map') view.panel.append(createElement(w, 'srf-viz-map-scene'));
+        }
         view.panel.classList.toggle('active', view === active);
       }
     }

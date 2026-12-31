@@ -6,6 +6,7 @@ import { LANG_CHANGED } from '../VizAppBody.ts';
 import type { View } from '../models/View.ts';
 import { DisplayService } from '../services/DisplayService.ts';
 import { FollowService } from '../services/FollowService.ts';
+import { MapSceneService } from '../services/MapSceneService.ts';
 import { OverlayService } from '../services/OverlayService.ts';
 import { ViewService } from '../services/ViewService.ts';
 import { say, t, tr, type Said } from '../utils/i18n.ts';
@@ -20,15 +21,17 @@ export default (w: Window) => {
     private overlays!: OverlayService;
     private displays!: DisplayService;
     private follow!: FollowService;
+    private scene!: MapSceneService;
     @query('#follow') private box!: HTMLInputElement;
 
     @onConnectedBefore
     take(@Inject({ symbol: ViewService.SYMBOL }) views: ViewService, @Inject({ symbol: OverlayService.SYMBOL }) overlays: OverlayService, @Inject({ symbol: DisplayService.SYMBOL }) displays: DisplayService,
-      @Inject({ symbol: FollowService.SYMBOL }) follow: FollowService) {
+      @Inject({ symbol: FollowService.SYMBOL }) follow: FollowService, @Inject({ symbol: MapSceneService.SYMBOL }) scene: MapSceneService) {
       this.views = views;
       this.overlays = overlays;
       this.displays = displays;
       this.follow = follow;
+      this.scene = scene;
       views.changes.subscribe(() => this.fill());
       views.activated.subscribe((view) => this.show(view));
       overlays.changes.subscribe(() => this.fill());
@@ -52,6 +55,12 @@ export default (w: Window) => {
     @attribute('.view-follow', 'title', { valueKey: 'follow' })
     renderLang() {
       return { fit: tr('srf-viz.view_tools.fit_all_into_the_view'), follow: tr('srf-viz.view_tools.follow_the_reference_robot_f') };
+    }
+
+    @eventClickDelegateLight('#fit')
+    onFit() {
+      this.scene.fit();
+      this.scene.remember();
     }
 
     @eventClickDelegateLight('[data-setting]')

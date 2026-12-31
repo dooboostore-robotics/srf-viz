@@ -17,7 +17,7 @@ export interface DrawnAppService {
   /** 기준 ★, 없으면 그리는 첫 App */
   followed(): App | null;
   /** 이 화면에서 끈 App 의 이름들. 새로 붙은 App 은 켜진 채다 */
-  hidden(): Set<string>;
+  hidden(): ReadonlySet<string>;
   /** 이 화면에서 끈 것은 이제 이것뿐 */
   hide(names: Iterable<string>): void;
 }
@@ -25,6 +25,8 @@ export interface DrawnAppService {
 export default (container: symbol): ConstructorType<DrawnAppService> => {
   @Sim({ symbol: DrawnAppService.SYMBOL, container })
   class DrawnAppServiceImpl implements DrawnAppService {
+    private readonly off = new Map<string, ReadonlySet<string>>();  // 그림마다 묻는다: 주소는 화면마다 한 번만 읽는다
+
     constructor(@Inject({ symbol: AppService.SYMBOL }) private readonly apps: AppService, @Inject({ symbol: TargetService.SYMBOL }) private readonly targets: TargetService,
       @Inject({ symbol: ViewService.SYMBOL }) private readonly views: ViewService, @Inject({ symbol: AddressRepository.SYMBOL }) private readonly address: AddressRepository) {}
 
@@ -39,8 +41,17 @@ export default (container: symbol): ConstructorType<DrawnAppService> => {
       return reference ? this.apps.of(reference) : this.all()[0] ?? null;
     }
 
-    hidden() { return new Set(this.address.values(this.key())); }
-    hide(names: Iterable<string>) { this.address.keep({ [this.key()]: [...names] }); }
+    hidden() {
+      const key = this.key(), known = this.off.get(key) ?? new Set(this.address.values(key));
+      this.off.set(key, known);
+      return known;
+    }
+
+    hide(names: Iterable<string>) {
+      const key = this.key(), off = new Set(names);
+      this.off.set(key, off);
+      this.address.keep({ [key]: [...off] });
+    }
 
     private key() { return `hide.${this.views.active()?.id}`; }
   }

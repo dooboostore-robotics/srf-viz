@@ -4,14 +4,14 @@ import { transformPoint, yawOf } from '../utils/geometry.ts';
 import type { GridImage, OccupancyGrid } from './GridImage.ts';
 
 interface Spot { x: number; y: number }
-interface Screen { toScreen(x: number, y: number): Spot; toWorld(x: number, y: number): Spot; /** pixels a metre */ scale(): number }
+interface Screen { toScreen(x: number, y: number): Spot; toWorld(x: number, y: number): Spot; /** pixels a metre */ readonly scale: number }
 
 export class Painter2d {
   constructor(private readonly context: CanvasRenderingContext2D, private readonly screen: Screen, private readonly drawing: DrawingService) {}
 
   floor(): void {
     const { context } = this;
-    const { clientWidth: width, clientHeight: height } = context.canvas, scale = this.screen.scale();
+    const { clientWidth: width, clientHeight: height } = context.canvas, { scale } = this.screen;
     const topLeft = this.screen.toWorld(0, 0);
     const bottomRight = this.screen.toWorld(width, height);
     const minX = Math.min(topLeft.x, bottomRight.x);
@@ -56,7 +56,7 @@ export class Painter2d {
     context.globalAlpha = alpha;
     context.translate(originScreen.x, originScreen.y);
     context.rotate(-(transform.yaw + yawOf(grid.origin.orientation)));
-    context.scale(this.screen.scale(), -this.screen.scale());
+    context.scale(this.screen.scale, -this.screen.scale);
     context.imageSmoothingEnabled = false;
     const image = builder(grid);
     if (!image) {

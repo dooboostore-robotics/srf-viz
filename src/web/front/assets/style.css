@@ -65,7 +65,7 @@ button, select, input, label, .view-tab, .view-tool, .btn-row, .panel h2, .field
 .field .value { -webkit-user-select: text; user-select: text; }
 /* 텔레옵처럼 누르고 있는 버튼은 스크롤/확대 제스처도 막는다 */
 .btn-row button { touch-action: none; }
-#scene, #scene3d { touch-action: none; }
+srf-viz-map-scene > canvas, #scene3d { touch-action: none; }
 
 button.primary { background: #1f6b43; border-color: #2f8a59; }
 button.danger { background: #7a2a2a; border-color: #9c3a3a; }
@@ -368,7 +368,8 @@ aside {
 #view-panels { position: absolute; inset: 0; }
 .view-panel { position: absolute; inset: 0; display: none; min-width: 0; min-height: 0; }
 .view-panel.active { display: block; }
-#scene { width: 100%; height: 100%; display: block; cursor: crosshair; }
+srf-viz-map-scene { display: contents; }
+srf-viz-map-scene > canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
 #scene3d {
   width: 100%;
   height: 100%;

@@ -152,12 +152,16 @@ try {
   assert.deepEqual(await evaluate("[tabs(), b.tab === kept, a.tab.isConnected, a.panel.isConnected]"), [[['b', 'B', false, false]], true, false, false]);
   // 2D and 3D: each drawn in the view that shows it
   await evaluate("srfViz.host.view('3d').activate()");
-  const scenes = "['scene', 'scene3d'].map((id) => document.getElementById(id)?.parentNode).map((panel) => srfViz.host.views().find((view) => view.panel === panel)?.id)";
+  const scenes = "['srf-viz-map-scene', '#scene3d'].map((one) => srfViz.host.views().filter((view) => view.panel.querySelector(one)).map((view) => view.id).join())";
   assert.deepEqual(await evaluate(scenes), ['map', '3d']);
   await evaluate("globalThis.other = srfViz.host.addSceneView({ mode: '3d' }); other.activate()");
   assert.deepEqual(await evaluate(scenes), ['map', '3d@*']);
   await evaluate("other.close(); srfViz.host.view('3d').activate()");
   assert.deepEqual(await evaluate(scenes), ['map', '3d']);
+  // Fit is there in 3D too: the 2D view that is not seen keeps its size, it fits when it is looked at again
+  await evaluate("globalThis.unfit = srfViz.host.addOverlay({ bounds: () => ({ minX: 0, minY: 0, maxX: 10, maxY: 10 }) }); document.querySelector('#fit').click(); unfit()");
+  const [fitted, ...middle] = (await evaluate("new URLSearchParams(location.search).get('cam2')")).split(',').map(Number);
+  assert.deepEqual([fitted > 10 && fitted < 100 && fitted !== 60, middle], [true, [5, 5]]);
   await evaluate("srfViz.host.removeView('3d@*'); srfViz.host.removeView('b')");
   // and in the page itself: closed and opened again, kept in the address, and the last one stays
   await evaluate("globalThis.one = srfViz.host.addView({ id: 'one', title: 'One' }); globalThis.two = srfViz.host.addView({ id: 'two', title: 'Two' }); two.tab.click()");
