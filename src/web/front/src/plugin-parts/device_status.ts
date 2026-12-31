@@ -12,15 +12,17 @@ export class DeviceStatus {
   private at = 0;
 
   constructor(host: DeviceHost, private readonly name: string, heard: (status: Status, stamp: number) => void = () => {}) {
+    let made = false;
     host.onTopic('diagnostics', ({ header, status }) => {
       for (const one of status || []) {
         if (one.name !== this.name) continue;
         this.last = one;
         this.at = performance.now();
-        heard(one, header.stamp);
+        if (made) heard(one, header.stamp); else queueMicrotask(() => heard(one, header.stamp));  // what is there already comes inside onTopic: whoever makes this has no `status` to ask yet
       }
     });
     host.references.subscribe(() => { this.last = null; });
+    made = true;
   }
 
   /** null: 한동안 안 온다 */

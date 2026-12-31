@@ -21,6 +21,17 @@ try {
     return [now.length === spans.length && now.every((span, i) => span === spans[i]), now.map((span) => span.lang + ':' + span.textContent), say(node, 'plain').childElementCount, node.textContent];
   })`), [true, ['en:2 & Pause', 'ko:2 & 멈춤'], 0, 'plain']);
 
+  // DeviceStatus: a status that is there already comes inside onTopic, and is told once its owner has it
+  assert.deepEqual(await evaluate(`import('/plugins/device_status.js').then(async ({ DeviceStatus }) => {
+    const told = [], topics = [], says = (level) => ({ header: { stamp: level }, status: [{ name: 'D', level, values: [{ key: 'k', value: 'v' + level }] }] });
+    const host = { onTopic: (_, heard) => { topics.push(heard); heard(says(1)); }, references: { subscribe() {} } };
+    let status;
+    status = new DeviceStatus(host, 'D', (_, stamp) => told.push(stamp + (status?.value('k') ?? ' too early')));
+    await 0;
+    topics[0](says(2));
+    return told;
+  })`), ['1v1', '2v2']);
+
   // <srf-viz-topic-window>
   await evaluate(`(() => {
     const end = (app) => ({ app, node: ${JSON.stringify(NAME)}, node_class: 'C', qos: 'reliable', stats: 'dropped 3', attention: true });
@@ -287,5 +298,5 @@ try {
   await evaluate("(() => { try { new Function('1')(); } catch { /* swallowed, like in SWC */ } })()");  // the list above would have told
   await sleep(200);
   assert.ok(page.troubles.some((text) => text.includes('the script policy stopped eval')), 'nobody watches for eval');
-  console.log('parts: topic window, topic list, view tabs, view tools, toast, time chart, attitude, diagnostics');
+  console.log('parts: topic window, topic list, view tabs, view tools, toast, time chart, attitude, diagnostics, device status');
 } finally { await page.close(); await server.stop(); }
