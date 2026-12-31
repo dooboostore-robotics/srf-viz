@@ -6,7 +6,7 @@
 //   panel.append(imu);
 // The list: topics of the same type that the reference App ★ publishes (without one: all Apps), any other name can be typed. The choice stays in the address
 // (topic.<key>) and wins over the default. It says so when nobody publishes the topic now.
-import { attribute, createElement, elementDefine, eventChangeDelegateLight, eventWindow, innerText, onConnectedAfter, onConnectedBody, property, query, replaceChildren, setInterval, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
+import { attribute, createElement, elementDefine, eventChangeDelegateLight, innerText, onConnectedAfter, onConnectedBody, property, query, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED } from '../VizAppBody.ts';
 import { say, t, tr, type Said } from '../utils/i18n.ts';
 
@@ -83,6 +83,9 @@ export default (w: Window) => {
       this.topic = kept(host, options.key) || options.topic;
       this.listening = options.listening ?? true;
       this.follow();
+      // also before it is in the page: its panel may not have been opened yet
+      host.references.subscribe(() => this.onReference());
+      w.setInterval(() => { if (options.watch || this.offsetParent !== null) this.refresh(); }, 5000);
       this.refresh();
     }
 
@@ -162,16 +165,12 @@ export default (w: Window) => {
       if (name) this.choose(name);
     }
 
-    @eventWindow('app-reference')
-    onReference() {
+    private onReference() {
       this.found = [];
       this.available = null;
       this.show();
       this.refresh();
     }
-
-    @setInterval(5000)
-    onTime() { if (this.options?.watch || this.offsetParent !== null) this.refresh(); }
 
     private async refresh() {
       if (!this.options) return;

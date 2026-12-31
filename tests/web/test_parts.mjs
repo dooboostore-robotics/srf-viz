@@ -182,7 +182,7 @@ try {
     globalThis.at = 'a#1';
     globalThis.fakeHost = {
       router: srfViz.host.router,
-      reference: () => at, apps: () => Object.keys(says).map((origin) => ({ origin })), topicInfo: () => undefined, toast: (text) => asked.push(['toast', text]),
+      reference: () => at, references: { subscribe: (callback) => { globalThis.look = (origin) => callback(at = origin); } }, apps: () => Object.keys(says).map((origin) => ({ origin })), topicInfo: () => undefined, toast: (text) => asked.push(['toast', text]),
       onTopic: (name, callback) => { heard[name] = callback; return () => delete heard[name]; },
       registerTopic: async ({ name, subscribe }) => { asked.push([subscribe === false ? 'off' : 'on', name]); },
       rpc: async (method, params) => { if (method === 'app/info') { if (!says[params.app]) throw new Error('silent'); return says[params.app]; } asked.push([method, params.name]); },
@@ -205,13 +205,15 @@ try {
   assert.deepEqual(await evaluate("[names(), picked()]"), [[NAME, 'imu/data (default)', 'phone/imu', 'typed/imu', 'Type a name…'], ['typed/imu', false, 'typed/imu', true, ['typed/imu']]]);
   await evaluate("window.prompt = () => null; choose(''); picker.listen(false); picker.ready()");  // cancelled, then no messages
   assert.deepEqual(await evaluate('picked()'), ['typed/imu', false, 'typed/imu', true, []]);
-  await evaluate("picker.listen(true); picker.choose(''); at = 'c#3'; window.dispatchEvent(new CustomEvent('app-reference', { detail: at }))");  // back to the default, and an App that does not answer: not known
+  await evaluate("picker.listen(true); picker.choose(''); look('c#3')");  // back to the default, and an App that does not answer: not known
   await sleep(600);
   assert.deepEqual(await evaluate("[names(), picked(), location.search.includes('topic.test')]"), [['imu/data (default)', 'Type a name…'], ['imu/data', null, 'imu/data', false, ['imu/data']], false]);
-  await evaluate("at = 'b#2'; window.dispatchEvent(new CustomEvent('app-reference', { detail: at }))");
+  await evaluate("look('b#2')");
   await sleep(200);
   assert.deepEqual(await evaluate('picked()'), ['imu/data', false, 'imu/data', true, ['imu/data']]);
-  await evaluate('picker.remove()');
+  await evaluate("picker.remove(); look('a#1')");  // also while it is not in the page: a panel that was not opened yet
+  await sleep(200);
+  assert.equal(await evaluate('picker.available'), true);
 
   // <srf-viz-toast>
   await evaluate("globalThis.said = document.body.appendChild(document.createElement('srf-viz-toast')); 0");
