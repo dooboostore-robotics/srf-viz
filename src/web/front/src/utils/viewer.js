@@ -8,13 +8,11 @@ import { App } from '../models/App.ts';
 import { Urdf } from '../models/Urdf.ts';
 import { ActionService } from '../services/ActionService.ts';
 import { AppService } from '../services/AppService.ts';
-import { AddressRepository } from '../repositories/AddressRepository.ts';
 import { GatewayRepository } from '../repositories/GatewayRepository.ts';
 import { LanguageService } from '../services/LanguageService.ts';
 import { DisplayService } from '../services/DisplayService.ts';
 import { DrawingService } from '../services/DrawingService.ts';
 import { DrawnAppService } from '../services/DrawnAppService.ts';
-import { FollowService } from '../services/FollowService.ts';
 import { MapSceneService } from '../services/MapSceneService.ts';
 import { OrbitSceneService } from '../services/OrbitSceneService.ts';
 import { OverlayService } from '../services/OverlayService.ts';
@@ -33,7 +31,6 @@ const $ = (id) => document.getElementById(id);
 // ---- 화면 상태는 주소에 (SWC 의 라우터, 플러그인은 host.router): 기본과 다른 것만. 여럿이면 이름을 되풀이한다 (targets=pak&targets=pa23) ----
 //   이름은 '무리.무엇' (off.로봇이름). 로봇은 이름으로 적는다 (#id 는 켤 때마다 바뀐다). 값은 남이 준 글이다: 아는 값인지 보고, HTML 로 넣지 않는다
 const { router, simpleApplication } = document.querySelector('#app');
-const addressRepository = simpleApplication.sim(AddressRepository.SYMBOL);
 const gatewayRepository = simpleApplication.sim(GatewayRepository.SYMBOL);
 const appService = simpleApplication.sim(AppService.SYMBOL);
 const targetService = simpleApplication.sim(TargetService.SYMBOL);
@@ -46,15 +43,12 @@ const actionService = simpleApplication.sim(ActionService.SYMBOL);
 const drawingService = simpleApplication.sim(DrawingService.SYMBOL);
 const displayService = simpleApplication.sim(DisplayService.SYMBOL);
 const drawnAppService = simpleApplication.sim(DrawnAppService.SYMBOL);
-const followService = simpleApplication.sim(FollowService.SYMBOL);
 const overlayService = simpleApplication.sim(OverlayService.SYMBOL);
 const mapSceneService = simpleApplication.sim(MapSceneService.SYMBOL);
 const orbitSceneService = simpleApplication.sim(OrbitSceneService.SYMBOL);
 const robotModelService = simpleApplication.sim(RobotModelService.SYMBOL);
 const viewService = simpleApplication.sim(ViewService.SYMBOL);
 const noticeService = simpleApplication.sim(NoticeService.SYMBOL);
-const kept = (name) => addressRepository.values(name);
-const keep = (params) => addressRepository.keep(params);
 const activeId = () => viewService.active()?.id ?? null;
 const viewMode = () => viewService.active()?.scene;  // 'map' · '3d' · 그리는 장면이 없는 화면
 
@@ -240,15 +234,11 @@ appService.replaced.subscribe(() => { appPanelsBuilt = ''; });
 //   기준에게만: 목표 · initialpose · 경유점 · 경로 미리보기 · 지도 저장/복사 · 장치 패널 (host.rpc · sendBinary)
 displayService.changes.subscribe(() => renderAppPanels());
 targetService.changes.subscribe(() => {
-  renderTargetButton();
-  renderTargetMenu();
   viewAppsSignature = '';
   renderViewApps();
   renderAppPanels();
 });
 targetService.drops.subscribe((origins) => sendTwist('cmd_vel_teleop', 0, 0, 0, 0, origins));  // 빠지는 로봇은 세운다
-setInterval(() => { renderTargetButton(); renderTargetMenu(); }, 500);
-function setTargeted(origin, on) { if (!targetService.set(origin, on)) toast(t('srf-viz.viewer.at_least_one_target_is')); }
 // 대상 모두에게 같은 rpc (차례 없이 동시에). [{ origin, value } | { origin, error }] — 로봇이 없으면 꼬리표 '' 하나 (모두)
 function rpcTargets(method, params, timeoutMs) {
   const list = targetService.origins();
@@ -260,166 +250,6 @@ function noteReferenceOnly(what) {
   if (targetService.origins().length > 1) toast(t('srf-viz.viewer.only_reference', what, appService.label(targetService.reference())), 4000, true);
 }
 
-// 헤더 오른쪽 대상 고르기: 단추 "대상 ★ robot1#9b9993 +1 ▾" → 떠 있는 층 (붙은 App 모두 — 구분 없이 이름순: ☑ 대상 · ★ 기준 · ● 연결 · 이름#id · rtt · 마지막 수신)
-let appLinks = new Map();  // host.setAppLinks (Apps 플러그인): 꼬리표 → { rtt_ms }
-function renderTargetButton() {
-  const picker = $('target-picker');
-  if (!picker) return;
-  const has = appService.all().length > 0;
-  picker.hidden = false;  // 붙은 App 이 없어도: 여기서 첫 App 을 더한다
-  $('app-status').hidden = has;  // App 이 붙어 있으면 연결 상태는 층의 점이 보인다
-  $('target-text').textContent = has ? targetService.text() : '';
-}
-let targetMenu = null;
-function closeTargetMenu() {
-  if (!targetMenu) return;
-  targetMenu.done();
-}
-function openTargetMenu() {
-  if (targetMenu) { closeTargetMenu(); return; }
-  const button = $('target-button');
-  const menu = document.createElement('div');
-  menu.className = 'target-menu';
-  menu.setAttribute('role', 'listbox');
-  menu.setAttribute('aria-multiselectable', 'true');
-  say(menu, t('srf-viz.viewer.target_robots'), 'ariaLabel');
-  menu.tabIndex = -1;
-  const head = document.createElement('div');
-  head.className = 'target-menu-head';
-  say(head, t('srf-viz.viewer.target_receives_the_commands_reference'));
-  const list = document.createElement('div');
-  list.className = 'target-menu-list';
-  const foot = document.createElement('div');
-  foot.className = 'target-menu-foot';
-  const all = document.createElement('button');
-  all.type = 'button';
-  say(all, t('srf-viz.common.select_all'));
-  all.addEventListener('click', () => targetService.all());
-  const none = document.createElement('button');
-  none.type = 'button';
-  say(none, t('srf-viz.common.select_none'));
-  say(none, t('srf-viz.viewer.keeps_only_the_reference'), 'title');
-  none.addEventListener('click', () => targetService.none());
-  const keys = document.createElement('span');
-  keys.className = 'muted';
-  say(keys, t('srf-viz.common.space_target_enter_reference_esc'));
-  foot.append(all, none, ...$('e-stop').all(), keys);  // 줄의 오른쪽 끝: 골랐는지와 상관없이 붙어 있는 로봇 모두. 글쇠 설명은 그 아래 줄
-  const servers = document.createElement('srf-viz-app-servers');
-  menu.append(head, list, foot, servers);
-  const rect = button.getBoundingClientRect();
-  menu.style.right = `${Math.max(4, window.innerWidth - rect.right)}px`;  // 헤더 오른쪽 끝: 단추 오른쪽에 맞춰 아래로 (화면 밖으로 안 나가게)
-  menu.style.top = `${rect.bottom + 4}px`;
-  document.body.append(menu);
-  button.setAttribute('aria-expanded', 'true');
-  let active = Math.max(0, appService.all().findIndex((app) => app.origin === targetService.reference()));
-  const rows = () => [...list.querySelectorAll('.target-row')];
-  const focusRow = (index) => {
-    const all = rows();
-    if (!all.length) return;
-    active = (index + all.length) % all.length;
-    all[active].focus();
-  };
-  menu.addEventListener('keydown', (event) => {
-    event.stopPropagation();  // 층이 열린 동안 WASD · F 같은 지도 키가 먹지 않게
-    if (event.key !== 'Escape' && !list.contains(event.target) && event.target !== menu) return;  // 서버를 적는 칸 · 단추의 글쇠다
-    const row = rows()[active];
-    const origin = row?.dataset.origin;
-    if (event.key === 'Escape') { event.preventDefault(); closeTargetMenu(); button.focus(); }
-    else if (event.key === 'ArrowDown') { event.preventDefault(); focusRow(active + 1); }
-    else if (event.key === 'ArrowUp') { event.preventDefault(); focusRow(active - 1); }
-    // e · p · ! · P 는 단추를 누른 것과 같다. r 은 풀기 (Qt · 터미널과 같은 글쇠)
-    else if (['e', 'p', 'r', '!', 'P'].includes(event.key)) { event.preventDefault(); if (event.key === 'r') $('e-stop').reset(appService.get(origin)?.id); else (['!', 'P'].includes(event.key) ? menu.querySelector('.target-menu-foot') : event.target.closest('.target-row'))?.querySelector(`.stop-toggle.${['e', '!'].includes(event.key) ? 'e_stop' : 'e_pause'}`)?.click(); }
-    else if (event.key === ' ' && origin) { event.preventDefault(); setTargeted(origin, !targetService.origins().includes(origin)); }
-    else if ((event.key === '*' || event.key === 'Enter') && origin) { event.preventDefault(); targetService.setReference(origin); }
-  });
-  list.addEventListener('focusin', (event) => {
-    const index = rows().indexOf(event.target.closest('.target-row'));
-    if (index >= 0) active = index;
-  });
-  const outside = (event) => { if (!menu.contains(event.target) && !button.contains(event.target)) closeTargetMenu(); };
-  const escape = (event) => { if (event.key === 'Escape') { event.stopPropagation(); closeTargetMenu(); button.focus(); } };  // 층 밖에 포커스가 있어도
-  document.addEventListener('pointerdown', outside, true);
-  document.addEventListener('keydown', escape, true);
-  targetMenu = {
-    list,
-    done() {
-      menu.remove();
-      button.setAttribute('aria-expanded', 'false');
-      document.removeEventListener('pointerdown', outside, true);
-      document.removeEventListener('keydown', escape, true);
-      targetMenu = null;
-    },
-  };
-  renderTargetMenu();
-  focusRow(active);
-}
-// 열려 있는 동안 0.5 초마다 · 바뀔 때 그 자리에서 고친다 (줄을 새로 만들지 않아 키보드 자리가 남는다)
-function renderTargetMenu() {
-  if (!targetMenu) return;
-  const { list } = targetMenu;
-  if (list.querySelector('button:active')) return;  // 손가락이 눌린 동안은 그대로: 단추를 새로 만들면 그 누름 (E-STOP) 이 사라진다
-  const appsNow = appService.all();
-  const signature = appsNow.map((app) => app.origin).join('|');
-  if (list.dataset.signature !== signature) {
-    list.dataset.signature = signature;
-    list.replaceChildren(...appsNow.map((app) => {
-      const row = document.createElement('div');
-      row.className = 'target-row';
-      row.dataset.origin = app.origin;
-      row.tabIndex = 0;
-      row.setAttribute('role', 'option');
-      const check = document.createElement('input');
-      check.type = 'checkbox';
-      check.tabIndex = -1;
-      say(check, t('srf-viz.viewer.target_receives_the_commands_space'), 'title');
-      check.addEventListener('change', () => setTargeted(app.origin, check.checked));
-      const star = document.createElement('button');
-      star.type = 'button';
-      star.className = 'target-star';
-      star.tabIndex = -1;
-      say(star, t('srf-viz.viewer.reference_view_follow_goals_initialpose'), 'title');
-      star.addEventListener('click', () => targetService.setReference(app.origin));
-      const dot = document.createElement('span');
-      const name = document.createElement('span');
-      name.className = 'target-name';
-      const rtt = document.createElement('span');
-      rtt.className = 'target-rtt muted';
-      const age = document.createElement('span');
-      age.className = 'target-age muted';
-      const stop = document.createElement('span');  // 맨 끝: 이 App 만의 E-STOP (components/EStop.ts)
-      stop.className = 'e-stop';
-      stop.addEventListener('click', (event) => event.stopPropagation());  // 이 칸은 줄을 고르지 않는다. 비켜 눌러도
-      stop.addEventListener('keydown', (event) => { if (event.key === ' ' || event.key === 'Enter') event.stopPropagation(); });  // 단추의 글쇠다: 대상 · 기준을 바꾸지 않는다
-      row.append(check, star, dot, name, rtt, age, stop);
-      row.addEventListener('click', (event) => { if (event.target !== check && event.target !== star) targetService.only(app.origin); });  // 몸체 = 그놈만 대상 + ★
-      return row;
-    }));
-  }
-  const now = performance.now();
-  for (const row of list.querySelectorAll('.target-row')) {
-    const app = appService.get(row.dataset.origin);
-    if (!app) continue;
-    $('e-stop').fill(row.lastElementChild, app.id);
-    const [check, star, dot, name, rtt, age] = row.children;
-    const targeted = targetService.origins().includes(app.origin);
-    const reference = app.origin === targetService.reference();
-    check.checked = targeted;
-    row.setAttribute('aria-selected', String(targeted));
-    row.classList.toggle('reference', reference);
-    star.textContent = reference ? '★' : '☆';
-    star.setAttribute('aria-pressed', String(reference));
-    const live = app.live();
-    dot.className = `target-dot ${live ? 'on' : 'off'}`;
-    say(dot, live ? t('srf-viz.viewer.connected') : t('srf-viz.viewer.lost_nothing_heard_for_over'), 'title');
-    dot.textContent = live ? '●' : '○';
-    name.textContent = appService.label(app.origin);
-    const link = appLinks.get(app.origin);
-    rtt.textContent = live && Number.isFinite(link?.rtt_ms) ? `${link.rtt_ms.toFixed(0)} ms` : '';
-    const seconds = app.at ? (now - app.at) / 1000 : Infinity;
-    say(age, !Number.isFinite(seconds) ? t('srf-viz.common.not_heard') : seconds < 1 ? t('srf-viz.common.just_now') : t('srf-viz.common.s_ago_2', seconds.toFixed(seconds < 10 ? 1 : 0)));
-  }
-}
-$('target-button')?.addEventListener('click', openTargetMenu);
 // ---- 왼쪽 App 토픽: 헤더에서 고른 App (대상) 마다 보이기 · 표시 켜고 끄기 · 그 App 이 내는 토픽 (Hz) ----
 let appPanelsBuilt = '';
 function renderAppPanels() {
@@ -576,8 +406,6 @@ setInterval(() => {
 
 const toast = (...notice) => noticeService.show(...notice);
 
-$('e-stop').page = { toast, changed: renderTargetMenu };  // components/EStop.ts
-
 const pluginHints = [];  // host.addHint — 2D · 3D 화면의 안내 줄 끝에 플러그인이 붙인 글
 function renderHint() {
   const mode = viewMode();
@@ -667,13 +495,13 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
   targets: () => targetService.origins(),
   reference: () => targetService.reference(),
   isTarget: (origin) => targetService.origins().includes(origin),
-  setTarget: setTargeted,
+  setTarget: (origin, on) => targetService.set(origin, on),
   selectAllTargets: () => targetService.all(),
   selectNoTargets: () => targetService.none(),
   targetsText: () => targetService.text(),
   rpcTargets,
   noteReferenceOnly,
-  setAppLinks(map) { appLinks = map instanceof Map ? map : new Map(); renderTargetMenu(); },
+  setAppLinks: (links) => appService.measured(links),
   sendString,
   addHint(text) { pluginHints.push(text); renderHint(); },  // 2D · 3D 화면 안내 줄 끝에 붙인다 (예: 텔레옵의 'WASD teleop')
   sendJointState,
@@ -811,23 +639,6 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
   },
 };
 
-// 좌 · 우 메뉴 접기 · 펼치기 (헤더 ◧ ◨). 주소의 left=0 · right=0
-for (const side of ['left', 'right']) {
-  const button = document.getElementById(`toggle-${side}`);
-  const apply = (hidden) => {
-    document.body.classList.toggle(`hide-${side}`, hidden);
-    button?.classList.toggle('off', hidden);
-    button?.setAttribute('aria-pressed', String(!hidden));
-  };
-  let hidden = kept(side)[0] === '0';
-  apply(hidden);
-  button?.addEventListener('click', () => {
-    hidden = !hidden;
-    apply(hidden);
-    keep({ [side]: hidden ? ['0'] : [] });
-  });
-}
-
 function updateTopicRow(topicName, kind) {
   topicCatalog.heard(topicName, kind);
   topicList.arrived(topicName);
@@ -840,23 +651,6 @@ appService.cleared.subscribe(() => {
   topicList.show(topicCatalog.all());
 });
 
-function updateAppStatus() {
-  const connected = targetService.isConnected();
-  $('app-dot').className = `dot ${connected ? 'on' : 'off'}`;
-  say($('app-text'), connected ? t('srf-viz.viewer.robot_connected') : t('srf-viz.viewer.robot_not_connected'));
-  const overlay = $('offline-overlay');
-  if (overlay) overlay.hidden = connected;
-}
-function updateWsStatus() {
-  $('ws-dot').className = `dot ${gatewayRepository.isOpen() ? 'on' : 'off'}`;
-  say($('ws-text'), gatewayRepository.isOpen() ? t('srf-viz.viewer.viz_connected') : t('srf-viz.viewer.viz_not_connected'));
-}
-
-updateWsStatus();
-updateAppStatus();
-gatewayRepository.opened.subscribe(updateWsStatus);
-gatewayRepository.closed.subscribe(updateWsStatus);
-targetService.connections.subscribe(updateAppStatus);
 topicService.messages.subscribe(({ topic: topicName, kind }) => updateTopicRow(topicName, kind));
 topicService.receivings.subscribe((topicName) => updateTopicRow(topicName, 0));
 
@@ -867,34 +661,6 @@ viewService.activated.subscribe((shown) => {
   renderViewApps();
 });
 viewService.activate('map');
-
-// 모바일에서 버튼을 길게 눌러도 컨텍스트 메뉴/선택이 뜨지 않게 한다.
-document.addEventListener('contextmenu', (event) => {
-  if (event.target.closest && event.target.closest('button, .view-tab, .view-tool, .btn-row')) {
-    event.preventDefault();
-  }
-});
-document.addEventListener('selectstart', (event) => {
-  if (event.target.closest && event.target.closest('button, .btn-row')) {
-    event.preventDefault();
-  }
-});
-
-window.addEventListener('keydown', (event) => {
-  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement ||
-      event.target instanceof HTMLTextAreaElement) {
-    return;
-  }
-  const key = event.key.toLowerCase();
-  if ((key === '[' || key === ']') && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {  // [ ]: 좌 · 우 메뉴 접기 · 펼치기 (Qt · 터미널과 같은 키)
-    $(key === '[' ? 'toggle-left' : 'toggle-right').click();
-    return;
-  }
-  if (key === 'f' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {  // F: follow robot 켜기 · 끄기
-    followService.set(!followService.on());
-    return;
-  }
-});
 
 // Qt viz의 QSplitter처럼 좌/우 패널(모바일에선 상하 높이)을 드래그로 조절한다.
 // 데스크톱: --left-width/--right-width, 모바일: --stage-height/--right-height.

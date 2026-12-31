@@ -63,7 +63,8 @@ try {
   assert.deepEqual([await now(), await page.evaluate('stopped().sort()')], [[ANT, [ANT], ['ant']], ['aaa_viz#ff00', BEE, FOX]]);
 
   // a row of the menu: that one alone
-  await page.evaluate(`host.selectAllTargets(); socket.sent.length = 0; document.querySelector('#target-button').click(); document.querySelector('.target-row[data-origin="${FOX}"] .target-name').click(); 0`);
+  await page.evaluate(`host.selectAllTargets(); socket.sent.length = 0; document.querySelector('#target-button').click(); 0`);
+  await page.evaluate(`document.querySelector('.target-row[data-origin="${FOX}"] .target-name').click(); 0`);
   assert.deepEqual([await now(), await page.evaluate('stopped().sort()')], [[FOX, [FOX], ['fox']], ['aaa_viz#ff00', ANT, BEE]]);
   // a call without an App goes to the reference, one to the targets to each of them, never to everybody
   await page.evaluate(`host.setTarget('${ANT}', true); socket.sent.length = 0; host.rpc('one', {}, 50).catch(() => {}); host.rpcTargets('many', {}, 50); host.app.changeLang('ko'); 0`);

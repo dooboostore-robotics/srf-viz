@@ -1,6 +1,6 @@
 // <srf-viz-viewer-page>: the whole viewer, the only page (the path never changes, what is chosen goes to the query). Left: topics, middle: the views, right: the panels of the plugins
 import { Inject } from '@dooboostore/simple-boot';
-import { attribute, elementDefine, onConnectedBefore, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
+import { attribute, elementDefine, eventContextmenuDocument, eventDocument, onConnectedBefore, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { LanguageService } from '../services/LanguageService.ts';
 import { globalStyle } from '../styles/GlobalStyle.ts';
 import { LANG_CHANGED } from '../VizAppBody.ts';
@@ -54,12 +54,7 @@ const viewerPageFactory = (w: Window) => {
                 <srf-viz-mesh-note></srf-viz-mesh-note>
               </div>
             </div>
-            <div id="offline-overlay" class="offline-overlay" hidden>
-              <div class="offline-card">
-                <strong>${t('srf-viz.common.robot_not_connected')}</strong>
-                <div>${t('srf-viz.common.the_last_data_was_cleared')}</div>
-              </div>
-            </div>
+            <srf-viz-offline-note id="offline-overlay" class="offline-overlay" hidden></srf-viz-offline-note>
           </section>
           <aside id="right">
             <srf-viz-control-panel id="control-panel"></srf-viz-control-panel>
@@ -76,6 +71,13 @@ const viewerPageFactory = (w: Window) => {
     renderLang() {
       return { left: tr('srf-viz.index.width_of_the_left_side'), right: tr('srf-viz.index.width_of_the_right_side') };
     }
+
+    /** a long touch on a button is a press: no menu, nothing selected */
+    @eventContextmenuDocument
+    onMenu(event: Event) { if ((event.target as Element).closest?.('button, .view-tab, .view-tool, .btn-row')) event.preventDefault(); }
+
+    @eventDocument('selectstart')
+    onSelect(event: Event) { if ((event.target as Element).closest?.('button, .btn-row')) event.preventDefault(); }
   }
 
   return tagName;

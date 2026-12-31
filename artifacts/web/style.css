@@ -592,6 +592,7 @@ srf-viz-scene-controls .point-size input { width: 120px; }
   transform: translateY(8px);
   transition: opacity .15s, transform .15s;
   pointer-events: none;
+  z-index: 2000;  /* over the target menu: "E-STOP not sent" */
 }
 .toast.ok { background: #1f6b45; }
 .toast.show { opacity: 1; transform: translateY(0); }
@@ -746,7 +747,6 @@ srf-viz-diagnostics { display: grid; gap: 6px; }  /* like .panel .body, in which
 .view-app-name { white-space: nowrap; }
 
 /* 헤더 왼쪽 대상 고르기 (떠 있는 층 — 기본 select 아님): ☑ 대상 · ★ 기준 · ● 연결 · 이름#id · rtt · 마지막 수신 */
-.target-picker[hidden] { display: none; }
 #target-button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 6px; font-size: 12px; }
 #target-button[aria-expanded="true"] { border-color: #2f8a59; }
 .target-text { color: #7dffb2; font-weight: 600; }
@@ -792,8 +792,8 @@ srf-viz-panel-route { font-size: 11px; color: #9fdcb9; margin: -2px 0 6px; white
 .status[hidden] { display: none; }
 
 /* E-STOP and E-PAUSE, in the window that chooses the apps. Filled = on: nothing else on the screen is filled red */
-srf-viz-e-stop { display: none; }
-.stop-toggle { --tone: 229 72 77; position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 12px; border: 1px solid rgb(var(--tone) / 0.45); border-radius: 7px; background: rgb(var(--tone) / 0.1); color: rgb(var(--tone)); font-weight: 600; white-space: nowrap; user-select: none; -webkit-touch-callout: none; }
+srf-viz-e-stop-all, srf-viz-side-toggle { display: contents; }
+.stop-toggle { --tone: 229 72 77; position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 12px; border: 1px solid rgb(var(--tone) / 0.45); border-radius: 7px; background: rgb(var(--tone) / 0.1); color: rgb(var(--tone)); font-weight: 600; white-space: nowrap; user-select: none; -webkit-touch-callout: none; touch-action: none; }
 .stop-toggle.e_pause { --tone: 224 160 48; }
 .stop-toggle:hover { border-color: rgb(var(--tone)); }
 .stop-toggle:disabled { border-color: var(--line, #2a3850); background: transparent; color: var(--muted); opacity: 0.6; cursor: default; }
@@ -802,7 +802,7 @@ srf-viz-e-stop { display: none; }
 .stop-toggle[aria-pressed="true"] { background: rgb(var(--tone)); border-color: rgb(var(--tone)); color: #fff; }
 .stop-toggle.e_pause[aria-pressed="true"] { color: #1a1204; }
 .stop-toggle::before { content: ""; position: absolute; inset: 0; background: rgb(255 255 255 / 0.38); transform: scaleX(0); transform-origin: left; }
-.stop-toggle.held::before { transform: scaleX(1); transition: transform 1s linear; }  /* HOLD_MS of components/EStop.ts */
+.stop-toggle.held::before { transform: scaleX(1); transition: transform 1s linear; }  /* HOLD_TICKS of components/StopButton.ts */
 .stop-toggle.all { height: 38px; padding: 0 18px; border-color: rgb(var(--tone) / 0.8); font-size: 14px; }
 .stop-toggle.all.e_pause { margin-left: auto; }
 .e-stop-none { padding: 4px 6px; background: transparent; color: var(--muted); font-size: 12px; white-space: nowrap; opacity: 0.6; cursor: default; }

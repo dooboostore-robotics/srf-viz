@@ -5,7 +5,9 @@ import { Inject, Sim } from '@dooboostore/simple-boot';
 import { Subject, type ConstructorType, type Observable } from '@dooboostore/core';
 import { App } from '../models/App.ts';
 import { AddressRepository } from '../repositories/AddressRepository.ts';
+import { t } from '../utils/i18n.ts';
 import { AppService } from './AppService.ts';
+import { NoticeService } from './NoticeService.ts';
 
 export namespace TargetService {
   export const SYMBOL = Symbol.for('TargetService');
@@ -22,8 +24,8 @@ export interface TargetService {
   origins(): string[];
   /** 대상이 아니면 대상에도 넣는다. 이름만 주면 그 이름의 첫 App */
   setReference(key?: string): void;
-  /** 대상에 넣고 뺀다. false = 하나 남은 대상이라 못 뺀다 */
-  set(origin: string, on: boolean): boolean;
+  /** 대상에 넣고 뺀다. 하나 남은 대상은 못 뺀다: 그렇다고 알린다 */
+  set(origin: string, on: boolean): void;
   /** 이 App 만 대상 + 기준 ★ */
   only(origin: string): void;
   all(): void;
@@ -58,7 +60,8 @@ export default (container: symbol): ConstructorType<TargetService> => {
     readonly drops = new Subject<string[]>();
     readonly connections = new Subject<boolean>();
 
-    constructor(@Inject({ symbol: AppService.SYMBOL }) private readonly apps: AppService, @Inject({ symbol: AddressRepository.SYMBOL }) private readonly address: AddressRepository) {
+    constructor(@Inject({ symbol: AppService.SYMBOL }) private readonly apps: AppService, @Inject({ symbol: AddressRepository.SYMBOL }) private readonly address: AddressRepository,
+      @Inject({ symbol: NoticeService.SYMBOL }) private readonly notices: NoticeService) {
       apps.replaced.subscribe(({ old, fresh }) => { if (this.star === old.origin) this.byItself(() => this.setReference(fresh.origin)); });
       apps.received.subscribe((origin) => { if (this.fromReference(origin)) this.connect(true); });
       apps.robot.subscribe((connected) => this.connect(connected));
@@ -94,14 +97,13 @@ export default (container: symbol): ConstructorType<TargetService> => {
       const name = App.nameOf(origin);
       if (on) this.names.add(name);
       else {
-        if (!this.names.has(name)) return true;
-        if (this.origins().length <= 1) return false;
+        if (!this.names.has(name)) return;
+        if (this.origins().length <= 1) return this.notices.show(t('srf-viz.viewer.at_least_one_target_is'));
         this.names.delete(name);
         this.drops.next([origin]);
         if (App.nameOf(this.star) === name) this.setReference(this.origins()[0]);
       }
       this.changed();
-      return true;
     }
 
     only(origin: string) {

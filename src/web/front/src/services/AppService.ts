@@ -35,6 +35,8 @@ export interface AppService {
   label(origin: string): string;
   /** 이 App 에서 끈 표시를 주소에 남긴다 */
   saveDisplays(app: App): void;
+  /** 왕복 시간을 새로 쟀다 (꼬리표마다) */
+  measured(links: Map<string, { rtt_ms?: number }>): void;
   readonly added: Observable<App>;
   /** 이 App (꼬리표) 이 보냈다 */
   readonly received: Observable<string>;
@@ -122,6 +124,8 @@ export default (container: symbol): ConstructorType<AppService> => {
     }
 
     saveDisplays(app: App) { this.address.keep({ ['off.' + app.name]: app.off() }); }
+
+    measured(links: Map<string, { rtt_ms?: number }>) { for (const app of this.apps.values()) app.rtt = links.get(app.origin)?.rtt_ms; }
 
     private clear() {
       this.everyone.clear();

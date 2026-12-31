@@ -3,6 +3,7 @@ import { elementDefine, SwcAppMixin, type SwcAppInterface } from '@dooboostore/s
 import { AddressRepository } from './repositories/AddressRepository.ts';
 import { GatewayRepository } from './repositories/GatewayRepository.ts';
 import { AppService } from './services/AppService.ts';
+import { EStopService } from './services/EStopService.ts';
 import { LanguageService } from './services/LanguageService.ts';
 import { PluginService } from './services/PluginService.ts';
 import { TargetService } from './services/TargetService.ts';
@@ -41,7 +42,7 @@ export const defineVizAppBody = async (w: Window) => {
 
     // connect() is done, there is a router: the language once, elements that come later get it too
     override onSwcAppConnected(@Inject({ symbol: AddressRepository.SYMBOL }) address: AddressRepository, @Inject({ symbol: LanguageService.SYMBOL }) languages: LanguageService,
-      @Inject({ symbol: GatewayRepository.SYMBOL }) gateway: GatewayRepository, @Inject({ symbol: AppService.SYMBOL }) apps: AppService, @Inject({ symbol: TargetService.SYMBOL }) targets: TargetService,
+      @Inject({ symbol: GatewayRepository.SYMBOL }) gateway: GatewayRepository, @Inject({ symbol: AppService.SYMBOL }) apps: AppService, @Inject({ symbol: TargetService.SYMBOL }) targets: TargetService, @Inject({ symbol: EStopService.SYMBOL }) stops: EStopService,
       @Inject({ symbol: PluginService.SYMBOL }) plugins: PluginService, @Inject({ symbol: TopicCatalogService.SYMBOL }) topics: TopicCatalogService,
       @Inject({ symbol: ViewService.SYMBOL }) views: ViewService): void {
       this.address = address;
@@ -52,6 +53,7 @@ export const defineVizAppBody = async (w: Window) => {
       this.views = views;
       apps.start();
       targets.start();
+      stops.start();
       const chosen = address.values('lang')[0] ?? '';
       this.applyLang(languages.languages().includes(chosen) ? chosen : this.browserLang());
     }

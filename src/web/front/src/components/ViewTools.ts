@@ -1,7 +1,7 @@
 // <srf-viz-view-tools>: the line under the tabs. A group of buttons for every kind of view ('scene': 2D and 3D), only the one of the shown view is seen.
 // Fit, follow and the grid are always in the group 'scene', an overlay with a tool adds its switch there, a view with its own tools has a group with its id
 import { Inject } from '@dooboostore/simple-boot';
-import { attribute, createElement, elementDefine, eventChangeDelegateLight, eventClickDelegateLight, onConnectedAfter, onConnectedBefore, onConnectedBody, query, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
+import { attribute, createElement, elementDefine, eventChangeDelegateLight, eventClickDelegateLight, eventKeydownWindow, onConnectedAfter, onConnectedBefore, onConnectedBody, query, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED } from '../VizAppBody.ts';
 import type { View } from '../models/View.ts';
 import { DisplayService } from '../services/DisplayService.ts';
@@ -10,6 +10,7 @@ import { MapSceneService } from '../services/MapSceneService.ts';
 import { OverlayService } from '../services/OverlayService.ts';
 import { ViewService } from '../services/ViewService.ts';
 import { say, t, tr, type Said } from '../utils/i18n.ts';
+import { isShortcut } from '../utils/shortcut.ts';
 
 export default (w: Window) => {
   const tagName = 'srf-viz-view-tools';
@@ -71,6 +72,9 @@ export default (w: Window) => {
 
     @eventChangeDelegateLight('#follow')
     onFollow() { this.follow.set(this.box.checked); }
+
+    @eventKeydownWindow
+    onKey(event: KeyboardEvent) { if (isShortcut(event, 'f')) this.follow.set(!this.follow.on()); }
 
     /** a button for each one that has none yet */
     private fill() {

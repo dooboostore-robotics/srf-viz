@@ -12,6 +12,8 @@ export class App {
   visible: boolean;
   /** 마지막으로 온 때 (performance.now) */
   at = 0;
+  /** 왕복 시간 (ms). undefined = 모른다 */
+  rtt?: number;
   /** App 정보 (app/info) 를 물은 때 */
   asked = -Infinity;
   /** 내는 토픽 (App 정보가 온 뒤) */

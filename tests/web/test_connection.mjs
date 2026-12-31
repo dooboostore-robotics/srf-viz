@@ -106,7 +106,10 @@ try {
   assert.deepEqual(await evaluate("texts().findLast((item) => item.method === 'lift/cancel').params"), { goal_id: 'g1' });
 
   // the E-STOP asks the gateway itself, not the reference, and at once
-  await evaluate("document.querySelector('srf-viz-e-stop').all().forEach((button) => button.click()); 0");
+  const toggle = () => evaluate("document.querySelector('#target-button').click(); 0");
+  await toggle();
+  await evaluate("document.querySelectorAll('.target-menu-foot .stop-toggle').forEach((button) => button.click()); 0");
+  await toggle();
   assert.deepEqual(await evaluate("texts().filter((item) => item.method === 'e_stop/press').map(({ app, params }) => [app ?? 'the gateway', params])"), [['the gateway', { all: true, level: '1' }], ['the gateway', { all: true, level: '0' }]]);
   assert.equal(await evaluate("texts().some((item) => item.method?.startsWith('e_stop/') && item.app)"), false);
 
@@ -148,7 +151,8 @@ try {
     assert.deepEqual(await kept.evaluate('[srfViz.host.reference(), srfViz.host.targets().length]'), ['robot_c#cc', 3]);
     // the topics on the left: of the chosen Apps only, one more chosen adds its own
     const listed = "[...document.querySelectorAll('#app-panels .app-panel')].map((panel) => [panel.dataset.app, panel.open, panel.querySelectorAll('.app-topic').length])";
-    const pick = (origin, part) => kept.evaluate(`document.querySelector('.target-menu') || document.querySelector('#target-button').click(); document.querySelector('.target-row[data-origin="${origin}"] ${part}').click(); 0`);
+    await kept.evaluate("document.querySelector('#target-button').click(); 0");
+    const pick = (origin, part) => kept.evaluate(`document.querySelector('.target-row[data-origin="${origin}"] ${part}').click(); 0`);
     await pick('robot_a#aa', '.target-name');
     assert.deepEqual(await kept.evaluate(listed), [['robot_a#aa', true, 1]]);
     await pick('robot_b#bb', 'input');
