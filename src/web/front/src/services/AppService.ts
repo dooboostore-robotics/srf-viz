@@ -1,10 +1,9 @@
 // 이 화면에 붙은 App 들. App 사이에 구분이 없다 (로봇 · viz · probe · tui 모두 같다). 무엇을 고르는지는 TargetService
 import { Inject, Sim } from '@dooboostore/simple-boot';
-import type { ConstructorType } from '@dooboostore/core';
+import { Subject, type ConstructorType, type Observable } from '@dooboostore/core';
 import { App } from '../models/App.ts';
 import { AddressRepository } from '../repositories/AddressRepository.ts';
 import { GatewayRepository } from '../repositories/GatewayRepository.ts';
-import { Listeners } from '../utils/Listeners.ts';
 import { ServiceService } from './ServiceService.ts';
 
 export namespace AppService {
@@ -31,11 +30,11 @@ export interface AppService {
   /** 이 App 에서 끈 표시를 주소에 남긴다 */
   saveDisplays(app: App): void;
   clear(): void;
-  onAdded(listener: (app: App) => void): () => void;
+  readonly added: Observable<App>;
   /** 다시 켠 App: 같은 이름의 새 App (id 다름) 이 살아 있어 끊긴 옛 것을 잊었다 */
-  onReplaced(listener: (old: App, fresh: App) => void): () => void;
-  /** 로봇이 붙었다 · 떨어졌다 */
-  onRobot(listener: (connected: boolean) => void): () => void;
+  readonly replaced: Observable<{ old: App; fresh: App }>;
+  /** 로봇이 붙었다 (true) · 떨어졌다 */
+  readonly robot: Observable<boolean>;
 }
 
 export default (container: symbol): ConstructorType<AppService> => {
@@ -43,15 +42,15 @@ export default (container: symbol): ConstructorType<AppService> => {
   class AppServiceImpl implements AppService {
     private tag = '';
     private readonly apps = new Map<string, App>();
-    private readonly added = new Listeners<[App]>();
-    private readonly replaced = new Listeners<[App, App]>();
-    private readonly robot = new Listeners<[boolean]>();
+    readonly added = new Subject<App>();
+    readonly replaced = new Subject<{ old: App; fresh: App }>();
+    readonly robot = new Subject<boolean>();
 
     constructor(@Inject({ symbol: GatewayRepository.SYMBOL }) gateway: GatewayRepository, @Inject({ symbol: ServiceService.SYMBOL }) services: ServiceService, @Inject({ symbol: AddressRepository.SYMBOL }) private readonly address: AddressRepository) {
-      gateway.onOpen(() => {
+      gateway.opened.subscribe(() => {
         services.call<{ name?: string; id?: string }>('viz/self', {}, { app: '' }).then(({ name, id }) => { if (name && id) this.tag = `${name}#${id}`; }).catch(() => {});
       });
-      gateway.onText((message) => { if (message.type === 'robot') this.robot.tell(Boolean((message as { connected?: boolean }).connected)); });
+      gateway.texts.subscribe((message) => { if (message.type === 'robot') this.robot.next(Boolean((message as { connected?: boolean }).connected)); });
     }
 
     start() { setInterval(() => this.forgetRestarted(), 1000); }
@@ -63,7 +62,7 @@ export default (container: symbol): ConstructorType<AppService> => {
       let app = this.apps.get(origin);
       if (!app) {
         this.apps.set(origin, (app = new App(origin, this.address.values('off.' + App.nameOf(origin)))));
-        this.added.tell(app);
+        this.added.next(app);
       }
       return app;
     }
@@ -85,17 +84,13 @@ export default (container: symbol): ConstructorType<AppService> => {
     saveDisplays(app: App) { this.address.keep({ ['off.' + app.name]: app.off() }); }
     clear() { this.apps.clear(); }
 
-    onAdded(listener: (app: App) => void) { return this.added.add(listener); }
-    onReplaced(listener: (old: App, fresh: App) => void) { return this.replaced.add(listener); }
-    onRobot(listener: (connected: boolean) => void) { return this.robot.add(listener); }
-
     private forgetRestarted() {
       for (const app of [...this.apps.values()]) {
         if (app.live()) continue;
         const fresh = [...this.apps.values()].find((other) => other !== app && other.name === app.name && other.live());
         if (!fresh) continue;
         this.apps.delete(app.origin);
-        this.replaced.tell(app, fresh);
+        this.replaced.next({ old: app, fresh });
       }
     }
   }

@@ -2,10 +2,9 @@
 //   App 이 있으면 대상은 하나 이상, 기준은 대상 안. 이름으로 고른다: 다시 켠 App (id 다름) 도 그대로 대상이다
 //   사람이 고른 것만 주소에 적는다 (targets=기준&targets=나머지…). 저절로 고른 것은 적지 않는다
 import { Inject, Sim } from '@dooboostore/simple-boot';
-import type { ConstructorType } from '@dooboostore/core';
+import { Subject, type ConstructorType, type Observable } from '@dooboostore/core';
 import { App } from '../models/App.ts';
 import { AddressRepository } from '../repositories/AddressRepository.ts';
-import { Listeners } from '../utils/Listeners.ts';
 import { AppService } from './AppService.ts';
 
 export namespace TargetService {
@@ -30,11 +29,12 @@ export interface TargetService {
   all(): void;
   /** 기준 ★ 만 남긴다 */
   none(): void;
-  onReference(listener: (origin: string) => void): () => void;
+  /** 기준이 바뀌었다 (꼬리표) */
+  readonly references: Observable<string>;
   /** 대상이나 기준이 바뀌었다 */
-  onChanged(listener: () => void): () => void;
-  /** 사람이 대상에서 뺐다: 움직이고 있으면 세워야 한다 */
-  onDropped(listener: (origins: string[]) => void): () => void;
+  readonly changes: Observable<void>;
+  /** 사람이 대상에서 뺐다 (꼬리표들): 움직이고 있으면 세워야 한다 */
+  readonly drops: Observable<string[]>;
 }
 
 export default (container: symbol): ConstructorType<TargetService> => {
@@ -47,12 +47,12 @@ export default (container: symbol): ConstructorType<TargetService> => {
     private readonly applied = new Set<string>();  // 적혀 있던 것을 이미 적용한 이름 (붙을 때 한 번)
     private choosing = false;                      // 저절로 고르는 중
     private told = '';
-    private readonly references = new Listeners<[string]>();
-    private readonly changes = new Listeners<[]>();
-    private readonly drops = new Listeners<[string[]]>();
+    readonly references = new Subject<string>();
+    readonly changes = new Subject<void>();
+    readonly drops = new Subject<string[]>();
 
     constructor(@Inject({ symbol: AppService.SYMBOL }) private readonly apps: AppService, @Inject({ symbol: AddressRepository.SYMBOL }) private readonly address: AddressRepository) {
-      apps.onReplaced((old, fresh) => { if (this.star === old.origin) this.byItself(() => this.setReference(fresh.origin)); });
+      apps.replaced.subscribe(({ old, fresh }) => { if (this.star === old.origin) this.byItself(() => this.setReference(fresh.origin)); });
     }
 
     start() {
@@ -71,7 +71,7 @@ export default (container: symbol): ConstructorType<TargetService> => {
       if (origin === this.star) return;
       this.star = origin;
       if (origin) this.names.add(this.apps.of(origin).name);
-      this.references.tell(origin);
+      this.references.next(origin);
       this.changed();
     }
 
@@ -82,7 +82,7 @@ export default (container: symbol): ConstructorType<TargetService> => {
         if (!this.names.has(name)) return true;
         if (this.origins().length <= 1) return false;
         this.names.delete(name);
-        this.drops.tell([origin]);
+        this.drops.next([origin]);
         if (App.nameOf(this.star) === name) this.setReference(this.origins()[0]);
       }
       this.changed();
@@ -99,15 +99,11 @@ export default (container: symbol): ConstructorType<TargetService> => {
     }
     none() { this.keepOnly(this.star); }
 
-    onReference(listener: (origin: string) => void) { return this.references.add(listener); }
-    onChanged(listener: () => void) { return this.changes.add(listener); }
-    onDropped(listener: (origins: string[]) => void) { return this.drops.add(listener); }
-
     private keepOnly(origin: string) {
       const dropped = this.origins().filter((other) => other !== origin);
       this.names.clear();
       if (origin) this.names.add(App.nameOf(origin));
-      if (dropped.length) this.drops.tell(dropped);
+      if (dropped.length) this.drops.next(dropped);
       this.changed();
     }
 
@@ -118,7 +114,7 @@ export default (container: symbol): ConstructorType<TargetService> => {
       this.told = now;
       const reference = App.nameOf(this.star);
       if (!this.choosing) this.address.keep({ targets: [reference, ...[...this.names].filter((name) => name !== reference)].filter(Boolean) });
-      this.changes.tell();
+      this.changes.next();
     }
 
     private byItself(act: () => void) {

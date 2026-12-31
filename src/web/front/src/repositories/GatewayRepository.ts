@@ -1,7 +1,6 @@
 // 게이트웨이 (이 화면을 준 서버) 와의 연결 하나: 붙고, 끊기면 다시 붙고, 보내고, 온 것을 알린다. 무엇이 오가는지는 모른다 (토픽 · 서비스 · 액션의 일)
 import { Sim } from '@dooboostore/simple-boot';
-import type { ConstructorType } from '@dooboostore/core';
-import { Listeners } from '../utils/Listeners.ts';
+import { Subject, type ConstructorType, type Observable } from '@dooboostore/core';
 import { decodeFrame, MessageParts, type Arriving } from '../messages/index.ts';
 
 const OUTBOX = 100;  // 연결 중에 모아 두는 수
@@ -28,12 +27,12 @@ export interface GatewayRepository {
   /** 조각으로 오는 중인 큰 메시지 */
   arriving(): Arriving | null;
   dropArriving(topic: string): void;
-  onOpen(listener: () => void): () => void;
-  onClose(listener: () => void): () => void;
-  onFrame(listener: (frame: GatewayRepository.Frame) => void): () => void;
-  onText(listener: (message: GatewayRepository.Text) => void): () => void;
+  readonly opened: Observable<void>;
+  readonly closed: Observable<void>;
+  readonly frames: Observable<GatewayRepository.Frame>;
+  readonly texts: Observable<GatewayRepository.Text>;
   /** 이 토픽의 큰 메시지가 한 조각 더 왔다 */
-  onArriving(listener: (topic: string) => void): () => void;
+  readonly arrivals: Observable<string>;
 }
 
 export default (container: symbol): ConstructorType<GatewayRepository> => {
@@ -42,17 +41,11 @@ export default (container: symbol): ConstructorType<GatewayRepository> => {
     private socket: WebSocket | null = null;
     private outbox: GatewayRepository.Data[] = [];
     private readonly parts = new MessageParts();
-    private readonly opened = new Listeners<[]>();
-    private readonly closed = new Listeners<[]>();
-    private readonly frames = new Listeners<[GatewayRepository.Frame]>();
-    private readonly texts = new Listeners<[GatewayRepository.Text]>();
-    private readonly arrivals = new Listeners<[string]>();
-
-    onOpen(listener: () => void) { return this.opened.add(listener); }
-    onClose(listener: () => void) { return this.closed.add(listener); }
-    onFrame(listener: (frame: GatewayRepository.Frame) => void) { return this.frames.add(listener); }
-    onText(listener: (message: GatewayRepository.Text) => void) { return this.texts.add(listener); }
-    onArriving(listener: (topic: string) => void) { return this.arrivals.add(listener); }
+    readonly opened = new Subject<void>();
+    readonly closed = new Subject<void>();
+    readonly frames = new Subject<GatewayRepository.Frame>();
+    readonly texts = new Subject<GatewayRepository.Text>();
+    readonly arrivals = new Subject<string>();
 
     isOpen() { return this.socket?.readyState === WebSocket.OPEN; }
     sending() { return this.isOpen() ? this.socket!.bufferedAmount : Infinity; }
@@ -71,13 +64,13 @@ export default (container: symbol): ConstructorType<GatewayRepository> => {
       const now = this.socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?parts=1`);
       now.binaryType = 'arraybuffer';
       now.onopen = () => {
-        this.opened.tell();
+        this.opened.next();
         for (const data of this.outbox.splice(0)) now.send(data);
       };
       now.onclose = () => {
         this.outbox = [];  // 끊기기 전에 낸 주행 명령이 다시 붙은 뒤 옛 속도로 나가면 안 된다
         this.parts.clear();
-        this.closed.tell();
+        this.closed.next();
         this.askForThePin();
         setTimeout(() => this.connect(), 1000);
       };
@@ -93,7 +86,7 @@ export default (container: symbol): ConstructorType<GatewayRepository> => {
     private takeText(data: string) {
       let message: GatewayRepository.Text;
       try { message = JSON.parse(data); } catch (error) { console.error(error); return; }
-      this.texts.tell(message);
+      this.texts.next(message);
     }
 
     private takeBytes(buffer: ArrayBuffer) {
@@ -102,12 +95,12 @@ export default (container: symbol): ConstructorType<GatewayRepository> => {
       let frame: GatewayRepository.Frame;
       try { frame = decodeFrame(whole); } catch (error) { console.error('frame decode', error); return; }
       if (frame.type === 1) this.parts.drop(frame.topic, frame.origin);  // 보내던 것을 버리고 새 것을 통째로 보냈다
-      this.frames.tell(frame);
+      this.frames.next(frame);
     }
 
     private join(buffer: ArrayBuffer) {
       const before = this.parts.arriving(), whole = this.parts.join(buffer), topic = (this.parts.arriving() ?? before)?.topic;  // 다 온 것도 알린다
-      if (topic !== undefined) this.arrivals.tell(topic);
+      if (topic !== undefined) this.arrivals.next(topic);
       return whole;
     }
   }

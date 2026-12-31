@@ -1,7 +1,6 @@
 // 토픽: 내고, 듣는다. 누가 무엇을 듣는지, 낸 App 마다의 마지막 값을 들고 있다가 값이 오면 듣는 곳에 나눠 준다
 import { Inject, Sim } from '@dooboostore/simple-boot';
-import type { ConstructorType } from '@dooboostore/core';
-import { Listeners } from '../utils/Listeners.ts';
+import { Subject, type ConstructorType, type Observable } from '@dooboostore/core';
 import { Writer, type Arriving } from '../messages/index.ts';
 import { App } from '../models/App.ts';
 import { AppService } from './AppService.ts';
@@ -31,11 +30,11 @@ export interface TopicService {
   /** null = 오는 중이 아니다 */
   receiving(name: string, origin?: string): TopicService.Receiving | null;
   /** 온 메시지마다, 그 토픽을 듣는 곳보다 먼저 */
-  onMessage(listener: (message: GatewayRepository.Frame) => void): () => void;
+  readonly messages: Observable<GatewayRepository.Frame>;
   /** 듣지 않는 사이 바뀌었거나 보내다 그만두었다: 들고 있던 값은 옛 것이다 */
-  onChanged(listener: (name: string, origin: string) => void): () => void;
-  /** receiving() 이 바뀌었다 */
-  onReceiving(listener: (name: string) => void): () => void;
+  readonly changes: Observable<{ name: string; origin: string }>;
+  /** 이 토픽의 receiving() 이 바뀌었다 */
+  readonly receivings: Observable<string>;
   /** 늦게 들어도 App 마다 마지막 값을 하나씩 바로 받는다. 돌려주는 것: 그만 듣기 */
   on<Message = unknown>(name: string, listener: TopicService.Listener<Message>, options?: TopicService.Options): () => void;
   /** 새 값이 왔다 */
@@ -56,19 +55,19 @@ export default (container: symbol): ConstructorType<TopicService> => {
     private picked: string[] = [];  // 고른 App 들 (이름): 게이트웨이는 고른 App 의 것만 로봇에서 받는다 (여러 화면이 고른 것을 합친다)
     private incoming: Arriving[] = [];  // 로봇 → 게이트웨이에서 오는 중인 것
     private robotWasAway = false;
-    private readonly messages = new Listeners<[GatewayRepository.Frame]>();
-    private readonly changes = new Listeners<[string, string]>();
-    private readonly receivings = new Listeners<[string]>();
+    readonly messages = new Subject<GatewayRepository.Frame>();
+    readonly changes = new Subject<{ name: string; origin: string }>();
+    readonly receivings = new Subject<string>();
 
     constructor(@Inject({ symbol: GatewayRepository.SYMBOL }) private readonly gateway: GatewayRepository, @Inject({ symbol: AppService.SYMBOL }) private readonly apps: AppService, @Inject({ symbol: TargetService.SYMBOL }) private readonly targets: TargetService) {
-      gateway.onOpen(() => { this.tellListening(); this.tellPicked(); });
-      gateway.onClose(() => { this.incoming = []; });
-      gateway.onFrame((frame) => this.takeFrame(frame));
-      gateway.onText((notice) => this.takeNotice(notice));
-      gateway.onArriving((name) => this.receivings.tell(name));
-      apps.onRobot((connected) => this.robotChanged(connected));
-      apps.onReplaced((old) => this.forgetApp(old.origin));
-      targets.onChanged(() => { this.picked = [...new Set(targets.origins().map(App.nameOf))]; this.tellPicked(); });
+      gateway.opened.subscribe(() => { this.tellListening(); this.tellPicked(); });
+      gateway.closed.subscribe(() => { this.incoming = []; });
+      gateway.frames.subscribe((frame) => this.takeFrame(frame));
+      gateway.texts.subscribe((notice) => this.takeNotice(notice));
+      gateway.arrivals.subscribe((name) => this.receivings.next(name));
+      apps.robot.subscribe((connected) => this.robotChanged(connected));
+      apps.replaced.subscribe(({ old }) => this.forgetApp(old.origin));
+      targets.changes.subscribe(() => { this.picked = [...new Set(targets.origins().map(App.nameOf))]; this.tellPicked(); });
     }
 
     publish(name: string, kind: number, payload: Iterable<number>) {
@@ -88,10 +87,6 @@ export default (container: symbol): ConstructorType<TopicService> => {
       const item = this.incoming.find(same);
       return item ? { from: 'robot', percent: percent(item.part) } : null;
     }
-
-    onMessage(listener: (message: GatewayRepository.Frame) => void) { return this.messages.add(listener); }
-    onChanged(listener: (name: string, origin: string) => void) { return this.changes.add(listener); }
-    onReceiving(listener: (name: string) => void) { return this.receivings.add(listener); }
 
     on<Message>(name: string, heard: TopicService.Listener<Message>, { allOrigins = false, onDemand = false }: TopicService.Options = {}) {
       const listener = heard as TopicService.Listener;  // 여기부터는 모양이 다른 토픽들이 함께 있다
@@ -130,7 +125,7 @@ export default (container: symbol): ConstructorType<TopicService> => {
     private takeFrame(frame: GatewayRepository.Frame) {
       if (frame.type !== 1) return;
       frame.origin ||= this.apps.self();
-      this.messages.tell(frame);
+      this.messages.next(frame);
       this.arrived(frame.topic, frame.origin, frame.value);
     }
 
@@ -138,11 +133,11 @@ export default (container: symbol): ConstructorType<TopicService> => {
       if (type === 'incoming') {
         const before = this.incoming;
         this.incoming = items;
-        for (const item of [...before, ...items]) this.receivings.tell(item.topic);
+        for (const item of [...before, ...items]) this.receivings.next(item.topic);
       } else if (type === 'changed') {
         this.gateway.dropArriving(topic);
         this.forget(topic, origin);
-        this.changes.tell(topic, origin);
+        this.changes.next({ name: topic, origin });
       }
     }
 

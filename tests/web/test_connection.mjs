@@ -56,6 +56,11 @@ try {
   await evaluate("last().say(frame('words', 'mine')); 0");
   assert.deepEqual(await evaluate('heard.splice(0)'), [['event', 1], ['hi', 'pak#12ab34'], ['mine', 'viz#ff00']]);
 
+  // one listener that fails: the others hear, and what comes next too
+  await evaluate("globalThis.gateway = document.querySelector('#app').simpleApplication.sim(Symbol.for('GatewayRepository')); globalThis.failed = []; addEventListener('error', (event) => { event.preventDefault(); failed.push(event.message); }); globalThis.broken = [gateway.frames.subscribe(() => { throw new Error('this listener'); }), gateway.frames.subscribe((frame) => heard.push(['after it', frame.topic]))]; last().say(frame('words\\0pak#12ab34', 'still')); last().say(frame('words\\0pak#12ab34', 'there')); broken.forEach((one) => one.unsubscribe()); new Promise((ok) => setTimeout(ok, 20))");
+  assert.deepEqual(await evaluate('heard.splice(0)'), [['still', 'pak#12ab34'], ['after it', 'words'], ['there', 'pak#12ab34'], ['after it', 'words']]);
+  assert.deepEqual(await evaluate('failed'), ['Uncaught Error: this listener', 'Uncaught Error: this listener']);
+
   // a large one in parts, another between them. A part that is not the next one ends it
   const big = "globalThis.whole = new Uint8Array(frame('words\\0pak#12ab34', 'x'.repeat(1000))); globalThis.cut = (from, to, number) => part(number, from, whole.length, whole.subarray(from, to));";
   await evaluate(big + "last().say(cut(0, 400, 1)); 0");

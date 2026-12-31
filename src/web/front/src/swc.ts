@@ -4,6 +4,6 @@ import '@ungap/custom-elements';  // Safari has no is="". Bundled, not from a CD
 
 export * from '@dooboostore/simple-web-component';
 // what the page itself takes from the packages below SWC: from here too, else app.js carries them a second time
-export { throttleTime } from '@dooboostore/core';
+export { Subject, throttleTime } from '@dooboostore/core';
 export { Inject, Sim } from '@dooboostore/simple-boot';
 export { ClipBoardUtils, Router, StorageUtils } from '@dooboostore/core-web';

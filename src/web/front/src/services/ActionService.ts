@@ -1,7 +1,6 @@
 // 액션: 오래 걸리는 일을 시키고 (목표), 그동안 어디까지 왔는지 듣고 (진행), 그만두게 한다 (취소)
 import { Inject, Sim } from '@dooboostore/simple-boot';
-import type { ConstructorType } from '@dooboostore/core';
-import { Listeners } from '../utils/Listeners.ts';
+import { Subject, type ConstructorType } from '@dooboostore/core';
 import { GatewayRepository } from '../repositories/GatewayRepository.ts';
 import { ServiceService } from './ServiceService.ts';
 import { TargetService } from './TargetService.ts';
@@ -29,10 +28,10 @@ export interface ActionService {
 export default (container: symbol): ConstructorType<ActionService> => {
   @Sim({ symbol: ActionService.SYMBOL, container })
   class ActionServiceImpl implements ActionService {
-    private readonly feedbacks = new Map<string, Listeners<[unknown]>>();
+    private readonly feedbacks = new Map<string, Subject<unknown>>();
 
     constructor(@Inject({ symbol: GatewayRepository.SYMBOL }) gateway: GatewayRepository, @Inject({ symbol: ServiceService.SYMBOL }) private readonly services: ServiceService, @Inject({ symbol: TargetService.SYMBOL }) private readonly targets: TargetService) {
-      gateway.onText(({ event, params = {} }: GatewayRepository.Text & { params?: unknown }) => { if (event) this.feedbacks.get(event)?.tell(params); });
+      gateway.texts.subscribe(({ event, params = {} }: GatewayRepository.Text & { params?: unknown }) => { if (event) this.feedbacks.get(event)?.next(params); });
     }
 
     // ROS 2 처럼 목표와 취소는 서비스, 진행은 토픽으로 오간다
@@ -40,9 +39,10 @@ export default (container: symbol): ConstructorType<ActionService> => {
     cancelGoal<Response>(name: string, request: object = {}, options?: ActionService.Options) { return this.services.call<Response>(name, request, { ...options, app: options?.app ?? this.targets.reference() }); }
 
     onFeedback<Feedback>(name: string, listener: (feedback: Feedback) => void) {
-      let listeners = this.feedbacks.get(name);
-      if (!listeners) this.feedbacks.set(name, (listeners = new Listeners()));
-      return listeners.add((feedback) => listener(feedback as Feedback));
+      let feedbacks = this.feedbacks.get(name);
+      if (!feedbacks) this.feedbacks.set(name, (feedbacks = new Subject()));
+      const heard = feedbacks.subscribe((feedback) => listener(feedback as Feedback));
+      return () => heard.unsubscribe();
     }
   }
   return ActionServiceImpl;

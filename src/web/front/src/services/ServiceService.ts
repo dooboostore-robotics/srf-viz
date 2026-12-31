@@ -37,9 +37,9 @@ export default (container: symbol): ConstructorType<ServiceService> => {
     private sequence = 0;
 
     constructor(@Inject({ symbol: GatewayRepository.SYMBOL }) private readonly gateway: GatewayRepository) {
-      gateway.onText(({ id, ok, result, error }: Reply) => { if (id !== undefined) this.settle(id, ok ? result ?? {} : null, error || undefined); });
-      gateway.onFrame((frame) => { if (frame.type === RPC_MESSAGE) this.settle(frame.id!, frame.value); });  // 답이 메시지 하나 (메시 전체 …)
-      gateway.onClose(() => { for (const id of [...this.pendings.keys()]) this.settle(id, undefined, 'websocket closed'); });
+      gateway.texts.subscribe(({ id, ok, result, error }: Reply) => { if (id !== undefined) this.settle(id, ok ? result ?? {} : null, error || undefined); });
+      gateway.frames.subscribe((frame) => { if (frame.type === RPC_MESSAGE) this.settle(frame.id!, frame.value); });  // 답이 메시지 하나 (메시 전체 …)
+      gateway.closed.subscribe(() => { for (const id of [...this.pendings.keys()]) this.settle(id, undefined, 'websocket closed'); });
     }
 
     call<Response>(name: string, request: object, { timeoutMs = 10000, app }: ServiceService.Options): Promise<Response> {

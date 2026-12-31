@@ -83,7 +83,7 @@ function receivingText(topicName, origin = '') {
   if (!now) return '';
   return now.from === 'robot' ? t('srf-viz.viewer.from_the_robot', `${now.percent} %`) : t('srf-viz.viewer.to_the_screen', `${now.percent} %`);
 }
-function forgetLatest(topicName, origin) {
+function forgetLatest({ name: topicName, origin }) {
   if (sharedLatest.get(topicName)) sharedLatest.delete(topicName);
   if (origin) appService.get(origin)?.latest.delete(topicName);
 }
@@ -303,7 +303,7 @@ function viewAppColumns() {
   return columns.map((column) => ({ ...column, keys: column.keys.filter((key) => have.has(key)) })).filter((column) => column.keys.length);
 }
 setInterval(renderViewApps, 500);
-targetService.onReference((origin) => {
+targetService.references.subscribe((origin) => {
   const app = origin ? appService.of(origin) : null;
   state.latest = app ? app.latest : sharedLatest;
   state.tf = app ? app.tf : sharedTf;
@@ -314,8 +314,8 @@ targetService.onReference((origin) => {
   window.dispatchEvent(new CustomEvent('app-reference', { detail: origin }));
   topicService.referenceChanged();  // 지도 · 경로처럼 마지막 값을 들고 그리는 플러그인이 새 로봇 것을 받게 다시 준다
 });
-appService.onAdded(() => renderAppPanels());
-appService.onReplaced(() => { appPanelsBuilt = ''; });
+appService.added.subscribe(() => renderAppPanels());
+appService.replaced.subscribe(() => { appPanelsBuilt = ''; });
 
 // ---- 대상 · 기준 ★ (TargetService) 을 화면에 ----
 //   대상 모두에게: 텔레옵 · 정지 · 내비 취소 · SLAM 시작/정지 · 지도 load/unload · 충돌 토글 (host.sendTwist · host.rpcTargets).
@@ -324,7 +324,7 @@ function targetsText() {
   const count = targetService.origins().length;
   return targetService.reference() ? `★ ${appService.label(targetService.reference())}${count > 1 ? ` +${count - 1}` : ''}` : '';
 }
-targetService.onChanged(() => {
+targetService.changes.subscribe(() => {
   renderTargetButton();
   renderTargetMenu();
   viewAppsSignature = '';
@@ -332,7 +332,7 @@ targetService.onChanged(() => {
   renderAppPanels();
   window.dispatchEvent(new CustomEvent('app-targets'));
 });
-targetService.onDropped((origins) => sendTwist('cmd_vel_teleop', 0, 0, 0, 0, origins));  // 빠지는 로봇은 세운다
+targetService.drops.subscribe((origins) => sendTwist('cmd_vel_teleop', 0, 0, 0, 0, origins));  // 빠지는 로봇은 세운다
 setInterval(() => { renderTargetButton(); renderTargetMenu(); }, 500);
 function setTargeted(origin, on) { if (!targetService.set(origin, on)) toast(t('srf-viz.viewer.at_least_one_target_is')); }
 // 대상 모두에게 같은 rpc (차례 없이 동시에). [{ origin, value } | { origin, error }] — 로봇이 없으면 꼬리표 '' 하나 (모두)
@@ -1237,27 +1237,27 @@ function updateWsStatus() {
 updateWsStatus();
 updateAppStatus();
 let connectedBefore = false;
-gatewayRepository.onOpen(() => {
+gatewayRepository.opened.subscribe(() => {
   updateWsStatus();
   // 재연결 (시뮬레이터 · 게이트웨이가 껐다 켜졌다): 게이트웨이의 topic 등록이 비었을 수 있다 → 플러그인이 등록했던 것을 다시 등록
   if (connectedBefore) for (const params of registeredTopics.values()) rpc('topic/register', params).catch(() => {});
   connectedBefore = true;
   setTimeout(refreshTopics, 0);
 });
-gatewayRepository.onClose(() => {
+gatewayRepository.closed.subscribe(() => {
   state.appConnected = false;
   clearAppData();
   updateWsStatus();
   updateAppStatus();
 });
-appService.onRobot((connected) => {
+appService.robot.subscribe((connected) => {
   if (!connected) clearAppData();
   state.appConnected = connected;
   updateAppStatus();
 });
-topicService.onMessage(handleFrame);
-topicService.onChanged(forgetLatest);
-topicService.onReceiving((topicName) => updateTopicRow(topicName, 0));
+topicService.messages.subscribe(handleFrame);
+topicService.changes.subscribe(forgetLatest);
+topicService.receivings.subscribe((topicName) => updateTopicRow(topicName, 0));
 
 // canvas/view composition: 플러그인(내장 뷰 포함)이 addView로 탭을 만든다.
 // 코어가 만들 뷰: 게이트웨이가 알려 준다 (기본 2D · 3D). 없는 뷰는 탭도 그리기도 없다 — 플러그인이 자기 뷰를 만든다 (멀티 로봇 등)
