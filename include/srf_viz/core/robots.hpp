@@ -3,7 +3,7 @@
 // 이름 = 그 App 의 Context::name() (보통 호스트 이름). App 이 있으면 대상은 1 개 이상이고 기준은 늘 대상 안에 있다.
 //   Store 의 latest() 는 기준 로봇 것 · Bus::publish/call 은 기준에게만 · Bus::publish_targets/call_targets 는 대상 모두에게.
 //   다른 App 이 하나도 없으면 (이 App 안) 기준 "" = 모두.
-// App 사이에 구분이 없다 (로봇 · viz · probe · tui 모두 같다) — 메시지를 보낸 App 은 모두 목록에 든다.
+// App 사이에 구분이 없다 (로봇 · viz · probe · tui 모두 같다) — 붙었거나 메시지를 보낸 App 은 모두 목록에 든다. 끊겨도 남는다: 다시 붙은 App 은 새 App 이 아니라 고름이 그대로다
 //   (클래스 이름 Robots 는 예전 이름 그대로 — 뜻은 "붙은 App 들")
 #include <chrono>
 #include <map>
@@ -28,7 +28,7 @@ class Robots {
   Robots(const Robots&) = delete;
   Robots& operator=(const Robots&) = delete;
 
-  // 이름순 · 같은 이름은 하나 (메시지를 보낸 App 모두)
+  // 이름순 · 같은 이름은 하나 (붙었거나 메시지를 보낸 App 모두)
   [[nodiscard]] std::vector<std::string> names() const;
   // 메시지를 보낸 App 을 알린다 (어느 스레드든). 처음 보는 App 이면 changed
   void seen(const std::string& name);
@@ -39,11 +39,13 @@ class Robots {
   // 그 로봇에게서 마지막으로 들은 뒤 [s] (못 들었으면 nullopt) · 지금 peer 로 붙어 있나 (화면 스레드)
   [[nodiscard]] std::optional<double> last_seen_sec(const std::string& name, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) const;
   [[nodiscard]] bool connected(const std::string& name) const { return peers_.count(name) != 0; }
-  // 연결된 peer 목록을 다시 본다 (화면 스레드의 tick 에서). 바뀌었으면 changed
+  // 연결된 peer 목록을 다시 본다 (화면 스레드의 tick 에서). 처음 보는 App 이면 seen 과 같이 목록에 든다. 바뀌었으면 changed
   void refresh();
+  // 다른 App 이 하나도 없다 (지금 붙어 있는 것까지 본다. 어느 스레드든): 이때만 명령이 모두에게 가도 된다
+  [[nodiscard]] bool alone() const;
 
   // 아래는 화면 스레드에서
-  // 기준 ★ (보는 로봇). 로봇이 있으면 늘 하나 (처음 로봇이 붙을 때 저절로 — prefer 한 이름이 있으면 그것)
+  // 기준 ★ (보는 로봇). 로봇이 있으면 늘 하나 (처음 로봇이 붙을 때 저절로 — prefer 한 이름이 있으면 그것. 먼저 저절로 뽑힌 App 은 prefer 한 App 이 붙으면 물러난다)
   [[nodiscard]] std::string focus() const;
   // 화면에 그릴 로봇: 대상, "모두 보기" 면 첫 로봇 (이름순 — 웹의 처음 켜 둔 App 과 같다). 로봇마다 지도 · map→odom 이 달라
   //   여럿을 한 버퍼에 섞으면 지도가 로봇마다 번갈아 바뀌고 TF 가 뒤섞였다. 명령 대상은 그대로 target() (모두)
@@ -84,18 +86,20 @@ class Robots {
 
  private:
   void notify();
+  void join(const std::string& name);  // 처음 보는 App: 고른 적 있으면 대상 · 기준으로 (mutex_ 를 잡고 부른다)
   // 대상이 받는 것 없는 App 뿐이고 받는 App 이 있으면 그 App 을 대상으로 (mutex_ 를 잡고 부른다). 바뀌었으면 true
   bool leave_silent_targets();
 
   srf_engine::Context& context_;
   Dispatcher& dispatcher_;
   mutable std::mutex mutex_;
-  std::map<std::string, std::chrono::steady_clock::time_point> seen_;  // mutex_ · 이름 → 마지막으로 들은 때
+  std::map<std::string, std::optional<std::chrono::steady_clock::time_point>> seen_;  // mutex_ · 이름 → 마지막으로 들은 때 (붙기만 했으면 없음)
   std::set<std::string> peers_;  // 화면 스레드
   std::string focus_;            // mutex_ (구독 콜백이 읽는다) · 기준 ★
   std::set<std::string> targets_;  // mutex_ · 대상 (기준 포함)
   std::set<std::string> wanted_;   // mutex_ · prefer 한 대상 이름 (아직 안 붙은 것도)
   std::string wanted_focus_;       // mutex_
+  std::string stand_in_;           // mutex_ · 아무도 고르지 않았는데 대상이 된 App ("" = 없다 · 사람이 골랐다)
   std::set<std::string> silent_;   // mutex_ · 받는 것이 없는 App
   std::map<std::string, std::string> ids_;  // mutex_ · 이름 → 지금 id
   Lifetime lifetime_;

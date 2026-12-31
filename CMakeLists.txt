@@ -59,6 +59,7 @@ add_library(srf_viz_core STATIC
   src/core/robots.cpp
   src/core/store.cpp
   src/core/bus.cpp
+  src/core/drive_channel.cpp
   src/core/frames.cpp
   src/core/static_transforms.cpp
   src/core/time_chart.cpp
@@ -168,6 +169,7 @@ if(SRF_BUILD_VIZ)
     endif()
 
     add_library(srf_viz_qt STATIC
+      src/qt/qt_dispatcher.cpp
       src/qt/viz_model.cpp
       src/qt/viz_window.cpp
       src/qt/window/control_panel.cpp
@@ -349,7 +351,7 @@ if(SRF_BUILD_VIZ)
 
     # Stand-alone viewer: an empty grid with the built-in panels, to try the viewer itself.
     if(SRF_BUILD_TESTS)
-      add_executable(srf_viz_qt_tests tests/qt/test_map.cpp tests/qt/test_qt.cpp tests/qt/test_scene.cpp tests/qt/test_tip_handle.cpp tests/qt/main.cpp)
+      add_executable(srf_viz_qt_tests tests/qt/test_map.cpp tests/qt/test_qt.cpp tests/qt/test_scene.cpp tests/qt/test_targets.cpp tests/qt/test_tip_handle.cpp tests/qt/main.cpp)
       target_include_directories(srf_viz_qt_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/src/qt)
       target_link_libraries(srf_viz_qt_tests PRIVATE srf_viz::qt srf_viz::qt_plugins)
       target_compile_options(srf_viz_qt_tests PRIVATE -Wall -Wextra -Wpedantic)

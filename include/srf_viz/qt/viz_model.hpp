@@ -7,7 +7,6 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -17,14 +16,21 @@
 #include "srf_engine/qos.hpp"
 #include "srf_tf/buffer.hpp"
 #include "srf_tf/tf_topics.hpp"
+#include "srf_viz/core/connection.hpp"
 #include "srf_viz/core/models/topics/app_topics.hpp"
 #include "srf_viz/core/rate.hpp"
 #include "srf_viz/core/reception.hpp"
 #include "srf_viz/qt/app_scope.hpp"
 #include "srf_viz/qt/floor_map.hpp"
 
+namespace srf_viz::core {
+class DriveChannel;
+class Robots;  // core/robots.hpp (core 의 emit 이 Qt 의 것과 부딪힌다)
+}  // namespace srf_viz::core
+
 namespace srf_viz::qt {
 
+class QtDispatcher;
 class RobotModel;  // qt/robot_model.hpp (Qt 를 끌어오지 않게 — core 의 emit 과 부딪힌다)
 
 // viz가 구독하는 최신 값과 토픽 통계. 구독 콜백(시뮬레이션/실행 스레드)과 화면(Qt 스레드)이
@@ -78,8 +84,8 @@ class VizModel {
   void select_no_targets();  // 기준만 남긴다
   // 저장한 고름 (QSettings — 이름). 그 이름의 로봇이 붙으면 대상 · 기준이 된다
   void prefer_targets(std::vector<std::string> names, const std::string& reference);
-  // 붙은 로봇이 바뀐 뒤 (창의 1 초 타이머): 첫 로봇 = 대상 + 기준 · 저장한 고름 적용 · 바뀌었으면 true
-  bool ensure_targets();
+  // 붙은 App 을 다시 본다 (창의 1 초 타이머): 첫 App = 대상 + 기준 · 저장한 고름 적용
+  void ensure_targets();
   // 대상마다 하나씩: 서비스는 답이 하나라 App 마다 부른다 (대상이 없으면 {모두} 하나) — PublishTargetScope 로 하나씩 걸고 부른다
   [[nodiscard]] std::vector<srf_engine::net::AppFilter> target_filters() const;
   // "★ pak#00f7d6 +1" (로봇이 없으면 "")
@@ -231,8 +237,9 @@ class VizModel {
   [[nodiscard]] static double monotonic_now();
 
   void store_tf(const srf_engine::msgs::TFMessage& message, bool is_static);
-  void mark_seen();
-  void reset_app_values();  // mutex_ 안에서  // mutex_ 안에서: 보낸 App 이 방금 들렸다
+  void mark_seen();         // 보낸 App 이 방금 들렸다. mutex_ 밖에서
+  void follow_robots();     // 대상 · 기준이 바뀌었다: 받을 App · 보일 값. 화면 스레드
+  void reset_app_values();  // mutex_ 안에서
 
   struct OriginData {
     std::map<std::string, std::shared_ptr<const void>> latest;  // 토픽 → 마지막 메시지
@@ -255,17 +262,15 @@ class VizModel {
 
   srf_engine::Context& context_;
   srf_engine::Node node_;
+  std::unique_ptr<QtDispatcher> dispatcher_;
+  std::unique_ptr<core::Robots> robots_;  // 붙은 App · 대상 · 기준의 규칙은 모두 여기 (터미널과 같은 것)
+  std::unique_ptr<core::DriveChannel> drive_;
+  core::Connection robots_changed_;
   core::Reception reception_{context_, node_.name()};  // 대상의 것만 받는다. mutex_ 를 쥔 채로 바꾸지 않는다
   srf_tf::Buffer buffer_;
   const srf_tf::Buffer no_tf_;            // of an App that sent none
-  std::string focus_;                     // mutex_
-  std::map<std::string, std::string> ids_;  // mutex_ · 보낸 App 이름 → 지금 id (16 hex)
-  std::set<std::string> targets_;            // mutex_ · 대상 (기준 포함)
-  std::set<std::string> wanted_;             // mutex_ · 저장한 고름 (prefer_targets)
-  std::string wanted_focus_;                 // mutex_
+  std::string shown_;                        // mutex_ · 아래 값 · buffer_ 의 주인: 기준 ★ (Robots::focus) 을 follow_robots 가 따라간다
   std::map<std::string, double> rtt_;        // mutex_
-  std::set<std::string> silent_;             // mutex_ · 받는 것 (구독 · 서비스) 이 없는 App (srf/apps) — 저절로 대상이 되지 않는다 (core::Robots 와 같다)
-  std::set<std::string> applied_;            // mutex_ · 저장한 고름을 이미 적용한 이름
   mutable std::mutex mutex_;
   std::map<std::string, Stat> stats_;
   std::shared_ptr<const srf_engine::msgs::LaserScan> scan_;
@@ -295,7 +300,6 @@ class VizModel {
   std::shared_ptr<const srf_engine::msgs::JointState> joint_states_;
   std::shared_ptr<const srf_engine::msgs::String> slam_status_;
   std::deque<srf_engine::msgs::Log> logs_;
-  std::map<std::string, double> seen_;  // mutex_: App 이름 → 마지막으로 받은 때
   std::map<std::string, std::shared_ptr<srf_engine::detail::SubscriptionBase>> extra_subscriptions_;  // 켠 원격 토픽 (화면 스레드)
   std::map<std::string, std::shared_ptr<srf_engine::detail::SubscriptionBase>> counters_;  // 플러그인이 스스로 구독한 토픽: 주기 · 수만 센다 (화면 스레드)
   std::map<std::string, std::string> remote_topics_;

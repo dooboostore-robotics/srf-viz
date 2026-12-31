@@ -22,14 +22,25 @@ void Robots::seen(const std::string& name) {
   {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!seen_.insert_or_assign(name, std::chrono::steady_clock::now()).second) return;
-    // 새 App: 고른 적 있으면 (prefer) 대상 · 기준으로, 대상이 하나도 없으면 첫 App 이 대상 + 기준
-    if (wanted_.count(name) != 0 || targets_.empty()) targets_.insert(name);
-    if (targets_.count(name) != 0 && (focus_.empty() || name == wanted_focus_)) focus_ = name;
-    (void)leave_silent_targets();
+    join(name);
   }
   dispatcher_.post([this, guard = lifetime_.guard()] {
     if (guard.alive()) changed.emit();
   });
+}
+
+void Robots::join(const std::string& name) {
+  // 고른 적 있으면 (prefer) 대상 · 기준으로, 대상이 하나도 없으면 첫 App 이 대상 + 기준
+  const bool wanted = wanted_.count(name) != 0;
+  if (wanted && !stand_in_.empty()) {  // 고르지 않은 로봇이 명령을 같이 받지 않게
+    targets_.erase(stand_in_);
+    if (focus_ == stand_in_) focus_.clear();
+    stand_in_.clear();
+  }
+  if (!wanted && targets_.empty()) stand_in_ = name;
+  if (wanted || targets_.empty()) targets_.insert(name);
+  if (targets_.count(name) != 0 && (focus_.empty() || name == wanted_focus_)) focus_ = name;
+  (void)leave_silent_targets();
 }
 
 void Robots::receives(const std::string& name, bool any) {
@@ -50,6 +61,7 @@ bool Robots::leave_silent_targets() {
   if (next == seen_.end()) return false;
   targets_ = {next->first};
   focus_ = next->first;
+  stand_in_ = wanted_.count(focus_) != 0 ? std::string() : focus_;
   return true;
 }
 
@@ -62,8 +74,8 @@ void Robots::identify(const std::string& name, const std::string& id) {
 std::optional<double> Robots::last_seen_sec(const std::string& name, std::chrono::steady_clock::time_point now) const {
   std::lock_guard<std::mutex> lock(mutex_);
   const auto found = seen_.find(name);
-  if (found == seen_.end()) return std::nullopt;
-  return std::chrono::duration<double>(now - found->second).count();
+  if (found == seen_.end() || !found->second) return std::nullopt;
+  return std::chrono::duration<double>(now - *found->second).count();
 }
 
 void Robots::refresh() {
@@ -79,7 +91,23 @@ void Robots::refresh() {
   }
   if (now == peers_) return;
   peers_ = std::move(now);
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& name : peers_)
+      if (seen_.try_emplace(name).second) join(name);
+  }
   notify();
+}
+
+bool Robots::alone() const {
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!seen_.empty()) return false;
+  }
+  const auto* network = context_.peer_network();
+  if (network == nullptr) return true;
+  const auto peers = network->peers();
+  return std::all_of(peers.begin(), peers.end(), [](const auto& peer) { return peer.name.empty(); });
 }
 
 std::string Robots::focus() const {
@@ -96,6 +124,7 @@ std::string Robots::shown() const {
 void Robots::set_focus(const std::string& name) {
   {
     std::lock_guard<std::mutex> lock(mutex_);
+    stand_in_.clear();
     wanted_focus_.clear();  // 이제 고른 것이 ★: 저장해 둔 로봇이 나중에 붙어도 바꾸지 않는다
     if (focus_ == name && (name.empty() || targets_.count(name) != 0)) return;
     focus_ = name;
@@ -117,6 +146,7 @@ bool Robots::targeted(const std::string& name) const {
 void Robots::set_targeted(const std::string& name, bool on) {
   {
     std::lock_guard<std::mutex> lock(mutex_);
+    stand_in_.clear();
     if (on) {
       if (!targets_.insert(name).second) return;
       if (focus_.empty()) focus_ = name, wanted_focus_.clear();
@@ -132,6 +162,7 @@ void Robots::set_targeted(const std::string& name, bool on) {
 void Robots::select_all() {
   {
     std::lock_guard<std::mutex> lock(mutex_);
+    stand_in_.clear();
     const auto before = targets_.size();
     for (const auto& [name, at] : seen_) if (silent_.count(name) == 0) targets_.insert(name);
     if (focus_.empty() && !targets_.empty()) focus_ = *targets_.begin();
@@ -143,6 +174,7 @@ void Robots::select_all() {
 void Robots::select_none() {
   {
     std::lock_guard<std::mutex> lock(mutex_);
+    stand_in_.clear();
     if (targets_.size() <= 1) return;
     targets_.clear();
     if (!focus_.empty()) targets_.insert(focus_);
@@ -161,6 +193,7 @@ void Robots::prefer(std::vector<std::string> targets, const std::string& referen
     for (const auto& name : wanted_) if (seen_.count(name) != 0) next.insert(name);
     if (next.empty()) return;
     targets_ = std::move(next);
+    stand_in_.clear();
     if (targets_.count(reference) != 0) focus_ = reference;
     else if (targets_.count(focus_) == 0) focus_ = *targets_.begin();
   }

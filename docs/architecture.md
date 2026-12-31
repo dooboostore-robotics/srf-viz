@@ -35,7 +35,7 @@ flowchart LR
 | Viewer | Uses from `srf_viz::core` |
 |---|---|
 | terminal | nearly all of it: `Store`, `Bus`, `Robots`, `map/`, `presentation/`, `models/` |
-| Qt | single pieces: `block_mesh`, `fill_choice`, `point_boxes`, `time_chart`, `worker`, `models/topics`, `models/apps/{app_card,app_clock}`; the 3D map panel of srf-map also `splats` and `hole_fill`. Its store is its own `VizModel` |
+| Qt | `Robots` (who is there, the targets, the reference ★) and `DriveChannel` (driving goes to the targets, one left out is stopped), as the terminal, and single pieces: `block_mesh`, `fill_choice`, `point_boxes`, `time_chart`, `worker`, `models/topics`, `models/apps/{app_card,app_clock}`; the 3D map panel of srf-map also `splats` and `hole_fill`. The last values are kept by its own `VizModel` |
 | web gateway | `models/topics` (topic details and counters) |
 | web page | no C++. The same calculations exist again in JavaScript: `point_boxes.js`, `hole_fill.js`, `mesh3d.js`, `splats3d.js`, `plugins/fill_choice.js`, the chart (`models/TimeChartModel.ts`) |
 

@@ -201,7 +201,7 @@ TEST(model_does_not_target_an_app_that_receives_nothing) {
     srf_engine::net::detail::receiving_origin() = 0;
   };
   introduce(201, "a_router", 0);
-  CHECK(wait_for([&] { return model.ensure_targets() || !model.targets().empty(); }));
+  CHECK(wait_for([&] { model.ensure_targets(); return !model.targets().empty(); }));
   CHECK(model.targets() == std::vector<std::string>{"a_router"});  // 혼자면 남긴다 (비면 명령이 모두에게 간다)
   introduce(202, "t1", 3);
   introduce(203, "t2", 3);
@@ -579,7 +579,10 @@ TEST(window_of_the_targets_stops_a_robot_and_resets_it) {
   auto& model = window.model();
   one = stop_of("pak");
   one->setDown(true);
-  model.set_focus_robot("oak");
+  srf_engine::Context::Options third = beyond;
+  third.name = third.network.name = "oak";
+  srf_engine::Context oak(third);
+  CHECK(until([&] { const auto rows = model.robot_rows(); return !rows.empty() && rows.front().name == "oak"; }));
   after(1200);
   CHECK(name_at(one).startsWith("pak#"));
   one->setDown(false);
@@ -587,10 +590,10 @@ TEST(window_of_the_targets_stops_a_robot_and_resets_it) {
   CHECK(stop_of("pak")->parentWidget()->property("cur").toBool());  // the keys moved with it
 
   // the body of a row chooses that robot alone. Not the reset of its E-STOP, nor a press that slid off a button, nor the end of the row
-  model.set_targeted("pak", true), model.set_targeted("pa23", true), model.set_focus_robot("pa23"), model.set_targeted("oak", false);
+  model.set_targeted("pak", true), model.set_targeted("pa23", true), model.set_focus_robot("pa23");
   const auto both = [&] { return model.targets().size() == 2 && model.focus_robot() == "pa23"; };
   CHECK(both());
-  CHECK(until([&] { return stop_of("oak") == nullptr && stop_of("pa23") != nullptr; }));
+  CHECK(until([&] { return name_at(stop_of("pa23")).startsWith("pa23#"); }));  // it is heard, and the rows stay from here on
   one = stop_of("pak");
   pause = one->parentWidget()->findChild<QPushButton*>("ePauseRow"), state = one->parentWidget()->findChild<QLabel*>("eStopState");
   one->click();

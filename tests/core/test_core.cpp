@@ -244,7 +244,9 @@ TEST(apps_targets_and_reference) {
   later.seen("a");
   CHECK(later.targets() == (std::vector<std::string>{"a"}) && later.focus() == "a");  // 고른 것이 하나도 없으면 첫 로봇
   later.seen("c");
-  CHECK(later.targeted("c") && later.focus() == "c");
+  CHECK(later.targets() == (std::vector<std::string>{"c"}) && later.focus() == "c");  // 저절로 뽑힌 a 는 물러난다: 아무도 고르지 않았다
+  later.seen("b");
+  CHECK(later.targets() == (std::vector<std::string>{"b", "c"}) && later.focus() == "c");
   later.prefer({"a"}, "a");  // 이미 붙은 로봇에는 바로
   CHECK(later.targets() == (std::vector<std::string>{"a"}) && later.focus() == "a");
 
@@ -255,13 +257,21 @@ TEST(apps_targets_and_reference) {
   chosen.seen("c");
   CHECK(chosen.focus() == "a" && chosen.targeted("c"));
 
+  Robots kept(context, dispatcher);  // 사람이 그대로 두기로 한 것은 물러나지 않는다
+  kept.prefer({"c"}, "");
+  kept.seen("a");
+  kept.select_none();
+  kept.seen("c");
+  CHECK(kept.targets() == (std::vector<std::string>{"a", "c"}) && kept.focus() == "a");
+
   Robots moved(context, dispatcher);  // ★ 을 대상에서 빼서 옮긴 것도 고른 것이다
   moved.prefer({"b", "c"}, "c");
   moved.seen("a");
   moved.seen("b");
-  moved.set_targeted("a", false);
+  moved.set_targeted("a", true);
+  moved.set_targeted("b", false);
   moved.seen("c");
-  CHECK(moved.focus() == "b");
+  CHECK(moved.focus() == "a" && moved.targets() == (std::vector<std::string>{"a", "c"}));
   dispatcher.drain();
 }
 
