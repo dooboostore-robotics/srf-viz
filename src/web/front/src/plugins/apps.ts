@@ -1,4 +1,4 @@
-import { language, say, t } from '../utils/i18n.ts';
+import { say, t } from '../utils/i18n.ts';
 import { element, button } from '../plugin-parts/util.ts';
 
 // Apps 탭 (대시보드): srf/apps 를 낸 모든 App 마다 카드 하나 — "이름#id" · 포트 · 붙는 곳 · 마지막 수신 · 연결마다 왕복 지연 · 속도 · 큐 · 버림 · 1 분 추이.
@@ -270,7 +270,7 @@ export function init(host: AppsHost) {
         info.relay?.enabled ? tr('srf-viz.common.relays', filterOf(info.relay) || tr('srf-viz.common.all')) : tr('srf-viz.common.no_relay'),
       ].filter(Boolean).join(' · ')));
       const heard = element('div', live ? 'heard' : 'heard apps-bad',
-        t('srf-viz.common.last_heard', t((tr) => `${age < 1000 ? tr('srf-viz.common.just_now') : tr('srf-viz.common.s_ago_2', (age / 1000).toFixed(age < 10000 ? 1 : 0))} (${new Date(at).toLocaleTimeString(language)})`)));
+        t('srf-viz.common.last_heard', t((tr) => `${age < 1000 ? tr('srf-viz.common.just_now') : tr('srf-viz.common.s_ago_2', (age / 1000).toFixed(age < 10000 ? 1 : 0))} (${new Date(at).toLocaleTimeString(document.documentElement.lang)})`)));
       // 그 App 의 시계 − 이 viz 의 시계 (이 viz 의 srf/apps 에 실려 온다, 문턱도 그쪽이 정한다)
       const clock = apps.get(selfId)?.info.clocks?.find((entry) => entry.id === id);
       const clockLine = element('div', clock?.off ? 'heard apps-bad' : 'heard',

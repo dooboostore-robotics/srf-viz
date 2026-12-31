@@ -123,7 +123,12 @@ try {
   assert.deepEqual((await evaluate(status)).slice(0, 3), ['dot off', 'dot off', false]);
   await sleep(1300);
   assert.equal(await evaluate('sockets.length'), 2);
+  // what was said to a connection that never opened is not said to the next one: an old speed would drive the robot
+  await evaluate("host.sendString('stale', 'x'); last().close(); 0");
+  await sleep(1300);
+  assert.equal(await evaluate('sockets.length'), 3);
   await evaluate('last().open(); 0');
+  assert.equal(await evaluate('bytes().length'), 0);
   assert.equal(await evaluate("texts().filter((item) => item.method === 'viz/self').length"), 1);
   assert.deepEqual(page.troubles, []);
 

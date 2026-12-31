@@ -1,6 +1,8 @@
 // <srf-viewer-page>: the whole viewer, the only page (the path never changes, what is chosen goes to the query). Left: topics, middle: the views, right: the panels of the plugins
-import { attribute, elementDefine, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
-import { GlobalStyle } from '../styles/GlobalStyle.ts';
+import { Inject } from '@dooboostore/simple-boot';
+import { attribute, elementDefine, onConnectedBefore, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
+import { LanguageService } from '../services/LanguageService.ts';
+import { globalStyle } from '../styles/GlobalStyle.ts';
 import { LANG_CHANGED } from '../VizAppBody.ts';
 import { t, tr } from '../utils/i18n.ts';
 
@@ -10,10 +12,15 @@ const viewerPageFactory = (w: Window) => {
 
   @elementDefine(tagName, { window: w })
   class ViewerPage extends w.HTMLElement {
+    private languages!: LanguageService;
+
+    @onConnectedBefore
+    take(@Inject({ symbol: LanguageService.SYMBOL }) languages: LanguageService) { this.languages = languages; }
+
     @onConnectedBody
     render() {
       return `
-        <style>${GlobalStyle}</style>
+        <style>${globalStyle(this.languages.languages())}</style>
         <srf-app-header></srf-app-header>
         <main>
           <div id="left-resizer" class="resizer" role="separator"></div>

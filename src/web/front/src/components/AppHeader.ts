@@ -1,7 +1,9 @@
 // <srf-app-header>: the line at the top (what we are connected to, targets, language, folding the sides)
-import { attribute, elementDefine, eventChange, onConnectedBody, property, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
+import { Inject } from '@dooboostore/simple-boot';
+import { attribute, elementDefine, eventChange, onConnectedBefore, onConnectedBody, property, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED, type VizAppBody } from '../VizAppBody.ts';
-import { languages, t, tr, type Lang } from '../utils/i18n.ts';
+import { LanguageService } from '../services/LanguageService.ts';
+import { t, tr, type Lang } from '../utils/i18n.ts';
 
 export default (w: Window) => {
   const tagName = 'srf-app-header';
@@ -9,6 +11,11 @@ export default (w: Window) => {
 
   @elementDefine(tagName, { window: w })
   class AppHeader extends w.HTMLElement {
+    private languages!: LanguageService;
+
+    @onConnectedBefore
+    take(@Inject({ symbol: LanguageService.SYMBOL }) languages: LanguageService) { this.languages = languages; }
+
     @onConnectedBody
     render() {
       return `
@@ -22,7 +29,7 @@ export default (w: Window) => {
           <div id="target-picker" class="target-picker" hidden>
             <button id="target-button" type="button" aria-haspopup="listbox" aria-expanded="false">${t('srf-viz.common.targets')} <span id="target-text" class="target-text"></span> ▾</button>
           </div>
-          <select id="language" class="language" aria-label="Language">${languages.map((code) => `<option value="${code}">${code.toUpperCase()}</option>`).join('')}</select>
+          <select id="language" class="language" aria-label="Language">${this.languages.languages().map((code) => `<option value="${code}">${code.toUpperCase()}</option>`).join('')}</select>
           <button id="toggle-right" class="pane-toggle" type="button" aria-pressed="true">◨</button>
         </header>
       `;

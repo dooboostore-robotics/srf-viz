@@ -2,11 +2,12 @@ import { mat4Apply } from '../draw/mat4.ts';
 import { drawParts } from '../draw/mesh3d.ts';
 import { drawPoints } from '../draw/points3d.ts';
 import { throttleTime } from '@dooboostore/core';
-import { languageProblem, say, t, tr } from './i18n.ts';
+import { say, t, tr } from './i18n.ts';
 import { KIND_NAMES, Writer, yawOf } from './messages.ts';
 import { ActionService } from '../services/ActionService.ts';
 import { AppService } from '../services/AppService.ts';
 import { GatewayRepository } from '../repositories/GatewayRepository.ts';
+import { LanguageService } from '../services/LanguageService.ts';
 import { ServiceService } from '../services/ServiceService.ts';
 import { TopicService } from '../services/TopicService.ts';
 import { baseSettings, isFocused, state } from './state.ts';
@@ -27,6 +28,7 @@ let currentPluginEntry = null;
 const { router, simpleApplication } = document.querySelector('#app');
 const gatewayRepository = simpleApplication.sim(GatewayRepository.SYMBOL);
 const appService = simpleApplication.sim(AppService.SYMBOL);
+const languageService = simpleApplication.sim(LanguageService.SYMBOL);
 const topicService = simpleApplication.sim(TopicService.SYMBOL);
 const serviceService = simpleApplication.sim(ServiceService.SYMBOL);
 const actionService = simpleApplication.sim(ActionService.SYMBOL);
@@ -2582,7 +2584,7 @@ function installSplitters() {
 
 installSplitters();
 
-if (languageProblem) toast(languageProblem, 15000);
+if (languageService.problem()) toast(languageService.problem(), 15000);
 for (const section of document.querySelectorAll('#left > .panel')) {
   enhancePanel(section);
 }

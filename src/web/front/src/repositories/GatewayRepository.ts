@@ -76,6 +76,7 @@ export default (container: symbol): ConstructorType<GatewayRepository> => {
         for (const data of this.outbox.splice(0)) now.send(data);
       };
       now.onclose = () => {
+        this.outbox = [];  // 끊기기 전에 낸 주행 명령이 다시 붙은 뒤 옛 속도로 나가면 안 된다
         this.parts.clear();
         this.closed.tell();
         this.askForThePin();

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const texts = readFileSync(new URL('../artifacts/lang/default.yaml', import.meta.url), 'utf8').matchAll(/^  (".*?"): (".*")$/gm);
-globalThis.fetch = async () => ({ json: async () => ({ en: Object.fromEntries([...texts].map((row) => [JSON.parse(row[1]), JSON.parse(row[2])])) }) });
+const english = new Map([...texts].map((row) => [JSON.parse(row[1]), JSON.parse(row[2])]));
+const tr = (what, ...values) => what.in?.en ?? (english.get(what) ?? what).replace(/%s/g, () => { const value = values.shift(); return value.in?.en ?? value; });
+globalThis.document = { querySelector: () => ({ simpleApplication: { sim: () => ({ t: (what, ...values) => ({ in: { en: typeof what === 'function' ? what(tr) : tr(what, ...values) } }) }) } }) };  // the LanguageService of the page
 const { FillChoice, diameterOf } = await import('../src/web/front/src/plugin-parts/fill_choice.ts');
 
 const labels = (fill) => fill.choices().map(([, label]) => label.in.en);
