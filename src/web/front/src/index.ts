@@ -1,4 +1,5 @@
 import type { SwcAppInterface } from '@dooboostore/simple-web-component';
+import { repositoryFactories } from './repositories/index.ts';
 import { serviceFactories } from './services/index.ts';
 import { pageFactories } from './pages/index.ts';
 import { componentFactories } from './components/index.ts';
@@ -8,7 +9,7 @@ const w = window;
 
 // A module runs when the page is read, so there is no DOMContentLoaded to wait for (it may be over: i18n waits for the Korean table)
 const container = Symbol('container');
-serviceFactories.forEach((service) => service(container));
+[...repositoryFactories, ...serviceFactories].forEach((define) => define(container));
 
 await defineVizAppBody(w);
 

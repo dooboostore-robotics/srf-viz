@@ -2,10 +2,11 @@ import { mat4Apply } from '../draw/mat4.ts';
 import { drawParts } from '../draw/mesh3d.ts';
 import { drawPoints } from '../draw/points3d.ts';
 import { throttleTime } from '@dooboostore/core';
-import * as gateway from './gateway.ts';
 import { languageProblem, say, t, tr } from './i18n.ts';
 import { KIND_NAMES, Writer, yawOf } from './messages.ts';
 import { ActionService } from '../services/ActionService.ts';
+import { AppService } from '../services/AppService.ts';
+import { GatewayRepository } from '../repositories/GatewayRepository.ts';
 import { ServiceService } from '../services/ServiceService.ts';
 import { TopicService } from '../services/TopicService.ts';
 import { baseSettings, isFocused, state } from './state.ts';
@@ -24,6 +25,8 @@ let currentPluginEntry = null;
 // ---- 화면 상태는 주소에 (SWC 의 라우터, 플러그인은 host.router): 기본과 다른 것만. 여럿이면 이름을 되풀이한다 (targets=pak&targets=pa23) ----
 //   이름은 '무리.무엇' (off.로봇이름). 로봇은 이름으로 적는다 (#id 는 켤 때마다 바뀐다). 값은 남이 준 글이다: 아는 값인지 보고, HTML 로 넣지 않는다
 const { router, simpleApplication } = document.querySelector('#app');
+const gatewayRepository = simpleApplication.sim(GatewayRepository.SYMBOL);
+const appService = simpleApplication.sim(AppService.SYMBOL);
 const topicService = simpleApplication.sim(TopicService.SYMBOL);
 const serviceService = simpleApplication.sim(ServiceService.SYMBOL);
 const actionService = simpleApplication.sim(ActionService.SYMBOL);
@@ -54,8 +57,7 @@ function topic(topicName) {
 
 // 기준 ★ 이 있으면 그 App 에게만. 대상이 이미 붙은 것 (Teleop 탭) 은 그대로
 function sendBinary(topicName, kind, payload) {
-  if (state.focus && !topicName.includes('\0')) topicName = `${topicName}\0${state.focus}`;
-  const sent = gateway.sendMessage(topicName, kind, payload);
+  const sent = topicService.publish(topicName, kind, payload);
   if (!sent) toast(t('srf-viz.viewer.not_connected_yet_try_again'));
   return sent;
 }
@@ -91,12 +93,11 @@ function sendString(topicName, text) {
 }
 // 그 토픽의 큰 메시지가 얼마나 왔나: '로봇에서 40 %' · '화면으로 40 %' ('' = 오는 중이 아니다)
 function receivingText(topicName, origin = '') {
-  const now = gateway.receiving(topicName, origin);
+  const now = topicService.receiving(topicName, origin);
   if (!now) return '';
   return now.from === 'robot' ? t('srf-viz.viewer.from_the_robot', `${now.percent} %`) : t('srf-viz.viewer.to_the_screen', `${now.percent} %`);
 }
 function forgetLatest(topicName, origin) {
-  topicService.forget(topicName, origin);
   if (sharedLatest.get(topicName)) sharedLatest.delete(topicName);
   if (origin) apps.get(origin)?.latest.delete(topicName);
 }
@@ -414,7 +415,7 @@ function targetsChanged() {
   if (signature === targetsSignature) return;
   targetsSignature = signature;
   const reference = originName(state.focus);
-  gateway.pickApps([...new Set(targetOrigins().map(originName))]);
+  topicService.pickApps([...new Set(targetOrigins().map(originName))]);
   if (!choosingTargets) keep({ targets: [reference, ...[...targetNames].filter((name) => name !== reference)].filter(Boolean) });
   renderTargetButton();
   renderTargetMenu();
@@ -442,7 +443,7 @@ function chooseTargets() {
   //   고를 것이 아닌 것 = 받는 것 (구독 · 서비스) 이 없는 App (중계만 하는 router), 이 viz 자신 (사람이 골라 주소에 적힌 것이면 둔다):
   //   viz 의 소식이 로봇보다 먼저 온 날은 viz 가 ★ 로 남아 화면이 비었다
   const picked = kept('targets');
-  const passOver = (app) => !app || app.silent || (app.origin === gateway.selfOrigin() && !picked.includes(app.name));
+  const passOver = (app) => !app || app.silent || (app.origin === appService.self() && !picked.includes(app.name));
   if (targetOrigins().every((origin) => passOver(apps.get(origin)))) {
     const next = list.find((app) => !passOver(app));
     if (next) targetNames.clear();
@@ -742,7 +743,7 @@ function renderAppPanels() {
     if (!details.open) continue;
     // 이 App 에서 받은 토픽: 구독 체크 (게이트웨이가 토픽 이름 단위로 켜고 끈다 — 모든 App 의 같은 이름이 같이) · 이 App 에서의 Hz · 종류. 누르면 자세히
     // 이 App 이 내는 토픽 (srf/apps 의 publishes — 아직 메시지가 안 온 것도) + 실제로 받은 토픽. viz 가 받을 줄 모르는 (등록 안 된) 토픽은 흐리게 · 토글 없이
-    const mine = app.origin === gateway.selfOrigin() ? waiting : [];  // viz 자신: 구독만 하고 아무도 안 내는 토픽도 그 주인으로
+    const mine = app.origin === appService.self() ? waiting : [];  // viz 자신: 구독만 하고 아무도 안 내는 토픽도 그 주인으로
     const names = [...new Set([...(app.publishes || []), ...app.stats.keys(), ...mine])].sort((a, b) => a.localeCompare(b));
     const rows = names.map((topicName) => {
       const onlySubscribed = mine.includes(topicName) && !app.stats.has(topicName) && !(app.publishes || new Set()).has(topicName);
@@ -805,7 +806,7 @@ function renderAppPanels() {
     for (const name of app.stats.keys()) seen.add(name);
     for (const name of app.publishes || []) seen.add(name);  // App 정보 (srf/apps/<id>) 가 알려 준 내는 토픽
   }
-  if (gateway.selfOrigin() && apps.has(gateway.selfOrigin())) for (const name of waiting) seen.add(name);  // 내는 App 없는 토픽은 viz App 아래 (받기만)
+  if (appService.self() && apps.has(appService.self())) for (const name of waiting) seen.add(name);  // 내는 App 없는 토픽은 viz App 아래 (받기만)
   const left = topicList.hide(seen);
   const topicsSection = document.getElementById('topics-section');
   if (topicsSection) {
@@ -1098,7 +1099,7 @@ const host = {
   sendJointState,
   // 바이너리 토픽 보내기 (kind = net_protocol Kind 번호, payload = Writer 로 만든 바이트)
   sendBinary,
-  sending: gateway.sending,  // 아직 못 나간 바이트 (Infinity = 연결이 없다): 카메라처럼 잇달아 내는 것은 이것이 쌓이면 거른다
+  sending: () => gatewayRepository.sending(),  // 아직 못 나간 바이트 (Infinity = 연결이 없다): 카메라처럼 잇달아 내는 것은 이것이 쌓이면 거른다
   Writer,
   setArmTorque(on) {
     return rpc('arm/set_torque', { on: Boolean(on) }).catch((error) => {
@@ -1367,7 +1368,6 @@ function handleFrame(frame) {
   }
   if (frame.kind === 8) frame.value._canvas = null;
   updateTopicRow(frame.topic, frame.kind);
-  topicService.arrived(frame.topic, frame.origin, frame.value);
 }
 
 setInterval(() => {
@@ -1415,36 +1415,35 @@ function updateAppStatus() {
   if (overlay) overlay.hidden = connected;
 }
 function updateWsStatus() {
-  $('ws-dot').className = `dot ${gateway.isOpen() ? 'on' : 'off'}`;
-  say($('ws-text'), gateway.isOpen() ? t('srf-viz.viewer.viz_connected') : t('srf-viz.viewer.viz_not_connected'));
+  $('ws-dot').className = `dot ${gatewayRepository.isOpen() ? 'on' : 'off'}`;
+  say($('ws-text'), gatewayRepository.isOpen() ? t('srf-viz.viewer.viz_connected') : t('srf-viz.viewer.viz_not_connected'));
 }
 
 updateWsStatus();
 updateAppStatus();
 let connectedBefore = false;
-gateway.connect({
-  open() {
-    updateWsStatus();
-    // 재연결 (시뮬레이터 · 게이트웨이가 껐다 켜졌다): 게이트웨이의 topic 등록이 비었을 수 있다 → 플러그인이 등록했던 것을 다시 등록
-    if (connectedBefore) for (const params of registeredTopics.values()) rpc('topic/register', params).catch(() => {});
-    connectedBefore = true;
-    setTimeout(refreshTopics, 0);
-  },
-  close() {
-    state.appConnected = false;
-    clearAppData();
-    updateWsStatus();
-    updateAppStatus();
-  },
-  app(connected) {
-    if (!connected) clearAppData();
-    state.appConnected = connected;
-    updateAppStatus();
-  },
-  frame: handleFrame,
-  changed: forgetLatest,
-  progress: (topicName) => updateTopicRow(topicName, 0),
+gatewayRepository.onOpen(() => {
+  updateWsStatus();
+  // 재연결 (시뮬레이터 · 게이트웨이가 껐다 켜졌다): 게이트웨이의 topic 등록이 비었을 수 있다 → 플러그인이 등록했던 것을 다시 등록
+  if (connectedBefore) for (const params of registeredTopics.values()) rpc('topic/register', params).catch(() => {});
+  connectedBefore = true;
+  setTimeout(refreshTopics, 0);
 });
+gatewayRepository.onClose(() => {
+  state.appConnected = false;
+  clearAppData();
+  updateWsStatus();
+  updateAppStatus();
+});
+appService.onRobot((connected) => {
+  if (!connected) clearAppData();
+  state.appConnected = connected;
+  updateAppStatus();
+});
+topicService.onMessage(handleFrame);
+topicService.onChanged(forgetLatest);
+topicService.onReceiving((topicName) => updateTopicRow(topicName, 0));
+gatewayRepository.connect();
 
 // canvas/view composition: 플러그인(내장 뷰 포함)이 addView로 탭을 만든다.
 // 코어가 만들 뷰: 게이트웨이가 알려 준다 (기본 2D · 3D). 없는 뷰는 탭도 그리기도 없다 — 플러그인이 자기 뷰를 만든다 (멀티 로봇 등)

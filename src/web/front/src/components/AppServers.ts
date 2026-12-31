@@ -2,13 +2,18 @@
 // The other way round, "connect to me" (rpc app/ask_to_connect): a server this viewer is attached to, or an App found or typed in the form, is asked to connect to this viewer.
 // Both are always offered, with security on and off; what does not work says why.
 // It is what PeerNetwork::add_server … do in the gateway (rpc app/add_server …), and with "also next time" also network.servers of the gateway's --config file.
-import { createElement, elementDefine, eventClickDelegateLight, onConnectedAfter, onConnectedBody, query, setInterval } from '@dooboostore/simple-web-component';
-import { rpc, selfOrigin } from '../utils/gateway.ts';
+import { Inject } from '@dooboostore/simple-boot';
+import { createElement, elementDefine, eventClickDelegateLight, onConnectedAfter, onConnectedBefore, onConnectedBody, query, setInterval } from '@dooboostore/simple-web-component';
+import { AppService } from '../services/AppService.ts';
+import { ServiceService } from '../services/ServiceService.ts';
 import { say, t, type Said } from '../utils/i18n.ts';
 
 interface Server { name: string; address: string; connect: boolean; at?: string }
 interface Info { servers?: Server[]; links?: { id: string; endpoint: string; dir: 'in' | 'out'; ready?: boolean }[] }
 interface Self { security?: boolean; public_key?: string; config?: string }
+/** not_kept: why it is not in the --config file */
+interface Kept { not_kept?: string }
+interface Discovered { apps?: Found[]; self_id?: string }
 interface Found { name: string; host: string; port: number; auth?: boolean; id?: string }
 
 const SURE_MS = 3000;
@@ -36,6 +41,15 @@ export default (w: Window) => {
     @query('.anyway') private anyway!: HTMLElement;
     @query('.go') private go!: HTMLButtonElement;
 
+    private services!: ServiceService;
+    private apps!: AppService;
+
+    @onConnectedBefore
+    take(@Inject({ symbol: ServiceService.SYMBOL }) services: ServiceService, @Inject({ symbol: AppService.SYMBOL }) apps: AppService) { this.services = services; this.apps = apps; }
+
+    /** asks this viewer itself */
+    private call<Response>(name: string, request?: object, timeoutMs?: number) { return this.services.call<Response>(name, request, { timeoutMs, app: '' }); }
+
     @onConnectedBody
     render() {
       return `
@@ -59,7 +73,7 @@ export default (w: Window) => {
     async start() {
       this.form.addEventListener('submit', (event) => { event.preventDefault(); if (this.asking) this.askTyped(); else this.add(true); });
       this.refresh();
-      this.self = await rpc('viz/self').catch(() => ({}));
+      this.self = await this.call<Self>('viz/self').catch(() => ({}));
       for (const part of this.querySelectorAll<HTMLElement>('.secure')) part.hidden = !this.self.security;
       this.querySelector<HTMLElement>('.mine')!.hidden = !this.self.public_key;
       this.querySelector('code')!.textContent = this.self.public_key ?? '';
@@ -73,10 +87,10 @@ export default (w: Window) => {
 
     @setInterval(1000)
     async refresh() {
-      const app = selfOrigin();
+      const app = this.apps.self();
       if (!app) return;
-      const info: Info & { error?: string } = await rpc('app/info', { app }, 3000).catch(() => ({ error: 'silent' }));
-      if (info.error) return;
+      const info = await this.call<Info & { error?: string }>('app/info', { app }, 3000).catch(() => null);
+      if (!info || info.error) return;
       this.info = info;
       this.showRows();
     }
@@ -119,7 +133,7 @@ export default (w: Window) => {
       this.busy = name;
       this.showRows();
       try {
-        this.tell(await rpc(`app/${what}_server`, { name }));
+        this.tell(await this.call<Kept>(`app/${what}_server`, { name }));
       } catch (error) {
         this.say(t('srf-viz.app_servers.failed', name, (error as Error).message), true);
       }
@@ -136,7 +150,7 @@ export default (w: Window) => {
       this.say(t('srf-viz.app_servers.asking', name));
       let came = false;
       try {
-        const { address } = await rpc('app/ask_to_connect', app, ASK_MS);
+        const { address } = await this.call<{ address: string }>('app/ask_to_connect', app, ASK_MS);
         came = true;
         if (!this.form.hidden) this.open(false);
         this.say(t('srf-viz.app_servers.it_came', name, address));
@@ -160,7 +174,7 @@ export default (w: Window) => {
       say(this.said, text);
       (this.form.hidden ? this.rows : this.go.parentElement!).before(this.said);  // next to what was pressed
     }
-    private tell(answer: { not_kept?: string }) {
+    private tell(answer: Kept) {
       if (answer.not_kept) this.say(t('srf-viz.app_servers.not_written', this.self.config ?? '', answer.not_kept), true);
       else this.say('');
     }
@@ -193,7 +207,7 @@ export default (w: Window) => {
     /** Apps that announce themselves on this network and are not connected here yet */
     private async look() {
       say(this.found, t('srf-viz.app_servers.looking'));
-      const reply: { apps?: Found[]; self_id?: string } = await rpc('apps/discover', { seconds: 1.5 }, 8000).catch(() => ({}));
+      const reply = await this.call<Discovered>('apps/discover', { seconds: 1.5 }, 8000).catch((): Discovered => ({}));
       const here = new Set([reply.self_id, ...(this.info.links ?? []).map((link) => link.id)]);
       const others = (reply.apps ?? []).filter((app) => !here.has(app.id));
       if (!others.length) { say(this.found, t('srf-viz.app_servers.none_found')); return; }
@@ -217,7 +231,7 @@ export default (w: Window) => {
       this.anyway.hidden = true;
       this.say(t('srf-viz.app_servers.connecting'));
       try {
-        const answer = await rpc('app/add_server', { address: this.typed('address'), name: this.typed('name'), public_key: this.typed('public_key'), keep: this.field('keep').checked, connect });
+        const answer = await this.call<Kept>('app/add_server', { address: this.typed('address'), name: this.typed('name'), public_key: this.typed('public_key'), keep: this.field('keep').checked, connect });
         this.form.reset();
         this.field('keep').checked = !!this.self.config;
         this.open(false);

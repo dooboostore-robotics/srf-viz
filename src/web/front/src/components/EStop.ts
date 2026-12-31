@@ -2,8 +2,9 @@
 // every line (fill()), which also tells the state. The buttons of a line are switches: filled = on. A press always stops, also while it is on; holding one that is on for a second
 // resets it. So nobody who presses in a hurry, not knowing that it is on already, gives the arm its torque back.
 // The gateway keeps the state (core EStopModel), so every browser, Qt and the terminal say the same. No question before the press, and a press waits behind no other work.
-import { createElement, elementDefine, setInterval } from '@dooboostore/simple-web-component';
-import { rpc } from '../utils/gateway.ts';
+import { Inject } from '@dooboostore/simple-boot';
+import { createElement, elementDefine, onConnectedBefore, setInterval } from '@dooboostore/simple-web-component';
+import { ServiceService } from '../services/ServiceService.ts';
 import { say, t, type Said } from '../utils/i18n.ts';
 
 interface Robot { id: string; label: string; text: string; tooltip: string; press: string; pause_tooltip: string; level: '' | '0' | '1'; on: boolean; alarm: boolean; unknown: boolean; resettable: boolean; reachable: boolean; none: boolean }
@@ -44,6 +45,10 @@ export default (w: Window) => {
     page: EStopPage = { toast: () => {}, changed: () => {} };
     private stops: State = { tooltip: '', pause_tooltip: '', robots: [] };
     private silent = false;  // the gateway does not answer
+    private services!: ServiceService;
+
+    @onConnectedBefore
+    take(@Inject({ symbol: ServiceService.SYMBOL }) services: ServiceService) { this.services = services; }
 
     all() {
       return (['e_pause', 'e_stop'] as const).map((kind) => {
@@ -82,7 +87,7 @@ export default (w: Window) => {
 
     @setInterval(500)
     refresh() {
-      rpc('e_stop/state', {}, 2000).then((state: State) => this.show(state), () => {
+      this.call('e_stop/state').then((state) => this.show(state), () => {
         this.silent = true;
         this.page.changed();
       });
@@ -90,9 +95,11 @@ export default (w: Window) => {
 
     private press(kind: Kind, whom: { id: string } | { all: true }) { this.ask('e_stop/press', { ...whom, level: LEVEL[kind] }, (why) => kind === 'e_stop' ? t('srf-viz.e_stop.not_sent', why) : t('srf-viz.e_pause.not_sent', why)); }
 
+    private call(method: string, params?: object) { return this.services.call<State>(method, params, { timeoutMs: 2000, app: '' }); }
+
     // The gateway answers at once. If it does not, the press did not go out: say so and what is left to do
     private ask(method: string, params: object, failed: (why: string) => Said) {
-      rpc(method, params, 2000).then((state: State) => this.show(state), (error: Error) => this.page.toast(failed(error.message)));
+      this.call(method, params).then((state) => this.show(state), (error: Error) => this.page.toast(failed(error.message)));
     }
 
     // press: the one this person saw. The robot refuses when somebody pressed again
