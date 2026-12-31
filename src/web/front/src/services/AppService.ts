@@ -33,6 +33,8 @@ export interface AppService {
   resolve(key: string): string;
   /** 이름의 지금 꼬리표 (다시 켠 App 은 살아 있는 새 것). 없으면 '' */
   originOf(name: string): string;
+  /** 이 이름의 App 이 무엇을 받는다고 답한 적이 있나: 지금은 받는 것이 없어도 (다시 켜는 중) 로봇이다 */
+  hasReceived(name: string): boolean;
   /** App 을 보이는 꼴 하나: "이름#id" (id 앞 6 자리, 아는 App 과 겹치면 더 길게) */
   label(origin: string): string;
   /** 이 App 을 2D · 3D 에 그리나. 주소에 남는다 */
@@ -63,6 +65,7 @@ export default (container: symbol): ConstructorType<AppService> => {
   class AppServiceImpl implements AppService {
     private tag = '';
     private readonly apps = new Map<string, App>();
+    private readonly receivers = new Set<string>();  // 이름. App 이 떠나도 남는다
     readonly everyone = new AppState();
     readonly added = new Subject<App>();
     readonly introduced = new Subject<App>();
@@ -126,6 +129,7 @@ export default (container: symbol): ConstructorType<AppService> => {
       const list = this.all().filter((app) => app.name === name);
       return (list.find((app) => app.live()) ?? list[0])?.origin ?? '';
     }
+    hasReceived(name: string) { return this.receivers.has(name); }
     label(origin: string) {
       const id = App.idOf(origin);
       if (!id) return origin;
@@ -154,7 +158,8 @@ export default (container: symbol): ConstructorType<AppService> => {
     private async ask(app: App) {
       app.asked = performance.now();
       const info = await this.services.call<{ publishes?: string[]; receives?: number }>('app/info', { app: app.origin }, { timeoutMs: 3000, app: '' }).catch(() => null);
-      if (typeof info?.receives === 'number') app.silent = info.receives === 0;
+      if (typeof info?.receives === 'number') app.receives = info.receives;
+      if (app.receives) this.receivers.add(app.name);
       if (!Array.isArray(info?.publishes)) return;
       const first = !app.publishes;
       app.publishes = new Set(info.publishes);

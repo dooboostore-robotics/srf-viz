@@ -89,6 +89,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Qt and terminal, Apps: closing the viewer while an App does not answer the question for its topics and services no longer waits for the time limit of the call.
 - Qt and terminal: a robot that a person chose or commanded, or that was remembered from the last time, stays the target while it starts. For that moment it receives nothing, and the commands went to another robot. A target that was picked by itself still gives way.
+- Web: the same. A robot that was chosen stays the target and the ★ while it receives nothing or is gone, and so does one that was used, if it ever received anything (else it is a router, and the choice in the address counts again).
 - Qt: the targets change together with the reference ★, and the header shows it at once, not up to a second later.
 - Qt, diagnostics panel: each App has its own part, as in the web. The groups of `diagnostics_agg` of several robots were one mixed list, and hid the items of a robot without an aggregator.
 - Web: the end of an action, or an answer, could be lost without a word when a browser did not read for a while and 256 messages waited: the page waited for ever. Only the feedback is dropped now; a browser that leaves 4096 answers waiting is disconnected and connects again. A line in which only stops wait no longer grows without end: a stop that is the same as a waiting one is refused, as the waiting one does it. An error while sending to one browser, or while telling the status, no longer ends the viewer.

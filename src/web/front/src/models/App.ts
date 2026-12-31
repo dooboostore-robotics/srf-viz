@@ -18,8 +18,8 @@ export class App {
   asked = -Infinity;
   /** 내는 토픽 (App 정보가 온 뒤) */
   publishes?: Set<string>;
-  /** 받는 것 (구독 · 서비스) 이 없다: 중계만 하는 App */
-  silent = false;
+  /** 받는 것 (구독 · 서비스) 의 수 (App 정보가 온 뒤) */
+  receives?: number;
 
   /** off: 끈 표시들, '*' = 이 App 을 안 그린다 */
   constructor(readonly origin: string, off: string[]) {
@@ -31,6 +31,9 @@ export class App {
 
   static nameOf(origin: string) { return origin.replace(/#[0-9a-f]+$/, ''); }
   static idOf(origin: string) { return origin.match(/#([0-9a-f]+)$/)?.[1] ?? ''; }
+
+  /** 받는 것이 없다: 중계만 하는 App, 또는 켜지거나 꺼지는 중인 로봇 */
+  get silent() { return this.receives === 0; }
 
   live() { return performance.now() - this.at < LIVE_MS; }
 

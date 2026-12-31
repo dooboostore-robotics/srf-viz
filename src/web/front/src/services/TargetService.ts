@@ -256,8 +256,14 @@ export default (container: symbol): ConstructorType<TargetService> => {
       this.changed();
     }
 
-    /** 저절로 고르지 않는 것: 받는 것이 없는 App (중계만 하는 router), 이 viz 자신 (사람이 골라 주소에 적힌 것이면 둔다). viz 의 소식이 로봇보다 먼저 온 날은 viz 가 ★ 로 남아 화면이 비었다 */
-    private passedOver(app?: App) { return !app || app.silent || (app.origin === this.apps.self() && !this.address.values('targets').includes(app.name)); }
+    /** 저절로 고르지 않는 것: 받는 것이 없는 App (중계만 하는 router), 이 viz 자신. viz 의 소식이 로봇보다 먼저 온 날은 viz 가 ★ 로 남아 화면이 비었다.
+     *  사람이 고른 것 (주소에 적힌 것) 과 부린 로봇은 둔다: 다시 켜는 동안 받는 것이 잠깐 없는데, 그때 옮기면 누르고 있던 것이 다른 로봇에게 간다 */
+    private passedOver(app?: App) {
+      if (!app) return true;
+      if (this.address.values('targets').includes(app.name)) return false;
+      const used = this.names.has(app.name) && app.name !== this.standIn && this.apps.hasReceived(app.name);
+      return app.origin === this.apps.self() || (app.silent && !used);
+    }
   }
   return TargetServiceImpl;
 };
