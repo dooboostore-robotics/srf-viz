@@ -58,7 +58,7 @@ class VizWindow : public QMainWindow, public VizHost {
   void set_fixed_frame(const std::string& frame);
   void set_connection_status(bool connected, const std::string& endpoint);
   void set_tab(int index);
-  void set_tab(const std::string& name);
+  void set_tab(const std::string& name, bool open_closed = false);  // a view that is not there, or closed and not to be opened: the first one
   void set_camera_distance(double distance);
   [[nodiscard]] bool save_screenshot(const QString& path);
 

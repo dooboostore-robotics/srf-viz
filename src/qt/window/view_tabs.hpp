@@ -17,7 +17,7 @@ class ViewTabs final : public QTabWidget {
   void add_view(QWidget* page, const QString& title);
   [[nodiscard]] bool has_view(const QWidget* page) const;
   void open_view(QWidget* page);            // 닫혔으면 등록 차례 자리에 다시 끼우고, 그 탭을 보인다
-  void show_view(const QString& title);     // 열려 있는 것만. 없는 이름이면 첫 탭
+  [[nodiscard]] QWidget* find_view(const QString& title) const;  // 닫힌 것도. 없으면 nullptr
 
  signals:
   void said(const QString& text);  // 알릴 말

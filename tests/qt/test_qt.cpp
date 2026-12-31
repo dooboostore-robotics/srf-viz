@@ -54,6 +54,7 @@
 #include "srf_viz/qt/topic_echo.hpp"
 #include "srf_viz/qt/topic_picker.hpp"
 #include "srf_viz/qt/viz_model.hpp"
+#include "srf_viz/qt/viz_cli.hpp"
 #include "srf_viz/qt/viz_window.hpp"
 #include "qt/window/target_memory.hpp"
 #include "srf_viz/qt/translator.hpp"
@@ -332,6 +333,68 @@ TEST(window_view_tabs_close_and_reopen) {
   }
 }
 
+// 닫은 것은 그 플러그인을 안 켠 날에도 잊지 않는다. 기본 탭은 닫아 둔 것을 열지 않고, --tab 으로 고른 것은 연다
+TEST(window_keeps_closed_views_and_opens_the_one_asked_for) {
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  const auto closed = [] { return QSettings("srf", "viz").value("closed_views").toStringList(); };
+  QSettings("srf", "viz").setValue("closed_views", QStringList({"Not loaded", "3D"}));
+  srf_engine::Context context;
+  srf_viz::qt::VizWindow window(context);
+  auto* tabs = window.findChild<QTabWidget*>("view-panel");
+  window.add_tab(new QWidget(), "Log");
+  window.set_tab("3d");
+  CHECK(tabs->count() == 2 && tabs->currentIndex() == 0);
+  emit tabs->tabCloseRequested(1);
+  CHECK(closed() == QStringList({"Not loaded", "3D", "Log"}));
+  window.set_tab("3d", true);
+  CHECK(tabs->tabText(tabs->currentIndex()) == "3D" && closed() == QStringList({"Not loaded", "Log"}));
+  window.set_tab("log", true);
+  CHECK(tabs->tabText(tabs->currentIndex()) == "Log" && closed() == QStringList("Not loaded"));
+  window.set_tab("nobody", true);
+  CHECK(tabs->currentIndex() == 0);
+  QSettings("srf", "viz").remove("closed_views");
+
+  const auto options = [](std::vector<const char*> args) {
+    srf_viz::qt::VizOptions out;
+    bool help = false;
+    std::string error;
+    CHECK(srf_viz::qt::parse_viz_options(static_cast<int>(args.size()), const_cast<char**>(args.data()), {}, out, help, error));
+    return out;
+  };
+  CHECK(!options({"viz"}).open_tab && options({"viz", "--tab", "2d"}).open_tab && options({"viz", "--tab", "2d"}).tab == "2d");
+  srf_viz::i18n::set_language("en");
+}
+
+TEST(window_offline_note_fits_a_narrow_view) {
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  srf_engine::Context context;
+  srf_viz::qt::VizWindow window(context);
+  window.show();
+  window.set_connection_status(false, "");
+  auto* note = window.findChild<QLabel*>("offlineOverlay");
+  auto* tabs = window.findChild<QTabWidget*>("view-panel");
+  const auto inside = [&] {
+    QApplication::processEvents();
+    return note->isVisible() && note->x() >= 0 && note->geometry().right() < tabs->width() && std::abs(note->geometry().center().x() - tabs->rect().center().x()) <= 1;
+  };
+  const int wide = note->width(), low = note->height();
+  CHECK(inside());
+  window.resize(560, 500);
+  CHECK(inside() && note->width() < wide && note->height() > low);  // it breaks its lines
+  window.resize(1300, 700);
+  CHECK(inside() && note->width() == wide && note->height() == low);
+}
+
 // 패널의 첫 줄: 명령이 누구에게 가는가. 패널의 단추는 짧은 이름으로
 TEST(window_panels_say_who_gets_their_commands) {
   setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
@@ -442,14 +505,16 @@ TEST(window_of_the_targets_stops_a_robot_and_resets_it) {
     while (std::chrono::steady_clock::now() - start < std::chrono::milliseconds(ms)) app.processEvents(), std::this_thread::sleep_for(std::chrono::milliseconds(5));
     return on.load();
   };
-  const auto hold = [&](int ms) {  // a finger on the button
-    const auto mouse = [&](QEvent::Type type, Qt::MouseButtons buttons) {
-      QMouseEvent event(type, one->rect().center(), one->mapToGlobal(one->rect().center()), Qt::LeftButton, buttons, Qt::NoModifier);
-      QApplication::sendEvent(one, &event);
-    };
-    mouse(QEvent::MouseButtonPress, Qt::LeftButton);
-    after(ms);
-    mouse(QEvent::MouseButtonRelease, Qt::NoButton);
+  const auto finger = [&](bool down) {  // on the button
+    QMouseEvent event(down ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease, one->rect().center(), one->mapToGlobal(one->rect().center()), Qt::LeftButton, down ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(one, &event);
+  };
+  const auto hold = [&](int ms) { finger(true), after(ms), finger(false); };
+  const auto hold_until_reset = [&] {  // the button counts its ticks, not the time: on a busy PC they take longer than a second
+    finger(true);
+    const bool reset = until([&] { return !on.load(); });
+    finger(false);
+    return reset;
   };
   refuse = false;
   hold(20), hold(20);  // twice, as a person in a hurry
@@ -457,8 +522,7 @@ TEST(window_of_the_targets_stops_a_robot_and_resets_it) {
   hold(600);  // too short: one more press
   CHECK(after(800));
   if (const char* path = std::getenv("SRF_E_STOP_SHOT")) menu->grab().save(path);
-  hold(1300);
-  CHECK(until([&] { return !on.load() && !lit(); }));
+  CHECK(hold_until_reset() && until([&] { return !lit(); }));
   CHECK(!after(800));  // its release was no press
   const auto key = [&](Qt::Key which, const char* text) {
     QKeyEvent press(QEvent::KeyPress, which, Qt::NoModifier, text);
@@ -500,33 +564,38 @@ TEST(window_of_the_targets_stops_a_robot_and_resets_it) {
   srf_engine::Context pa23(beyond);
   srf_engine::Node other(pa23, "robot");
   other.create_service<srf_engine::msgs::TriggerRequest, srf_engine::msgs::TriggerResponse>("hardware/e_stop_trigger", [](const srf_engine::msgs::TriggerRequest&) { return srf_engine::msgs::TriggerResponse{true, ""}; });
+  const auto name_at = [](const QPushButton* stop) { return stop->parentWidget()->findChildren<QLabel*>()[1]->text(); };
+  const auto stop_of = [&](const char* robot) -> QPushButton* {  // by name: pa23 is first or last, as its card came through pak or not
+    for (auto* stop : menu->findChildren<QPushButton*>("eStopRow"))
+      if (stop->isVisible() && name_at(stop).startsWith(robot)) return stop;
+    return nullptr;
+  };
   CHECK(until([&] {
-    const auto states = menu->findChildren<QLabel*>("eStopState");
-    return states.size() == 2 && states[1]->text() == "unknown: this viewer is not connected to it" && !menu->findChildren<QPushButton*>("eStopRow")[1]->isEnabled();
+    const auto* stop = stop_of("pa23");
+    return stop != nullptr && !stop->isEnabled() && stop->parentWidget()->findChild<QLabel*>("eStopState")->text() == "unknown: this viewer is not connected to it";
   }));
 
-  // the body of a row chooses that robot alone. Not the reset of its E-STOP, nor a press that slid off a button, nor the end of the row
+  // a finger is on the stop of pak: its row stays, though another App comes before it now
   auto& model = window.model();
-  model.set_targeted("pak", true), model.set_targeted("pa23", true), model.set_focus_robot("pa23");
+  one = stop_of("pak");
+  one->setDown(true);
+  model.set_focus_robot("oak");
+  after(1200);
+  CHECK(name_at(one).startsWith("pak#"));
+  one->setDown(false);
+  CHECK(until([&] { return stop_of("oak") != nullptr && !name_at(one).startsWith("pak#"); }));
+  CHECK(stop_of("pak")->parentWidget()->property("cur").toBool());  // the keys moved with it
+
+  // the body of a row chooses that robot alone. Not the reset of its E-STOP, nor a press that slid off a button, nor the end of the row
+  model.set_targeted("pak", true), model.set_targeted("pa23", true), model.set_focus_robot("pa23"), model.set_targeted("oak", false);
   const auto both = [&] { return model.targets().size() == 2 && model.focus_robot() == "pa23"; };
   CHECK(both());
-  const auto shows_pak = [&](int index) {
-    const auto* label = menu->findChildren<QPushButton*>("eStopRow")[index]->parentWidget()->findChildren<QLabel*>()[1];
-    return label->text().startsWith("pak#");
-  };
-  CHECK(shows_pak(0));
-  one->setDown(true);  // a finger is on the stop of pak: its row stays, though pa23 comes before it now
-  after(1200);
-  CHECK(shows_pak(0));
-  one->setDown(false);
-  CHECK(until([&] { return shows_pak(1); }));
-  one = menu->findChildren<QPushButton*>("eStopRow")[1];
-  CHECK(one->parentWidget()->property("cur").toBool());  // the keys moved with it
+  CHECK(until([&] { return stop_of("oak") == nullptr && stop_of("pa23") != nullptr; }));
+  one = stop_of("pak");
   pause = one->parentWidget()->findChild<QPushButton*>("ePauseRow"), state = one->parentWidget()->findChild<QLabel*>("eStopState");
   one->click();
   CHECK(until([&] { return on.load() && lit(); }));
-  hold(1300);
-  CHECK(until([&] { return !on.load() && !lit(); }) && both());
+  CHECK(hold_until_reset() && until([&] { return !on.load() && !lit(); }) && both());
   QWidget* row = one->parentWidget();
   const auto drag = [&](QWidget* from, QPoint a, QPoint b) {  // both in the row
     for (const bool down : {true, false}) {

@@ -4,7 +4,7 @@
 
 #include <functional>
 
-#include "scene/plugin_drawings.hpp"
+#include "drawing/plugin_drawings.hpp"
 #include "scene/scene_frames.hpp"
 #include "scene/scene_layer.hpp"
 
@@ -19,7 +19,7 @@ class UnderlayLayer final : public SceneLayer {
   explicit UnderlayLayer(const VizModel& model) : frames_(model) {}
   void paint(const SceneBrush& brush, const Apps& apps) override;
 
-  PluginDrawings<Underlay> drawings;
+  drawing::PluginDrawings<Underlay> drawings;
 
  private:
   const SceneFrames frames_;

@@ -307,6 +307,11 @@ void SceneView::keyPressEvent(QKeyEvent* event) {
 
 void SceneView::focusOutEvent(QFocusEvent*) { cancel_drag(); }
 
+void SceneView::hideEvent(QHideEvent* event) {  // another tab, or the window is gone. In a window that is not the active one no focus is lost then
+  QWidget::hideEvent(event);
+  cancel_drag();
+}
+
 bool SceneView::dragging() const {
   return std::ranges::any_of(tools_, [](const auto& tool) { return tool->dragging(); });
 }

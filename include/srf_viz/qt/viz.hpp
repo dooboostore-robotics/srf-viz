@@ -23,6 +23,7 @@ struct VizOptions {
   std::string config;              // App 설정 파일 (--config) — App main 이 AppConfig::load 로 읽어 packages 를 Context::Options 에 넣는다. 비우면 없음
   std::string fixed_frame = "odom";
   std::string tab = "3d";
+  bool open_tab = false;           // --tab 을 주었다: 닫아 둔 보기여도 다시 연다. 기본 탭은 닫아 둔 것을 열지 않는다
   std::string screenshot;          // 비어 있으면 스크린샷 없음
   std::vector<std::string> plugins;
   bool builtin_views = true;       // 2D · 3D are the first tabs. false (a viewer of several Apps): they come after the tab "Apps" (web builtin_views)

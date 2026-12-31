@@ -87,10 +87,9 @@ void ViewTabs::open_view(QWidget* page) {
   setCurrentWidget(page);
 }
 
-void ViewTabs::show_view(const QString& title) {
-  for (int index = 0; index < count(); ++index)
-    if (std::any_of(views_.begin(), views_.end(), [&](const View& view) { return view.page == widget(index) && view.title.compare(title, Qt::CaseInsensitive) == 0; })) return setCurrentIndex(index);
-  setCurrentIndex(0);
+QWidget* ViewTabs::find_view(const QString& title) const {
+  const auto view = std::find_if(views_.begin(), views_.end(), [&](const View& one) { return one.page != nullptr && one.title.compare(title, Qt::CaseInsensitive) == 0; });
+  return view == views_.end() ? nullptr : view->page.data();
 }
 
 void ViewTabs::fill_menu() {
@@ -103,10 +102,12 @@ void ViewTabs::fill_menu() {
 }
 
 void ViewTabs::remember_closed() {
-  QStringList closed;
+  QSettings settings("srf", "viz");
+  QStringList closed = settings.value("closed_views").toStringList();  // also those of plugins that are not loaded this time: they stay closed
+  for (const auto& view : views_) closed.removeAll(view.title);
   for (const auto& view : views_)
     if (view.page != nullptr && indexOf(view.page) < 0) closed << view.title;
-  QSettings("srf", "viz").setValue("closed_views", closed);
+  settings.setValue("closed_views", closed);
 }
 
 }  // namespace srf_viz::qt

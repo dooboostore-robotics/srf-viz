@@ -181,10 +181,11 @@ void VizWindow::open_topic(const std::string& topic) {
 
 void VizWindow::set_tab(int index) { tabs_->setCurrentIndex(std::clamp(index, 0, tabs_->count() - 1)); }
 
-void VizWindow::set_tab(const std::string& name) {
+void VizWindow::set_tab(const std::string& name, bool open_closed) {
   QWidget* page = name == "2d" || name == "3d" ? scene_views_->page(name == "3d") : nullptr;  // whatever their tabs are called
-  if (page != nullptr && tabs_->indexOf(page) >= 0) tabs_->setCurrentWidget(page);
-  else tabs_->show_view(QString::fromStdString(name));
+  if (page == nullptr || !tabs_->has_view(page)) page = tabs_->find_view(QString::fromStdString(name));
+  if (page != nullptr && (open_closed || tabs_->indexOf(page) >= 0)) tabs_->open_view(page);
+  else tabs_->setCurrentIndex(0);
 }
 
 void VizWindow::set_camera_distance(double distance) { scene().set_camera_distance(distance); }

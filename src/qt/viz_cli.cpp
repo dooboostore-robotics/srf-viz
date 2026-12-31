@@ -87,6 +87,7 @@ bool parse_viz_options(int argc, char** argv, const VizCliDefaults& defaults, Vi
     options.server = args.get("--server", options.server);
     options.fixed_frame = args.get("--fixed-frame", options.fixed_frame);
     options.tab = args.get("--tab", options.tab);
+    options.open_tab = !args.get("--tab", std::string()).empty();
     plugins_text = args.get("--plugins", plugins_text);
     options.distance = args.get("--distance", options.distance);
     const int peer_port = args.get("--peer-port", 0);

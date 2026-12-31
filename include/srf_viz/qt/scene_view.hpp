@@ -31,6 +31,10 @@ namespace srf_viz::qt {
 
 class PartPainter;
 
+namespace drawing {
+struct Pointer;
+}
+
 namespace scene {
 class ArmTarget;
 class GhostLayer;
@@ -42,7 +46,6 @@ class SceneCamera;
 class SceneDisplays;
 class SceneLayer;
 class SceneTool;
-struct ScenePointer;
 class TrailLayer;
 class UnderlayLayer;
 class WaypointsLayer;
@@ -118,13 +121,14 @@ class SceneView : public QWidget {
   void wheelEvent(QWheelEvent* event) override;
   void keyPressEvent(QKeyEvent* event) override;
   void focusOutEvent(QFocusEvent* event) override;
+  void hideEvent(QHideEvent* event) override;
 
  private:
   [[nodiscard]] bool dragging() const;
   void cancel_drag();
   void add_layers();
   void add_tools();
-  void ask_tools(bool (scene::SceneTool::*what)(const scene::ScenePointer&), const QMouseEvent& event, const QPoint& by = {});
+  void ask_tools(bool (scene::SceneTool::*what)(const drawing::Pointer&), const QMouseEvent& event, const QPoint& by = {});
 
   VizModel& model_;
   std::unique_ptr<scene::SceneCamera> camera_;

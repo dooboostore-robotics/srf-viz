@@ -189,8 +189,29 @@ if(SRF_BUILD_VIZ)
       src/qt/window/view_tabs.hpp
       src/qt/viz.cpp
       src/qt/viz_cli.cpp
-      src/qt/map_view.cpp
-      src/qt/scene/app_layer.cpp
+      src/qt/drawing/grid_image.cpp
+      src/qt/drawing/tool.hpp
+      src/qt/map/layers/axes_layer.cpp
+      src/qt/map/layers/costmap_layer.cpp
+      src/qt/map/layers/goal_layer.cpp
+      src/qt/map/layers/grid_layer.cpp
+      src/qt/map/layers/grid_picture.cpp
+      src/qt/map/layers/map_layer.cpp
+      src/qt/map/layers/odometry_layer.cpp
+      src/qt/map/layers/overlay_layer.cpp
+      src/qt/map/layers/path_layer.cpp
+      src/qt/map/layers/robot_layer.cpp
+      src/qt/map/layers/scan_layer.cpp
+      src/qt/map/layers/trail_layer.cpp
+      src/qt/map/layers/waypoints_layer.cpp
+      src/qt/map/map_brush.cpp
+      src/qt/map/map_camera.cpp
+      src/qt/map/map_frames.cpp
+      src/qt/map/map_view.cpp
+      src/qt/map/tool.hpp
+      src/qt/map/tools/camera_tool.cpp
+      src/qt/map/tools/pick_point.cpp
+      src/qt/map/tools/pose_tool.cpp
       src/qt/scene/layers/arm_preview_layer.cpp
       src/qt/scene/layers/axes_layer.cpp
       src/qt/scene/layers/costmap_image.cpp
@@ -328,7 +349,7 @@ if(SRF_BUILD_VIZ)
 
     # Stand-alone viewer: an empty grid with the built-in panels, to try the viewer itself.
     if(SRF_BUILD_TESTS)
-      add_executable(srf_viz_qt_tests tests/qt/test_qt.cpp tests/qt/test_scene.cpp tests/qt/test_tip_handle.cpp tests/qt/main.cpp)
+      add_executable(srf_viz_qt_tests tests/qt/test_map.cpp tests/qt/test_qt.cpp tests/qt/test_scene.cpp tests/qt/test_tip_handle.cpp tests/qt/main.cpp)
       target_include_directories(srf_viz_qt_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/src/qt)
       target_link_libraries(srf_viz_qt_tests PRIVATE srf_viz::qt srf_viz::qt_plugins)
       target_compile_options(srf_viz_qt_tests PRIVATE -Wall -Wextra -Wpedantic)

@@ -6,9 +6,9 @@
 #include <utility>
 #include <vector>
 
-namespace srf_viz::qt::scene {
+namespace srf_viz::qt::drawing {
 
-// What plugins draw in a scene. Another scene can show it too, as long as this one lives
+// What plugins draw in a view. Another view can show it too, as long as this one lives
 template <class Draw>
 class PluginDrawings {
  public:
@@ -36,4 +36,4 @@ class PluginDrawings {
   std::weak_ptr<std::vector<Draw>> shown_;
 };
 
-}  // namespace srf_viz::qt::scene
+}  // namespace srf_viz::qt::drawing

@@ -73,7 +73,7 @@ bool Viz::initialize(std::string& error) {
   window_->set_fixed_frame(options_.fixed_frame);
   window_->load_plugins(registry_, options_.plugins);
   window_->add_scene_views();  // without the plugin "apps" nobody asked for them
-  window_->set_tab(options_.tab);
+  window_->set_tab(options_.tab, options_.open_tab);
   if (options_.distance > 0.0) {
     window_->set_camera_distance(options_.distance);
   }

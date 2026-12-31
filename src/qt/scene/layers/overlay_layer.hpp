@@ -5,7 +5,7 @@
 #include <functional>
 #include <optional>
 
-#include "scene/plugin_drawings.hpp"
+#include "drawing/plugin_drawings.hpp"
 #include "scene/scene_frames.hpp"
 #include "scene/scene_layer.hpp"
 
@@ -20,7 +20,7 @@ class OverlayLayer final : public SceneLayer {
   explicit OverlayLayer(const VizModel& model) : frames_(model) {}
   void paint(const SceneBrush& brush, const Apps& apps) override;
 
-  PluginDrawings<Overlay> drawings;
+  drawing::PluginDrawings<Overlay> drawings;
   Overlay names;
 
  private:
