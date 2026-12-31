@@ -70,10 +70,10 @@ export default (w: Window) => {
 
     private tell(text: HTMLElement, silent: boolean, robot?: EStopService.Robot) {
       text.className = `e-stop-text${!robot?.level ? '' : robot.level === EStopService.LEVEL.e_pause ? ' e_pause' : ' e_stop'}`;
-      if (silent) say(text, t('srf-viz.e_stop.unknown'));
-      else if (!robot) say(text, t('srf-viz.e_stop.not_yet'));
-      else say(text, t((tr) => [...(robot.alarm || robot.unknown ? [robot.text] : []), ...(robot.level ? [tr('srf-viz.e_stop.hold_to_reset')] : [])].join(' · ')));
-      text.title = text.textContent ?? '';
+      const state = silent ? t('srf-viz.e_stop.unknown') : !robot ? t('srf-viz.e_stop.not_yet')
+        : t((tr) => [...(robot.alarm || robot.unknown ? [robot.text] : []), ...(robot.level ? [tr('srf-viz.e_stop.hold_to_reset')] : [])].join(' · '));
+      say(text, state);
+      say(text, state, 'title');
     }
 
     private toggle(kind: EStopService.Kind, robot?: EStopService.Robot) {

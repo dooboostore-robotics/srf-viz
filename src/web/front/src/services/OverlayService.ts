@@ -64,8 +64,9 @@ export default (container: symbol): ConstructorType<OverlayService> => {
       const drawn = this.drawn.all();
       for (const overlay of this.sorted(order)) {
         const draw = () => { try { one(overlay); } catch (error) { console.error('overlay', error); } };
-        if (overlay.once) draw();
-        else for (const app of this.appsOf(overlay, drawn)) this.drawing.withApp(app, () => { if (this.isOn(overlay)) draw(); });
+        const drawIfOn = () => { if (this.isOn(overlay)) draw(); };
+        if (overlay.once) drawIfOn();
+        else for (const app of this.appsOf(overlay, drawn)) this.drawing.withApp(app, drawIfOn);
       }
     }
 

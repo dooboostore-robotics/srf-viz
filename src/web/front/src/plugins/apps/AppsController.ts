@@ -26,7 +26,7 @@ export class AppsController implements AppsPage {
     ];
     const changes = [this.host.references.subscribe(show), this.host.targetChanges.subscribe(show)];
     this.stops = [...timers.map((timer) => () => window.clearInterval(timer)), ...changes.map((change) => () => change.unsubscribe())];
-    if (!this.selfId) this.host.rpc('apps/discover', { seconds: 0 }).then((reply) => this.know(reply)).catch(() => {});  // App 이 붙어 올 이 viz 의 자리
+    if (!this.selfId) this.host.rpc('apps/discover', { seconds: 0 }, undefined, '').then((reply) => this.know(reply)).catch(() => {});  // App 이 붙어 올 이 viz 의 자리
     show();
   }
   stop() { for (const stop of this.stops.splice(0)) stop(); }
@@ -37,7 +37,7 @@ export class AppsController implements AppsPage {
   async find() {
     const { host } = this;
     try {
-      const reply = await host.rpc('apps/discover', { seconds: 1.5 }, 8000);  // 로봇 엔진은 1 초마다 알린다
+      const reply = await host.rpc('apps/discover', { seconds: 1.5 }, 8000, '');  // 로봇 엔진은 1 초마다 알린다
       const others = (reply?.apps || []).filter((app) => app.name !== this.self), missing = others.filter((app) => !this.model.isHeard(app.name));
       this.view.showFound(missing);
       host.toast(t('srf-viz.apps.found_on_the_network_not', others.length, missing.length));

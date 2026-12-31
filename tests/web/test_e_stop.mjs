@@ -210,6 +210,7 @@ try {
   // nobody answers: it says so, and a press goes out all the same. The answer that does not come is told
   await evaluate('answers = false; 0');
   await until('unknown', `document.querySelector('${row(BEE, '.e-stop-text')}').innerText === 'unknown'`);
+  assert.equal(await evaluate(`document.querySelector('${row(BEE, '.e-stop-text')}').title`), 'unknown');  // in one language
   await click(stop(BEE));
   assert.deepEqual(await out(), [one('22bb', '0')]);
   await until('it was not sent', "document.querySelector('#toast').textContent.includes('e_stop/press timeout')");

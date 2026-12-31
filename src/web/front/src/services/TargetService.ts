@@ -5,9 +5,11 @@ import { Inject, Sim } from '@dooboostore/simple-boot';
 import { Subject, type ConstructorType, type Observable } from '@dooboostore/core';
 import { App } from '../models/App.ts';
 import { AddressRepository } from '../repositories/AddressRepository.ts';
-import { t } from '../utils/i18n.ts';
+import { t, tr } from '../utils/i18n.ts';
 import { AppService } from './AppService.ts';
 import { NoticeService } from './NoticeService.ts';
+
+const CHOICE_MS = 1500;  // 기준을 고르는 데 걸리는 0.5 초보다 넉넉히
 
 export namespace TargetService {
   export const SYMBOL = Symbol.for('TargetService');
@@ -18,6 +20,10 @@ export interface TargetService {
   start(): void;
   /** 기준 ★ 의 꼬리표. '' = 아직 없다 */
   reference(): string;
+  /** 보낼 곳이 정해졌나. false = App 은 붙었는데 기준 ★ 을 아직 안 골랐다 (0.5 초 안): 꼬리표 없이 내면 모두에게 간다 */
+  chosen(): boolean;
+  /** 보낼 곳이 정해져 있으면 바로 (같은 자리에서), 아니면 정해질 때 부른 차례대로 send 를 부른다. 끝내 안 정해지거나 그 사이 연결이 끊기면 보내지 않고 거절한다 */
+  whenChosen<Response>(send: () => Promise<Response>): Promise<Response>;
   /** 기준 ★ 이 없거나, 이 App 안에서 냈거나, 기준 ★ 이 낸 것 */
   fromReference(origin: string): boolean;
   /** 대상들의 꼬리표 */
@@ -54,6 +60,7 @@ export default (container: symbol): ConstructorType<TargetService> => {
     private readonly applied = new Set<string>();  // 적혀 있던 것을 이미 적용한 이름 (붙을 때 한 번)
     private choosing = false;                      // 저절로 고르는 중
     private told = '';
+    private readonly waiting = new Set<{ go(): void; refuse(): void }>();  // 기준이 정해지기를 기다리는 부르기 (부른 차례)
     private connected = false;
     readonly references = new Subject<string>();
     readonly changes = new Subject<void>();
@@ -68,6 +75,7 @@ export default (container: symbol): ConstructorType<TargetService> => {
       apps.cleared.subscribe(() => {
         if (this.star) this.apps.of(this.star);  // 떨어져 있는 동안에도 목록에 둔다
         this.connect(false);
+        for (const call of [...this.waiting]) call.refuse();  // 끊기기 전의 명령이 다시 붙은 뒤에 나가면 안 된다
       });
     }
 
@@ -78,6 +86,28 @@ export default (container: symbol): ConstructorType<TargetService> => {
     }
 
     reference() { return this.star; }
+    chosen() { return Boolean(this.star) || !this.apps.size(); }
+    whenChosen<Response>(send: () => Promise<Response>) {
+      if (this.chosen()) return send();
+      return new Promise<Response>((resolve, reject) => {
+        const over = () => {
+          clearTimeout(timer);
+          this.waiting.delete(call);
+        };
+        const call = {
+          go: () => {
+            over();
+            try { resolve(send()); } catch (error) { reject(error); }
+          },
+          refuse: () => {
+            over();
+            reject(new Error(tr('srf-viz.viewer.no_target_yet_try_again')));
+          },
+        };
+        const timer = setTimeout(call.refuse, CHOICE_MS);
+        this.waiting.add(call);
+      });
+    }
     fromReference(origin: string) { return !this.star || !origin || origin === this.star; }
     origins() { return [...new Set([...this.names].map((name) => this.apps.originOf(name)).filter(Boolean))].sort(); }
 
@@ -88,6 +118,7 @@ export default (container: symbol): ConstructorType<TargetService> => {
       this.star = origin;
       const app = origin ? this.apps.of(origin) : null;
       if (app) this.names.add(app.name);
+      if (origin) for (const call of [...this.waiting]) call.go();  // 알리기 전에: 들은 곳이 부르는 것이 앞지르지 않게
       this.connect(!app || app.state.latest.size > 0);
       this.references.next(origin);
       this.changed();
@@ -99,8 +130,9 @@ export default (container: symbol): ConstructorType<TargetService> => {
       else {
         if (!this.names.has(name)) return;
         if (this.origins().length <= 1) return this.notices.show(t('srf-viz.viewer.at_least_one_target_is'));
+        const driven = this.apps.originOf(name);  // 이름이 같은 App 이 둘이면 origin 은 몰던 쪽이 아닐 수 있다
         this.names.delete(name);
-        this.drops.next([origin]);
+        this.drops.next([driven || origin]);
         if (App.nameOf(this.star) === name) this.setReference(this.origins()[0]);
       }
       this.changed();

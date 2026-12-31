@@ -18,13 +18,13 @@ export namespace CommandService {
 export interface CommandService {
   /** 한 번: 이제부터 대상에서 빠지는 로봇을 세운다 */
   start(): void;
-  /** kind = 종류 번호, payload = Writer 로 만든 바이트. 기준 ★ 에게, name 뒤에 "\0꼬리표" 를 붙이면 그 App 에게. false = 못 보냈다 */
+  /** kind = 종류 번호, payload = Writer 로 만든 바이트. 기준 ★ 에게, name 뒤에 "\0꼬리표" 를 붙이면 그 App 에게. App 이 하나도 없으면 모두에게. false = 못 보냈다 */
   send(name: string, kind: number, payload: Iterable<number>): boolean;
   text(name: string, text: string): boolean;
   joints(name: string, names: string[], positions: number[]): boolean;
   /** 대상 모두에게 (App 이 하나도 없으면 — 로봇 한 대 직결 — 모두). to: 꼬리표들을 주면 그들에게. lateral (linear.y) · vertical (linear.z) 은 드론 같은 로봇만 쓴다 */
   twist(name: string, linear: number, angular: number, lateral?: number, vertical?: number, to?: string[] | null): boolean;
-  /** 기준 ★ 에게, app 을 주면 그 App 에게 */
+  /** 기준 ★ 에게, app 을 주면 그 App 에게 ('' = 게이트웨이 자신). 기준이 아직 없으면 정해질 때까지 기다렸다 보낸다 (TargetService.whenChosen) */
   call<Response = unknown>(name: string, request?: object, timeoutMs?: number, app?: string): Promise<Response>;
   /** 대상 모두에게 차례 없이 동시에. App 이 하나도 없으면 꼬리표 '' 하나 (모두) */
   callTargets<Response = unknown>(name: string, request?: object, timeoutMs?: number): Promise<ServiceService.Answer<Response>[]>;
@@ -39,6 +39,10 @@ export default (container: symbol): ConstructorType<CommandService> => {
     start() { this.targets.drops.subscribe((origins) => this.twist('cmd_vel_teleop', 0, 0, 0, 0, origins)); }
 
     send(name: string, kind: number, payload: Iterable<number>) {
+      if (!name.includes('\0') && !this.targets.chosen()) {
+        this.notices.show(t('srf-viz.viewer.no_target_yet_try_again'));
+        return false;
+      }
       const sent = this.topics.publish(name, kind, payload);
       if (!sent) this.notices.show(t('srf-viz.viewer.not_connected_yet_try_again'));
       return sent;
@@ -52,7 +56,10 @@ export default (container: symbol): ConstructorType<CommandService> => {
       return this.send(list.length ? [name, ...list].join('\0') : name, 1, twistBytes({ x: linear, y: lateral, z: vertical }, angular));
     }
 
-    call<Response>(name: string, request?: object, timeoutMs?: number, app?: string) { return this.services.call<Response>(name, request ?? {}, { timeoutMs, app: app ?? this.targets.reference() }); }
+    call<Response>(name: string, request?: object, timeoutMs?: number, app?: string) {
+      const send = () => this.services.call<Response>(name, request ?? {}, { timeoutMs, app: app ?? this.targets.reference() });
+      return app === undefined ? this.targets.whenChosen(send) : send();
+    }
 
     async callTargets<Response>(name: string, request?: object, timeoutMs?: number): Promise<ServiceService.Answer<Response>[]> {
       const list = this.targets.origins();

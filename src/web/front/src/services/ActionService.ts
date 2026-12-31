@@ -35,14 +35,19 @@ export default (container: symbol): ConstructorType<ActionService> => {
     }
 
     // ROS 2 처럼 목표와 취소는 서비스, 진행은 토픽으로 오간다
-    sendGoal(name: string, goal: object = {}, options?: ActionService.Options) { return this.services.call<ActionService.Accepted>(name, goal, { ...options, app: options?.app ?? this.targets.reference() }); }
-    cancelGoal<Response>(name: string, request: object = {}, options?: ActionService.Options) { return this.services.call<Response>(name, request, { ...options, app: options?.app ?? this.targets.reference() }); }
+    sendGoal(name: string, goal: object = {}, options?: ActionService.Options) { return this.ask<ActionService.Accepted>(name, goal, options); }
+    cancelGoal<Response>(name: string, request: object = {}, options?: ActionService.Options) { return this.ask<Response>(name, request, options); }
 
     onFeedback<Feedback>(name: string, listener: (feedback: Feedback) => void) {
       let feedbacks = this.feedbacks.get(name);
       if (!feedbacks) this.feedbacks.set(name, (feedbacks = new Subject()));
       const heard = feedbacks.subscribe((feedback) => listener(feedback as Feedback));
       return () => heard.unsubscribe();
+    }
+
+    private ask<Response>(name: string, request: object, options?: ActionService.Options) {
+      const send = () => this.services.call<Response>(name, request, { ...options, app: options?.app ?? this.targets.reference() });
+      return options?.app === undefined ? this.targets.whenChosen(send) : send();
     }
   }
   return ActionServiceImpl;

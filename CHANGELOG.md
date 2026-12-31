@@ -75,6 +75,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Web: in the half second before a reference ★ is chosen, a service or an action was asked of any App and a text or joint command went to all of them. Services and actions wait for the reference now, the others are refused with a notice. Of two Apps with one name, the one that was driven is stopped when the name is taken out of the targets. A display that is drawn once can be switched off.
 - Qt: on the 2D map a pose or a goal is sent only when the left button that began it goes up. The release of any button sent it, and in the mode "move" of the navigation panel the robot drove off. It is dropped with Esc (the window stays open), when its release never came, and when the view loses the keyboard or is hidden (another tab, the window is gone), the latter in 3D too.
 - Qt: "App not connected" breaks its lines in a narrow window instead of being cut off. A view closed by hand stays closed also after a start without its plugin. `--tab` opens a view that was closed (`VizOptions::open_tab`; a tab that an App gives as its default does not).
 - Web: E-STOP in the target menu. While a new App came to the list, a press of a finger went to another App and a click on "all" was lost. Ctrl+R with an E-STOP on gave the torque back instead of loading the page again, and so did closing the menu while the button was held. A press that has nowhere to go says so in red.

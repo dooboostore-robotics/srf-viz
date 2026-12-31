@@ -6,6 +6,7 @@ import { CommandService } from '../services/CommandService.ts';
 import { DrawingService } from '../services/DrawingService.ts';
 import { NoticeService } from '../services/NoticeService.ts';
 import { RobotModelService } from '../services/RobotModelService.ts';
+import { TargetService } from '../services/TargetService.ts';
 import { transformPoint, yawOf } from '../utils/geometry.ts';
 
 type Model = RobotModelService;
@@ -19,7 +20,8 @@ export default function hostRobot(container: symbol) {
   @Sim({ symbol: HostRobot.SYMBOL, container })
   class HostRobotImpl {
     constructor(@Inject({ symbol: DrawingService.SYMBOL }) readonly drawing: DrawingService, @Inject({ symbol: RobotModelService.SYMBOL }) readonly model: RobotModelService,
-      @Inject({ symbol: CommandService.SYMBOL }) readonly commands: CommandService, @Inject({ symbol: NoticeService.SYMBOL }) readonly notices: NoticeService) {}
+      @Inject({ symbol: CommandService.SYMBOL }) readonly commands: CommandService, @Inject({ symbol: NoticeService.SYMBOL }) readonly notices: NoticeService,
+      @Inject({ symbol: TargetService.SYMBOL }) readonly targets: TargetService) {}
 
     face() {
       const { drawing, model, commands } = this;
@@ -51,15 +53,15 @@ export default function hostRobot(container: symbol) {
         /** 대상 모두에게, 마지막에 꼬리표들을 주면 그들에게 */
         sendTwist: (...twist: Parameters<CommandService['twist']>) => commands.twist(...twist),
         setArmTorque: (on: boolean) => this.ask('arm torque', 'arm/set_torque', { on: Boolean(on) }),
-        stopArm: () => this.ask('arm stop', 'arm/stop'),
+        stopArm: () => this.ask('arm stop', 'arm/stop', undefined, this.targets.reference()),  // 기준이 정해지기를 기다리지 않는다
         resetArm: (target: unknown) => this.ask('arm reset', 'arm/reset', { target }),
         beep: (frequency: number, duration: number) => this.ask('buzzer', 'buzzer', { frequency: Number(frequency), duration: Number(duration) }),
       };
     }
 
     /** 안 됐으면 알리고 { success: false } */
-    private ask(what: string, method: string, params?: object) {
-      return this.commands.call(method, params).catch((error: Error) => {
+    private ask(what: string, method: string, params?: object, app?: string) {
+      return this.commands.call(method, params, undefined, app).catch((error: Error) => {
         this.notices.show(`${what}: ${error.message}`);
         return { success: false };
       });
