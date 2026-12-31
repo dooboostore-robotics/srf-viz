@@ -169,6 +169,23 @@ if(SRF_BUILD_VIZ)
     add_library(srf_viz_qt STATIC
       src/qt/viz_model.cpp
       src/qt/viz_window.cpp
+      src/qt/window/control_panel.cpp
+      src/qt/window/control_panel.hpp
+      src/qt/window/follow_switch.cpp
+      src/qt/window/follow_switch.hpp
+      src/qt/window/offline_note.cpp
+      src/qt/window/offline_note.hpp
+      src/qt/window/panel_route.cpp
+      src/qt/window/panel_route.hpp
+      src/qt/window/scene_views.cpp
+      src/qt/window/scene_views.hpp
+      src/qt/window/side_panes.cpp
+      src/qt/window/side_panes.hpp
+      src/qt/window/target_memory.cpp
+      src/qt/window/view_foot.cpp
+      src/qt/window/view_foot.hpp
+      src/qt/window/view_tabs.cpp
+      src/qt/window/view_tabs.hpp
       src/qt/viz.cpp
       src/qt/viz_cli.cpp
       src/qt/map_view.cpp

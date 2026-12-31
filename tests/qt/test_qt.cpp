@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDockWidget>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -27,6 +28,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -53,6 +55,7 @@
 #include "srf_viz/qt/topic_picker.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/qt/viz_window.hpp"
+#include "qt/window/target_memory.hpp"
 #include "srf_viz/qt/translator.hpp"
 #include "qt/app_topics/app_topics_box.hpp"
 #include "qt/app_topics/topic_line.hpp"
@@ -206,6 +209,42 @@ TEST(model_does_not_target_an_app_that_receives_nothing) {
   node.shutdown();
 }
 
+// 고른 대상과 기준 ★ 을 이름으로 기억했다가 다시 켤 때 그 이름을 고른다
+TEST(target_memory_keeps_the_choice_for_the_next_start) {
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
+  const auto kept = [](const char* key) { return QSettings("srf", "viz").value(key).toStringList(); };
+  for (const char* key : {"targets", "target_reference"}) QSettings("srf", "viz").remove(key);
+  const auto start = [&](const std::function<void(srf_viz::qt::VizModel&, srf_viz::qt::TargetMemory&)>& use) {
+    srf_engine::Context context;
+    srf_viz::qt::VizModel model(context);
+    srf_viz::qt::TargetMemory memory(model);
+    srf_engine::Node node(context, "pub");
+    memory.keep();  // nobody is there: what was kept stays
+    for (const auto& [id, name] : {std::pair{301, "m1"}, {302, "m2"}, {303, "m3"}}) {
+      srf_engine::net::detail::remember_app(id, name);
+      srf_engine::net::detail::receiving_origin() = id;
+      node.publish("tf", srf_engine::msgs::TFMessage{}, srf_engine::QOS_TF);
+      srf_engine::net::detail::receiving_origin() = 0;
+    }
+    CHECK(wait_for([&] { return model.robot_rows().size() == 3; }));
+    model.ensure_targets();
+    use(model, memory);
+    node.shutdown();
+  };
+  start([&](auto& model, auto& memory) {
+    model.set_focus_robot("m2"), model.set_targeted("m3", true), model.set_targeted("m1", false);
+    memory.keep();
+    CHECK(kept("targets") == QStringList({"m2", "m3"}) && kept("target_reference") == QStringList("m2"));
+  });
+  start([&](auto& model, auto& memory) {
+    CHECK(model.targets() == std::vector<std::string>({"m2", "m3"}) && model.focus_robot() == "m2");
+    model.set_targeted("m3", false);
+    memory.keep();
+    CHECK(kept("targets") == QStringList("m2"));
+  });
+  for (const char* key : {"targets", "target_reference"}) QSettings("srf", "viz").remove(key);
+}
+
 // 모든 목록의 꼴 "이름#id" (보낸 App 의 id 를 메시지에서 안다) · Apps 탭 모델: 다시 켠 App 의 옛 id 는 새 id 에 합친다
 TEST(model_app_label_and_apps_view_merges_restarted_app) {
   srf_engine::Context context;
@@ -291,6 +330,49 @@ TEST(window_view_tabs_close_and_reopen) {
     window.set_tab("3d");
     CHECK(tabs->currentIndex() == 2);
   }
+}
+
+// 패널의 첫 줄: 명령이 누구에게 가는가. 패널의 단추는 짧은 이름으로
+TEST(window_panels_say_who_gets_their_commands) {
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
+  setenv("QT_QPA_PLATFORM", "offscreen", 0);
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  for (const char* key : {"targets", "target_reference", "hide_right"}) QSettings("srf", "viz").remove(key);
+  srf_engine::Context context;
+  srf_viz::qt::VizWindow window(context);
+  srf_engine::Node node(context, "pub");
+  for (const char* route : {"reference", "targets", "none"}) {
+    auto* dock = new QDockWidget(route, &window);
+    dock->setProperty("srfRoute", route);
+    dock->setProperty("srfTab", QString("short ") + route);
+    dock->setWidget(new QWidget());
+    window.add_dock(dock, Qt::RightDockWidgetArea);
+  }
+  window.show();
+  for (const auto& [id, app_name] : {std::pair{401, "r1"}, {402, "r2"}}) {
+    srf_engine::net::detail::remember_app(id, app_name);
+    srf_engine::net::detail::receiving_origin() = id;
+    node.publish("tf", srf_engine::msgs::TFMessage{}, srf_engine::QOS_TF);
+    srf_engine::net::detail::receiving_origin() = 0;
+  }
+  const auto lines = window.findChildren<QLabel*>("panelRoute");
+  const auto buttons = window.findChildren<QToolButton*>("panelTab");
+  CHECK(lines.size() == 3 && buttons.size() == 3 && buttons[1]->text() == "short targets");
+  if (lines.size() != 3 || buttons.size() != 3) return;
+  CHECK(wait_for([&] {
+    QApplication::processEvents();
+    window.model().set_focus_robot("r1"), window.model().set_targeted("r2", true);
+    return lines[1]->text().contains("r2") && lines[0]->text().contains("+1");
+  }));
+  CHECK(lines[1]->text().startsWith("→ ★ r1") && !lines[0]->text().contains("r2"));
+  buttons[1]->click();
+  CHECK(lines[1]->isVisible() && !lines[0]->isVisible());
+  buttons[2]->click();
+  CHECK(!lines[2]->isVisible());  // it asks nobody
+  node.shutdown();
 }
 
 TEST(picture_of_an_image_message) {
