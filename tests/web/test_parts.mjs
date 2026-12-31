@@ -115,37 +115,50 @@ try {
   await sleep(500);
   assert.deepEqual(await evaluate(grid), [true, false]);
 
-  // <srf-viz-view-tabs>
+  // <srf-viz-view-tabs>: what the views say
   await evaluate(`(() => {
-    globalThis.asked = [];
-    globalThis.strip = document.createElement('srf-viz-view-tabs');
-    globalThis.views = [{ id: 'a', title: 'A', closable: true, closed: false }, { id: 'b', title: ${JSON.stringify(NAME)}, closable: false, closed: false }, { id: 'c', title: ${JSON.stringify(NAME)}, closable: true, closed: true }];
-    globalThis.tabs = () => [...strip.querySelectorAll('.view-tab')].map((tab) => [tab.dataset.view, tab.textContent, tab.hidden, tab.classList.contains('active')]);
+    const { host } = srfViz, strip = document.querySelector('#view-tabs');
+    globalThis.strip = strip;
+    globalThis.heard = [];
+    globalThis.tabs = () => [...strip.querySelectorAll('.view-tab')].filter((tab) => 'abc'.includes(tab.dataset.view)).map((tab) => [tab.dataset.view, seen(tab), tab.hidden, tab.classList.contains('active')]);
     globalThis.menu = () => { const open = document.querySelector('.view-add-menu'); return [open && [...open.children].map(seen), strip.querySelector('.view-add').getAttribute('aria-expanded')]; };
-    strip.page = { activate: (id) => asked.push(['activate', id]), open: (id) => asked.push(['open', id]), close: (id) => asked.push(['close', id]) };
-    document.body.append(strip);
-    strip.show(views, 'a');
-    strip.tab('b').addEventListener('click', () => asked.push(['plugin', 'b']));
+    globalThis.a = host.addView({ id: 'a', title: 'A' });
+    globalThis.b = host.addView({ id: 'b', title: ${JSON.stringify(NAME)}, closable: false });
+    globalThis.c = host.addView({ id: 'c', title: ${JSON.stringify(NAME)}, open: false });
+    for (const [name, view] of Object.entries({ a, b, c })) view.visibility.subscribe((on) => heard.push(name + (on ? '+' : '-')));
+    b.tab.addEventListener('click', () => heard.push('plugin ' + b.panel.classList.contains('active')));
+    a.activate();
   })()`);
-  await sleep(300);
   assert.deepEqual(await evaluate('tabs()'), [['a', 'A×', false, true], ['b', NAME, false, false], ['c', NAME + '×', true, false]]);
-  await evaluate("strip.tab('b').click(); strip.tab('a').querySelector('.view-tab-close').click()");  // a plugin that listens to its tab comes after the page; × is no click on the tab
-  assert.deepEqual(await evaluate('asked'), [['activate', 'b'], ['plugin', 'b'], ['close', 'a']]);
-  await evaluate("asked = []; strip.querySelector('.view-add').click()");
+  assert.equal(await evaluate("srfViz.host.addView({ id: 'a', title: 'again' }) === a && a.title"), 'A');
+  await evaluate("b.tab.click(); b.tab.click(); c.activate(); b.close(); a.tab.querySelector('.view-tab-close').click()");  // a plugin that listens to its tab comes after the page; × is no click on the tab
+  assert.deepEqual(await evaluate('[heard, tabs()]'), [['a+', 'a-', 'b+', 'plugin true', 'plugin true'], [['a', 'A×', true, false], ['b', NAME, false, true], ['c', NAME + '×', true, false]]]);
+  await evaluate("a.open(false); heard = []; strip.querySelector('.view-add').click()");
   assert.deepEqual(await evaluate("[menu(), document.activeElement.textContent]"), [[[NAME], 'true'], NAME]);
   await evaluate("document.querySelector('.view-add-menu button').click()");
-  assert.deepEqual(await evaluate('[asked, menu()]'), [[['open', 'c']], [null, 'false']]);
-  for (const away of ["strip.querySelector('.view-add').click()", "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))", "strip.tab('a').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))"]) {
+  assert.deepEqual(await evaluate('[heard, menu(), tabs().map((tab) => tab.slice(2))]'), [['b-', 'c+'], [null, 'false'], [[false, false], [false, false], [false, true]]]);
+  await evaluate("strip.querySelector('.view-add').click()");
+  assert.deepEqual(await evaluate('menu()'), [['All views are open'], 'true']);
+  await evaluate("strip.querySelector('.view-add').click()");
+  await evaluate("heard = []; c.close()");  // the first one that is open is looked at
+  assert.deepEqual(await evaluate("[heard, document.querySelector('.view-panel.active') === srfViz.host.view('map').panel]"), [['c-'], true]);
+  for (const away of ["strip.querySelector('.view-add').click()", "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))", "a.tab.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))"]) {
     await evaluate("strip.querySelector('.view-add').click()");
     assert.ok((await evaluate('menu()'))[0]);
     await evaluate(away);
     assert.deepEqual(await evaluate('menu()'), [null, 'false'], away);
   }
-  await evaluate("globalThis.kept = strip.tab('b'); strip.show([{ ...views[1], title: 'B' }, { id: 'd', title: 'D', closable: true, closed: false }], 'd')");  // gone, renamed (the same button), new
-  assert.deepEqual(await evaluate("[tabs(), strip.tab('b') === kept, strip.tab('a') === undefined]"), [[['b', 'B', false, false], ['d', 'D×', false, true]], true, true]);
-  await evaluate("strip.querySelector('.view-add').click()");
-  assert.deepEqual(await evaluate('menu()'), [['All views are open'], 'true']);
-  await evaluate("strip.querySelector('.view-add').click()");
+  await evaluate("globalThis.kept = b.tab; b.setTitle('B'); for (const id of 'ac') srfViz.host.removeView(id)");  // gone, renamed (the same button)
+  assert.deepEqual(await evaluate("[tabs(), b.tab === kept, a.tab.isConnected, a.panel.isConnected]"), [[['b', 'B', false, false]], true, false, false]);
+  // 2D and 3D: each drawn in the view that shows it
+  await evaluate("srfViz.host.view('3d').activate()");
+  const scenes = "['scene', 'scene3d'].map((id) => document.getElementById(id)?.parentNode).map((panel) => srfViz.host.views().find((view) => view.panel === panel)?.id)";
+  assert.deepEqual(await evaluate(scenes), ['map', '3d']);
+  await evaluate("globalThis.other = srfViz.host.addSceneView({ mode: '3d' }); other.activate()");
+  assert.deepEqual(await evaluate(scenes), ['map', '3d@*']);
+  await evaluate("other.close(); srfViz.host.view('3d').activate()");
+  assert.deepEqual(await evaluate(scenes), ['map', '3d']);
+  await evaluate("srfViz.host.removeView('3d@*'); srfViz.host.removeView('b')");
   // and in the page itself: closed and opened again, kept in the address, and the last one stays
   await evaluate("globalThis.one = srfViz.host.addView({ id: 'one', title: 'One' }); globalThis.two = srfViz.host.addView({ id: 'two', title: 'Two' }); two.tab.click()");
   const shown = "[one.tab.hidden, two.tab.hidden, two.tab.classList.contains('active'), two.panel.classList.contains('active'), location.search.includes('views=-two')]";
@@ -162,27 +175,26 @@ try {
   await evaluate("one.setTitle('Uno'); srfViz.host.removeView('two')");
   assert.deepEqual(await evaluate("[one.tab.firstChild.textContent, document.querySelector('#view-tabs [data-view=two]'), two.panel.isConnected]"), ['Uno', null, false]);
 
-  // <srf-viz-view-tools>
+  // <srf-viz-view-tools>: the buttons of the view that is looked at
   await evaluate(`(() => {
-    globalThis.on = new Set(['b']);
-    globalThis.line = document.createElement('srf-viz-view-tools');
+    const { host } = srfViz;
+    globalThis.line = document.querySelector('#view-tools');
     globalThis.tools = () => [line.classList.contains('has-tools'), [...line.children].filter((group) => !group.hidden).flatMap((group) => [...group.children].map((one) => [seen(one).trim(), one.classList.contains('active')]))];
-    line.page = { isOn: (key) => on.has(key), toggle: (key) => { on[on.has(key) ? 'delete' : 'add'](key); line.sync(); } };
-    document.body.append(line);
-    line.add('scene', 'a', ${JSON.stringify(NAME)});
-    line.add('scene', 'b', 'B');
-    line.add('scene', 'b', 'again');
-    line.add('own view', 'b', 'Mine');
+    host.addView({ id: 'plain', title: 'Plain' });
+    host.addOverlay({ key: 'odd', label: 'odd', tool: ${JSON.stringify(NAME)}, visible: false });
+    host.addOverlay({ key: 'odd', label: 'odd', tool: 'again' });
+    host.addView({ id: 'own', title: 'Own', tools: [{ key: 'odd', label: 'Mine' }] });
+    host.view('map').open();
   })()`);
-  await sleep(300);
+  const scene = (odd) => [true, [['Fit', false], ['follow (F)', false], ['Grid', true], [NAME, odd]]];
+  assert.deepEqual(await evaluate('tools()'), scene(false));
+  await evaluate("line.querySelector('[data-setting=odd]').click()");
+  assert.deepEqual(await evaluate('tools()'), scene(true));
+  await evaluate("srfViz.host.view('own').activate()");
+  assert.deepEqual(await evaluate('tools()'), [true, [['Mine', true]]]);
+  await evaluate("srfViz.host.view('plain').activate()");
   assert.deepEqual(await evaluate('tools()'), [false, []]);
-  await evaluate("line.show('scene')");
-  assert.deepEqual(await evaluate('tools()'), [true, [['Fit', false], ['follow (F)', false], [NAME, false], ['B', true]]]);
-  await evaluate("line.querySelector('[data-setting=a]').click(); line.querySelector('[data-setting=b]').click()");
-  assert.deepEqual(await evaluate('tools()'), [true, [['Fit', false], ['follow (F)', false], [NAME, true], ['B', false]]]);
-  await evaluate("line.show('own view')");
-  assert.deepEqual(await evaluate('tools()'), [true, [['Mine', false]]]);
-  for (const none of ['null', "'nobody'"]) { await evaluate(`line.show(${none})`); assert.deepEqual(await evaluate('tools()'), [false, []], none); }
+  await evaluate("srfViz.host.removeView('own'); srfViz.host.removeView('plain')");
 
   // <srf-viz-topic-picker>
   await evaluate(`(() => {
@@ -229,7 +241,7 @@ try {
   // <srf-viz-toast>
   await evaluate("globalThis.said = document.body.appendChild(document.createElement('srf-viz-toast')); 0");
   await sleep(100);
-  await evaluate("said.show('first', 100, false); said.show(" + JSON.stringify(NAME) + ", 600, true)");
+  await evaluate("srfViz.host.toast('first', 100, false); srfViz.host.toast(" + JSON.stringify(NAME) + ", 600, true)");
   await sleep(300);  // the time of the first one is over, the second one stays
   assert.deepEqual(await evaluate('[said.textContent, said.firstChild.className]'), [NAME, 'toast show ok']);
   await sleep(500);

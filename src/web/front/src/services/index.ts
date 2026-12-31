@@ -3,11 +3,13 @@ import appServiceFactory from './AppService.ts';
 import displayServiceFactory from './DisplayService.ts';
 import drawingServiceFactory from './DrawingService.ts';
 import languageServiceFactory from './LanguageService.ts';
+import noticeServiceFactory from './NoticeService.ts';
 import pluginServiceFactory from './PluginService.ts';
 import robotModelServiceFactory from './RobotModelService.ts';
 import serviceServiceFactory from './ServiceService.ts';
 import targetServiceFactory from './TargetService.ts';
 import topicCatalogServiceFactory from './TopicCatalogService.ts';
 import topicServiceFactory from './TopicService.ts';
+import viewServiceFactory from './ViewService.ts';
 
-export const serviceFactories: ((container: symbol) => unknown)[] = [languageServiceFactory, appServiceFactory, targetServiceFactory, topicServiceFactory, serviceServiceFactory, actionServiceFactory, drawingServiceFactory, displayServiceFactory, robotModelServiceFactory, topicCatalogServiceFactory, pluginServiceFactory];
+export const serviceFactories: ((container: symbol) => unknown)[] = [languageServiceFactory, noticeServiceFactory, viewServiceFactory, appServiceFactory, targetServiceFactory, topicServiceFactory, serviceServiceFactory, actionServiceFactory, drawingServiceFactory, displayServiceFactory, robotModelServiceFactory, topicCatalogServiceFactory, pluginServiceFactory];

@@ -2,7 +2,7 @@ import { mat4Apply } from '../draw/mat4.ts';
 import { Painter2d } from '../draw/Painter2d.ts';
 import { Painter3d } from '../draw/Painter3d.ts';
 import { drawPoints } from '../draw/points3d.ts';
-import { Subject, throttleTime } from '@dooboostore/core';
+import { throttleTime } from '@dooboostore/core';
 import { say, t, tr } from './i18n.ts';
 import { makeCollapsible } from './collapsible.ts';
 import { clamp } from './math.ts';
@@ -23,6 +23,8 @@ import { ServiceService } from '../services/ServiceService.ts';
 import { TargetService } from '../services/TargetService.ts';
 import { TopicCatalogService } from '../services/TopicCatalogService.ts';
 import { TopicService } from '../services/TopicService.ts';
+import { NoticeService } from '../services/NoticeService.ts';
+import { ViewService } from '../services/ViewService.ts';
 import { transformPoint, yawOf } from './geometry.ts';
 
 const $ = (id) => document.getElementById(id);
@@ -43,12 +45,12 @@ const actionService = simpleApplication.sim(ActionService.SYMBOL);
 const drawingService = simpleApplication.sim(DrawingService.SYMBOL);
 const displayService = simpleApplication.sim(DisplayService.SYMBOL);
 const robotModelService = simpleApplication.sim(RobotModelService.SYMBOL);
+const viewService = simpleApplication.sim(ViewService.SYMBOL);
+const noticeService = simpleApplication.sim(NoticeService.SYMBOL);
 const kept = (name) => addressRepository.values(name);
 const keep = (params) => addressRepository.keep(params);
-let urlStateReady = false;  // 플러그인을 다 부르고 주소가 말한 뷰를 연 뒤
-function scheduleUrlState() {
-  if (urlStateReady) keep({ view: activeView ? [activeView] : [] });
-}
+const activeId = () => viewService.active()?.id ?? null;
+const viewMode = () => viewService.active()?.scene;  // 'map' · '3d' · 그리는 장면이 없는 화면
 
 function topic(topicName) {
   return drawingService.state().latest.get(topicName);
@@ -83,7 +85,7 @@ const viewAppSelection = new Map();
 // 여러 로봇 뷰에서 끈 로봇 (hide.<뷰 id> = 이름들) 은 새로고침 · 다시 연결 뒤에도 꺼 둔다. 새로 붙은 로봇은 켜진 채
 const viewAppsOff = (id) => new Set(kept('hide.' + id));
 const saveViewAppsOff = (id, names) => keep({ ['hide.' + id]: [...names] });
-function viewSelection(id = activeView) {
+function viewSelection(id = activeId()) {
   if (!viewAppSelection.has(id)) {
     const stored = viewAppsOff(id);  // 없음 = 모두 그린다 (무엇을 그릴지는 헤더의 대상이 정한다)
     viewAppSelection.set(id, stored.size ? { has: (origin) => !stored.has(App.nameOf(origin)) } : null);
@@ -114,7 +116,7 @@ function renderViewApps() {
   const box = document.getElementById('view-apps');
   if (!box) return;
   const mode = viewMode();
-  const kind = viewRegistry.get(activeView)?.apps ?? (mode === 'map' || mode === '3d' ? 'scene' : 'target');
+  const kind = viewService.active()?.apps ?? (mode ? 'scene' : 'target');
   box.hidden = targetService.origins().length < 1 || appService.size() < 2 || kind !== 'scene';  // 2D · 3D 만 — 대상 · 기준은 헤더가 고른다
   const mapBox = document.getElementById('view-map');
   // 두 상자는 3D 에서 아래 줄 (controls3d) 위로: 줄이 길어지거나 좁은 화면에서 접혀도 가리지 않는다
@@ -130,7 +132,7 @@ function renderViewApps() {
   const targets = new Set(targetService.origins());
   const list = appService.all().filter((app) => targets.has(app.origin)).sort((a, b) => a.origin.localeCompare(b.origin));  // 대상만
   const extras = new Map(scene && viewAppExtra ? list.map((app) => [app.origin, viewAppExtra(app.origin) || null]) : []);
-  const signature = activeView + '#' + kind + '#' + targetService.reference() + '#' + targetService.origins().join(',') + '#' + list.map((app) => `${app.origin}:${appService.label(app.origin)}:${!selection || selection.has(app.origin)}:${app.live()}:${extras.get(app.origin)?.note}:${extras.get(app.origin)?.tone}:${displayService.all().map((item) => `${app.settings[item.key] !== false}${displayService.isOn(item.key) ? 1 : 0}`).join('')}`).join('|');
+  const signature = activeId() + '#' + kind + '#' + targetService.reference() + '#' + targetService.origins().join(',') + '#' + list.map((app) => `${app.origin}:${appService.label(app.origin)}:${!selection || selection.has(app.origin)}:${app.live()}:${extras.get(app.origin)?.note}:${extras.get(app.origin)?.tone}:${displayService.all().map((item) => `${app.settings[item.key] !== false}${displayService.isOn(item.key) ? 1 : 0}`).join('')}`).join('|');
   if (signature === viewAppsSignature) return;
   viewAppsSignature = signature;
   box.replaceChildren();
@@ -175,8 +177,8 @@ function renderViewApps() {
     allRow.append(th);
   };
   allCheck(list.every((app) => !selection || selection.has(app.origin)), t('srf-viz.viewer.show_or_hide_all_apps'), (on) => {
-    saveViewAppsOff(activeView, on ? new Set() : new Set(list.map((app) => app.name)));
-    viewAppSelection.delete(activeView);
+    saveViewAppsOff(activeId(), on ? new Set() : new Set(list.map((app) => app.name)));
+    viewAppSelection.delete(activeId());
     renderViewApps();
   });
   { const th = document.createElement('th'); say(th, t('srf-viz.viewer.all')); th.className = 'view-app-all-label'; allRow.append(th); }
@@ -203,10 +205,10 @@ function renderViewApps() {
     check.checked = !selection || selection.has(app.origin);
     say(check, t('srf-viz.viewer.show_or_hide_this_robot'), 'title');
     check.addEventListener('change', () => {
-        const off = viewAppsOff(activeView);
+      const off = viewAppsOff(activeId());
       if (check.checked) off.delete(app.name); else off.add(app.name);
-      saveViewAppsOff(activeView, off);
-      viewAppSelection.delete(activeView);
+      saveViewAppsOff(activeId(), off);
+      viewAppSelection.delete(activeId());
       renderViewApps();
     });
     drawCell.append(check);
@@ -602,50 +604,9 @@ setInterval(() => {
   }
 }, 500);
 
-function toast(message, ms = 4000, ok = false) {  // ok: 됐다는 말 · 알림 (초록), 아니면 안 됐다는 말 (빨강)
-  $('toast').show(message, ms, ok);  // components/Toast.ts
-}
+const toast = (...notice) => noticeService.show(...notice);
 
 $('e-stop').page = { toast, changed: renderTargetMenu };  // components/EStop.ts
-
-const viewRegistry = new Map();
-let activeView = null;
-// 가운데 탭 줄과 끝의 "+ ▾" (닫힌 뷰를 골라 다시 연다 — components/ViewTabs.ts)
-const viewTabs = $('view-tabs');
-viewTabs.page = { activate: activateView, open: (id) => viewRegistry.get(id).open(), close: (id) => viewRegistry.get(id).close() };
-const showViewTabs = () => viewTabs.show(viewRegistry.values(), activeView);
-showViewTabs();
-// 뷰마다 보이게 되었나 · 떠났나 (view.visibility): 떠난 것부터
-function tellVisibility() {
-  const changed = [...viewRegistry.values()].filter((view) => view.shown !== (view.id === activeView)).sort((a, b) => b.shown - a.shown);
-  for (const view of changed) {
-    view.shown = !view.shown;
-    view.visibility.next(view.shown);
-  }
-}
-// 지금 뷰가 닫히거나 지워졌다: 열린 첫 뷰로 (없으면 빈 가운데)
-function activateNextView() {
-  activeView = null;
-  const next = [...viewRegistry.values()].find((view) => !view.closed);
-  if (next) activateView(next.id);
-  else viewTools.show(null);
-  tellVisibility();
-}
-function setViewClosed(view, closed) {
-  if (view.closed === closed) return;
-  view.closed = closed;
-  showViewTabs();
-  keep({ views: addressRepository.switched('views', [{ key: view.key, on: !closed, standard: view.standardOpen }]) });
-  if (closed) {
-    view.panel.classList.remove('active');
-    const sceneMode = sceneViews.get(view.id);
-    if (sceneMode && sceneHolders[sceneMode] === view.panel) moveScene(sceneMode, sceneHomes[sceneMode]);  // 화면을 원래 자리로
-    if (activeView === view.id) activateNextView();
-  }
-  scheduleUrlState();
-}
-const sceneViews = new Map();  // 장면 뷰 id → 'map' | '3d' (host.addSceneView — 코어 2D/3D 화면을 그 탭에서 그린다)
-const viewMode = (id = activeView) => sceneViews.get(id) ?? id;  // 'map' · '3d' · 그 밖의 뷰 id
 
 const pluginHints = [];  // host.addHint — 2D · 3D 화면의 안내 줄 끝에 플러그인이 붙인 글
 function renderHint() {
@@ -655,29 +616,6 @@ function renderHint() {
     : mode === 'map'
       ? t((tr) => [tr('srf-viz.common.drag_pan_wheel_zoom_click'), ...pluginHints.map((hint) => tr(hint))].join(' · '))
       : '');  // 플러그인의 탭은 자기 자리에 설명을 둔다 (화면 위에 떠서 겹치지 않게)
-}
-
-function activateView(id) {
-  const selected = viewRegistry.get(id);
-  if (!selected || selected.closed) {
-    return;
-  }
-  activeView = id;
-  for (const item of viewRegistry.values()) {
-    item.panel.classList.toggle('active', item.id === id);
-  }
-  showViewTabs();
-  const sceneMode = sceneViews.get(id);
-  if (sceneMode) moveScene(sceneMode, selected.panel);  // 코어 2D/3D 화면 (canvas · 위에 얹힌 것들) 을 이 탭으로 옮긴다
-  renderHint();
-  viewTools.show(selected.tools === true ? 'scene' : Array.isArray(selected.tools) ? id : null);
-  viewTools.sync();
-  renderViewApps();
-  scheduleUrlState();
-  if (typeof resizeCanvas === 'function') {
-    resizeCanvas();
-  }
-  tellVisibility();
 }
 
 // 도구 줄 (탭 줄 바로 아래, components/ViewTools.ts) 은 지금 뷰의 버튼 묶음만 보인다: 'scene' = 코어 2D · 3D 화면 토글 (Grid + addOverlay 의 tool) —
@@ -890,66 +828,11 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
   //   closable (기본 true): 탭에 × (닫으면 탭만 숨고 패널은 그대로 — 탭 줄 끝 "+ ▾" 에서 다시 연다). 마지막 남은 보기는 닫지 않는다.
   //   못 닫게 할 때만 closable: false. 열림 · 닫힘은 주소에 남는다 (열쇠 key, 기본 id)
   //   open: false = 처음엔 닫힌 채 ("+ ▾" 에만 — 로봇별 뷰 등). tools: true = 코어 2D · 3D 토글 줄 · [{ label, key }] = 이 뷰만의 토글 줄
-  addView({ id, title, apps: appsMode, closable = true, open = true, tools = (id || title) === 'moveit', key }) {
-    const viewId = id || title;
-    if (!viewId) {
-      throw new Error('addView: an id is needed');
-    }
-    if (viewRegistry.has(viewId)) {
-      return viewRegistry.get(viewId);
-    }
-    const panel = document.createElement('div');
-    panel.className = 'view-panel';
-    $('view-panels').append(panel);
-    const storeKey = key || viewId;
-    const view = {
-      id: viewId,
-      key: storeKey,
-      title: title || viewId,
-      panel,
-      apps: appsMode,
-      closable,
-      standardOpen: open,
-      closed: closable && !addressRepository.isOn('views', storeKey, open),
-      shown: false,
-      visibility: new Subject(),
-      tools,
-      activate() { activateView(viewId); },
-      open(activate = true) { setViewClosed(view, false); if (activate) activateView(viewId); },
-      close() {
-        if (!closable) return;
-        if (![...viewRegistry.values()].some((other) => other !== view && !other.closed)) { toast(t('srf-viz.common.the_last_view_stays_open')); return; }
-        setViewClosed(view, true);
-      },
-      setTitle(text) { view.title = text; showViewTabs(); },
-    };
-    if (Array.isArray(tools)) for (const tool of tools) viewTools.add(viewId, tool.key, tool.label);
-    viewRegistry.set(viewId, view);
-    showViewTabs();
-    view.tab = viewTabs.tab(viewId);
-    return view;
-  },
+  addView: (options) => viewService.add(options),
   // 장면 뷰 (멀티 로봇 ws — 코어 2D · 3D 가 없을 때): 코어 2D (mode 'map') · 3D (mode '3d') 화면을 그리는 탭 "2D 맵" · "3D 맵".
   //   그리는 로봇 = 헤더에서 고른 대상 (기준 ★ = 따라가기). 로봇마다 따로 여는 뷰는 없다. closable · open: addView 와 같다
-  addSceneView({ mode, title, closable = true, open = true }) {
-    const id = `${mode}@*`;
-    if (viewRegistry.has(id)) return viewRegistry.get(id);
-    sceneViews.set(id, mode);
-    return host.addView({ id, title: title || (mode === '3d' ? t('srf-viz.viewer.3d_map') : t('srf-viz.common.2d_map')), closable, open, tools: true });
-  },
-  removeView(id) {
-    const view = viewRegistry.get(id);
-    if (!view) return;
-    const sceneMode = sceneViews.get(id);
-    if (sceneMode && sceneHolders[sceneMode] === view.panel) moveScene(sceneMode, sceneHomes[sceneMode]);  // 화면을 원래 자리로
-    sceneViews.delete(id);
-    viewRegistry.delete(id);
-    showViewTabs();
-    view.panel.remove();
-    if (view.shown) view.visibility.next(false);
-    if (activeView === id) activateNextView();
-    scheduleUrlState();
-  },
+  addSceneView: ({ mode, title, closable, open }) => viewService.add({ id: `${mode}@*`, title: title || (mode === '3d' ? t('srf-viz.viewer.3d_map') : t('srf-viz.common.2d_map')), closable, open, tools: true, scene: mode }),
+  removeView: (id) => viewService.remove(id),
   setReference: (origin) => targetService.setReference(origin),  // 기준 ★ 바꾸기 (대상이 아니면 대상에도)
   // 붙은 App 들: [{ origin: "이름#id", name, id, visible, label }] — 이름이 같아도 id 로 가른다
   apps: () => appService.all().map(({ origin, name, id, visible }) => ({ origin, name, id, visible, label: appService.label(origin) })),
@@ -979,7 +862,8 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
     return found;
   },
   //   view(id): 가운데 화면 탭 { id, tab, panel, activate() } — 코어 2D 는 'map', 3D 는 '3d', 로봇 뷰는 'map@이름#id' · '3d@…'
-  view(id) { return viewRegistry.get(id) || null; },  views() { return [...viewRegistry.values()]; },
+  view: (id) => viewService.get(id) ?? null,
+  views: () => viewService.all(),
   controlPanel: () => $('control-panel-panels'),
   addRow(parent, left, right) {
     const row = document.createElement('div');
@@ -1049,33 +933,17 @@ targetService.connections.subscribe(updateAppStatus);
 topicService.messages.subscribe(({ topic: topicName, kind }) => updateTopicRow(topicName, kind));
 topicService.receivings.subscribe((topicName) => updateTopicRow(topicName, 0));
 
-// canvas/view composition: 플러그인(내장 뷰 포함)이 addView로 탭을 만든다.
-// 코어가 만들 뷰: 게이트웨이가 알려 준다 (기본 2D · 3D). 없는 뷰는 탭도 그리기도 없다 — 플러그인이 자기 뷰를 만든다 (멀티 로봇 등)
-const builtinViews = new Set(await fetch('/builtin_views.json', { cache: 'no-store' }).then((response) => response.json()).catch(() => ['map', '3d']));
-const detachedView = () => ({ panel: document.createElement('div') });  // 안 만든 뷰의 자리 (아래 코드가 canvas 를 붙이는 곳 — 화면에는 없다)
-const mapView = builtinViews.has('map') ? host.addView({ id: 'map', title: '2D', tools: true }) : detachedView();  // 바닥 그림 (지도 · costmap … 은 플러그인 표시)
+// 2D · 3D 장면은 하나씩: 그것을 그리는 화면으로 옮겨 간다 (게이트웨이가 정한 화면, 없으면 플러그인이 만든 것)
+await viewService.start();
 const canvas = document.createElement('canvas');
 canvas.id = 'scene';
-mapView.panel.append(canvas);
 const context = canvas.getContext('2d');
 
-const view3d = builtinViews.has('3d') ? host.addView({ id: '3d', title: '3D', tools: true }) : detachedView();
-// 코어 2D/3D 화면을 지금 들고 있는 패널 — 로봇 뷰를 열면 그 탭으로 옮긴다 (그리는 것은 하나, 보는 로봇만 바뀐다)
-const sceneHomes = { map: mapView.panel, '3d': view3d.panel };
-const sceneHolders = { ...sceneHomes };
-function moveScene(mode, panel) {
-  const from = sceneHolders[mode];
-  if (!from || from === panel) return;
-  panel.append(...from.childNodes);
-  sceneHolders[mode] = panel;
-}
 const canvas3d = document.createElement('canvas');
 canvas3d.id = 'scene3d';
-view3d.panel.append(canvas3d);
 const context3d = canvas3d.getContext('2d');
 const controls3d = document.createElement('div');  // 3D 화면 오른쪽 아래 줄: host.addSceneControl(element, '3d') 의 것들 · 점 크기
 controls3d.style.cssText = 'position:absolute;right:8px;bottom:8px;z-index:5;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 14px;max-width:min(100% - 16px, 780px);padding:4px 9px;border-radius:6px;background:rgba(8,11,16,0.82);border:1px solid var(--line);color:var(--muted);font-size:12px';
-view3d.panel.append(controls3d);
 new ResizeObserver(() => renderViewApps()).observe(controls3d);  // 줄이 커지면 (토픽 칸을 펼침 · 좁은 화면) 지도 고르기 · App 상자를 그 위로 민다
 {  // 점 크기
   const wrapper = document.createElement('label');
@@ -1123,7 +991,17 @@ if (typeof ResizeObserver !== 'undefined') {
   const stageElement = $('stage');
   if (stageElement) new ResizeObserver(() => resizeCanvas()).observe(stageElement);
 }
-activateView('map');
+const sceneNodes = { map: [canvas], '3d': [canvas3d, controls3d] };
+const placeScene = (shown) => { if (shown?.scene && sceneNodes[shown.scene][0].parentNode !== shown.panel) shown.panel.append(...sceneNodes[shown.scene]); };
+viewService.all().forEach(placeScene);
+viewService.activated.subscribe((shown) => {
+  if (!shown) return;
+  placeScene(shown);
+  renderHint();
+  renderViewApps();
+  resizeCanvas();
+});
+viewService.activate('map');
 
 function screenToWorld(x, y) {
   return {
@@ -1556,7 +1434,7 @@ canvas3d.addEventListener('wheel', (event) => {
 
 function render() {
   try {
-  if (!builtinViews.has('map') && viewMode() !== 'map' && viewMode() !== '3d') {  // 2D 가 없으면 (3D 도 안 보이면) 그릴 것이 없다
+  if (!viewService.get('map') && !viewMode()) {  // 2D 가 없으면 (3D 도 안 보이면) 그릴 것이 없다
     requestAnimationFrame(render);
     return;
   }
@@ -1582,7 +1460,7 @@ function render() {
     requestAnimationFrame(render);
     return;
   }
-  if (activeView && viewMode() !== 'map') {  // Camera·MoveIt 등 다른 화면: 안 보이는 지도를 그리지 않는다
+  if (viewService.active() && viewMode() !== 'map') {  // Camera·MoveIt 등 다른 화면: 안 보이는 지도를 그리지 않는다
     requestAnimationFrame(render);
     return;
   }
@@ -1658,15 +1536,6 @@ window.addEventListener('keydown', (event) => {
     follow.dispatchEvent(new Event('change'));
     return;
   }
-});
-
-// 플러그인이 만든 뷰까지 모두 있다: 주소가 말한 뷰, 없으면 처음 등록된 열린 뷰
-pluginService.loaded.then(() => {
-  const asked = kept('view')[0];
-  if (viewRegistry.has(asked)) activateView(asked);
-  else if (!activeView) activateNextView();
-  urlStateReady = true;
-  scheduleUrlState();
 });
 
 // Qt viz의 QSplitter처럼 좌/우 패널(모바일에선 상하 높이)을 드래그로 조절한다.

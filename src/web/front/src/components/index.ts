@@ -12,7 +12,8 @@ import TopicList from './TopicList.ts';
 import TopicPicker from './TopicPicker.ts';
 import TopicWindow from './TopicWindow.ts';
 import TouchPad from './TouchPad.ts';
+import ViewPanels from './ViewPanels.ts';
 import ViewTabs from './ViewTabs.ts';
 import ViewTools from './ViewTools.ts';
 
-export const componentFactories = [AppHeader, AppServers, Attitude, ControlPanel, Diagnostics, EStop, MeshNote, PanelRoute, TimeChart, Toast, TopicList, TopicPicker, TopicWindow, TouchPad, ViewTabs, ViewTools];
+export const componentFactories = [AppHeader, AppServers, Attitude, ControlPanel, Diagnostics, EStop, MeshNote, PanelRoute, TimeChart, Toast, TopicList, TopicPicker, TopicWindow, TouchPad, ViewPanels, ViewTabs, ViewTools];

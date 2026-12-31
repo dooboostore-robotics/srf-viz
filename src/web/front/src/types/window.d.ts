@@ -14,12 +14,10 @@ declare global {
     'srf-viz-diagnostics': import('../components/Diagnostics.ts').Diagnostics;
     'srf-viz-panel-route': import('../components/PanelRoute.ts').PanelRoute;
     'srf-viz-time-chart': import('../components/TimeChart.ts').TimeChart;
-    'srf-viz-toast': import('../components/Toast.ts').Toast;
     'srf-viz-topic-list': import('../components/TopicList.ts').TopicList;
     'srf-viz-topic-picker': import('../components/TopicPicker.ts').TopicPicker;
     'srf-viz-topic-window': import('../components/TopicWindow.ts').TopicWindow;
     'srf-viz-touch-pad': import('../components/TouchPad.ts').TouchPad;
-    'srf-viz-view-tabs': import('../components/ViewTabs.ts').ViewTabs;
     'srf-viz-view-tools': import('../components/ViewTools.ts').ViewTools;
   }
 

@@ -1,7 +1,10 @@
 // <srf-viz-view-tools>: the line under the tabs. A group of buttons for every kind of view ('scene': 2D and 3D), only the one of the shown view is seen.
 // Fit and follow are always in the group 'scene', the buttons added here switch a setting on or off
-import { attribute, createElement, elementDefine, onConnectedAfter, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
+import { Inject } from '@dooboostore/simple-boot';
+import { attribute, createElement, elementDefine, onConnectedAfter, onConnectedBefore, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED } from '../VizAppBody.ts';
+import type { View } from '../models/View.ts';
+import { ViewService } from '../services/ViewService.ts';
 import { say, t, tr, type Said } from '../utils/i18n.ts';
 
 /** What the line asks of the page (utils/viewer.js) */
@@ -9,10 +12,8 @@ export interface ViewToolsPage { isOn(key: string): boolean; toggle(key: string)
 
 export interface ViewTools extends HTMLElement {
   page: ViewToolsPage;
-  /** a button for a setting. The same one again changes nothing */
+  /** a button for a setting. group: 'scene' or the id of a view. The same one again changes nothing */
   add(group: string, key: string, label: Said): void;
-  /** null, or a group without buttons: no line at all */
-  show(group: string | null): void;
   /** settings changed somewhere else */
   sync(): void;
 }
@@ -26,6 +27,12 @@ export default (w: Window) => {
     page!: ViewToolsPage;
 
     private tools: { name: string; key: string; label: Said }[] = [];
+
+    @onConnectedBefore
+    take(@Inject({ symbol: ViewService.SYMBOL }) views: ViewService) {
+      views.changes.subscribe(() => { for (const { id, tools } of views.all()) if (Array.isArray(tools)) for (const { key, label } of tools) this.add(id, key, label); });
+      views.activated.subscribe((view) => { this.show(view); this.sync(); });
+    }
 
     @onConnectedBody
     render() {
@@ -63,7 +70,9 @@ export default (w: Window) => {
       this.sync();
     }
 
-    show(name: string | null) {
+    /** no line at all for a view without buttons */
+    private show(view: View | null) {
+      const name = view?.tools === true ? 'scene' : view?.id;
       for (const group of this.groups()) group.hidden = group.dataset.group !== name;
       this.classList.toggle('has-tools', this.groups().some((group) => !group.hidden));
     }
