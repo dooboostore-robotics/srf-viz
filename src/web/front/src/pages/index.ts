@@ -55,10 +55,7 @@ const viewerPageFactory = (w: Window) => {
             <div id="hint">${t('srf-viz.common.drag_pan_wheel_zoom_click')}</div>
           </section>
           <aside id="right">
-            <div id="control-panel">
-              <div id="control-panel-tabs"></div>
-              <div id="control-panel-panels"></div>
-            </div>
+            <srf-control-panel id="control-panel"></srf-control-panel>
           </aside>
         </main>
         <srf-toast id="toast"></srf-toast>

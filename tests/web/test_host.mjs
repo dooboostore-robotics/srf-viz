@@ -13,8 +13,9 @@ const NAMES = new URL('./host_names.json', import.meta.url), WWW = new URL('../.
 const PROBE = `
 import { say, t } from '../i18n.js';
 export function init(host) {
-  const seen = globalThis.probe = { events: [] };
-  const names = (object, front = '') => Object.keys(object).flatMap((key) => [front + key, ...(key === 'draw' ? names(object[key], 'draw.') : [])]);
+  const seen = globalThis.probe = { events: [], host };
+  const all = (object) => { const list = []; for (const key in object) list.push(key); return list; };  // the inherited ones too
+  const names = (object, front = '') => all(object).flatMap((key) => [front + key, ...(key === 'draw' ? names(object[key], 'draw.') : [])]);
   seen.names = names(host).sort();
   seen.router = host.router === document.querySelector('#app').router;
   for (const name of ['app-reference', 'app-targets', 'app-offline']) window.addEventListener(name, (event) => seen.events.push([name, event.detail ?? null]));
@@ -45,7 +46,7 @@ const LIBRARY = `
 import { elementDefine, onConnectedBody } from '/swc.js';
 let calls = 0;
 export const plugins = {
-  probe_a(host, entry) { return [entry.name, ++calls]; },
+  probe_a(host, entry) { globalThis.hostA = host; return [entry.name, ++calls]; },
   probe_b(host, entry) {
     class Probe extends HTMLElement { render() { return '<b>made</b>'; } }
     onConnectedBody(Probe.prototype, 'render', Object.getOwnPropertyDescriptor(Probe.prototype, 'render'));
@@ -61,7 +62,7 @@ try {
   const manifest = await (await fetch(server.url + 'plugins.json')).json();
   page = await open(server.url + '?debug', { files: { '/plugins.json': JSON.stringify([...manifest, ...['probe_a', 'probe_b', 'probe_c'].map((name) => ({ name, title: name, module: '/probe_library.js' })), { name: 'probe', title: 'Probe', module: '/plugins/probe_test.js' }]), '/plugins/probe_test.js': PROBE, '/probe_library.js': LIBRARY } });
   for (let i = 0; i < 100 && !await page.evaluate('Boolean(globalThis.probe && globalThis.srfViz?.host.plugin("probe"))'); ++i) await sleep(100);
-  const { names, router, panel, row, view, looks } = await page.evaluate('(({ active, reference, said, option, ...rest }) => rest)(probe)');
+  const { names, router, panel, row, view, looks } = await page.evaluate('(({ active, reference, said, option, host, ...rest }) => rest)(probe)');
 
   if (process.argv.includes('--write')) writeFileSync(NAMES, JSON.stringify(names, null, 1) + '\n');
   assert.deepEqual(JSON.parse(readFileSync(NAMES, 'utf8')).filter((name) => !names.includes(name)), [], 'names that went away from the host object');
@@ -71,6 +72,18 @@ try {
 
   assert.deepEqual(await page.evaluate("(({ plugin }) => [plugin('probe_a').api, plugin('probe_b').api.slice(0, 2), plugin('probe_b').api[2].textContent, plugin('probe_a').tab])(srfViz.host)"), [['probe_a', 1], ['probe_b', 2], 'made', null], 'a library: the callback of its id, one module for both');
   assert.deepEqual(page.troubles.splice(0), ['plugin probe_c: /probe_library.js has no plugins.probe_c']);
+
+  // after init too, what a plugin does is its own: its name on the topics, its tab for the panels. No tab (probe_a): under all of them
+  assert.deepEqual(await page.evaluate(`(async () => {
+    const { hostA } = globalThis, info = (name) => (({ source, qos, subscribed }) => [source, qos, subscribed])(hostA.topicInfo(name));
+    await hostA.registerTopic({ name: 'late', kind: 2, qos: 'latched', subscribe: false });
+    const registered = info('late');
+    probe.host.onTopic('late', () => {});  // a topic that is switched off keeps its qos
+    for (let i = 0; i < 50 && info('late')[0] === registered[0]; ++i) await new Promise((ok) => setTimeout(ok, 100));
+    const tab = (body) => body.closest('.plugin-view') === hostA.plugin('probe').panel;
+    return [registered, info('late'), tab(probe.host.addPanel('late')), hostA.addPanel('late').closest('section').parentElement.id];
+  })()`), [['probe_a', 'latched', false], ['Probe', 'latched', false], true, 'control-panel-panels']);
+  await page.evaluate("document.querySelectorAll('#control-panel-panels > section').forEach((late) => late.remove())");
 
   await page.evaluate('srfViz.host.view("probe").activate()');
   assert.equal(await page.evaluate('probe.active()'), true, 'the view that is shown has the class active');

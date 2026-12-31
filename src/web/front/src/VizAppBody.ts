@@ -4,7 +4,10 @@ import { AddressRepository } from './repositories/AddressRepository.ts';
 import { GatewayRepository } from './repositories/GatewayRepository.ts';
 import { AppService } from './services/AppService.ts';
 import { LanguageService } from './services/LanguageService.ts';
+import { PluginService } from './services/PluginService.ts';
 import { TargetService } from './services/TargetService.ts';
+import { TopicCatalogService } from './services/TopicCatalogService.ts';
+import type { PluginHost } from './plugin/PluginHost.ts';
 import type { Lang } from './utils/i18n.ts';
 
 /** published by the app, elements hear it with @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED) */
@@ -14,7 +17,7 @@ export const vizAppBodyTagName = 'swc-app-viz-body';
 
 export interface VizAppBody extends SwcAppInterface {
   changeLang(lang: Lang): void;
-  /** every element of the page is there: the page listens, then the connection opens. Told again when more elements come, it does nothing */
+  /** every element of the page is there: the page listens, the plugins come, the connection opens. Told again when more elements come, it does nothing */
   start(): Promise<void>;
 }
 
@@ -27,6 +30,8 @@ export const defineVizAppBody = async (w: Window) => {
     private address!: AddressRepository;
     private gateway!: GatewayRepository;
     private languages!: LanguageService;
+    private plugins!: PluginService;
+    private topics!: TopicCatalogService;
     private started = false;
 
     override onConnected(): void {}
@@ -34,10 +39,13 @@ export const defineVizAppBody = async (w: Window) => {
 
     // connect() is done, there is a router: first the address, then the language once, elements that come later get it too
     override onSwcAppConnected(@Inject({ symbol: AddressRepository.SYMBOL }) address: AddressRepository, @Inject({ symbol: LanguageService.SYMBOL }) languages: LanguageService,
-      @Inject({ symbol: GatewayRepository.SYMBOL }) gateway: GatewayRepository, @Inject({ symbol: AppService.SYMBOL }) apps: AppService, @Inject({ symbol: TargetService.SYMBOL }) targets: TargetService): void {
+      @Inject({ symbol: GatewayRepository.SYMBOL }) gateway: GatewayRepository, @Inject({ symbol: AppService.SYMBOL }) apps: AppService, @Inject({ symbol: TargetService.SYMBOL }) targets: TargetService,
+      @Inject({ symbol: PluginService.SYMBOL }) plugins: PluginService, @Inject({ symbol: TopicCatalogService.SYMBOL }) topics: TopicCatalogService): void {
       this.address = address;
       this.gateway = gateway;
       this.languages = languages;
+      this.plugins = plugins;
+      this.topics = topics;
       address.open();
       apps.start();
       targets.start();
@@ -48,8 +56,12 @@ export const defineVizAppBody = async (w: Window) => {
     async start(): Promise<void> {
       if (this.started) return;
       this.started = true;
-      await import('./utils/viewer.js');
-      this.gateway.connect();
+      const { host } = await import('./utils/viewer.js');
+      const loading = this.plugins.start(host as unknown as PluginHost.Page, this.querySelector('srf-control-panel')!);
+      this.gateway.connect();  // the plugins need not wait for it
+      await loading;
+      this.topics.watch();
+      this.observeMessage(LANG_CHANGED).subscribe(() => this.topics.refresh());  // the gateway answers in the language of the page
     }
 
     private browserLang(): Lang { return this.languages.languages().find((lang) => lang === (w.navigator.language ?? '').split('-')[0].toLowerCase()) ?? 'en'; }

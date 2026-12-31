@@ -17,7 +17,9 @@ declare global {
   interface HTMLElementTagNameMap {
     'srf-app-servers': import('../components/AppServers.ts').AppServers;
     'srf-attitude': import('../components/Attitude.ts').Attitude;
+    'srf-control-panel': import('../components/ControlPanel.ts').ControlPanel;
     'srf-diagnostics': import('../components/Diagnostics.ts').Diagnostics;
+    'srf-panel-route': import('../components/PanelRoute.ts').PanelRoute;
     'srf-time-chart': import('../components/TimeChart.ts').TimeChart;
     'srf-toast': import('../components/Toast.ts').Toast;
     'srf-topic-list': import('../components/TopicList.ts').TopicList;
@@ -49,7 +51,7 @@ declare global {
     }
 
     /**
-     * 뷰어가 플러그인의 init(host) 에 넣어 주는 것 가운데 플러그인들이 같이 쓰는 몫 (만드는 곳: utils/viewer.js 의 host).
+     * 뷰어가 플러그인의 init(host) 에 넣어 주는 것 가운데 플러그인들이 같이 쓰는 몫 (만드는 곳: utils/viewer.js 의 host, 플러그인마다 다른 것은 plugin/PluginHost.ts).
      * 플러그인은 자기 토픽 · rpc 의 모양과 혼자 쓰는 것을 & 로 더한다. onTopic · rpc 는 앞에 적은 모양부터 맞춰 보니 자기 것을 앞에 적는다:
      *   type AppsHost = { rpc(method: 'apps/detail', params: { id: string }): Promise<AppDetail> } & SrfViz.Host;
      * 모양을 더하지 않은 토픽 · rpc 의 값은 unknown 이다.
@@ -77,6 +79,7 @@ declare global {
       sending(): number;
       Writer: typeof import('../messages/index.ts').Writer;
       // 화면
+      /** 오른쪽 자기 탭에 패널 하나. 맨 위 한 줄은 명령이 갈 곳 (components/PanelRoute.ts) */
       addPanel(title: Said, options?: PanelOptions): HTMLElement;
       addView(options: ViewOptions): View;
       view(id: string): View | null;
@@ -185,8 +188,11 @@ declare global {
     }
 
     interface PanelOptions {
+      /** reference (기본): 값도 단추도 기준 ★ 의 것 · targets: 명령이 대상 모두에게 */
       route?: 'reference' | 'targets';
+      /** 그 줄 끝에 붙일 설명 */
       routeNote?: Said;
+      /** 그 줄이 없다: 모든 App 을 함께 보이는 패널 */
       allApps?: boolean;
     }
 

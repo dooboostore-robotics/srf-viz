@@ -37,6 +37,8 @@ export interface TargetService {
   readonly drops: Observable<string[]>;
   /** 기준 ★ 의 것이 오고 있나 (기준이 없으면 아무 App 의 것) */
   isConnected(): boolean;
+  /** '★ robot1 +1': 기준과 나머지 대상의 수. '' = 아직 없다 */
+  text(): string;
   readonly connections: Observable<boolean>;
 }
 
@@ -113,6 +115,10 @@ export default (container: symbol): ConstructorType<TargetService> => {
     none() { this.keepOnly(this.star); }
 
     isConnected() { return this.connected; }
+    text() {
+      const others = this.origins().length - 1;
+      return this.star ? `★ ${this.apps.label(this.star)}${others > 0 ? ` +${others}` : ''}` : '';
+    }
 
     private connect(connected: boolean) {
       if (connected === this.connected) return;

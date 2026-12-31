@@ -782,7 +782,8 @@ srf-app-servers .said.bad { color: var(--bad); }
 srf-app-servers .buttons { display: flex; gap: 6px; }
 .target-menu { max-height: calc(100vh - 60px); overflow: auto; }
 .target-dot.trying { color: var(--warn); }
-.panel-route { font-size: 11px; color: #9fdcb9; margin: -2px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+srf-panel-route:not([hidden]) { display: block; }
+srf-panel-route { font-size: 11px; color: #9fdcb9; margin: -2px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .view-follow { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .status[hidden] { display: none; }
 

@@ -28,7 +28,7 @@ try {
     // a frame of text (kind 2) as the gateway writes it
     globalThis.frame = (topic, text, { type = 1, id } = {}) => { const w = new host.Writer(); w.u8(type); w.str(topic); w.u8(2); if (id !== undefined) w.u32(id); w.str(text); return w.result().buffer; };
     globalThis.part = (number, offset, total, piece) => { const all = new Uint8Array(13 + piece.length), view = new DataView(all.buffer); view.setUint8(0, 100); view.setUint32(1, number, true); view.setUint32(5, offset, true); view.setUint32(9, total, true); all.set(piece, 13); return all.buffer; };
-    host.onTopic('words', (message, origin) => heard.push([message.data, origin]), { allOrigins: true });
+    srfViz.topics.on('words', (message, origin) => heard.push([message.data, origin]), { allOrigins: true });
     return 0; })()`);
 
   // sent while connecting: kept, and goes out in order when it opens
@@ -76,14 +76,14 @@ try {
 
   // topics listened to only while somebody wants them
   const lists = "texts().filter((item) => item.type === 'listen').map((item) => [item.fresh, item.topics])";
-  await evaluate("last().sent.length = 0; globalThis.offs = [1, 2].map(() => host.onTopic('heavy', () => {}, { onDemand: true })); offs.forEach((off) => off()); offs[0](); 0");
+  await evaluate("last().sent.length = 0; globalThis.offs = [1, 2].map(() => srfViz.topics.on('heavy', () => {}, { onDemand: true })); offs.forEach((off) => off()); offs[0](); 0");
   assert.deepEqual(await evaluate(lists), [[false, ['heavy']], [false, []]]);
   // what was held is old: a late listener does not get it
-  await evaluate("last().say({ type: 'changed', topic: 'words', origin: 'pak#12ab34' }); host.onTopic('words', (message) => heard.push(['late', message.data]), { allOrigins: true })(); 0");
+  await evaluate("last().say({ type: 'changed', topic: 'words', origin: 'pak#12ab34' }); srfViz.topics.on('words', (message) => heard.push(['late', message.data]), { allOrigins: true })(); 0");
   assert.deepEqual(await evaluate('heard.splice(0)'), [['late', 'mine']]);
 
   // two Apps with the same topic: who listens to the reference App gets only its values, and its last one when another becomes the reference
-  await evaluate("globalThis.offs = [host.onTopic('pose', (message, origin) => heard.push(['reference', message.data, origin])), host.onTopic('pose', (message, origin) => heard.push(['all', message.data, origin]), { allOrigins: true })]; host.setReference('pak#12ab34'); last().say(frame('pose\\0pak#12ab34', 'a')); last().say(frame('pose\\0pa23#56cd78', 'b')); 0");
+  await evaluate("globalThis.offs = [srfViz.topics.on('pose', (message, origin) => heard.push(['reference', message.data, origin])), srfViz.topics.on('pose', (message, origin) => heard.push(['all', message.data, origin]), { allOrigins: true })]; host.setReference('pak#12ab34'); last().say(frame('pose\\0pak#12ab34', 'a')); last().say(frame('pose\\0pa23#56cd78', 'b')); 0");
   assert.deepEqual(await evaluate('heard.splice(0)'), [['reference', 'a', 'pak#12ab34'], ['all', 'a', 'pak#12ab34'], ['all', 'b', 'pa23#56cd78']]);
   await evaluate("host.setReference('pa23#56cd78'); 0");
   assert.deepEqual(await evaluate("heard.splice(0).filter(([who]) => who !== 'words')"), [['reference', 'b', 'pa23#56cd78']]);

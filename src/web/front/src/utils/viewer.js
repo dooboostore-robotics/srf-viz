@@ -18,18 +18,14 @@ import { LanguageService } from '../services/LanguageService.ts';
 import { DisplayService } from '../services/DisplayService.ts';
 import { DrawingService } from '../services/DrawingService.ts';
 import { RobotModelService } from '../services/RobotModelService.ts';
+import { PluginService } from '../services/PluginService.ts';
 import { ServiceService } from '../services/ServiceService.ts';
 import { TargetService } from '../services/TargetService.ts';
+import { TopicCatalogService } from '../services/TopicCatalogService.ts';
 import { TopicService } from '../services/TopicService.ts';
 import { transformPoint, yawOf } from './geometry.ts';
 
 const $ = (id) => document.getElementById(id);
-
-// 서버가 아는 토픽 카탈로그와 현재 구독 상태. 플러그인이 추가한 토픽도 여기에 합친다.
-const topicCatalog = new Map();
-const taggedTopics = new Set();
-const registeredTopics = new Map();  // 플러그인이 등록한 topic (재연결 때 게이트웨이가 비어 있어도 다시 등록한다)
-let currentPluginEntry = null;
 
 // ---- 화면 상태는 주소에 (SWC 의 라우터, 플러그인은 host.router): 기본과 다른 것만. 여럿이면 이름을 되풀이한다 (targets=pak&targets=pa23) ----
 //   이름은 '무리.무엇' (off.로봇이름). 로봇은 이름으로 적는다 (#id 는 켤 때마다 바뀐다). 값은 남이 준 글이다: 아는 값인지 보고, HTML 로 넣지 않는다
@@ -41,20 +37,17 @@ const targetService = simpleApplication.sim(TargetService.SYMBOL);
 const languageService = simpleApplication.sim(LanguageService.SYMBOL);
 const topicService = simpleApplication.sim(TopicService.SYMBOL);
 const serviceService = simpleApplication.sim(ServiceService.SYMBOL);
+const topicCatalog = simpleApplication.sim(TopicCatalogService.SYMBOL);
+const pluginService = simpleApplication.sim(PluginService.SYMBOL);
 const actionService = simpleApplication.sim(ActionService.SYMBOL);
 const drawingService = simpleApplication.sim(DrawingService.SYMBOL);
 const displayService = simpleApplication.sim(DisplayService.SYMBOL);
 const robotModelService = simpleApplication.sim(RobotModelService.SYMBOL);
 const kept = (name) => addressRepository.values(name);
 const keep = (params) => addressRepository.keep(params);
-let activeControlTab = null, firstControlTab = null;
-let urlStateReady = false;  // 플러그인을 다 부르고 주소가 말한 탭을 연 뒤
+let urlStateReady = false;  // 플러그인을 다 부르고 주소가 말한 뷰를 연 뒤
 function scheduleUrlState() {
-  if (!urlStateReady) return;
-  keep({
-    view: activeView ? [activeView] : [],
-    tab: !activeControlTab || activeControlTab === firstControlTab ? [] : [activeControlTab],
-  });
+  if (urlStateReady) keep({ view: activeView ? [activeView] : [] });
 }
 
 function topic(topicName) {
@@ -85,30 +78,6 @@ function receivingText(topicName, origin = '') {
   if (!now) return '';
   return now.from === 'robot' ? t('srf-viz.viewer.from_the_robot', `${now.percent} %`) : t('srf-viz.viewer.to_the_screen', `${now.percent} %`);
 }
-function onTopic(topicName, callback, options = {}) {
-  if (currentPluginEntry) {
-    const source = currentPluginEntry.title || currentPluginEntry.name || 'plugin';
-    const key = `${source}:${topicName}`;
-    if (!taggedTopics.has(key)) {
-      const known = topicCatalog.get(topicName);
-      if (known) {
-        taggedTopics.add(key);
-        const params = { name: topicName, kind: known.kind, source, subscribe: false };
-        registeredTopics.set(key, params);
-        rpc('topic/register', params).then(() => refreshTopics()).catch(() => {});
-      } else if (Number.isInteger(options.kind)) {
-        taggedTopics.add(key);
-        const params = { name: topicName, kind: options.kind, qos: options.qos || 'sensor', source, subscribe: true };
-        registeredTopics.set(key, params);
-        rpc('topic/register', params).then(() => refreshTopics()).catch((error) => {
-          toast(`topic ${topicName}: ${error.message}`);
-        });
-      }
-    }
-  }
-  return topicService.on(topicName, callback, options);
-}
-
 // 2D · 3D 뷰마다 그릴 로봇 (화면 안 체크박스): 뷰 id → 꼬리표 Set. 없으면 (null) 모두. 로봇 뷰는 처음에 그 로봇만
 const viewAppSelection = new Map();
 // 여러 로봇 뷰에서 끈 로봇 (hide.<뷰 id> = 이름들) 은 새로고침 · 다시 연결 뒤에도 꺼 둔다. 새로 붙은 로봇은 켜진 채
@@ -300,10 +269,6 @@ appService.replaced.subscribe(() => { appPanelsBuilt = ''; });
 // ---- 대상 · 기준 ★ (TargetService) 을 화면에 ----
 //   대상 모두에게: 텔레옵 · 정지 · 내비 취소 · SLAM 시작/정지 · 지도 load/unload · 충돌 토글 (host.sendTwist · host.rpcTargets).
 //   기준에게만: 목표 · initialpose · 경유점 · 경로 미리보기 · 지도 저장/복사 · 장치 패널 (host.rpc · sendBinary)
-function targetsText() {
-  const count = targetService.origins().length;
-  return targetService.reference() ? `★ ${appService.label(targetService.reference())}${count > 1 ? ` +${count - 1}` : ''}` : '';
-}
 targetService.changes.subscribe(() => {
   renderTargetButton();
   renderTargetMenu();
@@ -334,7 +299,7 @@ function renderTargetButton() {
   const has = appService.all().length > 0;
   picker.hidden = false;  // 붙은 App 이 없어도: 여기서 첫 App 을 더한다
   $('app-status').hidden = has;  // App 이 붙어 있으면 연결 상태는 층의 점이 보인다
-  $('target-text').textContent = has ? targetsText() : '';
+  $('target-text').textContent = has ? targetService.text() : '';
 }
 let targetMenu = null;
 function closeTargetMenu() {
@@ -486,26 +451,6 @@ function renderTargetMenu() {
   }
 }
 $('target-button')?.addEventListener('click', openTargetMenu);
-// 패널 맨 위 한 줄: 이 패널의 명령이 갈 곳. all = 대상 모두 ("→ ★ robot1(…) +1"), 아니면 기준 ★ 에게만
-function addRouteLine(parent, all, note = '') {
-  const line = document.createElement('div');
-  line.className = 'panel-route';
-  parent.prepend(line);
-  const refresh = () => {
-    const count = targetService.origins().length;
-    line.hidden = !targetService.reference();
-    if (line.hidden) return;
-    say(line, all
-      ? t((tr) => `→ ${targetsText()}${count > 1 ? ' ' + tr('srf-viz.common.all_targets') : ''}${note ? ` · ${tr(note)}` : ''}`)
-      : t((tr) => `→ ★ ${appService.label(targetService.reference())}${count > 1 ? ' ' + tr('srf-viz.viewer.reference_only') : ''}`));
-    line.title = targetService.origins().map((origin) => appService.label(origin)).join(', ');
-  };
-  window.addEventListener('app-targets', refresh);
-  window.addEventListener('app-reference', refresh);
-  setInterval(refresh, 1000);
-  refresh();
-}
-
 // ---- 왼쪽 App 토픽: 헤더에서 고른 App (대상) 마다 보이기 · 표시 켜고 끄기 · 그 App 이 내는 토픽 (Hz) ----
 let appPanelsBuilt = '';
 function renderAppPanels() {
@@ -561,7 +506,7 @@ function renderAppPanels() {
     for (const name of app.state.stats.keys()) published.add(name);
     for (const name of app.publishes || []) published.add(name);
   }
-  const waiting = [...topicCatalog.keys()].filter((name) => !published.has(name));
+  const waiting = topicCatalog.all().map(({ name }) => name).filter((name) => !published.has(name));
   for (const details of holder.children) {
     const app = appService.get(details.dataset.app);
     if (!app) continue;
@@ -594,7 +539,7 @@ function renderAppPanels() {
         const on = checkbox.checked;
         rpc(on ? 'topic/subscribe' : 'topic/unsubscribe', onlySubscribed ? { name: topicName } : { name: topicName, app: app.name }).then((reply) => {
           if (!reply?.ok) throw new Error(tr(reply?.error || 'Subscribing failed'));
-          refreshTopics();
+          topicCatalog.refresh();
         }).catch((error) => {
           checkbox.checked = !on;
           toast(`topic ${topicName}: ${error.message}`);
@@ -666,7 +611,6 @@ function toast(message, ms = 4000, ok = false) {  // ok: 됐다는 말 · 알림
 
 $('e-stop').page = { toast, changed: renderTargetMenu };  // components/EStop.ts
 
-let currentPluginView = null;
 const viewRegistry = new Map();
 let activeView = null;
 // 가운데 탭 줄과 끝의 "+ ▾" (닫힌 뷰를 골라 다시 연다 — components/ViewTabs.ts)
@@ -742,8 +686,8 @@ function applyViewSetting(key, value) {
   // 켰는데 그 토픽의 구독이 꺼져 있으면 아무것도 안 보인다: 구독도 켠다
   for (const name of displayService.all().find((item) => item.key === key)?.topics ?? []) {
     const info = topicCatalog.get(name);
-    if (info?.subscribed === false) setTopicSubscribed(name, true).catch(() => {});
-    for (const app of info?.muted ?? []) rpc('topic/subscribe', { name, app }).then(refreshTopics).catch(() => {});
+    if (info?.subscribed === false) topicCatalog.subscribe(name, true).catch(() => {});
+    for (const app of info?.muted ?? []) rpc('topic/subscribe', { name, app }).then(() => topicCatalog.refresh()).catch(() => {});
   }
 }
 
@@ -759,7 +703,7 @@ topicWindow.page = {
   stats: (name) => appService.everyone.stats.get(name),
   message: topic,
   detail: (name) => rpc('topic/detail', { name }, 30000),  // 답하지 않는 App 이 있으면 그 시간 제한만큼 걸린다
-  subscribe: setTopicSubscribed,
+  subscribe: (name, on) => topicCatalog.subscribe(name, on),
   toast: (text, ok) => toast(text, 4000, ok),
 };
 
@@ -769,65 +713,19 @@ topicList.page = {
   meta: topicMetaText,
   rate(name) { const hz = appService.everyone.stats.get(name)?.hz; return receivingText(name) || (hz ? hz.toFixed(1) : '-'); },
   open: (name) => topicWindow.open(name),
-  subscribe: setTopicSubscribed,
+  subscribe: (name, on) => topicCatalog.subscribe(name, on),
   toast,
 };
 
-// 사용자가 끈 topic 은 새로고침 · 재연결 뒤에도 꺼 둔다 (플러그인이 다시 구독해도 끈다)
-const topicsOff = () => new Set(kept('topicsoff'));
-function rememberTopicOff(name, off) {
-  const set = topicsOff();
-  if (off) set.add(name); else set.delete(name);
-  keep({ topicsoff: [...set] });
-}
-
-function renderTopics(topics) {
-  const off = topicsOff();
-  for (const info of topics) {
-    if (!info.subscribed || !off.has(info.name)) continue;
-    info.subscribed = false;  // 화면은 바로 꺼진 것으로, 게이트웨이에도 끈다
-    rpc('topic/unsubscribe', { name: info.name }).catch(() => {});
-  }
-  topicCatalog.clear();
-  for (const info of topics) topicCatalog.set(info.name, info);
-  topicList.show(topics);
+topicCatalog.changes.subscribe(() => {
+  topicList.show(topicCatalog.all());
   topicWindow.refresh();
-}
+});
 
-async function refreshTopics() {
-  try {
-    const response = await rpc('topic/list');
-    renderTopics(Array.isArray(response.topics) ? response.topics : []);
-  } catch (error) {
-    // websocket 연결 전/게이트웨이 재시작 중에는 조용히 넘어간다.
-  }
-}
-
-async function registerTopic({ name, kind, qos = 'default', source, subscribe = true, onDemand: demand = false }) {
-  if (!name) throw new Error('a topic name is needed');
-  if (!Number.isInteger(kind)) throw new Error('a topic kind is needed');
-  const owner = source || currentPluginEntry?.title || currentPluginEntry?.name || 'plugin';
-  const params = { name, kind, qos, source: owner, subscribe, on_demand: demand };
-  registeredTopics.set(`${owner}:${name}`, params);  // 재연결 때 다시 등록
-  const response = await rpc('topic/register', params);
-  if (!response.ok) throw new Error(response.error || 'topic register failed');
-  await refreshTopics();
-  return response;
-}
-
-async function setTopicSubscribed(name, subscribed) {
-  rememberTopicOff(name, !subscribed);  // 일부러 켠 · 끈 것이다: 켰는데 "꺼 둔 topic" 기억이 5 초 뒤 다시 끄지 않게
-  const response = await rpc(subscribed ? 'topic/subscribe' : 'topic/unsubscribe', { name });
-  if (!response.ok) throw new Error(response.error || 'topic subscription failed');
-  await refreshTopics();
-  return response;
-}
-
-const host = {
+export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onTopic · registerTopic · addPanel) 은 plugin/PluginHost.ts 가 더한다
   // 화면에서 고른 것은 주소에: SWC 의 라우터. router.getSearchParams().getAll(이름) · router.replaceUpsertSearchParam({ 이름: 값들 }), [] = 기본값
   router,
   app: document.querySelector('#app'),  // SwcAppInterface: 언어가 바뀌면 app.observeMessage('viz:lang-changed') 로 안다 (t() · say() 로 적은 글은 저절로 바뀐다)
-  onTopic,
   // 지도 위에 덧그린다: { key, label, visible, draw2d(ctx, { worldToScreen, screenToWorld, scale }), draw3d(ctx, { project3d }) }
   //   key·label: 켜고 끌 수 있는 표시 (visible: 처음 켜짐 여부, 기본 true). tool = 2D·3D 창 위쪽 도구 줄의 켜고 끄는 단추 이름. visible: false 면 tool 을 꼭 준다 (안 그러면 켤 곳이 없다)
   //   order (2D 그리는 순서, 작을수록 먼저 · 기본 60) · order3d (3D, 기본 order) · bounds() → {minX, minY, maxX, maxY} (Fit 이 맞춘다)
@@ -864,12 +762,11 @@ const host = {
     view3dTools.push(tool);
     return () => { const index = view3dTools.indexOf(tool); if (index >= 0) view3dTools.splice(index, 1); };
   },
-  registerTopic,
   receivingText,  // (토픽, 꼬리표) → 큰 메시지가 오는 중이면 '화면으로 40 %'
   topicInfo(name) { return topicCatalog.get(name); },  // { name, kind, qos, source, subscribed } — 게이트웨이가 아는 그대로
-  subscribeTopic(name) { return setTopicSubscribed(name, true); },
-  unsubscribeTopic(name) { return setTopicSubscribed(name, false); },
-  refreshTopics,
+  subscribeTopic: (name) => topicCatalog.subscribe(name, true),
+  unsubscribeTopic: (name) => topicCatalog.subscribe(name, false),
+  refreshTopics: () => topicCatalog.refresh(),
   latest: topic,
   rpc,
   onEvent: (name, callback) => actionService.onFeedback(name, callback),
@@ -892,7 +789,7 @@ const host = {
   setTarget: setTargeted,
   selectAllTargets: () => targetService.all(),
   selectNoTargets: () => targetService.none(),
-  targetsText,
+  targetsText: () => targetService.text(),
   rpcTargets,
   noteReferenceOnly,
   setAppLinks(map) { appLinks = map instanceof Map ? map : new Map(); renderTargetMenu(); },
@@ -1057,35 +954,19 @@ const host = {
   // ---- 다른 플러그인 · 화면 찾기 ----
   //   plugin(name): plugins.json 의 name 으로 { name, title, module (그 플러그인이 export 한 것), api (init 이 돌려준 값),
   //   panel (오른쪽 패널 칸 — 더 붙일 수 있다), tab, activate() }. 아직 안 불렀거나 없으면 null
-  plugin(name) { return pluginRegistry.get(name) || null; },
-  plugins() { return [...pluginRegistry.values()]; },
+  plugin: (name) => pluginService.find(name),
+  plugins: () => pluginService.all(),
   //   requirePlugin(name, why): 모든 플러그인을 부른 뒤 그 플러그인 (없으면 "플러그인을 추가해 주세요" 알림 + null).
   //   init 안에서는 await 하지 말고 .then 으로 (플러그인을 차례로 부르므로 기다리면 멈춘다)
   async requirePlugin(name, why = '') {
-    await pluginsReady;
-    const found = pluginRegistry.get(name);
+    await pluginService.loaded;
+    const found = pluginService.find(name);
     if (!found) toast(t('srf-viz.viewer.this_needs_a_plugin_add', why ? `${name} (${why})` : name));
-    return found || null;
+    return found;
   },
   //   view(id): 가운데 화면 탭 { id, tab, panel, activate() } — 코어 2D 는 'map', 3D 는 '3d', 로봇 뷰는 'map@이름#id' · '3d@…'
   view(id) { return viewRegistry.get(id) || null; },  views() { return [...viewRegistry.values()]; },
   controlPanel: () => $('control-panel-panels'),
-  // 오른쪽 패널. 맨 위에 "→ ★ robot1(…) +1" 한 줄 (보낼 곳 — 헤더의 대상 고르기). options:
-  //   route: 'reference' (기본 — 이 패널의 값 · 버튼은 기준 ★ 로봇 것: 장치 패널) · 'targets' (명령이 대상 모두에게: Teleop · SLAM · Navigation)
-  //   routeNote: 줄 끝에 붙일 설명 (예: '목표 · initialpose 는 ★ 에게만') · allApps: true = 줄 없음 (모든 App 을 함께 보이는 패널)
-  addPanel(title, options = {}) {
-    const section = document.createElement('section');
-    section.className = 'panel';
-    const heading = document.createElement('h2');
-    say(heading, title);
-    const bodyElement = document.createElement('div');
-    bodyElement.className = 'body';
-    section.append(heading, bodyElement);
-    (currentPluginView ?? $('control-panel-panels')).append(section);
-    makeCollapsible(section);
-    if (!options.allApps) addRouteLine(bodyElement, options.route === 'targets', options.routeNote || '');
-    return bodyElement;
-  },
   addRow(parent, left, right) {
     const row = document.createElement('div');
     row.className = 'field';
@@ -1123,10 +1004,7 @@ if (kept('follow')[0] === '0' && $('follow')) $('follow').checked = false;
 let pointScale = clamp(addressRepository.numbers('dots')[0] ?? 1, 0.25, 4);
 
 function updateTopicRow(topicName, kind) {
-  if (!topicCatalog.has(topicName)) {
-    topicCatalog.set(topicName, { name: topicName, kind, source: 'live', subscribed: true, qos: 'default' });
-    topicList.show(topicCatalog.values());
-  }
+  topicCatalog.heard(topicName, kind);
   topicList.arrived(topicName);
   topicWindow.arrived(topicName);
 }
@@ -1134,7 +1012,7 @@ function updateTopicRow(topicName, kind) {
 appService.counted.subscribe(() => { for (const [topicName, { kind }] of appService.everyone.stats) updateTopicRow(topicName, kind); });
 appService.cleared.subscribe(() => {
   renderAppPanels();
-  topicList.show(topicCatalog.values());
+  topicList.show(topicCatalog.all());
   window.dispatchEvent(new CustomEvent('app-offline'));
 });
 
@@ -1152,14 +1030,7 @@ function updateWsStatus() {
 
 updateWsStatus();
 updateAppStatus();
-let connectedBefore = false;
-gatewayRepository.opened.subscribe(() => {
-  updateWsStatus();
-  // 재연결 (시뮬레이터 · 게이트웨이가 껐다 켜졌다): 게이트웨이의 topic 등록이 비었을 수 있다 → 플러그인이 등록했던 것을 다시 등록
-  if (connectedBefore) for (const params of registeredTopics.values()) rpc('topic/register', params).catch(() => {});
-  connectedBefore = true;
-  setTimeout(refreshTopics, 0);
-});
+gatewayRepository.opened.subscribe(updateWsStatus);
 gatewayRepository.closed.subscribe(updateWsStatus);
 targetService.connections.subscribe(updateAppStatus);
 topicService.messages.subscribe(({ topic: topicName, kind }) => updateTopicRow(topicName, kind));
@@ -1773,103 +1644,14 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
-const pluginRegistry = new Map();  // plugins.json 의 name → host.plugin() 이 돌려주는 것
-let resolvePluginsReady = null;
-const pluginsReady = new Promise((resolve) => { resolvePluginsReady = resolve; });
-async function loadPlugins() {
-  await refreshTopics();
-  let manifest;
-  try {
-    manifest = await fetch('/plugins.json', { cache: 'no-store' }).then((response) => response.json());
-  } catch (error) {
-    toast(`plugins.json: ${error.message}`);
-    resolvePluginsReady();
-    return;
-  }
-  const tabs = $('control-panel-tabs');
-  const panels = $('control-panel-panels');
-  const views = [];
-  const activate = (selected) => {
-    for (const item of views) {
-      const active = item === selected;
-      item.tab.classList.toggle('active', active);
-      item.view.classList.toggle('active', active);
-      item.tab.setAttribute('aria-selected', active ? 'true' : 'false');
-    }
-    activeControlTab = selected ? selected.tab.dataset.tab : null;
-    scheduleUrlState();
-  };
-
-  for (const entry of manifest) {
-    const label = t(entry.title || entry.name);
-    const tab = document.createElement('button');
-    tab.type = 'button';
-    tab.className = 'plugin-tab';
-    tab.dataset.tab = entry.name;
-    say(say(tab, label), label, 'title');
-    tab.setAttribute('role', 'tab');
-    const view = document.createElement('div');
-    view.className = 'plugin-view';
-    view.setAttribute('role', 'tabpanel');
-    tabs.append(tab);
-    panels.append(view);
-
-    const previous = currentPluginView;
-    const previousPluginEntry = currentPluginEntry;
-    currentPluginView = view;
-    currentPluginEntry = entry;
-    const registered = { name: entry.name, title: label, module: null, api: null, panel: view, tab, activate: () => {} };
-    try {
-      const module = await import(entry.module);
-      registered.module = module;
-      const init = module.plugins?.[entry.name] ?? module.init;  // a library is one file with a callback for each of its panels
-      if (typeof init === 'function') registered.api = (await init(host, entry)) ?? null;
-      else if (module.plugins) console.error(`plugin ${entry.name}: ${entry.module} has no plugins.${entry.name}`);
-      pluginRegistry.set(entry.name, registered);
-    } catch (error) {
-      console.error(`plugin ${entry.name}`, error);
-      toast(`plugin ${entry.name}: ${error.message}`);
-    } finally {
-      currentPluginView = previous;
-      currentPluginEntry = previousPluginEntry;
-    }
-
-    if (view.childElementCount === 0) {
-      tab.remove();
-      view.remove();
-      registered.panel = registered.tab = null;  // 오른쪽 패널이 없는 플러그인 (표시 · 뷰만)
-      continue;
-    }
-    const item = { tab, view };
-    views.push(item);
-    registered.activate = () => activate(item);
-    tab.addEventListener('click', () => activate(item));
-  }
-  resolvePluginsReady();
-
-  // 패널이 하나도 없으면 오른쪽 칸을 접는다 (지도 · 3D 가 그 자리까지 쓴다)
-  document.body.classList.toggle('no-plugins', views.length === 0);
-  window.dispatchEvent(new Event('resize'));
-  if (views.length > 0) {
-    const requestedTab = kept('tab')[0];
-    firstControlTab = views[0].tab.dataset.tab;
-    activate(views.find((item) => item.tab.dataset.tab === requestedTab) || views[0]);
-  }
-
-  // 플러그인이 만든 view 탭까지 모두 등록된 뒤 요청한 view를 연다.
-  const requestedView = kept('view')[0];
-  if (requestedView && viewRegistry.has(requestedView)) {
-    activateView(requestedView);
-  } else if (!activeView) {
-    activateNextView();  // 코어 뷰가 없거나 닫혔으면 처음 등록된 열린 뷰
-  }
+// 플러그인이 만든 뷰까지 모두 있다: 주소가 말한 뷰, 없으면 처음 등록된 열린 뷰
+pluginService.loaded.then(() => {
+  const asked = kept('view')[0];
+  if (viewRegistry.has(asked)) activateView(asked);
+  else if (!activeView) activateNextView();
   urlStateReady = true;
   scheduleUrlState();
-  await refreshTopics();
-  setInterval(refreshTopics, 5000);
-  host.app.observeMessage('viz:lang-changed').subscribe(refreshTopics);  // 게이트웨이가 브라우저의 언어로 답하는 글
-}
-
+});
 
 // Qt viz의 QSplitter처럼 좌/우 패널(모바일에선 상하 높이)을 드래그로 조절한다.
 // 데스크톱: --left-width/--right-width, 모바일: --stage-height/--right-height.
@@ -1879,7 +1661,6 @@ if (languageService.problem()) toast(languageService.problem(), 15000);
 for (const section of document.querySelectorAll('#left > .panel')) {
   makeCollapsible(section);
 }
-loadPlugins();
 
 // 카메라 자리 (3D cam3 · 2D cam2) 와 따라가기: 손을 뗀 때 적는다. 따라가는 동안에는 보는 점을 적지 않는다 (로봇이 정한다)
 {
@@ -1902,4 +1683,4 @@ loadPlugins();
   $('follow').addEventListener('change', remember);
   window.addEventListener('keyup', (event) => { if (event.key === 'PageUp' || event.key === 'PageDown') remember(); });
 }
-if (new URLSearchParams(location.search).has('debug')) window.srfViz = { apps: appService, drawing: drawingService, host };  // 개발용: ?debug 일 때만 콘솔에서 코어 상태를 본다
+if (new URLSearchParams(location.search).has('debug')) window.srfViz = { apps: appService, drawing: drawingService, topics: topicService, host };  // 개발용: ?debug 일 때만 콘솔에서 코어 상태를 본다
