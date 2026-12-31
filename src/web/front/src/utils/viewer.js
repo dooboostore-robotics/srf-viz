@@ -5,6 +5,7 @@ import { throttleTime } from '@dooboostore/core';
 import * as gateway from './gateway.ts';
 import { languageProblem, say, t, tr } from './i18n.ts';
 import { KIND_NAMES, Writer, yawOf } from './messages.ts';
+import { ServiceService } from '../services/ServiceService.ts';
 import { TopicService } from '../services/TopicService.ts';
 import { baseSettings, isFocused, state } from './state.ts';
 import { applyTransforms, frameTransform, frameTransform3d, lookup, robotHeight, robotPose, transformPoint } from './transforms.ts';
@@ -23,6 +24,7 @@ let currentPluginEntry = null;
 //   이름은 '무리.무엇' (off.로봇이름). 로봇은 이름으로 적는다 (#id 는 켤 때마다 바뀐다). 값은 남이 준 글이다: 아는 값인지 보고, HTML 로 넣지 않는다
 const { router, simpleApplication } = document.querySelector('#app');
 const topicService = simpleApplication.sim(TopicService.SYMBOL);
+const serviceService = simpleApplication.sim(ServiceService.SYMBOL);
 const kept = (name) => router.getSearchParams().getAll(name).filter(Boolean);
 const keep = (params) => {  // { 이름: 값들 }, [] = 기본값. 그대로면 쓰지 않는다 (브라우저는 주소를 너무 자주 바꾸는 것을 막는다)
   if (Object.entries(params).some(([name, values]) => values.join('\n') !== kept(name).join('\n'))) router.replaceUpsertSearchParam(params);
@@ -56,7 +58,7 @@ function sendBinary(topicName, kind, payload) {
   return sent;
 }
 // app 을 주면 그 App 에게 (예: 다른 App 의 저장된 지도 읽기), 아니면 기준 ★ 에게
-const rpc = (method, params = {}, timeoutMs = 10000, app = undefined) => gateway.rpc(method, params, timeoutMs, app ?? state.focus);
+const rpc = (method, params, timeoutMs, app) => serviceService.call(method, params, { timeoutMs, app });
 
 function sendJointState(topicName, names, positions) {
   const writer = new Writer();
@@ -483,11 +485,10 @@ function selectNoTargets() {
   targetsChanged();
 }
 // 대상 모두에게 같은 rpc (차례 없이 동시에). [{ origin, value } | { origin, error }] — 로봇이 없으면 꼬리표 '' 하나 (모두)
-function rpcTargets(method, params = {}, timeoutMs = 10000) {
+function rpcTargets(method, params, timeoutMs) {
   const list = targetOrigins();
   if (!list.length && allApps().length) return Promise.resolve([{ origin: '', error: new Error(tr('srf-viz.viewer.no_target_yet_try_again')) }]);
-  const one = (origin) => rpc(method, params, timeoutMs, origin || undefined).then((value) => ({ origin, value }), (error) => ({ origin, error }));
-  return Promise.all(list.length ? list.map(one) : [one('')]);
+  return serviceService.callEach(list.length ? list : [''], method, params, { timeoutMs });
 }
 // 기준에게만 가는 명령을 보낼 때: 대상이 여럿이면 알린다
 function noteReferenceOnly(what) {

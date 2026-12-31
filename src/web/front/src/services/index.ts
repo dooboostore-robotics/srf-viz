@@ -1,3 +1,4 @@
+import serviceServiceFactory from './ServiceService.ts';
 import topicServiceFactory from './TopicService.ts';
 
-export const serviceFactories: ((container: symbol) => unknown)[] = [topicServiceFactory];
+export const serviceFactories: ((container: symbol) => unknown)[] = [topicServiceFactory, serviceServiceFactory];

@@ -85,6 +85,14 @@ try {
   await evaluate("host.setReference('pak#12ab34'); heard.splice(0); offs.forEach((off) => off()); last().say(frame('pose\\0pak#12ab34', 'c')); 0");
   assert.deepEqual(await evaluate('heard.splice(0)'), []);
 
+  // one call to every target: each gets its own, and one that fails does not take the answer of the other
+  await evaluate("host.selectAllTargets(); last().sent.length = 0; globalThis.each = host.rpcTargets('both', { a: 1 }).then((all) => all.map(({ origin, value, error }) => [origin, value?.b ?? error.message]).sort()); globalThis.calls = texts().filter((item) => item.method === 'both'); for (const { id, app } of calls) last().say(app.startsWith('pak') ? { id, ok: true, result: { b: 2 } } : { id, ok: false, error: 'no' }); 0");
+  assert.deepEqual(await evaluate('calls.map(({ app, params }) => [app, params]).sort()'), [['pa23#56cd78', { a: 1 }], ['pak#12ab34', { a: 1 }], ['viz#ff00', { a: 1 }]]);
+  assert.deepEqual(await evaluate('each'), [['pa23#56cd78', 'no'], ['pak#12ab34', 2], ['viz#ff00', 'no']]);
+  // a call without an App is for the reference
+  await evaluate("host.rpc('single').catch(() => {}); 0");
+  assert.equal(await evaluate("texts().find((item) => item.method === 'single').app"), 'pak#12ab34');
+
   // the robot goes and comes back: nothing old stays, everything is asked for again
   await evaluate("last().say({ type: 'robot', connected: true }); 0");
   const status = "[document.querySelector('#app-dot').className, document.querySelector('#ws-dot').className, document.querySelector('#offline-overlay').hidden, srfViz.apps.size]";
