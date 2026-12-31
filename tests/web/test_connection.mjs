@@ -77,6 +77,14 @@ try {
   await evaluate("last().say({ type: 'changed', topic: 'words', origin: 'pak#12ab34' }); host.onTopic('words', (message) => heard.push(['late', message.data]), { allOrigins: true })(); 0");
   assert.deepEqual(await evaluate('heard.splice(0)'), [['late', 'mine']]);
 
+  // two Apps with the same topic: who listens to the reference App gets only its values, and its last one when another becomes the reference
+  await evaluate("globalThis.offs = [host.onTopic('pose', (message, origin) => heard.push(['reference', message.data, origin])), host.onTopic('pose', (message, origin) => heard.push(['all', message.data, origin]), { allOrigins: true })]; host.setReference('pak#12ab34'); last().say(frame('pose\\0pak#12ab34', 'a')); last().say(frame('pose\\0pa23#56cd78', 'b')); 0");
+  assert.deepEqual(await evaluate('heard.splice(0)'), [['reference', 'a', 'pak#12ab34'], ['all', 'a', 'pak#12ab34'], ['all', 'b', 'pa23#56cd78']]);
+  await evaluate("host.setReference('pa23#56cd78'); 0");
+  assert.deepEqual(await evaluate("heard.splice(0).filter(([who]) => who !== 'words')"), [['reference', 'b', 'pa23#56cd78']]);
+  await evaluate("host.setReference('pak#12ab34'); heard.splice(0); offs.forEach((off) => off()); last().say(frame('pose\\0pak#12ab34', 'c')); 0");
+  assert.deepEqual(await evaluate('heard.splice(0)'), []);
+
   // the robot goes and comes back: nothing old stays, everything is asked for again
   await evaluate("last().say({ type: 'robot', connected: true }); 0");
   const status = "[document.querySelector('#app-dot').className, document.querySelector('#ws-dot').className, document.querySelector('#offline-overlay').hidden, srfViz.apps.size]";

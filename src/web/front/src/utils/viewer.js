@@ -5,7 +5,8 @@ import { throttleTime } from '@dooboostore/core';
 import * as gateway from './gateway.ts';
 import { languageProblem, say, t, tr } from './i18n.ts';
 import { KIND_NAMES, Writer, yawOf } from './messages.ts';
-import { baseSettings, state } from './state.ts';
+import { TopicService } from '../services/TopicService.ts';
+import { baseSettings, isFocused, state } from './state.ts';
 import { applyTransforms, frameTransform, frameTransform3d, lookup, robotHeight, robotPose, transformPoint } from './transforms.ts';
 import { armPoints, isArmLink, urdfArmOrigin, urdfBoxes, urdfJointAxes, urdfLinkFrames, urdfMeshItems, urdfPosedLinks, urdfPrimitives, urdfTransforms, urdfVisuals, urdfWorkspace } from './urdf.ts';
 
@@ -20,7 +21,8 @@ let currentPluginEntry = null;
 
 // ---- 화면 상태는 주소에 (SWC 의 라우터, 플러그인은 host.router): 기본과 다른 것만. 여럿이면 이름을 되풀이한다 (targets=pak&targets=pa23) ----
 //   이름은 '무리.무엇' (off.로봇이름). 로봇은 이름으로 적는다 (#id 는 켤 때마다 바뀐다). 값은 남이 준 글이다: 아는 값인지 보고, HTML 로 넣지 않는다
-const { router } = document.querySelector('#app');
+const { router, simpleApplication } = document.querySelector('#app');
+const topicService = simpleApplication.sim(TopicService.SYMBOL);
 const kept = (name) => router.getSearchParams().getAll(name).filter(Boolean);
 const keep = (params) => {  // { 이름: 값들 }, [] = 기본값. 그대로면 쓰지 않는다 (브라우저는 주소를 너무 자주 바꾸는 것을 막는다)
   if (Object.entries(params).some(([name, values]) => values.join('\n') !== kept(name).join('\n'))) router.replaceUpsertSearchParam(params);
@@ -90,7 +92,7 @@ function receivingText(topicName, origin = '') {
   return now.from === 'robot' ? t('srf-viz.viewer.from_the_robot', `${now.percent} %`) : t('srf-viz.viewer.to_the_screen', `${now.percent} %`);
 }
 function forgetLatest(topicName, origin) {
-  state.latestByOrigin.get(topicName)?.delete(origin);
+  topicService.forget(topicName, origin);
   if (sharedLatest.get(topicName)) sharedLatest.delete(topicName);
   if (origin) apps.get(origin)?.latest.delete(topicName);
 }
@@ -116,38 +118,14 @@ function onTopic(topicName, callback, options = {}) {
       }
     }
   }
-  if (!state.subscribers.has(topicName)) state.subscribers.set(topicName, new Set());
-  state.subscribers.get(topicName).add(callback);
-  if (options.allOrigins) allOriginCallbacks.add(callback);  // 보는 로봇과 상관없이 모든 로봇 것을 받는다 (Teleop · Diagnostics · Apps)
-  // 늦게 구독해도 낸 App 마다 마지막 값을 하나씩 받는다 (callback(값, 낸 App))
-  const byOrigin = state.latestByOrigin.get(topicName);
-  if (byOrigin) {
-    for (const [origin, latest] of byOrigin) {
-      if (!latest || !(options.allOrigins || isFocused(origin))) continue;
-      try { callback(latest, origin); } catch (error) { console.error(error); }
-    }
-  }
-  if (options.onDemand) gateway.listenOnDemand(topicName, 1);
-  return () => { if (state.subscribers.get(topicName)?.delete(callback) && options.onDemand) gateway.listenOnDemand(topicName, -1); };
-}
-
-function emit(topicName, value, origin = '', focused = true, onlyFocusedSubscribers = false) {
-  const subscribers = state.subscribers.get(topicName);
-  if (!subscribers) return;
-  for (const callback of subscribers) {
-    const all = allOriginCallbacks.has(callback);
-    if ((!focused && !all) || (onlyFocusedSubscribers && all)) continue;
-    try { callback(value, origin); } catch (error) { console.error(error); }
-  }
+  return topicService.on(topicName, callback, options);
 }
 
 // ---- 보는 로봇 (멀티 로봇): 코어 상태 (latest · tf) 와 기본 구독은 그 로봇 것만 ----
-const allOriginCallbacks = new WeakSet();
 const sharedTf = state.tf;          // 로봇 구분 없이 모든 tf (로봇 한 대 · 꼬리표 없는 것)
 const sharedLatest = state.latest;  // 로봇 구분 없이 토픽마다 마지막 값
 const originName = (origin) => origin.replace(/#[0-9a-f]+$/, '');  // "pak#00f7d6c3…" → "pak"
 const originId = (origin) => (origin.match(/#([0-9a-f]+)$/) || [])[1] || '';
-const isFocused = (origin) => !state.focus || !origin || origin === state.focus;
 // 로봇 (= 낸 App, 꼬리표 "이름#id"): 이름이 같아도 id 가 다르면 다른 로봇이다. 마지막 값 · tf · 표시 켜고 끄기 · 토픽 통계를 따로 든다
 const apps = new Map();
 // 로봇마다 끈 표시 (off.<이름>, '*' = 그 로봇을 안 그린다)
@@ -386,11 +364,7 @@ function setFocusApp(key = '') {
   window.dispatchEvent(new CustomEvent('app-reference', { detail: origin }));
   targetsChanged();
   // 지도 · 경로처럼 마지막 값을 들고 그리는 플러그인이 새 로봇 것을 받게 다시 준다
-  for (const [topicName, byOrigin] of state.latestByOrigin) {
-    for (const [origin, value] of byOrigin) {
-      if (origin && value && isFocused(origin)) emit(topicName, value, origin, true, true);
-    }
-  }
+  topicService.focusChanged();
 }
 
 // 다시 켠 로봇: 같은 이름의 새 App (id 다름) 이 살아 있으면 끊긴 옛 App 은 잊는다 — 표 · 이름 꼬리 (· id) · 보는 로봇이 새 것으로
@@ -402,7 +376,7 @@ function forgetRestartedApps() {
     const fresh = [...apps.values()].find((other) => other !== app && other.name === app.name && now - other.at < 5000);
     if (!fresh) continue;
     apps.delete(origin);
-    for (const byOrigin of state.latestByOrigin.values()) byOrigin.delete(origin);
+    topicService.forgetApp(origin);
     if (state.focus === origin) {
       choosingTargets = true;  // 사람이 고른 것이 아니다
       try { setFocusApp(fresh.origin); } finally { choosingTargets = false; }
@@ -1377,9 +1351,6 @@ function handleFrame(frame) {
     if (!appStats) app.stats.set(frame.topic, (appStats = { count: 0, countAtTick: 0, hz: 0 }));
     appStats.count += 1;
   }
-  let byOrigin = state.latestByOrigin.get(frame.topic);
-  if (!byOrigin) state.latestByOrigin.set(frame.topic, (byOrigin = new Map()));
-  byOrigin.set(frame.origin, frame.value);
   let stats = state.stats.get(frame.topic);
   if (!stats) {
     stats = { count: 0, last: performance.now(), hz: 0, kind: frame.kind, countAtTick: 0 };
@@ -1393,7 +1364,7 @@ function handleFrame(frame) {
   }
   if (frame.kind === 8) frame.value._canvas = null;
   updateTopicRow(frame.topic, frame.kind);
-  emit(frame.topic, frame.value, frame.origin, focused);
+  topicService.arrived(frame.topic, frame.origin, frame.value);
 }
 
 setInterval(() => {
@@ -1422,7 +1393,7 @@ let appStatsTick = performance.now();
 
 function clearAppData() {
   sharedLatest.clear();
-  state.latestByOrigin.clear();
+  topicService.clear();
   state.stats.clear();
   sharedTf.clear();
   apps.clear();

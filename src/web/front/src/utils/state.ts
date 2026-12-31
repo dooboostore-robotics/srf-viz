@@ -12,10 +12,8 @@ export const baseSettings: Settings = { grid: true };
 export const state = {
   appConnected: false,
   latest: new Map<string, unknown>(),
-  latestByOrigin: new Map<string, Map<string, unknown>>(),  // 토픽 → (낸 App "이름#id" → 최신 값): 앱 둘이 같은 토픽을 낼 때 가른다. 이 App 안에서 낸 것은 ''
   focus: '',  // 기준 ★ 인 App 의 꼬리표. 비면 모두 (앱 한 대 ws). 정하면 화면 · 플러그인 · 보내는 명령이 그 App 것만
   stats: new Map<string, unknown>(),
-  subscribers: new Map<string, unknown>(),
   tf: new Map<string, Link>(),
   drawing: null as { settings: Settings } | null,  // 여럿을 그릴 때 지금 그리는 App. 그동안 settings 는 그 App 의 켜고 끄기도 따른다
   // 표시 켜고 끄기. 코어는 격자만 — 나머지 (지도 · costmap · TF · 로봇 모델 · odom · scan …) 는 플러그인이 host.addOverlay 로 더한다
@@ -27,6 +25,9 @@ export const state = {
     },
   }),
 };
+
+/** 기준 ★ 이 없거나, 이 App 안에서 냈거나, 기준 ★ 이 낸 것 */
+export const isFocused = (origin: string) => !state.focus || !origin || origin === state.focus;
 
 /** 토픽의 마지막 메시지 (kind: 그 토픽의 종류 번호) */
 export const latest = <K extends keyof Messages>(_kind: K, topic: string) => state.latest.get(topic) as Messages[K] | undefined;

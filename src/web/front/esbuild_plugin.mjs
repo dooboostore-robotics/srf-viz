@@ -42,7 +42,7 @@ export const resolver = (library = false) => ({
       const [, name, ...rest] = path.split('/');
       const inSwc = importer === join(src, 'swc.ts') || (importer.startsWith(packages) && !importer.includes('simple-web-component-library'));
       if (!inSwc && name === 'simple-web-component') return { path: '/swc.js', external: true };
-      if (!inSwc && name.startsWith('core')) return library ? { errors: [{ text: `${path} is not served: take it from @dooboostore/simple-web-component` }] } : { path: '/swc.js', external: true };
+      if (!inSwc && (name.startsWith('core') || name === 'simple-boot')) return library ? { errors: [{ text: `${path} is not served: take it from @dooboostore/simple-web-component` }] } : { path: '/swc.js', external: true };
       const base = join(packages, '@dooboostore', name, 'src', ...rest);
       const file = [`${base}.ts`, join(base, 'index.ts')].find(existsSync);
       return file ? { path: file } : { errors: [{ text: `no source for ${path} in ${packages}` }] };
