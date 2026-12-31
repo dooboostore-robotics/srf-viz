@@ -1,29 +1,24 @@
 // Which Apps get the commands and which one is the reference: with a WebSocket made up here. Runs in a real Chrome: node test_targets.mjs <srf_viz_web> [www]
 import assert from 'node:assert/strict';
 import { hasChrome, open, sleep } from './browser.mjs';
+import { FAKE_SOCKETS } from './fake_sockets.mjs';
 import { gateway } from './gateway.mjs';
 
 if (!hasChrome()) { console.log('skipped: no Chrome'); process.exit(77); }
 const server = await gateway(process.argv[2], { www: process.argv[3] ?? new URL('../../artifacts/web', import.meta.url).pathname });
 const [ANT, BEE, BEE2, FOX] = ['ant#11aa', 'bee#22bb', 'bee#33cc', 'fox#44dd'];
 const start = async (query) => {
-  const page = await open(server.url + '?lang=en&debug' + query, { before: `
+  const page = await open(server.url + '?lang=en&debug' + query, { before: FAKE_SOCKETS + `
     // false: no target is chosen (and the E-STOP is not asked for)
     globalThis.choosing = true;
     const every = setInterval;
     globalThis.setInterval = (act, ms, ...more) => every(ms === 500 ? () => { if (choosing) act(); } : act, ms, ...more);
-    globalThis.WebSocket = class {
-      static CONNECTING = 0; static OPEN = 1; static CLOSED = 3;
-      readyState = 0; sent = [];
-      constructor() { globalThis.socket = this; }
-      send(data) { this.sent.push(data); }
-      close() { this.readyState = 3; this.onclose?.({}); }
-    };` });
+` });
   for (let i = 0; i < 80 && !await page.evaluate('Boolean(globalThis.srfViz)'); ++i) await sleep(100);
   await page.evaluate(`(() => {
     globalThis.host = srfViz.host;
     globalThis.told = []; for (const name of ['targetChanges', 'references']) host[name].subscribe(() => told.push(name));
-    const say = (origin) => { const w = new host.Writer(); w.u8(1); w.str('words\\0' + origin); w.u8(2); w.str('hi'); socket.onmessage({ data: w.result().buffer }); };
+    const say = (origin) => { const w = new host.Writer(); w.u8(1); w.str('words\\0' + origin); w.u8(2); w.str('hi'); socket.say(w.result().buffer); };
     globalThis.alive = new Set(); setInterval(() => alive.forEach(say), 100);
     globalThis.texts = () => socket.sent.filter((item) => typeof item === 'string').map((item) => JSON.parse(item));
     // the Apps told to stand still: cmd_vel_teleop with nothing but zeros after the stamp
@@ -35,9 +30,9 @@ const start = async (query) => {
     globalThis.driven = () => { const all = socket.sent.splice(0).filter((item) => typeof item !== 'string').map((item) => new TextDecoder().decode(new Uint8Array(item.buffer ?? item))); return all.filter((text) => text.includes('drive')).map((text) => text.match(/[a-z_]+#[0-9a-f]{4}/g) ?? ['everybody']); };
     globalThis.hear = (origin) => say(origin);
     globalThis.now = () => [host.reference(), host.targets(), new URLSearchParams(location.search).getAll('targets')];
-    socket.readyState = 1; socket.onopen?.({});
+    globalThis.socket = last(); socket.open();
     const asked = texts().find((item) => item.method === 'viz/self');
-    socket.onmessage({ data: JSON.stringify({ id: asked.id, ok: true, result: { name: 'aaa_viz', id: 'ff00' } }) });
+    socket.say({ id: asked.id, ok: true, result: { name: 'aaa_viz', id: 'ff00' } });
     return 0; })()`);
   return page;
 };
@@ -48,7 +43,7 @@ try {
   const now = () => page.evaluate('now()');
   // no App at all (a robot wired straight to it): everybody. An App but no target yet (up to half a second): nobody is driven or told, and it is said; calls wait for the target and go in their order, and are refused when none comes
   assert.deepEqual(await page.evaluate("[host.sendTwist('drive', 0.2, 0.1), driven()]"), [true, [['everybody']]]);
-  assert.deepEqual(await page.evaluate("[host.sendString('say', 'hi'), host.sendJointState('move', ['j'], [1]), (host.rpc('one', {}, 50).catch(() => {}), texts().at(-1).method), socket.sent.splice(0).length]"), [true, true, 'one', 3]);
+  assert.deepEqual(await page.evaluate("socket.sent.length = 0, [host.sendString('say', 'hi'), host.sendJointState('move', ['j'], [1]), (host.rpc('one', {}, 50).catch(() => {}), texts().at(-1).method), socket.sent.splice(0).length]"), [true, true, 'one', 3]);
   const window = await page.evaluate(`(async () => {
     const gone = (call) => call.then(() => 'answered', (error) => (error.message.includes('No target yet') ? 'refused' : error.message)), asked = () => texts().filter(({ method }) => method && method !== 'app/info' && !method.startsWith('e_stop/')).map((item) => [item.method, item.app]), clear = () => { socket.sent.length = 0; };
     const out = {};
@@ -114,11 +109,11 @@ try {
   // an arm that does not answer, and a line that is cut: said on the page
   assert.deepEqual(await page.evaluate(`(async () => {
     const toast = () => document.querySelector('#toast').textContent, stopping = host.stopArm(), asked = texts().find((item) => item.method === 'arm/stop');
-    socket.onmessage({ data: JSON.stringify({ id: asked.id, ok: false, error: 'no arm' }) });
+    socket.say({ id: asked.id, ok: false, error: 'no arm' });
     const answer = await stopping, arm = toast().includes('arm stop: no arm');
-    socket.readyState = 3;
+    socket.lines.topic.readyState = 3;
     const sent = host.sendTwist('drive', 0.2, 0.1), cut = toast().includes('Not connected');
-    socket.readyState = 1;
+    socket.lines.topic.readyState = 1;
     return [asked.app, answer, arm, sent, cut];
   })()`), [FOX, { success: false }, true, false, true]);
   // what is drawn, in which order and of which App: the targets, a map of one source, some only once

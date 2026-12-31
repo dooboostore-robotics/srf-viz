@@ -157,7 +157,7 @@ struct WebRpc::Impl {
   std::mutex methods_mutex;
   std::map<std::string, Handler> methods;
   std::map<std::string, MessageHandler> message_methods;
-  std::set<std::string> slow_methods;
+  std::set<std::string> slow_methods, stops, queries;
   struct Task {
     srf_engine::Json id;
     std::string method;
@@ -166,7 +166,14 @@ struct WebRpc::Impl {
     std::string lang;  // 그 브라우저의 언어: 답에 든 글을 그 언어로
     Reply reply;
     Send send;
+    Turn turn = Turn::InOrder;
+    Still still;
+    void refuse(const char* why) const {
+      const i18n::InLanguage language(lang);
+      WebRpc::refuse(id, tr(why), reply);
+    }
   };
+  std::atomic<std::uint64_t> e_stops{0};  // 지금까지 누른 수
   std::mutex queue_mutex;
   std::condition_variable queue_cv;
   std::deque<Task> queue, slow_queue;  // 오래 걸리는 것은 따로: 그동안 다른 명령이 기다리지 않게
@@ -213,6 +220,10 @@ struct WebRpc::Impl {
       }
       if (stopping.load()) {
         return;
+      }
+      if (task.turn == Turn::InOrder && task.still && !task.still()) {
+        task.refuse("srf-viz.web_page.sent_before_a_stop");
+        continue;
       }
       Handler handler;
       MessageHandler message_handler;
@@ -278,53 +289,77 @@ void WebRpc::add(std::string method, Handler handler, bool slow) {
   impl_->methods[std::move(method)] = std::move(handler);
 }
 
+void WebRpc::add_stop(std::string method, Handler handler) {
+  {
+    std::lock_guard<std::mutex> lock(impl_->methods_mutex);
+    impl_->stops.insert(method);
+  }
+  add(std::move(method), std::move(handler));
+}
+
+void WebRpc::add_query(std::string method, Handler handler, bool slow) {
+  {
+    std::lock_guard<std::mutex> lock(impl_->methods_mutex);
+    impl_->queries.insert(method);
+  }
+  add(std::move(method), std::move(handler), slow);
+}
+
 void WebRpc::add_message(std::string method, MessageHandler handler) {
   std::lock_guard<std::mutex> lock(impl_->methods_mutex);
   impl_->slow_methods.insert(method);
+  impl_->queries.insert(method);
   impl_->message_methods[std::move(method)] = std::move(handler);
 }
 
 void WebRpc::start() { impl_->start(); }
 void WebRpc::shutdown() { impl_->shutdown(); }
 
+WebRpc::Turn WebRpc::turn_of(const std::string& method) const {
+  std::lock_guard<std::mutex> lock(impl_->methods_mutex);
+  const bool e_stop = method.starts_with("e_stop/");
+  if (impl_->stops.count(method) != 0) return e_stop ? Turn::EStop : Turn::Stop;
+  return e_stop ? Turn::AtOnce : impl_->queries.count(method) != 0 ? Turn::Query : Turn::InOrder;
+}
+
+WebRpc::Still WebRpc::until_e_stop() const {
+  return [&count = impl_->e_stops, now = impl_->e_stops.load()] { return count == now; };
+}
+
+void WebRpc::refuse(const srf_engine::Json& id, const std::string& why, const Reply& reply) {
+  if (!reply) return;
+  srf_engine::Json response = srf_engine::Json::object();
+  response["id"] = id;
+  response["ok"] = false;
+  response["error"] = why;
+  reply(response.dump());
+}
+
+std::optional<srf_engine::Json> WebRpc::read(const std::string& text, const Reply& reply) {
+  auto request = text.size() > 1024u * 1024u ? std::nullopt : srf_engine::Json::parse(text);
+  if (request && request->is_object()) return request;
+  refuse({}, text.size() > 1024u * 1024u ? "RPC request too large" : "invalid JSON", reply);
+  return std::nullopt;
+}
+
 void WebRpc::handle(const std::string& text, Reply reply, Send send) {
-  if (text.size() > 1024u * 1024u) {
-    srf_engine::Json response = srf_engine::Json::object();
-    response["ok"] = false;
-    response["error"] = "RPC request too large";
-    if (reply) {
-      reply(response.dump());
-    }
-    return;
-  }
-  const auto parsed = srf_engine::Json::parse(text);
-  if (!parsed || !parsed->is_object()) {
-    srf_engine::Json response = srf_engine::Json::object();
-    response["ok"] = false;
-    response["error"] = "invalid JSON";
-    if (reply) {
-      reply(response.dump());
-    }
-    return;
-  }
+  if (const auto request = read(text, reply)) handle(*request, std::move(reply), std::move(send));
+}
+
+void WebRpc::handle(const srf_engine::Json& request, Reply reply, Send send, Still still) {
   Impl::Task task;
-  task.id = (*parsed)["id"];
-  task.method = (*parsed)["method"].as_string();
-  task.params = (*parsed)["params"];
-  task.app = (*parsed)["app"].as_string();
-  task.lang = (*parsed)["lang"].as_string();
+  task.id = request["id"];
+  task.method = request["method"].as_string();
+  task.params = request["params"];
+  task.app = request["app"].as_string();
+  task.lang = request["lang"].as_string();
   task.reply = std::move(reply);
   task.send = std::move(send);
-  if (task.method.empty()) {
-    srf_engine::Json response = srf_engine::Json::object();
-    response["id"] = task.id;
-    response["ok"] = false;
-    response["error"] = "no method";
-    if (task.reply) {
-      task.reply(response.dump());
-    }
-    return;
-  }
+  if (task.method.empty()) return refuse(task.id, "no method", task.reply);
+  task.turn = turn_of(task.method);
+  task.still = std::move(still);
+  if (task.turn == Turn::EStop) ++impl_->e_stops;  // 줄에 서기 전에: 이미 줄에 선 것은 이제 하지 않는다
+  std::optional<Impl::Task> dropped;
   {
     std::lock_guard<std::mutex> lock(impl_->queue_mutex);
     bool slow = false;
@@ -333,14 +368,18 @@ void WebRpc::handle(const std::string& text, Reply reply, Send send) {
       slow = impl_->slow_methods.count(task.method) != 0;
     }
     auto& queue = task.method.starts_with("e_stop/") ? impl_->e_stop_queue : slow ? impl_->slow_queue : impl_->queue;
-    if (queue.size() >= 256) queue.pop_front();
     queue.push_back(std::move(task));
+    if (queue.size() > 256) {  // 가장 오래된 것을 버린다. 멈춤은 버리지 않는다
+      const auto oldest = std::find_if(queue.begin(), queue.end(), [](const Impl::Task& one) { return one.turn != Turn::Stop && one.turn != Turn::EStop; });
+      if (oldest != queue.end()) dropped = std::move(*oldest), queue.erase(oldest);
+    }
   }
   impl_->queue_cv.notify_all();  // 줄이 셋이다
+  if (dropped) dropped->refuse("srf-viz.web_page.too_many_waiting");
 }
 
 void register_default_web_rpc(WebRpc& rpc, srf_engine::Context& context) {
-  rpc.add("params/get", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
+  rpc.add_query("params/get", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
     srf_engine::msgs::rcl_interfaces::GetParametersRequest request;
     for (const auto& name : params["names"].as_array()) {
       request.names.push_back(name.as_string());
@@ -359,7 +398,7 @@ void register_default_web_rpc(WebRpc& rpc, srf_engine::Context& context) {
   }, true);
 
   // 읽기 전용 · 설명 (ROS 2 describe_parameters) — 화면이 바꿀 수 없는 칸을 잠근다
-  rpc.add("params/describe", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
+  rpc.add_query("params/describe", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
     srf_engine::msgs::rcl_interfaces::DescribeParametersRequest request;
     for (const auto& name : params["names"].as_array()) request.names.push_back(name.as_string());
     const auto response = context.services().call<srf_engine::msgs::rcl_interfaces::DescribeParametersRequest,

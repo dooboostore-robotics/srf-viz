@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -40,11 +41,24 @@ class WebRpc {
   WebRpc& operator=(const WebRpc&) = delete;
 
   void add(std::string method, Handler handler, bool slow = false);  // slow: 오래 걸린다 (지도 복사 …) — 다른 rpc 가 기다리지 않게 따로 도는 스레드에서
-  void add_message(std::string method, MessageHandler handler);  // 브라우저에서는 rpc() 의 답이 그 메시지다 (app.js)
+  void add_stop(std::string method, Handler handler);  // 멈추는 것: 화면이 먼저 보낸 것을 기다리지 않고, 그 가운데 아직 안 한 것은 하지 않는다 (web_page.hpp)
+  void add_query(std::string method, Handler handler, bool slow = false);  // 로봇을 움직이지 않는 것 (읽기, 화면이 볼 것 고르기): 멈춤이 앞질러도 거절하지 않는다
+  void add_message(std::string method, MessageHandler handler);  // 브라우저에서는 rpc() 의 답이 그 메시지다 (app.js). 이것도 query 다
   void start();
   void shutdown();
 
-  // HttpServer 텍스트 프레임에서 호출한다. 파싱/실행은 워커 스레드에서 한다.
+  // 차례대로 · 차례대로이되 거절하지 않는다 · 바로 (E-STOP 의 상태와 풀기: 기다리지도 막지도 않는다) · 멈춤 · E-STOP 누르기 (모든 화면의 멈춤)
+  enum class Turn { InOrder, Query, AtOnce, Stop, EStop };
+  [[nodiscard]] Turn turn_of(const std::string& method) const;
+  using Still = std::function<bool()>;
+  // 지금부터 어느 화면도 E-STOP 을 누르지 않은 동안 true
+  [[nodiscard]] Still until_e_stop() const;
+
+  // 브라우저가 보낸 글. nullopt = 읽지 못했다고 답했다
+  static std::optional<srf_engine::Json> read(const std::string& text, const Reply& reply);
+  static void refuse(const srf_engine::Json& id, const std::string& why, const Reply& reply);
+  // 줄에 세운다. 실행은 워커 스레드에서 한다. still: 차례가 왔을 때 false 면 (InOrder 만) 하지 않고 거절한다
+  void handle(const srf_engine::Json& request, Reply reply, Send send = {}, Still still = {});
   void handle(const std::string& text, Reply reply, Send send = {});
 
  private:

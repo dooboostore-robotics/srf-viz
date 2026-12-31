@@ -3,9 +3,10 @@ import { Inject, Sim } from '@dooboostore/simple-boot';
 import type { ConstructorType } from '@dooboostore/core';
 import { RPC_MESSAGE } from '../messages/index.ts';
 import { GatewayRepository } from '../repositories/GatewayRepository.ts';
+import type { Line } from '../repositories/GatewaySocket.ts';
 
-/** 부르고 답을 기다리는 것. data: 보낸 글 */
-interface Pending { data: string; resolve(value: any): void; reject(error: Error): void; timer: number }
+/** 부르고 답을 기다리는 것. call: 보낸 것 */
+interface Pending { call: object; resolve(value: any): void; reject(error: Error): void; timer: number }
 /** 글로 온 답 */
 interface Reply extends GatewayRepository.Text { ok?: boolean; result?: unknown; error?: string }
 
@@ -15,6 +16,8 @@ export namespace ServiceService {
     timeoutMs?: number;
     /** 받을 App "이름#id". '' = 이 viz 자신 (누구에게도 좁히지 않는다). 늘 적는다: 빠뜨린 명령이 모두에게 가지 않게 */
     app: string;
+    /** 어느 소켓으로 (기본: service). ActionService 는 action */
+    line?: Line;
   }
   export interface Answer<Response = unknown> {
     origin: string;
@@ -42,13 +45,13 @@ export default (container: symbol): ConstructorType<ServiceService> => {
       gateway.closed.subscribe(() => { for (const id of [...this.pendings.keys()]) this.settle(id, undefined, 'websocket closed'); });
     }
 
-    call<Response>(name: string, request: object, { timeoutMs = 10000, app }: ServiceService.Options): Promise<Response> {
+    call<Response>(name: string, request: object, { timeoutMs = 10000, app, line = 'service' }: ServiceService.Options): Promise<Response> {
       const id = ++this.sequence;
-      const data = JSON.stringify({ id, method: name, params: request, lang: document.documentElement.lang, app: app || undefined });
+      const call = { id, method: name, params: request, lang: document.documentElement.lang, app: app || undefined };
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => this.settle(id, undefined, `${name} timeout`), timeoutMs);
-        this.pendings.set(id, { data, resolve, reject, timer });
-        if (!this.gateway.send(data)) this.settle(id, undefined, 'websocket not connected');
+        this.pendings.set(id, { call, resolve, reject, timer });
+        if (!this.gateway.send(call, line)) this.settle(id, undefined, 'websocket not connected');
       });
     }
 
@@ -61,7 +64,7 @@ export default (container: symbol): ConstructorType<ServiceService> => {
       const pending = this.pendings.get(id);
       if (!pending) return;
       this.pendings.delete(id);
-      this.gateway.withdraw(pending.data);
+      this.gateway.withdraw(pending.call);
       clearTimeout(pending.timer);
       if (value) pending.resolve(value); else pending.reject(new Error(error));
     }

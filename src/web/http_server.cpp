@@ -25,13 +25,17 @@
 #include <thread>
 #include <utility>
 
+#include "srf_engine/log/log.hpp"
 #include "srf_engine/util/i18n/language.hpp"
 #include "srf_engine/util/i18n/error.hpp"
 #include "srf_engine/util/i18n/table.hpp"
 #include "srf_viz/web/websocket.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "web/channel/action_channel.hpp"
+#include "web/channel/service_channel.hpp"
 #include "web/channel/topic_channel.hpp"
-#include "web/channel/topic_rules.hpp"
+#include "web/channel/web_pages.hpp"
+#include "web/channel/web_socket_session.hpp"
 #include "web/connection/plain_connection.hpp"
 #include "web/tls/tls_context.hpp"
 
@@ -116,13 +120,18 @@ bool read_request(Connection& connection, std::string& request, Socket::Time dea
 
 HttpServer::HttpServer(std::string bind_address, std::uint16_t port,
                        std::vector<std::string> www_roots, SendHandler send_frame,
-                       ManifestHandler manifest, TextHandler text_handler)
+                       ManifestHandler manifest, WebRpc* rpc)
     : bind_address_(std::move(bind_address)),
       port_(port),
       www_roots_(std::move(www_roots)),
       manifest_(std::move(manifest)),
-      text_handler_(std::move(text_handler)),
-      topics_(std::make_unique<TopicChannel>(std::move(send_frame))) {}
+      topics_(std::make_shared<TopicChannel>(std::move(send_frame))),
+      channels_{topics_},
+      pages_(std::make_unique<WebPages>()) {
+  if (rpc == nullptr) return;
+  channels_.push_back(std::make_shared<ServiceChannel>(*rpc));
+  channels_.push_back(std::make_shared<ActionChannel>(*rpc));
+}
 
 HttpServer::~HttpServer() {
   if (stopping_.exchange(true)) {
@@ -226,7 +235,11 @@ void HttpServer::accept_loop() {
     const std::weak_ptr<Socket> watched = socket;
     try {
       threads_.push_back(Worker{std::thread([this, socket = std::move(socket), progress, from = std::string(address)]() mutable {
-                                  handle_client(std::move(socket), from, progress->stage);
+                                  try {
+                                    handle_client(std::move(socket), from, progress->stage);
+                                  } catch (const std::exception& error) {  // 손님 하나가 서버를 끄지 못하게: 그 손님만 끊긴다
+                                    srf_engine::system_log(srf_engine::LogLevel::Error, "viz_web", "a connection ended: %s", error.what());
+                                  }
                                   progress->done.store(true);
                                 }),
                                 progress, address, watched});
@@ -349,27 +362,7 @@ void HttpServer::handle_client(std::shared_ptr<Socket> socket, const std::string
   const bool websocket = headers.find("sec-websocket-key") != headers.end() &&
                          srf_engine::strings::lower(headers["upgrade"]).find("websocket") != std::string::npos;
   if (websocket) {
-    const std::string key = headers["sec-websocket-key"];
-    const std::string accept = websocket_accept(key);
-    const std::string response = "HTTP/1.1 101 Switching Protocols\r\n"
-                                 "Upgrade: websocket\r\n"
-                                 "Connection: Upgrade\r\n"
-                                 "Sec-WebSocket-Accept: " + accept + "\r\n\r\n";
-    if (!connection->send(reinterpret_cast<const std::uint8_t*>(response.data()), response.size())) {
-      return;
-    }
-    // 요청을 읽을 때 건 마감을 푼다: 그대로 두면 5 초 뒤에 브라우저를 끊고,
-    //   브라우저는 끊길 때마다 받은 지도 등을 지워서 (clearRobotData) 캐시가 빈 때 지도가 안 나왔다
-    connection->receive_until(Socket::kForever);
-    const auto session = std::make_shared<WebSocketSession>(connection, target.find("parts=1") != std::string::npos);
-    const auto subscriber = topics_->join(session);
-    while (!stopping_.load()) {
-      const auto message = session->receive();
-      if (!message) break;
-      if (!topics_->receive(*subscriber, *message)) call(session, {message->payload.begin(), message->payload.end()});
-    }
-    session->stop();
-    topics_->leave(subscriber);
+    serve_socket(connection, target, headers["sec-websocket-key"]);
     return;
   }
 
@@ -392,16 +385,39 @@ void HttpServer::handle_client(std::shared_ptr<Socket> socket, const std::string
   }
 }
 
-// 브라우저가 부른 것. 답은 그 브라우저에게만, 그 사이 떠났으면 버린다
-void HttpServer::call(const std::weak_ptr<WebSocketSession>& session, const std::string& text) {
-  if (!text_handler_) return;
-  text_handler_(text,
-                [session](std::string reply) {
-                  if (const auto to = session.lock()) to->send_text(reply);
-                },
-                [session](const std::string& topic, std::vector<std::uint8_t> body) {
-                  if (const auto to = session.lock()) to->send_binary(std::make_shared<const std::vector<std::uint8_t>>(std::move(body)), topic_rules::delivery(topic, true));
-                });
+void HttpServer::serve_socket(const std::shared_ptr<Connection>& connection, const std::string& target, const std::string& key) {
+  const auto query = target.find("?page=");
+  const std::string path = target.substr(0, query), id = query == std::string::npos ? "" : target.substr(query + 6);
+  const auto channel = std::find_if(channels_.begin(), channels_.end(), [&path](const auto& one) { return one->path() == path; });
+  if (channel == channels_.end()) {
+    send_response(*connection, 404, "Not Found", "not found", "text/plain");
+    return;
+  }
+  const auto page = pages_->enter(id, (*channel)->line());
+  if (!page) {
+    send_response(*connection, 400, "Bad Request", "bad page", "text/plain");
+    return;
+  }
+  const struct Leave {  // 던져도 화면의 나머지 소켓이 남지 않게
+    ~Leave() { pages.leave(id, page, line); }
+    WebPages& pages;
+    const std::string& id;
+    const std::shared_ptr<WebPage>& page;
+    const WebPage::Line line;
+  } leave{*pages_, id, page, (*channel)->line()};
+  const std::string response = "HTTP/1.1 101 Switching Protocols\r\n"
+                               "Upgrade: websocket\r\n"
+                               "Connection: Upgrade\r\n"
+                               "Sec-WebSocket-Accept: " + websocket_accept(key) + "\r\n\r\n";
+  if (connection->send(reinterpret_cast<const std::uint8_t*>(response.data()), response.size())) {
+    // 요청을 읽을 때 건 마감을 푼다: 그대로 두면 5 초 뒤에 브라우저를 끊고,
+    //   브라우저는 끊길 때마다 받은 지도 등을 지워서 (clearRobotData) 캐시가 빈 때 지도가 안 나왔다
+    connection->receive_until(Socket::kForever);
+    const auto session = std::make_shared<WebSocketSession>(connection);
+    page->attach((*channel)->line(), session);
+    (*channel)->run(session, *page);
+    session->stop();
+  }
 }
 
 // 내줄 파일의 내용. 열쇠가 든 폴더의 것은 어떤 길로 (링크, 켠 뒤에 바뀐 폴더) 닿아도 없는 것으로 친다

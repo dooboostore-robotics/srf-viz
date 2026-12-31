@@ -33,14 +33,12 @@ class WebSocketSession {
     bool replaces_waiting = false;  // 같은 key 가 줄에 있으면 그 자리에서 바꾼다 (지연 누적 방지)
   };
 
-  // joins_parts: 조각을 합칠 줄 아는 화면 (/ws?parts=1). 옛 app.js 를 띄워 둔 탭에는 전처럼 통째로 보낸다
-  WebSocketSession(std::shared_ptr<Connection> connection, bool joins_parts);
+  explicit WebSocketSession(std::shared_ptr<Connection> connection);
   ~WebSocketSession();
   WebSocketSession(const WebSocketSession&) = delete;
   WebSocketSession& operator=(const WebSocketSession&) = delete;
 
   [[nodiscard]] bool alive() const { return alive_.load(); }
-  [[nodiscard]] bool joins_parts() const { return joins_parts_; }
 
   // 글 또는 바이너리 하나가 다 올 때까지. nullopt = 끝났다. 한 스레드에서만 부른다
   std::optional<Message> receive();
@@ -48,7 +46,8 @@ class WebSocketSession {
   void send_binary(std::shared_ptr<const Bytes> frame, Delivery delivery);
   // key 의 기다리던 · 보내던 것을 버린다. 있었으면 true
   bool drop(const std::string& key);
-  void stop();
+  void hang_up();  // 끊기만 한다: 어느 스레드에서나, 기다리지 않는다
+  void stop();     // 끊고 쓰는 스레드가 끝나기를 기다린다
 
  private:
   struct Item {
@@ -61,7 +60,6 @@ class WebSocketSession {
   void write_loop();
 
   const std::shared_ptr<Connection> connection_;
-  const bool joins_parts_;
   std::atomic<bool> alive_{true};
   std::uint8_t split_opcode_ = 0;  // 나뉘어 오는 중인 메시지 (0 = 없다)
   Bytes split_;

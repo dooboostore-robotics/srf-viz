@@ -11,10 +11,16 @@ import { GatewayRepository } from '../repositories/GatewayRepository.ts';
 /** 게이트웨이가 글로 알리는 토픽의 일 */
 interface Notice extends GatewayRepository.Text { items?: Arriving[]; topic?: string; origin?: string }
 
+const MOVES = 101;  // 움직이는 메시지의 첫 바이트 (srf_viz/web/websocket.hpp)
+
 export namespace TopicService {
   export const SYMBOL = Symbol.for('TopicService');
   /** origin: 낸 App "이름#id", 이 App 안에서 낸 것은 '' */
   export type Listener<Message = unknown> = (value: Message, origin: string) => void;
+  export interface PublishOptions {
+    /** 로봇을 움직이는 것이다: 멈춤보다 먼저 보냈는데 늦게 닿으면 서버가 버린다. 멈추는 것 (0 인 속도) 에는 적지 않는다 */
+    moves?: boolean;
+  }
   export interface Options {
     /** 기준 ★ 과 상관없이 모든 App 것을 듣는다 (Teleop · Diagnostics · Apps) */
     allOrigins?: boolean;
@@ -27,7 +33,7 @@ export namespace TopicService {
 
 export interface TopicService {
   /** payload = Writer 로 만든 바이트, kind = 종류 번호. 기준 ★ 에게만, name 뒤에 "\0꼬리표" 를 붙이면 그 App 에게만. false = 못 보냈다 */
-  publish(name: string, kind: number, payload: Iterable<number>): boolean;
+  publish(name: string, kind: number, payload: Iterable<number>, options?: TopicService.PublishOptions): boolean;
   /** null = 오는 중이 아니다 */
   receiving(name: string, origin?: string): TopicService.Receiving | null;
   /** '로봇에서 40 %' · '화면으로 40 %'. '' = 오는 중이 아니다 */
@@ -70,8 +76,9 @@ export default (container: symbol): ConstructorType<TopicService> => {
       targets.changes.subscribe(() => { this.picked = [...new Set(targets.origins().map(App.nameOf))]; this.tellPicked(); });
     }
 
-    publish(name: string, kind: number, payload: Iterable<number>) {
+    publish(name: string, kind: number, payload: Iterable<number>, { moves = false }: TopicService.PublishOptions = {}) {
       const writer = new Writer(), reference = this.targets.reference();
+      if (moves) writer.u8(MOVES);
       writer.u8(2);
       writer.str(reference && !name.includes('\0') ? `${name}\0${reference}` : name);
       writer.u8(kind);

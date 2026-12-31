@@ -385,6 +385,9 @@ if(SRF_BUILD_VIZ_WEB)
     src/web/http_server.cpp
     src/web/channel/topic_channel.cpp
     src/web/channel/topic_rules.cpp
+    src/web/channel/call_channel.cpp
+    src/web/channel/web_page.cpp
+    src/web/channel/web_pages.cpp
     src/web/channel/web_socket_session.cpp
     src/web/web_auth.cpp
     src/web/web_rpc.cpp
@@ -457,7 +460,7 @@ if(SRF_BUILD_VIZ_WEB)
   set_target_properties(srf_viz_web PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/web")
 
   if(SRF_BUILD_TESTS)
-    add_executable(srf_viz_web_tests tests/test_web.cpp)
+    add_executable(srf_viz_web_tests tests/test_web.cpp tests/web/test_page.cpp tests/web/test_stops.cpp)
     target_include_directories(srf_viz_web_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_link_libraries(srf_viz_web_tests PRIVATE srf_viz::web)
     add_test(NAME srf_viz_web_tests COMMAND srf_viz_web_tests)

@@ -6,6 +6,7 @@
 
 #include "srf_engine/net/app_filter.hpp"
 #include "srf_engine/net/net_protocol.hpp"
+#include "srf_viz/web/websocket.hpp"
 #include "web/channel/topic_rules.hpp"
 
 namespace srf_viz::web {
@@ -56,7 +57,7 @@ std::shared_ptr<TopicChannel::Subscriber> TopicChannel::join(std::shared_ptr<Web
   {
     std::lock_guard<std::mutex> lock(cache_mutex_);
     for (const auto& [topic_name, frames] : cache_) {
-      if (subscriber->session->joins_parts() && on_demand_topics_.count(topic_rules::base_topic(topic_name)) != 0) continue;  // 듣는다고 할 때
+      if (on_demand_topics_.count(topic_rules::base_topic(topic_name)) != 0) continue;  // 듣는다고 할 때
       for (const auto& frame : frames) subscriber->session->send_binary(frame, topic_rules::delivery(topic_name, true));
     }
     std::lock_guard<std::mutex> subscribers_lock(subscribers_mutex_);  // 캐시를 준 뒤 목록에 들기 전에 온 것을 놓치지 않게 함께
@@ -76,19 +77,33 @@ void TopicChannel::leave(const std::shared_ptr<Subscriber>& subscriber) {
   tell_picked();
 }
 
-bool TopicChannel::receive(Subscriber& subscriber, const WebSocketSession::Message& message) {
-  if (message.opcode == WebSocketSession::kBinary) {
-    if (const auto frame = srf_engine::net::decode_body(message.payload); frame && send_frame_) send_frame_(*frame);
-    return true;
+void TopicChannel::run(const std::shared_ptr<WebSocketSession>& session, WebPage& page) {
+  const auto subscriber = join(session);
+  try {
+    while (auto message = session->receive()) {
+      if (message->opcode == WebSocketSession::kBinary) pass_on(std::move(message->payload), page);
+      else page.topic(false, [&] { hear(*subscriber, {message->payload.begin(), message->payload.end()}); });
+    }
+  } catch (...) {
+    leave(subscriber);
+    throw;
   }
-  const std::string text(message.payload.begin(), message.payload.end());
-  const bool listens = text.starts_with(R"({"type":"listen")");
-  if (!listens && !text.starts_with(R"({"type":"apps")")) return false;
-  if (const auto parsed = srf_engine::Json::parse(text)) {
-    if (listens) listen(subscriber, *parsed);
-    else if ((*parsed)["names"].is_array()) pick(subscriber, (*parsed)["names"]);
-  }
-  return true;
+  leave(subscriber);
+}
+
+void TopicChannel::pass_on(WebSocketSession::Bytes body, WebPage& page) const {
+  const bool moves = !body.empty() && body.front() == kWebMoves;
+  if (moves) body.erase(body.begin());
+  const auto frame = srf_engine::net::decode_body(body);
+  page.topic(moves, [&] { if (frame && send_frame_) send_frame_(*frame); });
+}
+
+void TopicChannel::hear(Subscriber& subscriber, const std::string& text) {
+  const auto message = srf_engine::Json::parse(text);
+  if (!message || !message->is_object()) return;
+  const std::string type = (*message)["type"].as_string();
+  if (type == "listen") listen(subscriber, *message);
+  else if (type == "apps" && (*message)["names"].is_array()) pick(subscriber, (*message)["names"]);
 }
 
 void TopicChannel::pick(Subscriber& subscriber, const srf_engine::Json& names) {
@@ -188,7 +203,7 @@ void TopicChannel::broadcast_binary(std::vector<std::uint8_t> body) {
   }
   for (const auto& subscriber : subscribers) {
     if (!subscriber->session->alive()) continue;
-    if (keep && on_demand && subscriber->session->joins_parts()) {
+    if (keep && on_demand) {
       if (subscriber->listens.count(topic_rules::base_topic(name)) == 0) {
         if (subscriber->given.erase(name) != 0) {  // 듣지 않는 사이 바뀌었다: 들고 있던 것은 옛 것이다
           subscriber->session->send_text(changed_message(name));

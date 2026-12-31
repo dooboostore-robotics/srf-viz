@@ -63,8 +63,8 @@ declare global {
       setParameters(node: string, parameters: Record<string, unknown>): Promise<{ results?: ParameterResult[] }>;
       /** 큰 메시지가 오는 중이면 '화면으로 40 %' */
       receivingText(topic: string, origin?: string): Said;
-      /** payload = Writer 로 만든 바이트, kind = 종류 번호. 기준 ★ 에게 */
-      sendBinary(topic: string, kind: number, payload: Iterable<number>): boolean;
+      /** payload = Writer 로 만든 바이트, kind = 종류 번호. 기준 ★ 에게. moves: 로봇을 움직이는 것 (멈춤보다 늦게 닿으면 버린다) */
+      sendBinary(topic: string, kind: number, payload: Iterable<number>, options?: { moves?: boolean }): boolean;
       /** 아직 이 브라우저를 떠나지 못한 바이트. Infinity = 연결이 없다 */
       sending(): number;
       Writer: typeof import('../messages/index.ts').Writer;

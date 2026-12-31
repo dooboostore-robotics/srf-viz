@@ -1,23 +1,22 @@
 // The E-STOP in the target menu, pressed with a real mouse and real keys: what goes out for one App, for all, held, and while the menu is drawn again under the finger. Runs in a real Chrome: node test_e_stop.mjs <srf_viz_web> [www]
 import assert from 'node:assert/strict';
 import { hasChrome, open, sleep } from './browser.mjs';
+import { FAKE_SOCKETS } from './fake_sockets.mjs';
 import { gateway } from './gateway.mjs';
 
 if (!hasChrome()) { console.log('skipped: no Chrome'); process.exit(77); }
 const server = await gateway(process.argv[2], { www: process.argv[3] ?? new URL('../../artifacts/web', import.meta.url).pathname });
 // the gateway of this test: keeps the state of three robots and of an App without an E-STOP, and what it was asked
-const page = await open(server.url + '?lang=en&debug', { before: `
+const page = await open(server.url + '?lang=en&debug', { before: FAKE_SOCKETS + `
   globalThis.asked = []; globalThis.polls = 0; globalThis.answers = true;
   const robot = (id, more) => ({ id, label: id, text: 'text of ' + id, tooltip: 'stop ' + id, pause_tooltip: 'pause ' + id, press: '', level: '', on: false, alarm: false, unknown: false, resettable: false, reachable: true, none: false, ...more });
   globalThis.robots = [robot('22bb'), robot('44dd'), robot('55ee', { reachable: false }), robot('66ff', { none: true }), robot('11aa')];
   let count = 0;
   globalThis.press = (id, level) => { for (const one of robots) if (!id || one.id === id) Object.assign(one, { level, on: true, resettable: true, press: 'press ' + ++count }); };
-  globalThis.WebSocket = class {
-    static CONNECTING = 0; static OPEN = 1; static CLOSED = 3;
-    readyState = 0; bufferedAmount = 0;
-    constructor() { globalThis.socket = this; setTimeout(() => { if (globalThis.refuse) this.close(); else { this.readyState = 1; this.onopen?.({}); } }, 10); }
-    close() { this.readyState = 3; this.onclose?.({}); }
+  globalThis.WebSocket = class extends WebSocket {
+    constructor(url) { super(url); globalThis.socket = this; setTimeout(() => { if (globalThis.refuse) this.close(); else this.open(); }, 10); }
     send(data) {
+      super.send(data);
       if (typeof data !== 'string') return;
       const { id, method, params, app } = JSON.parse(data);
       if (!method) return;

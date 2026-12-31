@@ -5,6 +5,7 @@
 #include <mutex>
 
 #include "web/connection/connection.hpp"
+#include "web/tls/socket_bio.hpp"
 
 namespace srf_viz::web {
 
@@ -24,7 +25,8 @@ class TlsConnection final : public Connection {
   template <typename Step>
   bool until_done(Socket::Time deadline, Step step);
 
-  std::mutex mutex_;  // ssl_
+  std::mutex mutex_;  // bio_ · ssl_
+  SocketBio bio_;
   SSL* const ssl_;
 };
 

@@ -26,19 +26,18 @@ class Connection;
 class Socket;
 class TlsContext;
 class TopicChannel;
-class WebSocketSession;
+class WebChannel;
+class WebPages;
+class WebRpc;
 
-// HTTP 정적 파일과 로그인, 그리고 /ws WebSocket 을 받아 토픽은 TopicChannel 에, 부르기는 text_handler 에 넘긴다.
+// HTTP 정적 파일과 로그인, 그리고 WebSocket 을 받아 주소마다 자기 채널에 넘긴다 (/ws/topic · /ws/service · /ws/action, 한 화면의 셋은 ?page= 로 묶는다).
 class HttpServer {
  public:
   using ManifestHandler = std::function<std::string()>;
   using SendHandler = std::function<void(const srf_engine::net::Frame&)>;
-  using TextReply = std::function<void(std::string)>;
-  using BinaryReply = std::function<void(const std::string& topic, std::vector<std::uint8_t> body)>;  // 같은 브라우저에게만. 크면 조각으로, 같은 토픽의 것과 차례대로
-  using TextHandler = std::function<void(const std::string&, TextReply, BinaryReply)>;
 
   HttpServer(std::string bind_address, std::uint16_t port, std::vector<std::string> www_roots,
-             SendHandler send_frame, ManifestHandler manifest = {}, TextHandler text_handler = {});
+             SendHandler send_frame, ManifestHandler manifest = {}, WebRpc* rpc = nullptr);  // rpc 가 없으면 토픽만
   ~HttpServer();
 
   HttpServer(const HttpServer&) = delete;
@@ -61,7 +60,7 @@ class HttpServer {
  private:
   enum class Stage { Waiting, Admitted, Dropped };  // 들어오기 전 (악수 · 요청 · PIN), 이 PC 이거나 로그인했다, 자리가 모자라 끊었다
   void accept_loop();
-  void call(const std::weak_ptr<WebSocketSession>& session, const std::string& text);
+  void serve_socket(const std::shared_ptr<Connection>& connection, const std::string& target, const std::string& key);
   void handle_client(std::shared_ptr<Socket> socket, const std::string& peer, std::atomic<Stage>& stage);
   void drop_the_oldest_waiting();
   bool admit(Connection& connection, const std::string& peer, const std::string& method, const std::string& target, const HttpHeaders& headers);
@@ -77,8 +76,9 @@ class HttpServer {
   std::vector<std::string> www_roots_;
   std::map<std::string, std::string> packages_;
   ManifestHandler manifest_;
-  TextHandler text_handler_;
-  const std::unique_ptr<TopicChannel> topics_;
+  const std::shared_ptr<TopicChannel> topics_;
+  std::vector<std::shared_ptr<WebChannel>> channels_;
+  const std::unique_ptr<WebPages> pages_;
   std::string builtin_views_ = R"(["map","3d"])";  // GET /builtin_views.json — 코어가 만들 뷰 (app.js 가 뷰를 만들기 전에 읽는다)
   std::atomic<bool> stopping_{false};
   int listen_fd_ = -1;

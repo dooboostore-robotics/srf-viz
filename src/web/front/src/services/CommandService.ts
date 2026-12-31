@@ -19,8 +19,8 @@ export interface CommandService {
   /** 한 번: 이제부터 대상에서 빠지는 로봇을 세운다 */
   start(): void;
   /** kind = 종류 번호, payload = Writer 로 만든 바이트. 기준 ★ 에게, name 뒤에 "\0꼬리표" 를 붙이면 그 App 에게. App 이 하나도 없으면 모두에게. false = 못 보냈다 */
-  send(name: string, kind: number, payload: Iterable<number>): boolean;
-  text(name: string, text: string): boolean;
+  send(name: string, kind: number, payload: Iterable<number>, options?: TopicService.PublishOptions): boolean;
+  text(name: string, text: string, options?: TopicService.PublishOptions): boolean;
   joints(name: string, names: string[], positions: number[]): boolean;
   /** 대상 모두에게 (App 이 하나도 없으면 — 로봇 한 대 직결 — 모두). to: 꼬리표들을 주면 그들에게. lateral (linear.y) · vertical (linear.z) 은 드론 같은 로봇만 쓴다 */
   twist(name: string, linear: number, angular: number, lateral?: number, vertical?: number, to?: string[] | null): boolean;
@@ -38,22 +38,22 @@ export default (container: symbol): ConstructorType<CommandService> => {
 
     start() { this.targets.drops.subscribe((origins) => this.twist('cmd_vel_teleop', 0, 0, 0, 0, origins)); }
 
-    send(name: string, kind: number, payload: Iterable<number>) {
+    send(name: string, kind: number, payload: Iterable<number>, options?: TopicService.PublishOptions) {
       if (!name.includes('\0') && !this.targets.chosen()) {
         this.notices.show(t('srf-viz.viewer.no_target_yet_try_again'));
         return false;
       }
-      const sent = this.topics.publish(name, kind, payload);
+      const sent = this.topics.publish(name, kind, payload, options);
       if (!sent) this.notices.show(t('srf-viz.viewer.not_connected_yet_try_again'));
       return sent;
     }
-    text(name: string, text: string) { return this.send(name, 2, stringBytes(text)); }
-    joints(name: string, names: string[], positions: number[]) { return this.send(name, 7, jointStateBytes(names, positions)); }
+    text(name: string, text: string, options?: TopicService.PublishOptions) { return this.send(name, 2, stringBytes(text), options); }
+    joints(name: string, names: string[], positions: number[]) { return this.send(name, 7, jointStateBytes(names, positions), { moves: true }); }
 
     twist(name: string, linear: number, angular: number, lateral = 0, vertical = 0, to: string[] | null = null) {
       const list = to || this.targets.origins();
       if (!list.length && this.apps.size()) return false;  // App 이 붙었는데 대상이 아직 없다 (0.5 초 안): 모두에게 몰지 않는다
-      return this.send(list.length ? [name, ...list].join('\0') : name, 1, twistBytes({ x: linear, y: lateral, z: vertical }, angular));
+      return this.send(list.length ? [name, ...list].join('\0') : name, 1, twistBytes({ x: linear, y: lateral, z: vertical }, angular), { moves: [linear, angular, lateral, vertical].some((speed) => speed !== 0) });
     }
 
     call<Response>(name: string, request?: object, timeoutMs?: number, app?: string) {

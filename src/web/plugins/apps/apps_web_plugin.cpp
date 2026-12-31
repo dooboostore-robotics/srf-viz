@@ -19,7 +19,7 @@ AppsWebPlugin::AppsWebPlugin() : VizWebPlugin({"apps", "Apps", "/plugins/apps.js
 
 void AppsWebPlugin::configure(VizWebHost& host) {
   auto& context = host.context();
-  host.rpc().add("apps/detail", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
+  host.rpc().add_query("apps/detail", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
     const std::string id = params["id"].as_string();
     if (id.size() != 16 || id.find_first_not_of("0123456789abcdef") != std::string::npos) {
       throw std::runtime_error("apps/detail: the id has 16 hex digits");  // 서비스 이름에 그대로 들어간다
@@ -32,7 +32,7 @@ void AppsWebPlugin::configure(VizWebHost& host) {
   });
   // 로봇 찾기 (Apps 탭): 같은 네트워크에서 알림 (UDP 비콘) 을 보내는 SRF App — 이 viz 에 아직 안 붙은 로봇도 보인다.
   //   port = 로봇이 붙어 오는 이 viz 의 자리 (--peer-port, 듣지 않으면 0) — 안내 글에 쓴다. seconds 0 = 찾지 않고 port 만
-  host.rpc().add("apps/discover", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
+  host.rpc().add_query("apps/discover", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
     srf_engine::Json out = srf_engine::Json::object();
     const auto* network = context.peer_network();
     out["port"] = static_cast<double>(network != nullptr ? network->port() : 0);

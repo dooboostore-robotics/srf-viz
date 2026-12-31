@@ -1,27 +1,17 @@
 // What the page sends and how it takes what comes, with a WebSocket made up here: node test_connection.mjs <srf_viz_web> [www]
 import assert from 'node:assert/strict';
 import { hasChrome, open, sleep } from './browser.mjs';
+import { FAKE_SOCKETS } from './fake_sockets.mjs';
 import { gateway } from './gateway.mjs';
 
 if (!hasChrome()) { console.log('skipped: no Chrome'); process.exit(77); }
 const server = await gateway(process.argv[2], { www: process.argv[3] ?? new URL('../../artifacts/web', import.meta.url).pathname });
-const page = await open(server.url + '?lang=en&debug', { before: `
-  globalThis.sockets = [];
-  globalThis.WebSocket = class {
-    static CONNECTING = 0; static OPEN = 1; static CLOSED = 3;
-    readyState = 0; sent = [];
-    constructor(url) { this.url = url; sockets.push(this); }
-    send(data) { if (this.readyState !== 1) throw new Error('not open'); this.sent.push(data); }
-    close() { if (this.readyState === 3) return; this.readyState = 3; this.onclose?.({}); }
-    open() { this.readyState = 1; this.onopen?.({}); }
-    say(message) { this.onmessage({ data: typeof message === 'string' || message instanceof ArrayBuffer ? message : JSON.stringify(message) }); }
-  };` });
+const page = await open(server.url + '?lang=en&debug', { before: FAKE_SOCKETS });
 const { evaluate } = page;
 try {
   for (let i = 0; i < 80 && !await evaluate('Boolean(globalThis.srfViz)'); ++i) await sleep(100);
   await evaluate(`(() => {
     globalThis.host = srfViz.host; globalThis.heard = [];
-    globalThis.last = () => sockets.at(-1);
     globalThis.texts = () => last().sent.filter((item) => typeof item === 'string').map((item) => JSON.parse(item));
     globalThis.bytes = () => last().sent.filter((item) => typeof item !== 'string').map((item) => new TextDecoder().decode(item));
     globalThis.answer = (method, reply) => { const asked = texts().findLast((item) => item.method === method); last().say({ id: asked.id, ...reply }); };
@@ -32,7 +22,7 @@ try {
     return 0; })()`);
 
   // sent while connecting: kept, and goes out in order when it opens
-  assert.match(await evaluate('last().url'), /^ws:.*\/ws\?parts=1$/);
+  assert.deepEqual(await evaluate('Object.keys(last().lines)'), ['service', 'action']);  // the topics come last, when what they bring can be asked about
   assert.equal(await evaluate("host.sendString('early', 'one')"), true);
   assert.equal(await evaluate("host.rpc('gave/up', {}, 10).catch((error) => error.message)"), 'gave/up timeout');
   await evaluate("globalThis.early = host.rpc('early/rpc', { a: 1 }).then((value) => value.b); last().open(); 0");
@@ -47,6 +37,19 @@ try {
   assert.equal(await evaluate("host.rpc('slow', {}, 30).catch((error) => error.message)"), 'slow timeout');
   await evaluate("globalThis.whole = host.rpc('whole').then((value) => value.data); last().say(frame('big', 'as a message', { type: 6, id: texts().findLast((item) => item.method === 'whole').id })); 0");
   assert.equal(await evaluate('whole'), 'as a message');
+
+  // each on its own socket, and a call says how many went out on the three before it: the gateway keeps that order
+  assert.deepEqual(await evaluate(`(() => {
+    const { topic, service, action } = last().lines, before = [topic, service, action].map((one) => one.sent.length), actions = document.querySelector('#app').simpleApplication.sim(Symbol.for('ActionService'));
+    host.sendString('say', 'x'); host.rpc('first').catch(() => {}); actions.sendGoal('second').catch(() => {}); host.sendString('say', 'y'); host.rpc('third').catch(() => {});
+    const calls = [service.sent.at(-2), action.sent.at(-1), service.sent.at(-1)].map((item) => JSON.parse(item));
+    return calls.map(({ method, sent }) => [method, ...sent.map((count, i) => count - before[i])]);
+  })()`), [['first', 1, 0, 0], ['second', 1, 1, 0], ['third', 2, 1, 1]]);
+  // what moves a robot is marked, so that the gateway drops it when it comes after a stop: never a zero, nor what was not said to move
+  assert.deepEqual(await evaluate(`(() => {
+    const first = (run) => { run(); return last().lines.topic.sent.at(-1)[0]; };
+    return [() => host.sendTwist('t', 0.1, 0), () => host.sendTwist('t', 0, 0, 0, -0.1), () => host.sendJointState('t', ['j'], [0]), () => host.sendString('t', 'x', { moves: true }), () => host.sendTwist('t', 0, 0), () => host.sendTwist('t', -0, 0, 0, 0, ['a#1']), () => host.sendString('t', 'x'), () => host.sendBinary('t', 12, [])].map(first);
+  })()`), [101, 101, 101, 101, 2, 2, 2, 2]);
 
   // events of the server
   await evaluate("globalThis.stop = host.onEvent('hello', (params) => heard.push(['event', params.n])); last().say({ event: 'hello', params: { n: 1 } }); stop(); last().say({ event: 'hello', params: { n: 2 } }); 0");
@@ -135,16 +138,24 @@ try {
   await evaluate("host.sendString('stale', 'x'); last().close(); 0");
   await sleep(1300);
   assert.equal(await evaluate('sockets.length'), 3);
+  assert.equal(await evaluate('new Set(sockets.map(({ page }) => page)).size'), 3);
   await evaluate('last().open(); 0');
   assert.equal(await evaluate('bytes().length'), 0);
   assert.equal(await evaluate("texts().filter((item) => item.method === 'viz/self').length"), 1);
+  // any one of the three goes: the page is not connected, the others are closed too, and it is said once
+  for (const [index, line] of ['service', 'action', 'topic'].entries()) {
+    assert.deepEqual(await evaluate(`(() => { let times = 0; const closed = gateway.closed.subscribe(() => { ++times; }), { lines } = last(); last().close('${line}'); closed.unsubscribe(); return [times, gateway.isOpen(), Object.values(lines).map(({ readyState }) => readyState)]; })()`), [1, false, [3, 3, 3]]);
+    await sleep(1300);
+    assert.equal(await evaluate('sockets.length'), 4 + index);
+    await evaluate('last().open(); 0');
+  }
   assert.deepEqual(page.troubles, []);
 
   // the reference chosen by hand stays when the one kept in the address connects later
-  const kept = await open(server.url + '?lang=en&debug&targets=robot_b', { before: "globalThis.WebSocket = class { static CONNECTING = 0; static OPEN = 1; static CLOSED = 3; readyState = 0; constructor() { globalThis.socket = this; } send() {} close() {} };" });
+  const kept = await open(server.url + '?lang=en&debug&targets=robot_b', { before: FAKE_SOCKETS });
   try {
     for (let i = 0; i < 80 && !await kept.evaluate('Boolean(globalThis.srfViz)'); ++i) await sleep(100);
-    await kept.evaluate("globalThis.from = (origin) => { const w = new srfViz.host.Writer(); w.u8(1); w.str('words\\0' + origin); w.u8(2); w.str('x'); socket.onmessage({ data: w.result().buffer }); }; socket.readyState = 1; socket.onopen({}); from('robot_a#aa'); from('robot_c#cc'); 0");
+    await kept.evaluate("globalThis.from = (origin) => { const w = new srfViz.host.Writer(); w.u8(1); w.str('words\\0' + origin); w.u8(2); w.str('x'); last().say(w.result().buffer); }; last().open(); from('robot_a#aa'); from('robot_c#cc'); 0");
     await sleep(1200);
     await kept.evaluate("srfViz.host.setReference('robot_c#cc'); from('robot_b#bb'); 0");
     await sleep(1200);
@@ -160,7 +171,7 @@ try {
   } finally {
     await kept.close();
   }
-  console.log('connection: early messages, rpc, events, parts, on demand, robot away, reconnect, reference by hand');
+  console.log('connection: early messages, rpc, events, parts, on demand, robot away, reconnect, three sockets, what moves, reference by hand');
 } finally {
   await page.close();
   await server.stop();

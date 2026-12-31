@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include <cassert>
+#include <csignal>
 #include <cstdint>
 #include <string>
 
@@ -17,6 +18,26 @@
 
 class WebClient {
  public:
+  // 이 스레드가 떠난 서버에 써도 SIGPIPE 로 끝나지 않고 쓰기가 실패한다 (OpenSSL 의 소켓 BIO 는 write() 다). 서버의 스레드에는 그대로 둔다: 거기서 나면 제품의 잘못이다
+  class NoSigPipe {
+   public:
+    NoSigPipe() {
+      ::sigemptyset(&pipe_), ::sigaddset(&pipe_, SIGPIPE);
+      ::pthread_sigmask(SIG_BLOCK, &pipe_, &before_);
+    }
+    ~NoSigPipe() {
+      sigset_t waiting;
+      ::sigpending(&waiting);
+      if (int got = 0; ::sigismember(&waiting, SIGPIPE) == 1) ::sigwait(&pipe_, &got);
+      ::pthread_sigmask(SIG_SETMASK, &before_, nullptr);
+    }
+    NoSigPipe(const NoSigPipe&) = delete;
+    NoSigPipe& operator=(const NoSigPipe&) = delete;
+
+   private:
+    sigset_t pipe_, before_;
+  };
+
   // authority: 믿을 발급자의 파일. 비면 평문. from: 다른 기기인 척할 주소 (127.0.0.2 …)
   WebClient(std::uint16_t port, const std::string& authority, int receive_buffer = 0, const char* from = nullptr) : fd_(::socket(AF_INET, SOCK_STREAM, 0)) {
     if (receive_buffer > 0) assert(::setsockopt(fd_, SOL_SOCKET, SO_RCVBUF, &receive_buffer, sizeof(receive_buffer)) == 0);
@@ -32,6 +53,7 @@ class WebClient {
     assert(::connect(fd_, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
 #ifdef SRF_VIZ_WEB_TEST_TLS
     if (authority.empty()) return;
+    const NoSigPipe quiet;
     SSL_CTX* const context = SSL_CTX_new(TLS_client_method());
     assert(SSL_CTX_load_verify_file(context, authority.c_str()) == 1);
     SSL_CTX_set_verify(context, SSL_VERIFY_PEER, nullptr);
@@ -58,15 +80,17 @@ class WebClient {
   void send(const std::string& data) {
 #ifdef SRF_VIZ_WEB_TEST_TLS
     if (ssl_ != nullptr) {
+      const NoSigPipe quiet;
       assert(SSL_write(ssl_, data.data(), static_cast<int>(data.size())) == static_cast<int>(data.size()));
       return;
     }
 #endif
-    assert(::send(fd_, data.data(), data.size(), 0) == static_cast<ssize_t>(data.size()));
+    assert(::send(fd_, data.data(), data.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(data.size()));
   }
   // 0 이하 = 끝났거나 조용하다
   ssize_t receive(char* buffer, std::size_t size) {
 #ifdef SRF_VIZ_WEB_TEST_TLS
+    const NoSigPipe quiet;
     if (ssl_ != nullptr) return SSL_read(ssl_, buffer, static_cast<int>(size));
 #endif
     return ::recv(fd_, buffer, size, 0);

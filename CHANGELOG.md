@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Breaking**, web: a page has three WebSockets, `/ws/topic`, `/ws/service` and `/ws/action` (`?page=` ties them together), instead of `/ws`. A large message on one does not hold up a stop on another, and the order in which the page sent is kept. `WebRpc::add_stop`: a stop does not wait for what is still on its way, and what was sent before it and is not done yet is refused or dropped, for `e_stop/press` that of every page (`host.sendString`, `sendBinary`: `{ moves: true }`). `WebRpc::add_query`: what only reads is not refused. `HttpServer` takes the `WebRpc` itself.
 - Web: what a plugin gets as `host` comes from classes that get their services injected (`src/web/front/src/plugin/`, `CommandService`); `utils/viewer.js` is gone. **Breaking**: the tab of a plugin that wants the line of tools above it says so with `tools: true` (the MoveIt tab had it by its name).
 - Web: a plugin gives a `PluginDefinition` (`export default { name: (host) => … }`): its tab in the middle, its panel on the right, made when they are opened first, with `connected` and `disconnected`. HTML text given for a screen is cleaned of what would run. `srf-viz/device_status`: what one device says of itself in `diagnostics`.
 - **Breaking**, web: the names of the elements start with `srf-viz-` (`<srf-touch-pad>` → `<srf-viz-touch-pad>`, …), those of a library with its name.
@@ -76,6 +77,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Web: one wrong message of a browser (another kind of message on a topic that exists) ended the whole viewer. It is dropped with a line in the log, at most one a second, and an error in one connection ends only that connection.
+- Web, HTTPS: a browser that asked twice for new keys (TLS 1.3 KeyUpdate) while a large message to it was blocked lost its connection.
 - Web: in the half second before a reference ★ is chosen, a service or an action was asked of any App and a text or joint command went to all of them. Services and actions wait for the reference now, the others are refused with a notice. Of two Apps with one name, the one that was driven is stopped when the name is taken out of the targets. A display that is drawn once can be switched off.
 - Qt: on the 2D map a pose or a goal is sent only when the left button that began it goes up. The release of any button sent it, and in the mode "move" of the navigation panel the robot drove off. It is dropped with Esc (the window stays open), when its release never came, and when the view loses the keyboard or is hidden (another tab, the window is gone), the latter in 3D too.
 - Qt: "App not connected" breaks its lines in a narrow window instead of being cut off. A view closed by hand stays closed also after a start without its plugin. `--tab` opens a view that was closed (`VizOptions::open_tab`; a tab that an App gives as its default does not).

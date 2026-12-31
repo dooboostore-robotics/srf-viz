@@ -520,6 +520,8 @@ translation:
   "srf-viz.viz_web.viz_web_cannot_subscribe_to": "[viz-web] cannot subscribe to %s: %s\n"
   "srf-viz.viz_web.viz_web_cannot_write_the": "[viz-web] Cannot write the PIN to the terminal\n"
   "srf-viz.viz_web.viz_web_started_without_a": "[viz-web] Started without a terminal, so the PIN cannot be shown and only this PC can open it. For other devices, start it in a terminal.\n"
+  "srf-viz.web_page.sent_before_a_stop": "Not done: it was sent before a stop."
+  "srf-viz.web_page.too_many_waiting": "Not done: too many commands are waiting."
   "srf-viz.viz_web_cli.port_takes_a_port_1": "--port takes a port (1 to 65535), got %d"
   "srf-viz.viz_window.choose_the_targets_robots_that": "Choose the targets (apps that receive the commands) and the ★ reference · E-STOP"
   "srf-viz.viz_window.click_open_the_topic": "%1\n%2 · %3 · %4\nClick: open the topic"

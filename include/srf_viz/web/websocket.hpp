@@ -19,6 +19,8 @@ bool websocket_read_frame(Connection& connection, bool& final, std::uint8_t& opc
 inline constexpr std::uint8_t kWebPart = 100;  // net::Frame 의 종류와 겹치지 않는다
 inline constexpr std::size_t kWebPartSize = 64 * 1024;
 inline constexpr std::size_t kWebPartAbove = 256 * 1024;  // 이보다 크면 나눈다
+// 브라우저 → 게이트웨이: 로봇을 움직이는 메시지 앞에 붙는 한 바이트. 붙이는 것은 보내는 쪽이 정하고, 붙은 것은 멈춤 뒤에 늦게 오면 버린다 (web_page.hpp)
+inline constexpr std::uint8_t kWebMoves = 101;
 
 bool websocket_send_frame(Connection& connection, std::uint8_t opcode, const std::uint8_t* data, std::size_t size);
 bool websocket_send_frame(Connection& connection, std::uint8_t opcode, const std::vector<std::uint8_t>& payload);

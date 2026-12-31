@@ -12,15 +12,14 @@ namespace {
 constexpr std::size_t kMaxQueue = 256;
 }  // namespace
 
-WebSocketSession::WebSocketSession(std::shared_ptr<Connection> connection, bool joins_parts)
-    : connection_(std::move(connection)), joins_parts_(joins_parts) {
+WebSocketSession::WebSocketSession(std::shared_ptr<Connection> connection) : connection_(std::move(connection)) {
   writer_ = std::thread([this] { write_loop(); });
 }
 
 WebSocketSession::~WebSocketSession() { stop(); }
 
 std::optional<WebSocketSession::Message> WebSocketSession::receive() {
-  while (alive()) {
+  for (;;) {  // 끊은 뒤에도 이미 와 있던 것은 읽는다: 마지막 멈춤일 수 있다
     bool final = true;
     std::uint8_t opcode = 0;
     Bytes payload;
@@ -36,7 +35,6 @@ std::optional<WebSocketSession::Message> WebSocketSession::receive() {
     if (opcode == 0x8) return std::nullopt;
     if (opcode == 0x9) enqueue(0xA, std::make_shared<const Bytes>(std::move(payload)), {.key = {}, .keep = true});
   }
-  return std::nullopt;
 }
 
 void WebSocketSession::send_text(const std::string& text) {
@@ -66,7 +64,7 @@ void WebSocketSession::enqueue(std::uint8_t opcode, std::shared_ptr<const Bytes>
     }
     // 큰 것은 뒷줄에서 조각으로: 앞줄 (작은 것) 이 비는 사이마다 하나씩. 같은 key 는 차례를 지키려고 그 뒤에 선다
     const bool behind = (sending_.frame && same(sending_)) || std::any_of(bulk_.begin(), bulk_.end(), same);
-    const bool big = joins_parts_ && opcode == kBinary && (behind || frame->size() > kWebPartAbove);
+    const bool big = opcode == kBinary && (behind || frame->size() > kWebPartAbove);
     (big ? bulk_ : queue_).push_back(Item{opcode, std::move(delivery.key), std::move(frame), delivery.keep});
     while (queue_.size() + bulk_.size() > kMaxQueue) {
       const auto droppable = [](const Item& item) { return !item.keep; };
@@ -93,9 +91,7 @@ bool WebSocketSession::drop(const std::string& key) {
   return std::erase_if(queue_, same) + std::erase_if(bulk_, same) > 0 || was_sending;
 }
 
-void WebSocketSession::stop() {
-  // 이미 다른 경로에서 alive=false가 됐어도 writer는 반드시 join한다.
-  // (join하지 않은 std::thread가 소멸하면 std::terminate)
+void WebSocketSession::hang_up() {
   {
     // 잠금 안에서 내린다: writer 가 queue_mutex_ 를 쥐고 술어 (alive · 큐) 를 본 뒤 잠들기 전에
     // 내리고 알리면 그 알림을 놓치고 영원히 기다린다 (그러면 아래 join 이 끝나지 않는다).
@@ -104,6 +100,12 @@ void WebSocketSession::stop() {
   }
   queue_cv_.notify_all();
   connection_->shutdown();
+}
+
+void WebSocketSession::stop() {
+  hang_up();
+  // 이미 다른 경로에서 alive=false가 됐어도 writer는 반드시 join한다.
+  // (join하지 않은 std::thread가 소멸하면 std::terminate)
   if (writer_.joinable() && writer_.get_id() != std::this_thread::get_id()) {
     writer_.join();
   }

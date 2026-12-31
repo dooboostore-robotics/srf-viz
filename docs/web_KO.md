@@ -27,7 +27,7 @@ flowchart LR
     PLG -- "host API" --> APP
   end
   subgraph GW["srf_viz_web (게이트웨이)"]
-    HTTP["HttpServer<br/>페이지, plugins.json, 정적 파일,<br/>패키지 메시, /ws WebSocket"]
+    HTTP["HttpServer<br/>페이지, plugins.json, 정적 파일,<br/>패키지 메시, WebSocket 셋"]
     LINK["ContextLink<br/>토픽 ↔ 프레임"]
     RPC["WebRpc<br/>JSON RPC, 작업 스레드 둘"]
     CTX(("Context<br/>+ PeerNetwork"))
@@ -214,13 +214,28 @@ App 여러 개가 한 게이트웨이에 붙으면(표시는 `name#id`) 페이�
 
 ### WebSocket 프레임
 
-WebSocket 하나(`/ws`)에 **바이너리**와 **글** 프레임이 함께 흐른다.
+화면 하나는 WebSocket 셋을 쓴다: 하나로 큰 지도나 카메라가 가는 동안 다른 하나의 명령이 밀리지 않는다. 저마다 `src/web/channel/`에 클래스가 있다.
+
+| 주소 | 클래스 | 오가는 것 |
+|---|---|---|
+| `/ws/topic` | `TopicChannel` | 양쪽의 토픽, `listen`, `apps`, 로봇 상태 |
+| `/ws/service` | `ServiceChannel` | JSON RPC: `host.rpc`, `ServiceService` |
+| `/ws/action` | `ActionChannel` | `ActionService`의 JSON RPC: 목표, 취소, 진행 |
+
+`?page=`(16진수 32자리, 붙을 때마다 새것)는 어느 셋이 한 화면인지 말한다(`WebPage`). 비밀이 아니고 이것으로 열리는 것도 없다: 소켓마다 PIN과 `Origin` 검사를 따로 거친다. 셋 가운데 하나가 끊기면 그 화면은 떠난 것이다: 기다리던 부르기는 버리고, 나머지는 많아야 1초 뒤에 닫는다. 탭이 닫힐 때 셋은 차례 없이 끊기므로 그동안은 화면이 나머지로 보낸 것을 더 읽는다. 다만 멈춤과 로봇을 움직이지 않는 토픽 메시지만 한다.
+
+**차례.** 부르기는 저마다 그 전에 화면이 소켓마다 보낸 수를 적고(`"sent":[topic, service, action]`), 그것이 다 온 뒤에 돈다. 서비스와 액션은 한 줄에 선다: `arm/stop`(서비스)이 먼저 보낸 `moveit/execute`(액션)를 앞지르지 않는다.
+
+**멈춤.** `WebRpc::add_stop`으로 더한 것(`e_stop/press`, `arm/stop`, `moveit/cancel`, `nav/cancel` …)은 아직 오는 중인 것을 기다리지 않는다. 멈춤보다 먼저 보냈는데 아직 하지 않은 것은 하지 않는다: 부르기는 작업 스레드의 줄에 이미 섰어도(느린 부르기 뒤의 `teleop/start`) 거절하고, 멈춤 뒤에 온 토픽 메시지는 보낸 쪽이 로봇을 움직이는 것이라고 표시했으면(`kWebMoves`) 버린다. 화면은 0이 아닌 모든 `Twist`와 모든 `JointState`에 표시한다. 다른 것은 보내는 쪽이 적는다: `host.sendString(topic, text, { moves: true })`. 0인 `Twist`에는 표시가 없고, 버려지지 않는다. `e_stop/press`는 모든 화면의 것이다: 어느 화면이든 그때까지 보낸 것을 거절하고, 막 나가고 있는 토픽 메시지도 기다리지 않는다. `add_query`로 더한 것(읽기, 화면이 볼 것 고르기)은 로봇을 움직이지 않으므로 거절하지 않는다.
+
+프레임은 **바이너리**이거나 **글**이다:
 
 | 방향 | 종류 | 내용 |
 |---|---|---|
 | 게이트웨이 → 브라우저 | 바이너리 `kFrameTopic = 1` | 토픽 메시지. 본문 = `[u8 type][u16 topic_len][topic][u8 kind][payload]` (PeerNetwork와 같은 `net_protocol.hpp` 정의에서 맨 앞 길이만 뺀 것) |
 | 브라우저 → 게이트웨이 | 바이너리 `kFramePublish = 2` | 브라우저가 내는 것 (`cmd_vel_teleop` Twist, JointState …). 게이트웨이가 자기 Context에 내고 → PeerNetwork → 로봇. Twist는 `QOS_CMD_VEL`, String은 `QOS_KEEP_ALL`, Image는 `QOS_SENSOR_DATA`, 나머지는 `QOS_DEFAULT` |
-| 게이트웨이 → 브라우저 | 바이너리 `kWebPart = 100` | 256 KiB를 넘는 메시지(또는 그 뒤에서 기다리는 같은 토픽의 더 작은 메시지)의 64 KiB 조각 하나: `[u8 100][u32 number][u32 offset][u32 total][bytes]`. 작은 토픽이 그 사이로 지나간다. `app.js`가 조각을 붙이고 토픽 콜백은 한 번 돈다. `/ws?parts=1`에만 쓴다: 옛 `app.js`가 도는 탭은 메시지를 통째로 받는다 |
+| 게이트웨이 → 브라우저 | 바이너리 `kWebPart = 100` | 256 KiB를 넘는 메시지(또는 그 뒤에서 기다리는 같은 토픽의 더 작은 메시지)의 64 KiB 조각 하나: `[u8 100][u32 number][u32 offset][u32 total][bytes]`. 작은 토픽이 그 사이로 지나간다. `app.js`가 조각을 붙이고 토픽 콜백은 한 번 돈다. |
+| 브라우저 → 게이트웨이 | 바이트 `kWebMoves = 101` | 로봇을 움직이는 `kFramePublish` 앞에 붙는다, 위의 멈춤 |
 | 브라우저 → 게이트웨이 | 글 | `{"type":"listen","fresh":…,"topics":[…]}`: 이 브라우저가 지금 보여 주는 `on_demand` 토픽 |
 | 브라우저 → 게이트웨이 | 글 | `{"type":"apps","names":[…]}`: 이 브라우저가 고른 대상 (App 이름). 게이트웨이는 브라우저들이 고른 App을 합쳐 그 App들에게서만 받는다. 고르지 않은 App은 `srf/apps` 와 `from_all` 토픽 (바닥 지도 고르개의 지도) 만 보낸다 |
 | 게이트웨이 → 브라우저 | 글 | `{"type":"incoming","items":[{topic, origin, part}]}`: 로봇에서 오고 있는 큰 메시지. `{"type":"changed","topic","origin"}`: 이 브라우저가 듣지 않는 동안 `on_demand` 토픽이 바뀌었다 |
@@ -246,11 +261,11 @@ WebSocket 하나(`/ws`)에 **바이너리**와 **글** 프레임이 함께 흐�
 
 ### JSON RPC
 
-드물게 오가는 명령(지도, 파라미터, 액션)은 글 프레임의 JSON RPC로 간다. 게이트웨이가 작업 스레드에서 **이 App이나 원격의 SRF 서비스 호출**로 바꾼다. 오래 걸리는 것(지도 복사, 메시지 통째로)에는 둘째 스레드가 있어 다른 명령이 기다리지 않는다. `add_message`로 더한 method의 답은 바이너리 프레임으로 온다.
+드물게 오가는 명령(지도, 파라미터, 액션)은 글 프레임의 JSON RPC로 간다. 게이트웨이가 작업 스레드에서 **이 App이나 원격의 SRF 서비스 호출**로 바꾼다. 오래 걸리는 것(지도 복사, 메시지 통째로)에는 둘째 스레드가 있어 다른 명령이 기다리지 않는다. 한 줄에는 256개까지 서고, 넘으면 가장 오래된 것을 거절한다. 멈춤은 버리지 않는다. `add_message`로 더한 method의 답은 바이너리 프레임으로 온다.
 
 ```jsonc
 // request (browser → gateway)
-{"id": 7, "method": "params/get", "params": {"node": "planner_server", "names": ["expected_planner_frequency"]}}
+{"id": 7, "method": "params/get", "params": {"node": "planner_server", "names": ["expected_planner_frequency"]}, "sent": [12, 6, 0]}
 // response
 {"id": 7, "ok": true,  "result": { ... }}
 {"id": 7, "ok": false, "error": "unknown method: foo"}
@@ -412,7 +427,7 @@ export default {
 | `VizWebHost` | 하는 일 |
 |---|---|
 | `add_topic(TopicSpec)` | 브라우저에 토픽을 넘긴다 (`VizWebOptions::forward_topics`에 합친다. 이름이 같으면 → 바꾼다) |
-| `rpc()` | `WebRpc` — 이 플러그인의 브라우저 호출을 처리할 함수를 더한다 |
+| `rpc()` | `WebRpc` — 이 플러그인의 브라우저 호출을 처리할 함수를 더한다. 로봇을 멈추는 것은 `add_stop`으로, 읽기만 하는 것은 `add_query`로 |
 | `add_www(folder)` | 정적 폴더를 내준다. 찾는 차례: `overlay_root`(앱의 www) → 플러그인 폴더들(더한 차례) → core의 www |
 | `context()` | 게이트웨이의 `srf_engine::Context` |
 
@@ -466,8 +481,8 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 | `sendTwist(topic, linear, angular, lateral = 0, vertical = 0, to?)`, `sendJointState(topic, names, positions)` | 브라우저에서 낸다. `sendTwist`는 머리 줄의 모든 대상에 간다 (`to` = 표시 목록이면 그것을 쓴다, 예: 모두 멈춤. `pak:base`는 그 노드에게만 간다, [적는 법](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#app--노드-고르기)) |
 | `addHint(text)` | 2D와 3D 화면 왼쪽 아래 도움말 줄에 글을 더한다 (예: `WASD teleop`) |
 | `topicInfo(name)` | 게이트웨이가 아는 `{name, kind, qos, source, subscribed}` |
-| `sendString(topic, text)` | `std_msgs/String`을 낸다 (65,535바이트까지) |
-| `sendBinary(topic, kind, payload)`, `Writer` | 바이너리 메시지를 낸다 (`Writer`가 payload를 만든다. kind = `net_protocol`의 Kind) |
+| `sendString(topic, text, { moves }?)` | `std_msgs/String`을 낸다 (65,535바이트까지) |
+| `sendBinary(topic, kind, payload, { moves }?)`, `Writer` | 바이너리 메시지를 낸다 (`Writer`가 payload를 만든다. kind = `net_protocol`의 Kind) |
 | `sending()` | 아직 이 브라우저를 떠나지 못한 바이트, 연결이 없으면 `Infinity`. 잇달아 내는 큰 것(카메라)은 이것이 쌓이면 거른다 |
 | `plugin(name)` · `plugins()` · `requirePlugin(name, why)` · `controlPanel()` | 페이지의 다른 플러그인들, 오른쪽 탭들을 담은 요소 |
 | `robotPose()`, `lookup(target, source)`, `frameTransform(frame)`, `frameTransform3d(frame)`, `transformPoint(t, x, y)`, `yawOf(q)`, `tfFrames()` | TF buffer의 자세 `{x, y, z, yaw}` (`frameTransform`: 프레임 → map 또는 odom. `frameTransform3d`: roll과 pitch까지, `{r: 3×3, t: [x, y, z]}`) |
@@ -580,6 +595,6 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 
 - [`src/web/main.cpp`](../src/web/main.cpp) — `srf_viz_web`
 - [`include/srf_viz/web/`](../include/srf_viz/web/) — `viz_web.hpp` (VizWeb, VizWebOptions), `viz_web_cli.hpp`, `viz_web_plugins.hpp`, `context_link.hpp`, `web_rpc.hpp`, `http_server.hpp`, `web_auth.hpp` (PIN, 세션, Host / Origin 검사), `websocket.hpp`
-- [`src/web/`](../src/web/) — 구현 (`viz_web.cpp` 기본 토픽 목록, `web_rpc.cpp` 기본 RPC, `http_server.cpp` 갖고 있기와 솎기)
+- [`src/web/`](../src/web/) — 구현 (`viz_web.cpp` 기본 토픽 목록, `web_rpc.cpp` 기본 RPC, `http_server.cpp` 주소, `channel/` 소켓 셋, 갖고 있기와 솎기)
 - [`src/web/front/src/`](../src/web/front/src/) — `index.html` 과 `index.ts` (화면의 시작점: 서비스, `<body>` 의 앱, 요소들), `swc.ts` (`/swc.js`, 페이지와 플러그인이 같이 쓰는 SWC), `VizAppBody.ts` (앱 본체: 언어를 가지고, 플러그인을 부르고, 연결을 연다), `repositories/` (밖에서 오는 것: 게이트웨이, 주소, 글, 메시, 플러그인 파일), `services/` (화면이 알고 하는 일), `models/` (`App`, `AppState`, `TfTree`, `Urdf`, `Plugin` …), `messages/` (바이너리 메시지), `plugin/` (플러그인이 받는 host: `HostTopics` · `HostTargets` · `HostViews` · `HostScene` · `HostRobot` 이 필요한 서비스를 주입받고, `HostPage` 가 모으고, `PluginHost` 가 플러그인 하나의 몫을 더한다: 자기 이름으로 토픽을, 자기 탭에 패널을), `pages/` (`index.ts`: 하나뿐인 페이지, 쿼리만 바뀐다), `components/`, `styles/GlobalStyle.ts` (`t('키')` 의 글은 모든 언어로 화면에 있고, 이것이 하나만 보인다), `types/` (`window.d.ts`, `SrfViz.Host`: 모든 플러그인이 받는 것. 플러그인은 자기 것을 `&` 로 더한다), `utils/` (작은 함수들), `draw/` (WebGL), `plugins/` (`apps.ts`, `diagnostics.ts`: 뷰어에 딸려 오는 플러그인), `plugin-parts/` (플러그인이 아니라 플러그인들이 같이 쓰는 부품. 주소는 `/plugins/util.js` …). [`assets/`](../src/web/front/assets/) — `style.css`, `vendor/`, `pin.html` (들어오기 전에 내주는 단 하나의 파일)
 - [`net_protocol.hpp`](https://github.com/dooboostore-robotics/srf-engine/blob/main/include/srf_engine/net/net_protocol.hpp) (srf-engine) — 프레임 종류와 kind 번호

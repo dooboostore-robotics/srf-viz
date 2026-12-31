@@ -1,6 +1,7 @@
 // HTTPS: 인증서 파일, 화면을 열기 전에 받는 인증서, 평문으로 온 손님, 악수를 안 끝내는 손님, 양쪽으로 한꺼번에, 끄기
 #undef NDEBUG
 #include "web/test_tls.hpp"
+#include "web/test_page.hpp"
 
 #include <fcntl.h>
 #include <openssl/pem.h>
@@ -10,6 +11,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -76,8 +78,8 @@ std::string ask(std::uint16_t port, const std::string& authority, const std::str
   return client.response();
 }
 
-std::unique_ptr<HttpServer> serve(const std::string& folder, HttpServer::TextHandler text = {}) {
-  auto server = std::make_unique<HttpServer>("127.0.0.1", 0, std::vector<std::string>{SRF_VIZ_WEB_ROOT}, HttpServer::SendHandler{}, HttpServer::ManifestHandler{}, std::move(text));
+std::unique_ptr<HttpServer> serve(const std::string& folder, HttpServer::SendHandler sent = {}) {
+  auto server = std::make_unique<HttpServer>("127.0.0.1", 0, std::vector<std::string>{SRF_VIZ_WEB_ROOT}, std::move(sent));
   if (!folder.empty()) server->set_tls(std::make_shared<TlsContext>(folder));
   server->start();
   return server;
@@ -208,7 +210,7 @@ void a_plain_guest_is_sent_to_https(const std::string& folder) {
   const std::string host = "localhost:" + std::to_string(port), headers = "Host: " + host + "\r\n";
   const std::string moved = ask(port, "", "GET /?view=map", headers);
   assert(starts(moved, "307") && moved.find("Location: https://" + host + "/?view=map\r\n") != std::string::npos);
-  assert(starts(ask(port, "", "GET /ws", headers + kUpgrade), "307"));
+  assert(starts(ask(port, "", "GET " + topic_path(), headers + kUpgrade), "307"));
   assert(starts(ask(port, "", "POST /login", headers + "X-Srf-Pin: " + server->pin() + "\r\n"), "403"));  // 맞는 PIN 이어도 평문으로는 아니다
   const std::string foreign = ask(port, "", "GET /", "Host: evil.example\r\n");
   assert(starts(foreign, "403") && foreign.find("Location") == std::string::npos);
@@ -264,7 +266,7 @@ bool closed(WebClient& guest, int within_ms) {
 void silent_guests_do_not_take_every_place(const std::string& folder) {
   const auto server = serve(folder);
   WebClient viewer(server->port(), CertificateFolder(folder).authority());
-  viewer.send("GET /ws HTTP/1.1\r\nHost: localhost\r\n" + kUpgrade + "\r\n");
+  viewer.send("GET " + topic_path() + " HTTP/1.1\r\nHost: localhost\r\n" + kUpgrade + "\r\n");
   assert(starts(viewer.response(), "101"));
   const auto started = Clock::now();
   WebClient phone(server->port(), CertificateFolder(folder).authority(), 0, "127.0.0.3");
@@ -350,15 +352,17 @@ std::vector<std::uint8_t> topic_frame(std::size_t size) {
   return frame;
 }
 
-std::string text_message(std::size_t size) {
-  std::string frame{static_cast<char>(0x81), static_cast<char>(0x80 | 127)};
-  for (int shift = 56; shift >= 0; shift -= 8) frame += static_cast<char>(static_cast<std::uint64_t>(size) >> shift);
-  return frame + std::string(4, '\0') + std::string(size, 'x');
+// 화면이 낸 토픽 하나
+std::string published(std::size_t size) {
+  const auto body = srf_engine::net::encode_body({srf_engine::net::kFramePublish, "said", srf_engine::net::Kind::String, std::vector<std::uint8_t>(size, 'x')});
+  std::string frame{static_cast<char>(0x82), static_cast<char>(0x80 | 127)};
+  for (int shift = 56; shift >= 0; shift -= 8) frame += static_cast<char>(static_cast<std::uint64_t>(body.size()) >> shift);
+  return frame + std::string(4, '\0') + std::string(body.begin(), body.end());
 }
 
 void open_socket(WebClient& client) {
   client.wait(5000);
-  client.send("GET /ws HTTP/1.1\r\nHost: localhost\r\n" + kUpgrade + "\r\n");
+  client.send("GET " + topic_path() + " HTTP/1.1\r\nHost: localhost\r\n" + kUpgrade + "\r\n");
   for (std::string head; head.find("\r\n\r\n") == std::string::npos;) head += client.take(1);
   std::this_thread::sleep_for(std::chrono::milliseconds(200));
 }
@@ -366,12 +370,12 @@ void open_socket(WebClient& client) {
 // 화면이 안 읽어 쓰는 스레드가 막혀 있어도 화면이 보낸 것은 온다. 그런 채로도 바로 꺼진다
 void a_blocked_writer_does_not_stop_the_reader(const std::string& folder) {
   std::atomic<int> got{0};
-  auto server = serve(folder, [&got](const std::string&, HttpServer::TextReply, HttpServer::BinaryReply) { ++got; });
+  auto server = serve(folder, [&got](const srf_engine::net::Frame&) { ++got; });
   WebClient client(server->port(), folder.empty() ? "" : CertificateFolder(folder).authority(), 65536);
   open_socket(client);
   for (int i = 0; i < 40; ++i) server->topics().broadcast_binary(topic_frame(1'000'000));
   std::this_thread::sleep_for(std::chrono::milliseconds(200));
-  for (int i = 0; i < 50; ++i) client.send(text_message(100'000));
+  for (int i = 0; i < 50; ++i) client.send(published(100'000));
   const auto started = Clock::now();
   while (got < 50 && seconds_since(started) < 5) std::this_thread::sleep_for(std::chrono::milliseconds(10));
   assert(got == 50);
@@ -380,13 +384,31 @@ void a_blocked_writer_does_not_stop_the_reader(const std::string& folder) {
   assert(seconds_since(stopping) < 1.0);
 }
 
+// 쓰는 스레드가 막힌 사이에 화면이 열쇠를 두 번 갈자고 한다. OpenSSL 은 첫 답을 미루지만 둘째에는 읽던 스레드에서 쓴다: 끊기지 않는다
+void new_keys_while_the_writer_is_blocked(const std::string& folder) {
+  std::atomic<int> got{0};
+  const auto server = serve(folder, [&got](const srf_engine::net::Frame&) { ++got; });
+  WebClient client(server->port(), CertificateFolder(folder).authority(), 65536);
+  open_socket(client);
+  server->topics().set_keep_all("pictures", true);
+  for (int i = 0; i < 40; ++i) server->topics().broadcast_binary(topic_frame(1'000'000));
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  for (int times = 1; times <= 30; ++times) {
+    assert(SSL_key_update(client.ssl(), SSL_KEY_UPDATE_REQUESTED) == 1);
+    client.send(published(1000));
+    for (int i = 0; i < 1000 && got < times; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    assert(got == times);
+  }
+  assert(client.take(30'000'000).size() == 30'000'000);
+}
+
 // 큰 것이 양쪽으로 한꺼번에, 그 사이 열쇠도 갈아 가며 (TLS 1.3 KeyUpdate): 모두 그대로 온다
 void big_messages_both_ways_at_once(const std::string& folder) {
-  constexpr std::size_t kSize = 300'000, kCount = 200;
+  constexpr std::size_t kSize = 250'000, kCount = 200;
   std::atomic<std::size_t> got{0};
   std::atomic<bool> intact{true};
-  const auto server = serve(folder, [&](const std::string& text, HttpServer::TextReply, HttpServer::BinaryReply) {
-    if (text.size() != kSize || text.find_first_not_of('x') != std::string::npos) intact = false;
+  const auto server = serve(folder, [&](const srf_engine::net::Frame& frame) {
+    if (frame.payload.size() != kSize || std::any_of(frame.payload.begin(), frame.payload.end(), [](std::uint8_t byte) { return byte != 'x'; })) intact = false;
     ++got;
   });
   WebClient client(server->port(), CertificateFolder(folder).authority());
@@ -395,9 +417,10 @@ void big_messages_both_ways_at_once(const std::string& folder) {
   std::thread publisher([&] { for (std::size_t i = 0; i < kCount; ++i) server->topics().broadcast_binary(topic_frame(kSize)); });
 
   // SSL 하나를 이 스레드 혼자 막힘 없이 읽고 쓴다
+  const WebClient::NoSigPipe quiet;
   SSL* const ssl = client.ssl();
   assert(::fcntl(client.fd(), F_SETFL, ::fcntl(client.fd(), F_GETFL) | O_NONBLOCK) == 0);
-  const std::string message = text_message(kSize);
+  const std::string message = published(kSize);
   const std::size_t frame_size = topic_frame(kSize).size(), expected = kCount * (frame_size + 10);
   std::size_t sent = 0, at = 0, received = 0, sevens = 0;
   std::vector<unsigned char> buffer(65536);
@@ -437,7 +460,7 @@ void stops_at_any_moment(const std::string& folder) {
     WebClient silent(port, "");
     std::vector<std::unique_ptr<WebClient>> screens;
     for (int i = 0; i < 3; ++i) screens.push_back(std::make_unique<WebClient>(port, authority, 65536));
-    for (auto& screen : screens) screen->send("GET /ws HTTP/1.1\r\nHost: localhost\r\n" + kUpgrade + "\r\n");
+    for (auto& screen : screens) screen->send("GET " + topic_path() + " HTTP/1.1\r\nHost: localhost\r\n" + kUpgrade + "\r\n");
     std::atomic<bool> stop{false};
     std::thread guests([&] {
       while (!stop) {  // 떠나는 손님: 악수 중에
@@ -478,6 +501,7 @@ void test_tls(const std::string& folder) {
   old_versions_are_refused(folder);
   a_blocked_writer_does_not_stop_the_reader("");
   a_blocked_writer_does_not_stop_the_reader(folder);
+  new_keys_while_the_writer_is_blocked(folder);
   big_messages_both_ways_at_once(folder);
   stops_at_any_moment(folder);
   guests_that_do_not_finish_the_handshake(folder);

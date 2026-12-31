@@ -61,6 +61,13 @@ assert.equal(mesh.apply({ ...next, seq: 4 }), false);  // 3 이 빠졌다
     assert.deepEqual([late.apply(change(7)), late.apply(change(8)), late.apply(change(10)), late.triangles], [true, true, false, 8]);
     assert.deepEqual([late.apply(change(11)), late.applyWhole(whole(9)), late.triangles], [true, true, 11]);
   }
+  { // 답이 먼저 왔다 (서비스와 토픽은 소켓이 다르다): 답에 든 옛 것이 뒤늦게 와도 그대로고, 그다음 것은 들어간다
+    const late = new BlockMesh();
+    late.waitWhole();
+    assert.equal(late.applyWhole(whole(9)), true);
+    for (const seq of [7, 8, 9]) assert.equal(late.apply({ ...change(seq), blocks: [{ ...change(seq).blocks[0], position: new Float32Array(), triangles: new Uint32Array() }] }), true);  // 옛 것이 지우라 한 블록
+    assert.deepEqual([late.triangles, late.apply(change(10)), late.triangles], [9, true, 10]);
+  }
   const late = new BlockMesh();
   late.waitWhole();
   late.apply(change(5));

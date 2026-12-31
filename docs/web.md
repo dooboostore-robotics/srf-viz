@@ -27,7 +27,7 @@ flowchart LR
     PLG -- "host API" --> APP
   end
   subgraph GW["srf_viz_web (gateway)"]
-    HTTP["HttpServer<br/>page, plugins.json, static files,<br/>package meshes, /ws WebSocket"]
+    HTTP["HttpServer<br/>page, plugins.json, static files,<br/>package meshes, three WebSockets"]
     LINK["ContextLink<br/>topics ↔ frames"]
     RPC["WebRpc<br/>JSON RPC, two workers"]
     CTX(("Context<br/>+ PeerNetwork"))
@@ -214,13 +214,28 @@ Markers and zones placed for real (a project with a map_marker node):
 
 ### WebSocket frames
 
-A single WebSocket (`/ws`) carries both **binary** and **text** frames.
+A page has three WebSockets, so that a large map or a camera on one does not hold up a command on another. Each has its class in `src/web/channel/`.
+
+| Address | Class | What goes over it |
+|---|---|---|
+| `/ws/topic` | `TopicChannel` | Topics both ways, `listen`, `apps`, the state of the robot |
+| `/ws/service` | `ServiceChannel` | JSON RPC: `host.rpc`, `ServiceService` |
+| `/ws/action` | `ActionChannel` | JSON RPC of `ActionService`: goals, cancelling, their progress |
+
+`?page=` (32 hex digits, new at every connection) says which three belong together (`WebPage`). It is not a secret and opens nothing: each socket passes the PIN and the `Origin` check for itself. When one of the three goes, the page has left: calls that still wait are dropped, and the others are closed after at most one second. Until then what the page still sent on them is read, because a tab closes its three in any order, but only stops and topic messages that do not move the robot are done.
+
+**Order.** Every call says how many messages the page had sent on each socket before it (`"sent":[topic, service, action]`), and runs when all of those are here. Services and actions wait in one line, so an `arm/stop` (service) does not overtake the `moveit/execute` (action) before it.
+
+**Stops.** A method added with `WebRpc::add_stop` (`e_stop/press`, `arm/stop`, `moveit/cancel`, `nav/cancel`, …) does not wait for what is still on its way. What the page sent before the stop and has not been done yet is not done any more: a call is refused, also when it already stands in the line of a worker (`teleop/start` behind a slow call), and a topic message that arrives after the stop is dropped when its sender marked it as one that moves the robot (`kWebMoves`). The page marks every `Twist` that is not zero and every `JointState`; for others the sender says so, `host.sendString(topic, text, { moves: true })`. A `Twist` of zero is never marked and never dropped. `e_stop/press` is for every page: what any page had sent until then is refused too, and it does not even wait for a topic message that is just being published. A method added with `add_query` (reading, choosing what the page sees) is not refused: it does not move the robot.
+
+The frames are **binary** or **text**:
 
 | Direction | Type | Contents |
 |---|---|---|
 | Gateway → browser | binary `kFrameTopic = 1` | Topic message. body = `[u8 type][u16 topic_len][topic][u8 kind][payload]` (same `net_protocol.hpp` definition as PeerNetwork, minus the length prefix) |
 | Browser → gateway | binary `kFramePublish = 2` | Published by the browser (`cmd_vel_teleop` Twist, JointState …). The gateway publishes to its local Context → PeerNetwork → robot. Twist uses `QOS_CMD_VEL`, String `QOS_KEEP_ALL`, Image `QOS_SENSOR_DATA`, everything else `QOS_DEFAULT` |
-| Gateway → browser | binary `kWebPart = 100` | One 64 KiB part of a message over 256 KiB (or of a smaller one of the same topic that waits behind it): `[u8 100][u32 number][u32 offset][u32 total][bytes]`. Small topics go in between; `app.js` puts the parts together and the topic callback runs once. Only for `/ws?parts=1`: a tab still running an older `app.js` gets whole messages |
+| Gateway → browser | binary `kWebPart = 100` | One 64 KiB part of a message over 256 KiB (or of a smaller one of the same topic that waits behind it): `[u8 100][u32 number][u32 offset][u32 total][bytes]`. Small topics go in between; `app.js` puts the parts together and the topic callback runs once. |
+| Browser → gateway | byte `kWebMoves = 101` | In front of a `kFramePublish` that moves the robot, see Stops above |
 | Browser → gateway | text | `{"type":"listen","fresh":…,"topics":[…]}`: the `on_demand` topics this browser shows now |
 | Browser → gateway | text | `{"type":"apps","names":[…]}`: the targets of this browser (App names). The gateway joins the choices of all browsers and receives only from those Apps. An App nobody chose sends only `srf/apps` and the `from_all` topics (the maps for the picker of the floor map) |
 | Gateway → browser | text | `{"type":"incoming","items":[{topic, origin, part}]}`: large messages on their way from the robot. `{"type":"changed","topic","origin"}`: an `on_demand` topic changed while this browser did not listen |
@@ -246,11 +261,11 @@ Strings in binary payloads use a `u16` length; from 65535 bytes on, `0xFFFF` + `
 
 ### JSON RPC
 
-Low-rate commands (maps, parameters, actions) go as JSON RPC in text frames. The gateway turns them into **local/remote SRF service calls** on a worker thread; long ones (map copy, whole messages) have a second one, so other commands do not wait. The answer of a method added with `add_message` comes as a binary frame.
+Low-rate commands (maps, parameters, actions) go as JSON RPC in text frames. The gateway turns them into **local/remote SRF service calls** on a worker thread; long ones (map copy, whole messages) have a second one, so other commands do not wait. Up to 256 wait in a line; then the oldest is refused, never a stop. The answer of a method added with `add_message` comes as a binary frame.
 
 ```jsonc
 // request (browser → gateway)
-{"id": 7, "method": "params/get", "params": {"node": "planner_server", "names": ["expected_planner_frequency"]}}
+{"id": 7, "method": "params/get", "params": {"node": "planner_server", "names": ["expected_planner_frequency"]}, "sent": [12, 6, 0]}
 // response
 {"id": 7, "ok": true,  "result": { ... }}
 {"id": 7, "ok": false, "error": "unknown method: foo"}
@@ -412,7 +427,7 @@ Each web plugin is also a C++ class, the same shape as the Qt (`srf_viz::qt::Viz
 | `VizWebHost` | What it does |
 |---|---|
 | `add_topic(TopicSpec)` | Forward a topic to the browser (merged into `VizWebOptions::forward_topics`; same name → replaced) |
-| `rpc()` | The `WebRpc` — add handlers for this plugin's browser calls |
+| `rpc()` | The `WebRpc` — add handlers for this plugin's browser calls. What stops the robot goes in with `add_stop`, what only reads with `add_query` |
 | `add_www(folder)` | Serve a static folder. Lookup order: `overlay_root` (the app's www) → plugin folders (in the order added) → core www |
 | `context()` | The gateway's `srf_engine::Context` |
 
@@ -466,8 +481,8 @@ A plugin that only needs its JS (no topics, RPCs or folder of its own) is regist
 | `sendTwist(topic, linear, angular, lateral = 0, vertical = 0, to?)`, `sendJointState(topic, names, positions)` | Publish from the browser. `sendTwist` goes to every header target (`to` = a list of tags overrides, e.g. stop-all; `pak:base` reaches only that node, [how to write it](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#choosing-apps-and-nodes)) |
 | `addHint(text)` | Adds a text to the help line at the bottom left of the 2D and 3D views (e.g. `WASD teleop`) |
 | `topicInfo(name)` | `{name, kind, qos, source, subscribed}` as the gateway knows it |
-| `sendString(topic, text)` | Publish a `std_msgs/String` (up to 65,535 bytes) |
-| `sendBinary(topic, kind, payload)`, `Writer` | Publish a binary message (`Writer` builds the payload; kind = `net_protocol` Kind) |
+| `sendString(topic, text, { moves }?)` | Publish a `std_msgs/String` (up to 65,535 bytes) |
+| `sendBinary(topic, kind, payload, { moves }?)`, `Writer` | Publish a binary message (`Writer` builds the payload; kind = `net_protocol` Kind) |
 | `sending()` | Bytes that have not left this browser yet, `Infinity` without a connection. A stream of large messages (a camera) leaves some out when they pile up |
 | `plugin(name)` · `plugins()` · `requirePlugin(name, why)` · `controlPanel()` | The other plugins on the page, and the element that holds the tabs on the right |
 | `robotPose()`, `lookup(target, source)`, `frameTransform(frame)`, `frameTransform3d(frame)`, `transformPoint(t, x, y)`, `yawOf(q)`, `tfFrames()` | Poses from the TF buffer `{x, y, z, yaw}` (`frameTransform`: frame → map, or odom; `frameTransform3d`: the same with roll and pitch, `{r: 3×3, t: [x, y, z]}`) |
@@ -580,6 +595,6 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 
 - [`src/web/main.cpp`](../src/web/main.cpp) — `srf_viz_web`
 - [`include/srf_viz/web/`](../include/srf_viz/web/) — `viz_web.hpp` (VizWeb, VizWebOptions), `viz_web_cli.hpp`, `viz_web_plugins.hpp`, `context_link.hpp`, `web_rpc.hpp`, `http_server.hpp`, `web_auth.hpp` (PIN, sessions, Host / Origin checks), `websocket.hpp`
-- [`src/web/`](../src/web/) — implementation (`viz_web.cpp` default topic list, `web_rpc.cpp` default RPCs, `http_server.cpp` caching and thinning)
+- [`src/web/`](../src/web/) — implementation (`viz_web.cpp` default topic list, `web_rpc.cpp` default RPCs, `http_server.cpp` the addresses, `channel/` the three sockets, caching and thinning)
 - [`src/web/front/src/`](../src/web/front/src/) — `index.html` and `index.ts` (where the page starts: services, the app on `<body>`, its elements), `swc.ts` (`/swc.js`, SWC for the page and the plugins), `VizAppBody.ts` (the app: holds the language, brings the plugins, opens the connection), `repositories/` (what comes from outside: the gateway, the address, texts, meshes, plugin files), `services/` (what the page knows and does with it), `models/` (`App`, `AppState`, `TfTree`, `Urdf`, `Plugin` …), `messages/` (the binary messages), `plugin/` (the host that a plugin gets: `HostTopics`, `HostTargets`, `HostViews`, `HostScene` and `HostRobot` take the services they need, `HostPage` puts them together, `PluginHost` adds what is of one plugin: topics on its name, panels in its tab), `pages/` (`index.ts`: the one page, only the query changes), `components/`, `styles/GlobalStyle.ts` (of the texts of `t('key')`, which stand on the page in every language, it shows one), `types/` (`window.d.ts`, `SrfViz.Host`: what every plugin gets; a plugin adds its own with `&`), `utils/` (small functions), `draw/` (WebGL), `plugins/` (`apps.ts`, `diagnostics.ts`: the plugins that ship with the viewer), `plugin-parts/` (not plugins: the parts that plugins share, served as `/plugins/util.js` …). [`assets/`](../src/web/front/assets/) — `style.css`, `vendor/`, `pin.html` (the only file served before login)
 - [`net_protocol.hpp`](https://github.com/dooboostore-robotics/srf-engine/blob/main/include/srf_engine/net/net_protocol.hpp) (srf-engine) — frame types and kind numbers

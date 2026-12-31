@@ -1,10 +1,15 @@
 #include "srf_viz/web/context_link.hpp"
 
+#include "srf_engine/log/log.hpp"
 #include "srf_engine/net/publish_target_scope.hpp"
 #include "srf_engine/util/strings.hpp"
 
 
+#include <algorithm>
+#include <atomic>
+#include <cctype>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <map>
 #include <stdexcept>
@@ -184,12 +189,8 @@ struct ContextLink::Impl {
       codec->publish(context.topics(), topic, message, qos);
       return true;
     }
-    try {
-      const srf_engine::net::detail::PublishTargetScope target(srf_engine::net::AppFilter(srf_engine::strings::split(frame.topic.substr(nul + 1), '\0')));
-      codec->publish(context.topics(), topic, message, qos);
-    } catch (const std::invalid_argument&) {
-      return false;  // 브라우저가 준 글이다
-    }
+    const srf_engine::net::detail::PublishTargetScope target(srf_engine::net::AppFilter(srf_engine::strings::split(frame.topic.substr(nul + 1), '\0')));
+    codec->publish(context.topics(), topic, message, qos);
     return true;
   }
 
@@ -200,6 +201,7 @@ struct ContextLink::Impl {
   FrameHandler frame_handler;
   StatusHandler status_handler;
   IncomingHandler incoming_handler;
+  std::atomic<std::int64_t> refused_at{-1};  // 못 낸 것을 알린 초: 브라우저가 쏟아내도 초마다 한 줄
   std::atomic<bool> started{false};
   std::atomic<bool> stopping{false};
   std::atomic<bool> status_stop{true};
@@ -244,6 +246,17 @@ bool ContextLink::connected() const { return impl_ && impl_->connected(); }
 
 std::string ContextLink::endpoint() const { return impl_ ? impl_->endpoint() : std::string{}; }
 
-bool ContextLink::send(const srf_engine::net::Frame& frame) { return impl_ && impl_->send(frame); }
+bool ContextLink::send(const srf_engine::net::Frame& frame) {
+  try {
+    return impl_ && impl_->send(frame);
+  } catch (const std::exception& error) {  // 브라우저가 준 것이다: App 을 고르는 글이 틀렸거나, 있는 토픽에 다른 종류를 냈다
+    const auto now = std::chrono::steady_clock::now().time_since_epoch() / std::chrono::seconds(1);
+    if (impl_->refused_at.exchange(now) == now) return false;
+    std::string why = std::string(error.what()).substr(0, 200);
+    std::replace_if(why.begin(), why.end(), [](unsigned char c) { return std::iscntrl(c) != 0; }, '?');  // 브라우저가 준 글이 섞일 수 있다: 터미널을 바꾸는 글자를 찍지 않는다
+    srf_engine::system_log(srf_engine::LogLevel::Warn, "viz_web", "a message of a browser was not published: %s", why.c_str());
+    return false;
+  }
+}
 
 }  // namespace srf_viz::web

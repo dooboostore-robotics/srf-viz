@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "srf_engine/util/json.hpp"
+#include "web/channel/web_channel.hpp"
 #include "web/channel/web_socket_session.hpp"
 
 namespace srf_engine::net {
@@ -20,21 +21,18 @@ struct Frame;
 namespace srf_viz::web {
 
 // 브라우저들과 토픽을 주고받는 길: 누가 무엇을 듣는지, 늦게 붙은 화면에 줄 마지막 것, 보내는 주기.
-class TopicChannel {
+class TopicChannel final : public WebChannel {
  public:
   using SendHandler = std::function<void(const srf_engine::net::Frame&)>;
-  struct Subscriber;  // 붙어 있는 화면 하나
 
   explicit TopicChannel(SendHandler send_frame);
-  ~TopicChannel();
+  ~TopicChannel() override;
   TopicChannel(const TopicChannel&) = delete;
   TopicChannel& operator=(const TopicChannel&) = delete;
 
-  // 화면이 붙었다: 들고 있는 마지막 것과 지금 상태를 준다
-  std::shared_ptr<Subscriber> join(std::shared_ptr<WebSocketSession> session);
-  void leave(const std::shared_ptr<Subscriber>& subscriber);
-  // 화면이 보낸 것. false = 토픽의 일이 아니다
-  bool receive(Subscriber& subscriber, const WebSocketSession::Message& message);
+  [[nodiscard]] std::string path() const override { return "/ws/topic"; }
+  [[nodiscard]] WebPage::Line line() const override { return WebPage::Line::Topic; }
+  void run(const std::shared_ptr<WebSocketSession>& session, WebPage& page) override;
 
   void broadcast_binary(std::vector<std::uint8_t> body);
   void broadcast_text(const std::string& text);
@@ -55,6 +53,14 @@ class TopicChannel {
 
  private:
   using Frame = std::shared_ptr<const std::vector<std::uint8_t>>;
+  struct Subscriber;  // 붙어 있는 화면 하나
+  // 화면이 붙었다: 들고 있는 마지막 것과 지금 상태를 준다
+  std::shared_ptr<Subscriber> join(std::shared_ptr<WebSocketSession> session);
+  void leave(const std::shared_ptr<Subscriber>& subscriber);
+  // 화면이 로봇에게 낸 것
+  void pass_on(WebSocketSession::Bytes body, WebPage& page) const;
+  // 화면이 이 서버에 알린 것 (글)
+  void hear(Subscriber& subscriber, const std::string& text);
   void listen(Subscriber& subscriber, const srf_engine::Json& message);
   void pick(Subscriber& subscriber, const srf_engine::Json& names);
   void tell_picked();

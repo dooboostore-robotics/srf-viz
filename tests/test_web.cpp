@@ -22,6 +22,7 @@
 #include "srf_engine/net/topic_codec.hpp"
 #include "srf_viz/web/context_link.hpp"
 #include "srf_viz/web/web_rpc.hpp"
+#include "srf_viz/web/websocket.hpp"
 #include "srf_engine/util/json.hpp"
 #include <condition_variable>
 #include <mutex>
@@ -29,6 +30,8 @@
 #include "srf_viz/web/viz_web.hpp"
 #include "srf_viz/web/viz_web_plugins.hpp"
 #include "support/web_client.hpp"
+#include "web/test_page.hpp"
+#include "web/test_stops.hpp"
 #include "web/test_tls.hpp"
 #include "web/channel/topic_channel.hpp"
 #include "web/tls/tls_context.hpp"
@@ -228,10 +231,10 @@ void only_the_pin_page_is_served_before_login() {
   const std::string phone = "Host: " + address + "\r\n";
   const std::string upgrade = "Upgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n";
   const auto starts = [](const std::string& text, const std::string& head) { return text.rfind("HTTP/1.1 " + head, 0) == 0; };
-  const std::vector<std::string> closed{"/app.js", "/build.json", "/style.css", "/plugins.json", "/lang.json", "/builtin_views.json", "/package/demo/app.js", "/ws", "/none", "/pin.html"};
+  const std::vector<std::string> closed{"/app.js", "/build.json", "/style.css", "/plugins.json", "/lang.json", "/builtin_views.json", "/package/demo/app.js", topic_path(), "/none", "/pin.html"};
 
   for (const auto& path : closed) assert(starts(http(port, "GET " + path, phone), "401"));
-  assert(starts(http(port, "GET /ws", phone + upgrade), "401"));
+  assert(starts(http(port, "GET " + topic_path(), phone + upgrade), "401"));
   const std::string page = http(port, "GET /?view=map", phone);
   assert(starts(page, "200") && page.find("one-time-code") != std::string::npos && page.find("app.js") == std::string::npos);
   assert(page.find(server.pin()) == std::string::npos);
@@ -246,8 +249,8 @@ void only_the_pin_page_is_served_before_login() {
   assert(session.size() > std::string("Cookie: a=b; srf_viz_=\r\n").size() + 32);
   assert(starts(http(port, "GET /app.js", phone + session), "200"));
   assert(starts(http(port, "GET /package/demo/app.js", phone + session), "200"));
-  assert(starts(http(port, "GET /ws", phone + session + upgrade + "Origin: " + scheme() + address + "\r\n"), "101"));
-  assert(starts(http(port, "GET /ws", phone + session + upgrade + "Origin: http://evil.example\r\n"), "403"));
+  assert(starts(http(port, "GET " + topic_path(), phone + session + upgrade + "Origin: " + scheme() + address + "\r\n"), "101"));
+  assert(starts(http(port, "GET " + topic_path(), phone + session + upgrade + "Origin: http://evil.example\r\n"), "403"));
   assert(starts(http(port, "GET /app.js", phone + "Cookie: srf_viz_" + std::to_string(port) + "=\r\n"), "401"));
   HttpServer again("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});  // 다시 켜면 세션은 무효
   start(again);
@@ -264,9 +267,9 @@ void only_the_pin_page_is_served_before_login() {
     const std::string answer = http(port, "GET " + path, local);
     assert(starts(answer, "200") && answer.substr(0, answer.find("\r\n\r\n")).find(policy) != std::string::npos);
   }
-  assert(starts(http(port, "GET /ws", local + upgrade + "Origin: " + scheme() + "localhost:" + std::to_string(port) + "\r\n"), "101"));
+  assert(starts(http(port, "GET " + topic_path(), local + upgrade + "Origin: " + scheme() + "localhost:" + std::to_string(port) + "\r\n"), "101"));
   for (const std::string origin : {std::string("http://evil.example"), scheme() + "localhost:3000", (g_https.empty() ? "https://localhost:" : "http://localhost:") + std::to_string(port), std::string("null")}) {
-    assert(starts(http(port, "GET /ws", local + upgrade + "Origin: " + origin + "\r\n"), "403"));
+    assert(starts(http(port, "GET " + topic_path(), local + upgrade + "Origin: " + origin + "\r\n"), "403"));
   }
   for (const std::string host : {"", "Host: evil.example\r\n", "Host: localhost.evil.example\r\n", "Host: [\r\n", "Host: :80\r\n"}) {
     assert(starts(http(port, "GET /", host), "403"));
@@ -317,7 +320,7 @@ void late_browser_gets_every_tf_static_of_an_app() {
   }
   WebClient client(server.port(), authority());
   client.wait(2000);
-  client.send("GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n");
+  client.send("GET " + topic_path() + " HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n");
   std::string got;
   char buffer[4096];
   const auto both = [&] { return got.find("URDF-JOINTS") != std::string::npos && got.find("MAP-TO-ODOM") != std::string::npos; };
@@ -325,10 +328,10 @@ void late_browser_gets_every_tf_static_of_an_app() {
   assert(both());
 }
 
-// 시험용 화면: /ws 에 붙어 온 메시지를 하나씩 읽는다
+// 시험용 화면의 소켓 하나 (기본: 토픽): 붙어서 온 메시지를 하나씩 읽는다
 struct Browser {
   // 받는 버퍼를 작게 (느린 화면): 커널이 대신 받아 두지 않게
-  explicit Browser(std::uint16_t port, const std::string& path = "/ws?parts=1") : client(port, authority(), 65536) {
+  explicit Browser(std::uint16_t port, const std::string& path = topic_path()) : client(port, authority(), 65536) {
     client.send("GET " + path + " HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n");
     client.wait(5000);
     for (std::string head; head.find("\r\n\r\n") == std::string::npos;) head += client.take(1);
@@ -429,15 +432,25 @@ void tf_of_every_node_arrives() {
 
 // 크롬은 128 KB 넘는 메시지를 나눠 보낸다: 이어서 하나로 받고 (사이에 핑이 끼어도), 차례가 틀리면 끊는다
 void a_message_in_pieces_arrives_whole() {
+  srf_engine::Context context;
+  WebRpc rpc(context);
   std::string got;
-  HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {}, {}, [&got](const std::string& text, HttpServer::TextReply reply, HttpServer::BinaryReply) { got = text, reply("{}"); });
+  rpc.add("say", [&got](const srf_engine::Json& params, const WebRpc::Notify&) {
+    got = params["text"].as_string();
+    return srf_engine::Json::object();
+  });
+  rpc.start();
+  HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {}, {}, &rpc);
   start(server);
-  Browser browser(server.port());
-  const std::string a(60000, 'a'), b(60000, 'b'), c(60000, 'c');
-  browser.say(a, 0x01), browser.say(b, 0x00), browser.say("ping", 0x89), browser.say(c, 0x80);
-  assert(browser.next() == "ping" && browser.next() == "{}" && got == a + b + c);
-  browser.say("whole");
-  assert(browser.next() == "{}" && got == "whole");
+  Browser browser(server.port(), "/ws/service?page=" + new_page());
+  const std::string head = R"({"id":1,"method":"say","params":{"text":")", tail = "\"}}", a(60000, 'a'), b(60000, 'b'), c(60000, 'c');
+  const auto answered = [&browser] { return browser.next().find("\"ok\":true") != std::string::npos; };
+  browser.say(head + a, 0x01), browser.say(b, 0x00), browser.say("ping", 0x89), browser.say(c + tail, 0x80);
+  assert(browser.next() == "ping" && answered() && got == a + b + c);
+  browser.say(head + "whole" + tail);
+  assert(answered() && got == "whole");
+  browser.say("not json");
+  assert(browser.next().find("invalid JSON") != std::string::npos);
   browser.say("no start", 0x80);
   browser.client.wait(2000);
   assert(browser.client.take(1).empty() && got == "whole");
@@ -458,10 +471,10 @@ void a_big_answer_reaches_only_the_browser_that_asked() {
     return srf_engine::Json::object();
   });
   rpc.start();
-  HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {}, {}, [&rpc](const std::string& text, HttpServer::TextReply reply, HttpServer::BinaryReply send) { rpc.handle(text, std::move(reply), std::move(send)); });
+  HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {}, {}, &rpc);
   start(server);
   {
-    Browser asks(server.port()), other(server.port());
+    Browser asks(server.port(), "/ws/service?page=" + new_page()), other(server.port(), "/ws/service?page=" + new_page());
     asks.say(R"({"id":16843009,"method":"big","params":{},"app":"robot#0123456789abcdef"})");  // 번호의 네 바이트도 1 (gather 가 본문이 한 값인지 본다)
     asks.say(R"({"id":2,"method":"big","params":{"fail":true}})");
     asks.say(R"({"id":3,"method":"quick","params":{}})");
@@ -473,52 +486,6 @@ void a_big_answer_reaches_only_the_browser_that_asked() {
     assert(other.gather().empty());
   }
   rpc.shutdown();
-}
-
-void slow_browser_loses_no_part_of_a_keep_all_topic() {
-  HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
-  server.topics().set_keep_all("map_mesh_loaded", true);
-  start(server);
-  WebClient client(server.port(), authority());
-  client.wait(5000);
-  client.send("GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n");
-  for (std::string head; head.find("\r\n\r\n") == std::string::npos;) {
-    const std::string byte = client.take(1);
-    assert(!byte.empty());
-    head += byte;
-  }
-  std::this_thread::sleep_for(std::chrono::milliseconds(200));  // 101 을 보낸 뒤에 받는 목록에 든다
-  const auto send = [&server](const std::string& name, std::uint8_t number, std::size_t size) {
-    const std::string topic = name + '\0' + "robot#0123456789abcdef";
-    std::vector<std::uint8_t> frame{srf_engine::net::kFrameTopic, static_cast<std::uint8_t>(topic.size()), 0};
-    frame.insert(frame.end(), topic.begin(), topic.end());
-    frame.push_back(24);
-    frame.push_back(number);
-    frame.resize(frame.size() + size);
-    server.topics().broadcast_binary(std::move(frame));
-  };
-  constexpr int kParts = 27;
-  for (int part = 0; part < kParts; ++part) {
-    send("map_mesh_loaded", static_cast<std::uint8_t>(part), 1'700'000);
-    for (int i = 0; i < 40; ++i) send("imu/data", 0, 200);  // 모두 1080 장: 큐 (256) 를 넘는다
-  }
-  int next = 0;
-  while (next < kParts) {
-    const std::string head = client.take(2);
-    assert(head.size() == 2);
-    std::size_t size = static_cast<std::uint8_t>(head[1]);
-    if (size >= 126) {
-      const std::string more = client.take(size == 126 ? 2 : 8);
-      size = 0;
-      for (const char c : more) size = size << 8 | static_cast<std::uint8_t>(c);
-    }
-    const std::string body = client.take(size);
-    assert(body.size() == size);
-    if (body.compare(3, 15, "map_mesh_loaded") != 0) continue;
-    const std::size_t at = 3 + static_cast<std::uint8_t>(body[1]) + 1;
-    assert(static_cast<std::uint8_t>(body[at]) == next);
-    ++next;
-  }
 }
 
 // 고른 동안만 듣는 토픽: 듣는 화면에게만 한 번, 이미 받은 그대로면 다시 주지 않고, 안 듣는 사이 바뀌면 바뀌었다고만
@@ -550,8 +517,6 @@ void on_demand_topic_reaches_only_the_browsers_that_listen() {
   assert(first.gather() == Got{"splats2"});
   first.listen(R"("splats")", true);  // 받은 것을 비웠다
   assert(first.gather() == Got{"splats2"});
-  Browser old(server.port(), "/ws");  // 옛 app.js 의 탭: 조각을 모른다 → 전처럼 통째로
-  assert(old.gather() == Got{"splats2"} && old.largest > kBig);
   server.topics().forget("splats");
   Browser late(server.port());
   late.listen(R"("splats")");
@@ -612,7 +577,61 @@ void big_message_lets_small_topics_through() {
   assert(browser.gather() == Got{"splats3"});
 }
 
+// 한 화면의 소켓 셋: 서비스와 액션은 한 줄로 돌고, 토픽 소켓이 막혀 있어도 멈춤은 나가며, 그 뒤에 늦게 온 움직임은 로봇에게 가지 않는다
+void three_sockets_of_a_page_keep_their_turn() {
+  srf_engine::Context context;
+  WebRpc rpc(context);
+  std::mutex mutex;
+  Got done;
+  const auto note = [&](const std::string& what) { std::lock_guard<std::mutex> lock(mutex); done.push_back(what); };
+  const auto does = [&note](const std::string& what, int ms = 0) {
+    return [&note, what, ms](const srf_engine::Json&, const WebRpc::Notify&) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+      note(what);
+      return srf_engine::Json::object();
+    };
+  };
+  rpc.add("execute", does("execute", 100));
+  rpc.add_stop("arm/stop", does("stop"));
+  rpc.start();
+  HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, [&](const srf_engine::net::Frame& frame) { note(frame.topic); }, {}, &rpc);
+  start(server);
+  const auto until = [&](const Got& want) {
+    for (int i = 0; i < 300; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(10)))
+      if (std::lock_guard<std::mutex> lock(mutex); done.size() >= want.size()) return done == want;
+    return false;
+  };
+  const auto call = [](const std::string& method, const std::string& sent) { return R"({"id":1,"method":")" + method + R"(","params":{},"lang":"en","sent":[)" + sent + "]}"; };
+  const auto frame = [](const std::string& topic, bool moves) {
+    auto body = srf_engine::net::encode_body({srf_engine::net::kFramePublish, topic, srf_engine::net::Kind::String, {0, 0, 0, 0}});
+    if (moves) body.insert(body.begin(), kWebMoves);
+    return std::string(body.begin(), body.end());
+  };
+  const std::string page = "?page=" + new_page();
+  auto service = std::make_unique<Browser>(server.port(), "/ws/service" + page);
+  Browser action(server.port(), "/ws/action" + page), topic(server.port(), "/ws/topic" + page);
+  action.say(call("execute", "0,0,0"));
+  std::this_thread::sleep_for(std::chrono::milliseconds(30));
+  service->say(call("arm/stop", "0,0,1"));  // 앞의 것이 도는 동안에 와도 그 뒤다
+  assert(until({"execute", "stop"}));
+  action.say(call("execute", "3,1,1"));  // 토픽 셋을 먼저 보냈는데 아직 안 왔다
+  service->say(call("arm/stop", "3,1,2"));
+  assert(until({"execute", "stop", "stop"}));
+  std::string answer;
+  while (answer.find("before a stop") == std::string::npos) assert(!(answer = action.next()).empty());
+  topic.say(frame("late", true), 0x82), topic.say(frame("zero", false), 0x82), topic.say(frame("late", true), 0x82), topic.say(frame("new", true), 0x82);
+  assert(until({"execute", "stop", "stop", "zero", "new"}));
+  // 같은 자리를 또 차지하지 못하고, 하나가 끊기면 나머지도 끊긴다
+  assert(http(server.port(), "GET /ws/service" + page, "Host: localhost\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n").find(" 400 ") != std::string::npos);
+  service.reset();
+  const auto left = std::chrono::steady_clock::now();
+  while (!action.next().empty()) {}
+  while (!topic.next().empty()) {}
+  assert(std::chrono::steady_clock::now() - left < std::chrono::seconds(2));  // 조용한 것 (5 초를 기다린다) 이 아니라 끊긴 것이다
+}
+
 void suite() {
+  three_sockets_of_a_page_keep_their_turn();
   slow_browser_loses_no_part_with_parts();
   tf_of_every_node_arrives();
   a_message_in_pieces_arrives_whole();
@@ -620,7 +639,6 @@ void suite() {
   on_demand_topic_reaches_only_the_browsers_that_listen();
   big_message_lets_small_topics_through();
   picked_apps_of_the_browsers_are_joined();
-  slow_browser_loses_no_part_of_a_keep_all_topic();
   late_browser_gets_every_tf_static_of_an_app();
   only_the_pin_page_is_served_before_login();
   wrong_pins_wait_longer_but_open_sessions_stay();
@@ -711,6 +729,8 @@ void suite() {
 }  // namespace
 
 int main() {
+  web_page_tests();
+  web_stop_tests();
   suite();
   VizWebOptions broken;
   broken.port = 0;

@@ -8,7 +8,7 @@ import { TargetService } from './TargetService.ts';
 export namespace ActionService {
   export const SYMBOL = Symbol.for('ActionService');
   /** app: 받을 App "이름#id". 없으면 기준 ★ */
-  export type Options = Partial<ServiceService.Options>;
+  export type Options = Partial<Omit<ServiceService.Options, 'line'>>;
   export interface Accepted {
     accepted: boolean;
     goal_id: string;
@@ -46,7 +46,7 @@ export default (container: symbol): ConstructorType<ActionService> => {
     }
 
     private ask<Response>(name: string, request: object, options?: ActionService.Options) {
-      const send = () => this.services.call<Response>(name, request, { ...options, app: options?.app ?? this.targets.reference() });
+      const send = () => this.services.call<Response>(name, request, { ...options, line: 'action', app: options?.app ?? this.targets.reference() });
       return options?.app === undefined ? this.targets.whenChosen(send) : send();
     }
   }

@@ -3,14 +3,17 @@
 #include <openssl/err.h>
 #include <poll.h>
 
+#include <algorithm>
 #include <new>
-
-#include "web/tls/socket_bio.hpp"
 
 namespace srf_viz::web {
 
-TlsConnection::TlsConnection(std::shared_ptr<Socket> socket, SSL_CTX& context) : Connection(std::move(socket)), ssl_(SSL_new(&context)) {
-  BIO* const bio = ssl_ == nullptr ? nullptr : new_socket_bio(*socket_);
+namespace {
+constexpr std::size_t kRecord = 16 * 1024;  // TLS 레코드 하나에 드는 만큼
+}  // namespace
+
+TlsConnection::TlsConnection(std::shared_ptr<Socket> socket, SSL_CTX& context) : Connection(std::move(socket)), bio_(*socket_), ssl_(SSL_new(&context)) {
+  BIO* const bio = ssl_ == nullptr ? nullptr : bio_.make();
   if (bio == nullptr) {
     SSL_free(ssl_);
     throw std::bad_alloc();
@@ -29,15 +32,17 @@ template <typename Step>
 bool TlsConnection::until_done(Socket::Time deadline, Step step) {
   while (true) {
     int wants = SSL_ERROR_NONE;
+    bool waiting = false;
     {
       std::lock_guard<std::mutex> lock(mutex_);
       ERR_clear_error();  // 이 스레드에 남은 옛 오류를 SSL_get_error 가 이것의 것으로 읽는다
       const int result = step();
       if (result == 1) return true;
       wants = SSL_get_error(ssl_, result);
+      waiting = bio_.waiting();
     }
     if (wants != SSL_ERROR_WANT_READ && wants != SSL_ERROR_WANT_WRITE) return false;
-    if (!socket_->wait(wants == SSL_ERROR_WANT_READ ? POLLIN : POLLOUT, deadline)) return false;
+    if (!socket_->wait(static_cast<short>((wants == SSL_ERROR_WANT_READ ? POLLIN : 0) | (wants == SSL_ERROR_WANT_WRITE || waiting ? POLLOUT : 0)), deadline)) return false;
   }
 }
 
@@ -51,8 +56,18 @@ std::size_t TlsConnection::receive(std::uint8_t* buffer, std::size_t size) {
 }
 
 bool TlsConnection::send(const std::uint8_t* data, std::size_t size) {
-  std::size_t sent = 0;
-  return size == 0 || until_done(Socket::kForever, [&] { return SSL_write_ex(ssl_, data, size, &sent); });
+  for (std::size_t sent = 0; size > 0; data += sent, size -= sent) {
+    if (!until_done(Socket::kForever, [&] { return SSL_write_ex(ssl_, data, std::min(size, kRecord), &sent); })) return false;
+    for (bool waiting = true; waiting;) {
+      {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!bio_.flush()) return false;
+        waiting = bio_.waiting();
+      }
+      if (waiting && !socket_->wait(POLLOUT, Socket::kForever)) return false;
+    }
+  }
+  return true;
 }
 
 }  // namespace srf_viz::web

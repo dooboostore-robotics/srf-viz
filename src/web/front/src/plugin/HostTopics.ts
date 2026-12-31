@@ -36,8 +36,8 @@ export default function hostTopics(container: symbol) {
         refreshTopics: () => catalog.refresh(),
         /** 액션의 진행 */
         onEvent: (name: string, callback: (feedback: unknown) => void) => actions.onFeedback(name, callback),
-        sendBinary: (name: string, kind: number, payload: Iterable<number>) => commands.send(name, kind, payload),
-        sendString: (name: string, text: string) => commands.text(name, text),
+        sendBinary: (name: string, kind: number, payload: Iterable<number>, options?: TopicService.PublishOptions) => commands.send(name, kind, payload, options),
+        sendString: (name: string, text: string, options?: TopicService.PublishOptions) => commands.text(name, text, options),
         sendJointState: (name: string, names: string[], positions: number[]) => commands.joints(name, names, positions),
         /** 아직 못 나간 바이트 (Infinity = 연결이 없다): 카메라처럼 잇달아 내는 것은 이것이 쌓이면 거른다 */
         sending: () => gateway.sending(),

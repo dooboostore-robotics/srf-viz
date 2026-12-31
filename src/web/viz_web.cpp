@@ -126,10 +126,7 @@ bool VizWeb::initialize(std::string& error) {
           (void)link_->send(frame);
         }
       },
-      [this] { return manifest_; },
-      [this](const std::string& text, HttpServer::TextReply reply, HttpServer::BinaryReply send) {
-        rpc_->handle(text, std::move(reply), std::move(send));
-      });
+      [this] { return manifest_; }, rpc_.get());
   {
     srf_engine::Json views = srf_engine::Json::array();
     for (const auto& id : options_.builtin_views) views.push(id);
@@ -266,7 +263,7 @@ void VizWeb::register_e_stop_rpc() {
   };
   const auto id = [](const srf_engine::Json& params) { return std::strtoull(params["id"].as_string().c_str(), nullptr, 16); };
   rpc_->add("e_stop/state", [state](const srf_engine::Json&, const WebRpc::Notify&) { return state(); });
-  rpc_->add("e_stop/press", [this, state, id](const srf_engine::Json& params, const WebRpc::Notify&) {
+  rpc_->add_stop("e_stop/press", [this, state, id](const srf_engine::Json& params, const WebRpc::Notify&) {
     const EStop level = srf_engine::hardware::e_stop_from(params["level"].as_string());
     if (params["all"].as_bool()) e_stop_.press_all(level);
     else if (!e_stop_.press(id(params), level)) throw srf_engine::i18n::Error("srf-viz.e_stop.gone");
@@ -279,14 +276,14 @@ void VizWeb::register_e_stop_rpc() {
 }
 
 void VizWeb::register_topic_rpc() {
-  rpc_->add("topic/list", [this](const srf_engine::Json&, const WebRpc::Notify&) { return topic_list_json(); });
+  rpc_->add_query("topic/list", [this](const srf_engine::Json&, const WebRpc::Notify&) { return topic_list_json(); });
   // 토픽 하나의 발행자 · 구독자: App · 노드 · 진짜 QoS · 그 App 이 센 받음 · 버림 (브라우저가 토픽 창을 열어 둔 동안만 묻는다)
-  rpc_->add("topic/detail", [this](const srf_engine::Json& params, const WebRpc::Notify&) {
+  rpc_->add_query("topic/detail", [this](const srf_engine::Json& params, const WebRpc::Notify&) {
     return core::TopicDetail::ask(*context_, params["name"].as_string()).json();
   }, true);
   // App 하나의 전체 소개 (내는 토픽 · 구독 · 서비스 · 직접 연결): 그 App 의 srf/apps/<id> 서비스 (srf/apps 토픽은 가볍게 목록을 뺀다).
   //   app = 꼬리표 "이름#id" (id 16 자리) — App 목록에서 그 App 이 내는 토픽을 보인다
-  rpc_->add("app/info", [this](const srf_engine::Json& params, const WebRpc::Notify&) {
+  rpc_->add_query("app/info", [this](const srf_engine::Json& params, const WebRpc::Notify&) {
     const std::string tag = params["app"].as_string();
     srf_engine::Json out = srf_engine::Json::object();
     try {
@@ -303,7 +300,7 @@ void VizWeb::register_topic_rpc() {
     return out;
   }, true);  // slow: an App on a bad network lets it wait, and every other button with it
   // 이 viz 자신의 App (이름 · id): 브라우저가 viz 가 낸 것 (출처 없는 메시지) 을 이 App 의 것으로 보고, App 목록 · 패널 대상에 넣는다
-  rpc_->add("viz/self", [this](const srf_engine::Json&, const WebRpc::Notify&) {
+  rpc_->add_query("viz/self", [this](const srf_engine::Json&, const WebRpc::Notify&) {
     srf_engine::Json out = srf_engine::Json::object();
     char id[17];
     std::snprintf(id, sizeof(id), "%016llx", static_cast<unsigned long long>(context_->id()));
@@ -347,7 +344,7 @@ void VizWeb::register_topic_rpc() {
     return out;
   }, true);
 
-  rpc_->add("topic/register", [this](const srf_engine::Json& params, const WebRpc::Notify&) {
+  rpc_->add_query("topic/register", [this](const srf_engine::Json& params, const WebRpc::Notify&) {
     ContextLink::TopicSpec spec;
     spec.name = params["name"].as_string();
     spec.kind = static_cast<srf_engine::net::Kind>(params["kind"].as_int(static_cast<int>(srf_engine::net::Kind::String)));
@@ -367,7 +364,7 @@ void VizWeb::register_topic_rpc() {
   });
 
   // app 을 주면 그 App 의 것만 (App 단위 구독 — 끈 App 의 것은 브라우저로 넘기지 않는다). 안 주면 토픽 전체 (네트워크 구독)
-  rpc_->add("topic/subscribe", [this](const srf_engine::Json& params, const WebRpc::Notify&) {
+  rpc_->add_query("topic/subscribe", [this](const srf_engine::Json& params, const WebRpc::Notify&) {
     std::string error;
     const std::string app = params["app"].as_string();
     const bool ok = set_topic_subscription(params["name"].as_string(), true, error);
@@ -380,7 +377,7 @@ void VizWeb::register_topic_rpc() {
     return result;
   });
 
-  rpc_->add("topic/unsubscribe", [this](const srf_engine::Json& params, const WebRpc::Notify&) {
+  rpc_->add_query("topic/unsubscribe", [this](const srf_engine::Json& params, const WebRpc::Notify&) {
     std::string error;
     const std::string app = params["app"].as_string();
     bool ok = true;
