@@ -257,11 +257,10 @@ function viewAppColumns() {
   return columns.map((column) => ({ ...column, keys: column.keys.filter((key) => have.has(key)) })).filter((column) => column.keys.length);
 }
 setInterval(renderViewApps, 500);
-targetService.references.subscribe((origin) => {
+topicService.references.subscribe((origin) => {
   renderAppPanels();
   renderViewApps();
   window.dispatchEvent(new CustomEvent('app-reference', { detail: origin }));
-  topicService.referenceChanged();  // 지도 · 경로처럼 마지막 값을 들고 그리는 플러그인이 새 로봇 것을 받게 다시 준다
 });
 appService.added.subscribe(() => renderAppPanels());
 appService.replaced.subscribe(() => { appPanelsBuilt = ''; });
@@ -723,6 +722,10 @@ topicCatalog.changes.subscribe(() => {
 });
 
 export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onTopic · registerTopic · addPanel) 은 plugin/PluginHost.ts 가 더한다
+  window,
+  references: topicService.references,
+  targetChanges: targetService.changes,
+  cleared: appService.cleared,
   // 화면에서 고른 것은 주소에: SWC 의 라우터. router.getSearchParams().getAll(이름) · router.replaceUpsertSearchParam({ 이름: 값들 }), [] = 기본값
   router,
   app: document.querySelector('#app'),  // SwcAppInterface: 언어가 바뀌면 app.observeMessage('viz:lang-changed') 로 안다 (t() · say() 로 적은 글은 저절로 바뀐다)

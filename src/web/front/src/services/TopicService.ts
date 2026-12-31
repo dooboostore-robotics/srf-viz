@@ -37,8 +37,8 @@ export interface TopicService {
   on<Message = unknown>(name: string, listener: TopicService.Listener<Message>, options?: TopicService.Options): () => void;
   /** 새 값이 왔다 */
   arrived(name: string, origin: string, value: unknown): void;
-  /** 기준 ★ 이 바뀌었다: 기준 것만 듣는 곳에 새 기준의 마지막 값을 다시 준다 */
-  referenceChanged(): void;
+  /** 기준 ★ 이 바뀌었다 (꼬리표). 옛 기준의 값을 버릴 때다: 이것을 들은 곳이 모두 끝난 뒤, 기준 것만 듣는 곳에 새 기준의 마지막 값을 다시 준다 */
+  readonly references: Observable<string>;
 }
 
 export default (container: symbol): ConstructorType<TopicService> => {
@@ -52,6 +52,7 @@ export default (container: symbol): ConstructorType<TopicService> => {
     private robotWasAway = false;
     readonly messages = new Subject<GatewayRepository.Frame>();
     readonly receivings = new Subject<string>();
+    readonly references = new Subject<string>();
 
     constructor(@Inject({ symbol: GatewayRepository.SYMBOL }) private readonly gateway: GatewayRepository, @Inject({ symbol: AppService.SYMBOL }) private readonly apps: AppService, @Inject({ symbol: TargetService.SYMBOL }) private readonly targets: TargetService) {
       gateway.opened.subscribe(() => { this.tellListening(); this.tellPicked(); });
@@ -62,6 +63,7 @@ export default (container: symbol): ConstructorType<TopicService> => {
       apps.robot.subscribe((connected) => this.robotChanged(connected));
       apps.replaced.subscribe(({ old }) => { for (const byOrigin of this.last.values()) byOrigin.delete(old.origin); });
       apps.cleared.subscribe(() => this.last.clear());
+      targets.references.subscribe((origin) => { this.references.next(origin); this.giveAgain(); });
       targets.changes.subscribe(() => { this.picked = [...new Set(targets.origins().map(App.nameOf))]; this.tellPicked(); });
     }
 
@@ -104,7 +106,7 @@ export default (container: symbol): ConstructorType<TopicService> => {
       }
     }
 
-    referenceChanged() {
+    private giveAgain() {
       for (const [name, byOrigin] of this.last) {
         for (const [origin, value] of byOrigin) {
           if (!origin || !value || !this.targets.fromReference(origin)) continue;

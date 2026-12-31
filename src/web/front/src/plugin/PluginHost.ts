@@ -29,7 +29,7 @@ export class PluginHost {
   }
 
   private addPanel(title: SrfViz.Said, { route, routeNote = '', allApps }: SrfViz.PanelOptions = {}) {
-    const section = document.createElement('section'), body = document.createElement('div');
+    const { document } = this.page.window, section = document.createElement('section'), body = document.createElement('div');
     section.className = 'panel';
     body.className = 'body';
     section.append(say(document.createElement('h2'), title), body);

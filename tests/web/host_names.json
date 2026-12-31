@@ -15,6 +15,7 @@
  "armPoints",
  "beep",
  "captureMapClick",
+ "cleared",
  "controlPanel",
  "describeParameters",
  "draw",
@@ -22,6 +23,7 @@
  "draw.box3d",
  "draw.grid2d",
  "draw.grid3d",
+ "draw.layers3d",
  "draw.mesh3d",
  "draw.primitive3d",
  "drawingApp",
@@ -42,6 +44,7 @@
  "plugins",
  "receivingText",
  "reference",
+ "references",
  "refreshTopics",
  "registerTopic",
  "removeView",
@@ -69,6 +72,7 @@
  "settings",
  "stopArm",
  "subscribeTopic",
+ "targetChanges",
  "targets",
  "targetsText",
  "tfFrames",
@@ -89,5 +93,6 @@
  "urdfWorkspace",
  "view",
  "views",
+ "window",
  "yawOf"
 ]

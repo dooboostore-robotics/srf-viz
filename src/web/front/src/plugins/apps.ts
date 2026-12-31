@@ -1,5 +1,5 @@
 import { say, t } from '../utils/i18n.ts';
-import { element, button } from '../plugin-parts/util.ts';
+import { elementOf, button } from '../plugin-parts/util.ts';
 
 // Apps 탭 (대시보드): srf/apps 를 낸 모든 App 마다 카드 하나 — "이름#id" · 포트 · 붙는 곳 · 마지막 수신 · 연결마다 왕복 지연 · 속도 · 큐 · 버림 · 1 분 추이.
 //   srf 의 모든 것은 App 이다 — 구분 없이 카드마다 대상으로 · ★ 기준 · 2D / 3D 열기 · 그리기 켜고 끄기 (데이터가 없는 App 은 그냥 비어 있다).
@@ -94,7 +94,7 @@ const ms = (value?: number) => (value === undefined || value < 0 ? 'rtt -' : val
 const originOf = (info: AppId) => `${info.app}#${info.id}`;  // 게이트웨이의 꼬리표 (이름#id 16 자리)
 
 // 최근 값들의 작은 선 그래프 (SVG)
-function spark(values: number[], color: string) {
+function spark(document: Document, values: number[], color: string) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('width', '60');
   svg.setAttribute('height', '16');
@@ -112,10 +112,11 @@ function spark(values: number[], color: string) {
 }
 
 export function init(host: AppsHost) {
+  const w = host.window, element = elementOf(w.document);
   const view = host.addView({ id: 'apps', title: t('srf-viz.common.apps'), apps: 'none' });  // 모든 App 을 함께 본다
-  const style = document.createElement('style');
+  const style = element('style');
   style.textContent = STYLE;
-  document.head.append(style);
+  w.document.head.append(style);
   const root = element('div', 'apps-view');
   const left = element('div');
   const bar = element('div', 'apps-bar');
@@ -202,9 +203,9 @@ export function init(host: AppsHost) {
     if (link.rtt_ms >= RTT_BAD_MS) rtt.classList.add('apps-bad');
     const dropping = list.length > 1 && list[list.length - 1].dropped > list[0].dropped;
     const dropped = element('span', dropping ? 'apps-bad' : '', t('srf-viz.apps.dropped_2', link.dropped));
-    stats.append(rtt, spark(list.map((entry) => entry.rtt), 'var(--warn)'),
+    stats.append(rtt, spark(w.document, list.map((entry) => entry.rtt), 'var(--warn)'),
                  element('span', '', `↑${human(link.tx_rate)}/s ↓${human(link.rx_rate)}/s`),
-                 spark(list.map((entry) => entry.rx + entry.tx), 'var(--blue)'),
+                 spark(w.document, list.map((entry) => entry.rx + entry.tx), 'var(--blue)'),
                  element('span', '', t('srf-viz.apps.queue_2', link.queued, human(link.queued_bytes))), dropped);
     return stats;
   }
@@ -213,7 +214,7 @@ export function init(host: AppsHost) {
   const cardEls = new Map<string, HTMLElement>();  // id → 카드 요소 (다시 그려도 자리 · 누른 상태가 그대로)
   let pressing = false;  // 누르는 동안 다시 그리지 않는다 (버튼이 바뀌어 누름이 사라지지 않게)
   grid.addEventListener('pointerdown', () => { pressing = true; });
-  window.addEventListener('pointerup', () => { pressing = false; });
+  w.addEventListener('pointerup', () => { pressing = false; });
   const short = (info: AppId) => host.appLabel(originOf(info));
   function renderCards() {
     if (pressing) return;
@@ -270,7 +271,7 @@ export function init(host: AppsHost) {
         info.relay?.enabled ? tr('srf-viz.common.relays', filterOf(info.relay) || tr('srf-viz.common.all')) : tr('srf-viz.common.no_relay'),
       ].filter(Boolean).join(' · ')));
       const heard = element('div', live ? 'heard' : 'heard apps-bad',
-        t('srf-viz.common.last_heard', t((tr) => `${age < 1000 ? tr('srf-viz.common.just_now') : tr('srf-viz.common.s_ago_2', (age / 1000).toFixed(age < 10000 ? 1 : 0))} (${new Date(at).toLocaleTimeString(document.documentElement.lang)})`)));
+        t('srf-viz.common.last_heard', t((tr) => `${age < 1000 ? tr('srf-viz.common.just_now') : tr('srf-viz.common.s_ago_2', (age / 1000).toFixed(age < 10000 ? 1 : 0))} (${new Date(at).toLocaleTimeString(w.document.documentElement.lang)})`)));
       // 그 App 의 시계 − 이 viz 의 시계 (이 viz 의 srf/apps 에 실려 온다, 문턱도 그쪽이 정한다)
       const clock = apps.get(selfId)?.info.clocks?.find((entry) => entry.id === id);
       const clockLine = element('div', clock?.off ? 'heard apps-bad' : 'heard',
@@ -291,24 +292,24 @@ export function init(host: AppsHost) {
         actions.addEventListener('click', (event) => event.stopPropagation());
         // 헤더의 대상 고르기와 같은 값: ☑ 대상 (명령을 같이 받음) · ★ 기준 (화면 · 목표 · initialpose)
         const targetLabel = element('label');
-        const targetBox = document.createElement('input');
+        const targetBox = element('input');
         targetBox.type = 'checkbox';
         targetBox.checked = target;
         targetBox.addEventListener('change', () => { host.setTarget(origin, targetBox.checked); renderCards(); });
         say(targetLabel, t('srf-viz.apps.target_receives_teleop_stop_slam'), 'title');
-        targetLabel.append(targetBox, say(document.createElement('span'), t('srf-viz.apps.target')));
+        targetLabel.append(targetBox, say(element('span'), t('srf-viz.apps.target')));
         actions.append(targetLabel);
         const star = button(actions, reference ? t('srf-viz.apps.reference') : t('srf-viz.apps.make_reference_2'), () => { host.setReference(origin); renderCards(); });
         say(star, t('srf-viz.apps.reference_view_follow_goals_and'), 'title');
         say(button(actions, '2D', () => openView(origin, 'map')), t('srf-viz.apps.make_this_app_the_reference'), 'title');
         say(button(actions, '3D', () => openView(origin, '3d')), t('srf-viz.apps.make_this_app_the_reference_2'), 'title');
         const draw = element('label');
-        const box = document.createElement('input');
+        const box = element('input');
         box.type = 'checkbox';
         box.checked = (host.apps().find((item) => item.origin === origin)?.visible) !== false;
         box.addEventListener('change', () => host.setAppVisible(origin, box.checked));
         say(draw, t('srf-viz.apps.draw_this_app_in_2d'), 'title');
-        draw.append(box, say(document.createElement('span'), t('srf-viz.apps.draw')));
+        draw.append(box, say(element('span'), t('srf-viz.apps.draw')));
         actions.append(draw);
         card.append(actions);
       }
@@ -357,10 +358,10 @@ export function init(host: AppsHost) {
   }
 
   // 펼친 상세도 5 초마다 다시 받는다 (열려 있는 동안만)
-  setInterval(() => { if (selected !== null) refreshDetail(selected); }, 5000);
-  setInterval(renderCards, 1000);  // 메시지마다 다시 그리면 누르기 어렵다 · "몇 초 전" 이 흐른다
-  window.addEventListener('app-reference', () => renderCards());
-  window.addEventListener('app-targets', () => renderCards());
+  w.setInterval(() => { if (selected !== null) refreshDetail(selected); }, 5000);
+  w.setInterval(renderCards, 1000);  // 메시지마다 다시 그리면 누르기 어렵다 · "몇 초 전" 이 흐른다
+  host.references.subscribe(() => renderCards());
+  host.targetChanges.subscribe(() => renderCards());
   renderCards();
   renderDetail();
 }

@@ -54,10 +54,11 @@ export const defineVizAppBody = async (w: Window) => {
     }
 
     async start(): Promise<void> {
-      if (this.started) return;
+      const panels = this.querySelector('srf-control-panel');
+      if (this.started || !panels) return;  // told also while the texts are still on their way: this body is then the only element
       this.started = true;
       const { host } = await import('./utils/viewer.js');
-      const loading = this.plugins.start(host as unknown as PluginHost.Page, this.querySelector('srf-control-panel')!);
+      const loading = this.plugins.start(host as unknown as PluginHost.Page, panels);
       this.gateway.connect();  // the plugins need not wait for it
       await loading;
       this.topics.watch();

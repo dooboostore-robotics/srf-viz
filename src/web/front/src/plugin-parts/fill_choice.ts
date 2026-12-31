@@ -3,7 +3,7 @@
 //   노드의 칸: 칸 = 노드의 값. 여기서 고른 값은 노드가 다시 뜰 때 한 번 노드에 보낸다 (말없이 뒤집히지 않게). 다른 곳에서 노드 값을 바꾸면 그 값을 따른다.
 //   불러온 지도의 칸 (full = false): 노드가 없다. value 는 이 화면이 갖는다.
 import { say, t, type Said, type Words } from '../utils/i18n.ts';
-import { element, select } from './util.ts';
+import { elementOf, select } from './util.ts';
 
 const MAX = 10;  // m
 const numeric = (value: string) => Number(value) > 0;
@@ -43,7 +43,7 @@ export class FillChoice {
 
 // 칸: 고르기 + 지름 (m) + 곁의 글. pick(값) 은 사람이 고른 때만 불린다
 export function fillControl(parent: ParentNode, label: Said, title: Said, pick: (value: string) => void) {
-  const line = element('label'), list = select(line), metres = element('span'), size = element('input'), note = element('span', 'view-map-note');
+  const element = elementOf(parent.ownerDocument!), line = element('label'), list = select(line), metres = element('span'), size = element('input'), note = element('span', 'view-map-note');
   line.prepend(element('span', '', label), ' ');
   say(line, title, 'title');
   size.type = 'text';
@@ -72,7 +72,7 @@ export function fillControl(parent: ParentNode, label: Said, title: Said, pick: 
       const choices = fill.choices(), value = keyOf(fill.shown()), now = JSON.stringify([choices, fill.shown(), fill.diameter()]);
       if (now !== drawn && !wrong && !list.disabled) {
         drawn = now;
-        list.replaceChildren(...choices.map(([key, name]) => say(new Option('', key), name)));
+        list.replaceChildren(...choices.map(([key, name]) => say(Object.assign(element('option'), { value: key }), name)));
         list.value = value;
         size.value = fill.diameter();
         metres.hidden = value !== 'small';

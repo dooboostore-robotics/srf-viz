@@ -28,7 +28,7 @@ export interface TopicCatalogService {
   /** 이제부터 스스로 다시 묻는다 */
   watch(): void;
   register(topic: TopicCatalogService.Registration): Promise<unknown>;
-  /** source 가 이 토픽을 듣는다. 목록에 없으면 종류 (kind) 를 준 것만 등록한다 */
+  /** source 가 이 토픽을 듣는다. 목록에 없으면 종류 (kind) 를 준 것은 바로, 안 준 것은 목록에 오를 때 등록한다 */
   use(name: string, source: string, options: { kind?: number; qos?: string }): Promise<void>;
   /** 받기를 켜고 끈다. 끈 것은 주소에 남아 새로고침 · 재연결 뒤에도 꺼 둔다 (플러그인이 다시 구독해도) */
   subscribe(name: string, on: boolean): Promise<unknown>;
@@ -43,6 +43,7 @@ export default (container: symbol): ConstructorType<TopicCatalogService> => {
     private readonly topics = new Map<string, TopicCatalogService.Info>();
     private readonly registered = new Map<string, Registered>();  // '쓰는 곳:토픽' → 등록한 것. 다시 켜진 게이트웨이는 모르니 재연결 때 다시 등록한다
     private readonly used = new Set<string>();                    // use() 로 등록한 '쓰는 곳:토픽': 한 번만
+    private readonly waiting = new Map<string, { name: string; source: string }>();  // 아직 목록에 없는 토픽을 듣는 곳: 플러그인은 목록보다 먼저 올 수 있다
     private openedBefore = false;
     readonly changes = new Subject<void>();
 
@@ -77,7 +78,8 @@ export default (container: symbol): ConstructorType<TopicCatalogService> => {
 
     async use(name: string, source: string, { kind, qos }: { kind?: number; qos?: string }) {
       const key = `${source}:${name}`, known = this.topics.get(name);
-      if (this.used.has(key) || (!known && !Number.isInteger(kind))) return;
+      if (this.used.has(key)) return;
+      if (!known && !Number.isInteger(kind)) { this.waiting.set(key, { name, source }); return; }
       this.used.add(key);
       // 아는 토픽은 이름만 올린다. qos 도 아는 그대로: 안 적으면 꺼 둔 토픽의 qos 가 기본으로 바뀐다
       if (known) await this.send({ name, kind: known.kind, qos: known.qos ?? 'default', source, subscribe: false }).catch(() => {});
@@ -119,6 +121,7 @@ export default (container: symbol): ConstructorType<TopicCatalogService> => {
         this.topics.set(info.name, info);
       }
       this.changes.next();
+      for (const [key, { name, source }] of [...this.waiting]) if (this.topics.has(name) && this.waiting.delete(key)) void this.use(name, source, {});
     }
 
     private off() { return new Set(this.address.values('topicsoff')); }

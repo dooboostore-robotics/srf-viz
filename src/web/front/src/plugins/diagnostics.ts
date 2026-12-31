@@ -15,7 +15,7 @@ type DiagnosticsHost = {
 
 export function init(host: DiagnosticsHost) {
   const body = host.addPanel(t('srf-viz.common.diagnostics'));  // 기준 ★ 인 App 의 것 (없으면 모두, App 별로 묶어)
-  const view = document.createElement('srf-diagnostics');  // components/Diagnostics.ts
+  const w = host.window, view = w.document.createElement('srf-diagnostics');  // components/Diagnostics.ts
   body.append(view);
 
   // diagnostics 는 노드 · 드라이버마다 따로 오므로 status.name 별 최신 값을 합친다.
@@ -24,7 +24,7 @@ export function init(host: DiagnosticsHost) {
   const aggregated = new Map<string, { message: { status?: DiagnosticStatus[] }; at: number }>();   // origin → { message, at }
   const toplevel = new Map<string, { status: DiagnosticStatus; at: number }>();     // origin → { status, at }
 
-  window.addEventListener('app-reference', () => render());  // 기준 ★ 이 바뀌면 바로 다시 그린다
+  host.references.subscribe(() => render());  // 기준 ★ 이 바뀌면 바로 다시 그린다
   function render() {
     const now = Date.now();
     const focus = host.reference();
@@ -65,6 +65,6 @@ export function init(host: DiagnosticsHost) {
   }, { allOrigins: true });
 
   // 메시지마다 다시 그리면 펼친 항목을 누르기 어렵다 → 1초마다
-  setInterval(render, 1000);
+  w.setInterval(render, 1000);
   render();
 }

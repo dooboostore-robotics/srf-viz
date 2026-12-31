@@ -1,14 +1,19 @@
 import { say, t, type Said } from '../utils/i18n.ts';
 import type { SwcAppInterface } from '@dooboostore/simple-web-component';
 
-export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text: Said = ''): HTMLElementTagNameMap[K] {
+/** const element = elementOf(host.window.document); element('div', 'field', '글') */
+export const elementOf = (document: Document) => <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text: Said = ''): HTMLElementTagNameMap[K] => {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text) say(node, text);
   return node;
-}
+};
+const inside = (parent: ParentNode) => elementOf(parent.ownerDocument!);
+/** 옮기는 중: 모두 elementOf 로 바꾸면 없앤다 */
+export const element = elementOf(document);
 
 export function row(parent: ParentNode, label: Said) {
+  const element = inside(parent);
   const wrapper = element('div', 'field');
   const left = element('label', '', label);
   const right = element('div', 'value', '-');
@@ -18,7 +23,7 @@ export function row(parent: ParentNode, label: Said) {
 }
 
 export function button(parent: ParentNode, label: Said, onClick: (event: MouseEvent) => unknown, className = '') {
-  const node = element('button', className, label);
+  const node = inside(parent)('button', className, label);
   node.type = 'button';
   node.addEventListener('click', onClick);
   parent.append(node);
@@ -26,17 +31,17 @@ export function button(parent: ParentNode, label: Said, onClick: (event: MouseEv
 }
 
 export function buttonRow(parent: ParentNode) {
-  const wrapper = element('div', 'btn-row');
+  const wrapper = inside(parent)('div', 'btn-row');
   parent.append(wrapper);
   return wrapper;
 }
 
 type Choice = string | number | { value: string | number; label: Said | number };
 export function select(parent: ParentNode, options: readonly Choice[] = []) {
-  const node = element('select');
+  const element = inside(parent), node = element('select');
   for (const option of options) {
     const { value, label } = typeof option === 'object' ? option : { value: option, label: option };
-    const item = document.createElement('option');
+    const item = element('option');
     item.value = String(value);
     say(item, typeof label === 'number' ? String(label) : label);
     node.append(item);
@@ -46,7 +51,7 @@ export function select(parent: ParentNode, options: readonly Choice[] = []) {
 }
 
 export function input(parent: ParentNode, placeholder: Said = '') {
-  const node = element('input');
+  const node = inside(parent)('input');
   say(node, placeholder, 'placeholder');
   parent.append(node);
   return node;
@@ -67,8 +72,8 @@ export interface PointStyle {
   actual(metres: number, what: string): void;
 }
 export function pointStyle(parent: ParentNode, name: string, styles: readonly string[] = ['Points', 'Boxes', 'Voxels']): PointStyle {
-  const choice = { style: styles[0], boxSize: 0, minPoints: 1 };
-  const router = document.querySelector<HTMLElement & SwcAppInterface>('#app')!.router!;
+  const element = inside(parent), choice = { style: styles[0], boxSize: 0, minPoints: 1 };
+  const router = parent.ownerDocument!.querySelector<HTMLElement & SwcAppInterface>('#app')!.router!;
   const [kept, edge, least] = router.getSearchParams().getAll(name);
   if (styles.includes(kept)) choice.style = kept;
   const pointsOf = (text: string) => Math.min(1000, Math.max(1, Math.round(Number(text)) || 1));
@@ -188,22 +193,23 @@ export function number(value: unknown, digits = 3): string {
 
 // 숫자 입력 다이얼로그 (클릭 → 확인). const open = numberDialog(panelBody); const v = await open('제목', 지금값) — 취소면 null
 export function numberDialog(parent: ParentNode) {
-  const editDialog = document.createElement('dialog');
+  const element = inside(parent);
+  const editDialog = element('dialog');
   editDialog.className = 'edit-dialog';
-  const editForm = document.createElement('form');
-  const editTitle = document.createElement('div');
+  const editForm = element('form');
+  const editTitle = element('div');
   editTitle.className = 'edit-title';
-  const editCurrent = document.createElement('div');
+  const editCurrent = element('div');
   editCurrent.className = 'edit-current';
-  const editLabel = document.createElement('label');
-  const editCaption = document.createElement('span');
+  const editLabel = element('label');
+  const editCaption = element('span');
   say(editCaption, t('srf-viz.util.new_value'));
-  const editInput = document.createElement('input');
+  const editInput = element('input');
   editInput.type = 'number';
   editInput.step = 'any';
   editInput.required = true;
   editLabel.append(editCaption, editInput);
-  const editButtons = document.createElement('div');
+  const editButtons = element('div');
   editButtons.className = 'btn-row';
   editForm.append(editTitle, editCurrent, editLabel, editButtons);
   editDialog.append(editForm);
@@ -231,11 +237,11 @@ export function numberDialog(parent: ParentNode) {
     finishEdit(null);
   });
   editDialog.addEventListener('close', () => finishEdit(null));
-  const cancelEdit = document.createElement('button');
+  const cancelEdit = element('button');
   cancelEdit.type = 'button';
   say(cancelEdit, t('srf-viz.util.cancel'));
   cancelEdit.addEventListener('click', () => finishEdit(null));
-  const applyEdit = document.createElement('button');
+  const applyEdit = element('button');
   applyEdit.type = 'button';
   applyEdit.className = 'primary';
   say(applyEdit, t('srf-viz.common.ok'));

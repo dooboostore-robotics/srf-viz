@@ -83,6 +83,15 @@ try {
     const tab = (body) => body.closest('.plugin-view') === hostA.plugin('probe').panel;
     return [registered, info('late'), tab(probe.host.addPanel('late')), hostA.addPanel('late').closest('section').parentElement.id];
   })()`), [['probe_a', 'latched', false], ['Probe', 'latched', false], true, 'control-panel-panels']);
+  // heard before the page knows the topic: the name is put on it when it comes
+  assert.equal(await page.evaluate(`(async () => {
+    const { host } = probe;
+    host.onTopic('later', () => {});
+    await host.rpc('topic/register', { name: 'later', kind: 2, source: 'project', subscribe: false });
+    await host.refreshTopics();
+    for (let i = 0; i < 50 && host.topicInfo('later').source === 'project'; ++i) await new Promise((ok) => setTimeout(ok, 100));
+    return host.topicInfo('later').source;
+  })()`), 'Probe');
   await page.evaluate("document.querySelectorAll('#control-panel-panels > section').forEach((late) => late.remove())");
 
   await page.evaluate('srfViz.host.view("probe").activate()');
@@ -100,7 +109,12 @@ try {
   assert.equal(await page.evaluate('globalThis.ran ?? 0'), 0, 'the script policy is on');
 
   // the address: secrets do not stay in it, what is chosen does, and the bare address opens what was shown last
-  const go = async (address) => { await page.evaluate(`location.href = ${JSON.stringify(address)}; 0`); await sleep(500); for (let i = 0; i < 100 && !await page.evaluate("Boolean(globalThis.probe && globalThis.probe.names && document.querySelector('.view-tab.active'))").catch(() => false); ++i) await sleep(100); await sleep(700); };
+  const go = async (address) => { await page.evaluate(`globalThis.leaving = true; location.href = ${JSON.stringify(address)}; 0`); for (let i = 0; i < 100 && !await page.evaluate("Boolean(!globalThis.leaving && globalThis.probe && globalThis.probe.names && document.querySelector('.view-tab.active'))").catch(() => false); ++i) await sleep(100); await sleep(700); };
+  // a slow network (a phone): the page waits for its elements however long the texts take
+  await page.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: -1, uploadThroughput: -1 });
+  await go('/?debug&lang=en&view=probe');
+  assert.equal(await page.evaluate("document.querySelector('.view-tab.active')?.dataset.view"), 'probe', 'the page starts on a slow network');
+  await page.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   const params = (name) => page.evaluate(`new URLSearchParams(location.search).getAll(${JSON.stringify(name)})`);
   await go('/?token=abc&PIN=1&lang=ko&view=probe&displays=-grid&off.pak=scan&off.pak=map');
   assert.deepEqual([await params('token'), await params('PIN'), await params('lang'), await params('view'), await params('displays'), await params('off.pak')], [[], [], ['ko'], ['probe'], ['-grid'], ['scan', 'map']]);

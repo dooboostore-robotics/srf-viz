@@ -57,6 +57,8 @@ declare global {
      * 모양을 더하지 않은 토픽 · rpc 의 값은 unknown 이다.
      */
     interface Host extends Coordinates, Urdf {
+      /** 이 화면의 창. 전역 window · document 대신 이것을 쓴다: host.window.document, host.window.setInterval, 요소는 define(host.window) */
+      window: Window & typeof globalThis;
       /** 페이지 (SWC 의 App). 언어가 바뀌면 observeMessage('viz:lang-changed') 로 온다 */
       app: import('@dooboostore/simple-web-component').SwcAppInterface;
       // 화면에서 고른 것은 주소에: SWC 의 라우터
@@ -111,6 +113,12 @@ declare global {
       appLabel(origin: string): string;
       reference(): string;
       setReference(origin: string): void;
+      /** 기준 ★ 이 바뀌었다 (꼬리표): 옛 기준의 값을 버릴 때다. 그 뒤에 onTopic 이 새 기준의 마지막 값을 다시 준다 */
+      references: import('@dooboostore/core').Observable<string>;
+      /** 대상이나 기준이 바뀌었다 */
+      targetChanges: import('@dooboostore/core').Observable<void>;
+      /** 연결이 끊겨 모든 App 의 값이 비워졌다 */
+      cleared: import('@dooboostore/core').Observable<void>;
       /** 대상 모두에게 같은 rpc */
       rpcTargets<T = unknown>(method: string, params?: object, timeoutMs?: number): Promise<TargetReply<T>[]>;
       /** 기준 ★ 에게만 가는 명령을 보낼 때: 대상이 여럿이면 그렇다고 알린다 */

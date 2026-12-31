@@ -405,7 +405,9 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 | `receivingText(name, origin?)` | 그 토픽의 큰 메시지가 오는 동안 `로봇에서 오는 중: 40%` 또는 `화면으로 오는 중: 40%`, 아니면 `''` |
 | `rpc(method, params, timeoutMs=10000, app?)` → `Promise` | JSON RPC (실패하면 reject). `app` = 기준 로봇 대신 부를 로봇의 표시 `name#id` |
 | `apps()` · `appLabel(origin)` · `setAppVisible(origin, on)` · `reference()` · `setReference(origin)` · `drawingApp()` | 붙은 App들 `{origin, name, id, visible, label}`, 그 이름표 `name#id`, 그리기 스위치, 기준 ★(정하면 대상도 된다), 지금 겹쳐 그리는 App(`draw2d` / `draw3d` 안에서) |
-| `targets()` · `isTarget(origin)` · `setTarget(origin, on)` · `selectAllTargets()` · `selectNoTargets()` · `targetsText()` | 머리 줄의 대상들(표시), 고치기(마지막 대상은 뺄 수 없다. "모두 해제"는 ★만 남긴다), "★ robot1(…) +1" 글. 이벤트: `app-targets`(대상이나 ★이 바뀜), `app-reference`(★이 바뀜) |
+| `targets()` · `isTarget(origin)` · `setTarget(origin, on)` · `selectAllTargets()` · `selectNoTargets()` · `targetsText()` | 머리 줄의 대상들(표시), 고치기(마지막 대상은 뺄 수 없다. "모두 해제"는 ★만 남긴다), "★ robot1(…) +1" 글. 바뀐 것은 `targetChanges` · `references`로 듣는다 |
+| `window` | 이 화면의 창. 전역 `window` · `document` 대신 쓴다: `host.window.document`, `host.window.setInterval`, `define(host.window)` |
+| `references` · `targetChanges` · `cleared` | core의 `Observable`, `subscribe(…)`: ★이 바뀜(새 꼬리표. 옛 기준의 값을 버릴 때다. 그 뒤에 `onTopic`이 새 기준의 마지막 값을 준다), 대상이나 ★이 바뀜, 연결이 끊겨 값이 모두 비워짐 |
 | `rpcTargets(method, params, timeoutMs)` → `Promise<[{origin, value} \| {origin, error}]>` · `noteReferenceOnly(what)` | 같은 RPC를 모든 대상에 한꺼번에. 명령이 ★에만 간다는 알림 |
 | `addPanel(title, {route, routeNote, allApps})` | 패널의 명령이 모든 대상에 가면 `route: 'targets'` (Teleop · SLAM · Navigation) — 기본 `'reference'`. `routeNote`는 "→ ★ …" 줄 뒤에 붙는다. `allApps: true` = 그 줄 없음 |
 | `setAppLinks(map)` | 대상 고르기의 rtt 칸에 쓸 `Map(origin → {rtt_ms})` (Apps 플러그인이 넣어 준다) |

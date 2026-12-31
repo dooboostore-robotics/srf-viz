@@ -8,7 +8,8 @@ const URDF = `<robot name="r"><link name="base_link"><visual><geometry><box size
   <link name="link2"><visual><geometry><mesh filename="package://nowhere/arm.stl"/></geometry></visual><collision><geometry><cylinder radius="0.02" length="0.3"/></geometry></collision></link>
   <joint name="joint1" type="revolute"><parent link="base_link"/><child link="link2"/><origin xyz="0.1 0 0.2"/><axis xyz="0 0 1"/><limit lower="-1" upper="1"/></joint></robot>`;
 const server = await gateway(process.argv[2], { www: process.argv[3] ?? new URL('../../artifacts/web', import.meta.url).pathname });
-const page = await open(server.url + '?lang=en&debug');
+// no connection: what the server says of its robots (none) would clear what is made up here
+const page = await open(server.url + '?lang=en&debug', { before: 'globalThis.WebSocket = class extends EventTarget { send() {} close() {} };' });
 const { evaluate } = page;
 const near = (value, expected, what) => value.forEach((item, i) => assert.ok(Math.abs(item - expected[i]) < 1e-6, `${what}: ${value} is not ${expected}`));
 try {
