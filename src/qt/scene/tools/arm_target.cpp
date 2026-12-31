@@ -30,6 +30,7 @@ bool ArmTarget::press(const ScenePointer& pointer) {
   if (!seen) return false;
   held_ = handle_.pick(*seen, *preview_.target, preview_.grip, pointer.at);
   if (!held_) return false;
+  target_before_ = preview_.target, grip_before_ = preview_.grip;
   emit dragged(*preview_.target, false);  // what is seen is what is dragged, also when another screen gave the target
   return true;
 }
@@ -73,7 +74,9 @@ bool ArmTarget::release(const ScenePointer& pointer) {
 void ArmTarget::cancel() {
   if (!held_) return;
   held_.reset();
-  emit drag_finished();
+  preview_.target = target_before_, preview_.grip = grip_before_;
+  emit changed();
+  emit drag_cancelled();
 }
 
 }  // namespace srf_viz::qt::scene

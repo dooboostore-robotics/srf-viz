@@ -75,6 +75,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Web: E-STOP in the target menu. While a new App came to the list, a press of a finger went to another App and a click on "all" was lost. Ctrl+R with an E-STOP on gave the torque back instead of loading the page again, and so did closing the menu while the button was held. A press that has nowhere to go says so in red.
+- Qt, 3D view: a goal looks where it was dragged (its direction was taken from a plane 0.5 m higher), and only the button that began a drag ends it. A window that is left, and Esc during a drag, give the drag up: nothing is sent, and the goal or the target of the arm is where it was (`SceneView::moveit_drag_cancelled`). Enter during a drag sends nothing. A path is a line without arrows, as in the web.
 - Web: when the browser breaks off a press on the 2D map (a call, a gesture of the system), the map tool drops it. It stayed held, and the next press could send a goal to the place of the first.
 - The clock of an App on simulated time was written in Korean on English screens. The web page logged "getRootNode is not a function" once for each topic picker when a robot was attached.
 - Web: a value that changes while the mouse button is down (a joint value of the Manipulator panel) is clicked. `say()` made its text anew each time, and the press was lost.

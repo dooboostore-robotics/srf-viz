@@ -108,6 +108,7 @@ class SceneView : public QWidget {
   void moveit_target_dragged(const srf_engine::msgs::Transform& target, bool turned);  // base_link. Also once when it is taken hold of, before it moves
   void moveit_grip_dragged(double open);                                  // m
   void moveit_drag_finished();
+  void moveit_drag_cancelled();  // Esc, or the window was left: the target is the one before the drag
 
  protected:
   void paintEvent(QPaintEvent* event) override;
@@ -119,6 +120,8 @@ class SceneView : public QWidget {
   void focusOutEvent(QFocusEvent* event) override;
 
  private:
+  [[nodiscard]] bool dragging() const;
+  void cancel_drag();
   void add_layers();
   void add_tools();
   void ask_tools(bool (scene::SceneTool::*what)(const scene::ScenePointer&), const QMouseEvent& event, const QPoint& by = {});

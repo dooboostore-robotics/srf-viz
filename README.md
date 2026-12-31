@@ -189,7 +189,7 @@ Also: `--lang en|ko` (else the choice made in the `EN`/`KO` box at the top right
 | `C` or `R` | Overview camera |
 | `Delete` | Clear the trail |
 | `[` / `]` | Collapse / expand the left / right panel |
-| Goal tool: drag · drag the marker (`Shift` / `Ctrl`) · `Enter` | Place a 3D goal at the robot's height and set its heading · move it (height / heading) · send |
+| Goal tool: drag · drag the marker (`Shift` / `Ctrl`) · `Esc` · `Enter` | Place a 3D goal at the robot's height and set its heading · move it (height / heading) · give up the drag · send |
 | Drag · wheel | Rotate · pan · zoom |
 
 ![Qt viewer attached to the multi-control-ws simulator: map, costmaps, zones and markers, robot model, SLAM panel](docs/images/qt.jpg)

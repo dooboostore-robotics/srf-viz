@@ -6,6 +6,7 @@
 #include <QPainter>
 #include <QWheelEvent>
 
+#include <algorithm>
 #include <utility>
 
 #include "app_readout.hpp"
@@ -83,6 +84,7 @@ void SceneView::add_tools() {
   connect(arm_, &ArmTarget::dragged, this, &SceneView::moveit_target_dragged);
   connect(arm_, &ArmTarget::grip_dragged, this, &SceneView::moveit_grip_dragged);
   connect(arm_, &ArmTarget::drag_finished, this, &SceneView::moveit_drag_finished);
+  connect(arm_, &ArmTarget::drag_cancelled, this, &SceneView::moveit_drag_cancelled);
   connect(goal_, &GoalTool::draft_changed, this, &SceneView::goal_draft_changed);
   connect(pose_, &PoseTool::posed, this, &SceneView::tool_pose);
   connect(pose_, &PoseTool::finished, this, [this] { set_tool(""); });
@@ -282,7 +284,7 @@ void SceneView::keyPressEvent(QKeyEvent* event) {
       return;
     case Qt::Key_Return:
     case Qt::Key_Enter:
-      if (goal() && goal()->draft) emit goal_send_requested();
+      if (goal() && goal()->draft && !dragging()) emit goal_send_requested();
       return;
     case Qt::Key_C:
     case Qt::Key_R:
@@ -290,6 +292,7 @@ void SceneView::keyPressEvent(QKeyEvent* event) {
       return;
     case Qt::Key_Escape:
       if (pick_->asked()) pick_point(nullptr);
+      else if (dragging()) cancel_drag();
       else window()->close();
       return;
     case Qt::Key_Delete:
@@ -302,7 +305,13 @@ void SceneView::keyPressEvent(QKeyEvent* event) {
   }
 }
 
-void SceneView::focusOutEvent(QFocusEvent*) {
+void SceneView::focusOutEvent(QFocusEvent*) { cancel_drag(); }
+
+bool SceneView::dragging() const {
+  return std::ranges::any_of(tools_, [](const auto& tool) { return tool->dragging(); });
+}
+
+void SceneView::cancel_drag() {
   for (const auto& tool : tools_) tool->cancel();
 }
 

@@ -22,6 +22,7 @@ class PoseTool final : public SceneTool {
   bool press(const ScenePointer& pointer) override;
   bool move(const ScenePointer& pointer) override;
   bool release(const ScenePointer& pointer) override;
+  [[nodiscard]] bool dragging() const override { return dragging_; }
   void cancel() override;  // nothing is told, the next press begins again
   void draw(const SceneBrush& brush) const override;
 

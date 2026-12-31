@@ -19,7 +19,8 @@ class SceneTool : public QObject {
   virtual bool press(const ScenePointer& pointer) = 0;
   virtual bool move(const ScenePointer& pointer) = 0;
   virtual bool release(const ScenePointer& pointer) = 0;
-  virtual void cancel() {}  // the view lost the keyboard
+  [[nodiscard]] virtual bool dragging() const { return false; }  // the mouse holds something of it
+  virtual void cancel() {}  // the drag is given up: Esc, or the view lost the keyboard. What was dragged is as before, and nothing is sent
   virtual void draw(const SceneBrush& brush) const { (void)brush; }  // what shows only while it is used, over the scene
 
  signals:

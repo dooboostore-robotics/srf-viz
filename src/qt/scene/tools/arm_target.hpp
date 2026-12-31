@@ -30,12 +30,14 @@ class ArmTarget final : public SceneTool {
   bool press(const ScenePointer& pointer) override;
   bool move(const ScenePointer& pointer) override;
   bool release(const ScenePointer& pointer) override;
+  [[nodiscard]] bool dragging() const override { return held_.has_value(); }
   void cancel() override;
 
  signals:
   void dragged(const srf_engine::msgs::Transform& target, bool turned);  // base_link. Also once when it is taken hold of, before it moves
   void grip_dragged(double open);                                        // m
   void drag_finished();
+  void drag_cancelled();  // the target is where it was before the drag
 
  private:
   [[nodiscard]] std::optional<TipHandle::Eye> eye() const;  // none = there is no handle
@@ -47,6 +49,8 @@ class ArmTarget final : public SceneTool {
   bool interactive_ = false;
   TipHandle handle_;
   std::optional<TipHandle::Part> held_, over_;
+  std::optional<srf_engine::msgs::Transform> target_before_;  // before this drag
+  std::optional<TipHandle::Grip> grip_before_;
 };
 
 }  // namespace srf_viz::qt::scene

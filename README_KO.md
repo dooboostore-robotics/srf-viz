@@ -189,7 +189,7 @@ target_link_libraries(my_viewer PRIVATE srf_viz::web)   # srf_viz::qt + srf_viz:
 | `C` 나 `R` | 전체 보기 카메라 |
 | `Delete` | 지나온 길 지우기 |
 | `[` / `]` | 왼쪽 / 오른쪽 패널 접기 · 펼치기 |
-| 목표 도구: 끌기 · 표식 끌기(`Shift` / `Ctrl`) · `Enter` | 로봇의 지금 높이에 3D 목표를 놓고 방향 지정 · 옮기기(높이 / 방향) · 보내기 |
+| 목표 도구: 끌기 · 표식 끌기(`Shift` / `Ctrl`) · `Esc` · `Enter` | 로봇의 지금 높이에 3D 목표를 놓고 방향 지정 · 옮기기(높이 / 방향) · 끌기 그만두기 · 보내기 |
 | 드래그 · 휠 | 회전 · 이동 · 확대/축소 |
 
 ![multi-control-ws 시뮬레이터에 붙은 Qt 뷰어: 지도, costmap, 구역·마커, 로봇 모델, SLAM 패널](docs/images/qt.jpg)

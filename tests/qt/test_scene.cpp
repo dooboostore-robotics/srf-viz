@@ -2,6 +2,7 @@
 #include <QApplication>
 #include <QFocusEvent>
 #include <QImage>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QObject>
 #include <QPainter>
@@ -252,6 +253,53 @@ TEST(scene_view_sends_no_pose_when_it_loses_the_keyboard_or_another_button_goes_
   CHECK(posed == 1 && view.tool().empty());
 }
 
+TEST(scene_view_keys_during_a_drag_send_nothing_and_leave_the_window_open) {
+  int argc = 1;
+  char name[] = "scene";
+  char* argv[] = {name, nullptr};
+  QApplication app(argc, argv);
+  srf_engine::Context context;
+  VizModel model(context);
+  SceneView view(model);
+  view.resize(800, 600);
+  view.show();
+  view.grab();
+  int posed = 0, sent = 0;
+  QObject::connect(&view, &SceneView::tool_pose, [&] { ++posed; });
+  QObject::connect(&view, &SceneView::goal_send_requested, [&] { ++sent; });
+  const auto mouse = [&](QEvent::Type type, QPointF at, Qt::MouseButton button, Qt::MouseButtons held) {
+    QMouseEvent event(type, at, view.mapToGlobal(at), button, held, Qt::NoModifier);
+    QApplication::sendEvent(&view, &event);
+  };
+  const auto key = [&](Qt::Key code) {
+    QKeyEvent event(QEvent::KeyPress, code, Qt::NoModifier);
+    QApplication::sendEvent(&view, &event);
+  };
+  const auto press = [&](const char* tool) {
+    view.set_tool(tool);
+    mouse(QEvent::MouseButtonPress, {400, 400}, Qt::LeftButton, Qt::LeftButton);
+    mouse(QEvent::MouseMove, {480, 400}, Qt::NoButton, Qt::LeftButton);
+  };
+  const auto let = [&] { mouse(QEvent::MouseButtonRelease, {480, 400}, Qt::LeftButton, Qt::NoButton); };
+  press("goal");
+  key(Qt::Key_Return), key(Qt::Key_Enter);
+  CHECK(sent == 0 && view.goal() && view.goal()->draft);
+  key(Qt::Key_Escape);
+  CHECK(!view.goal() && view.isVisible());
+  let();
+  CHECK(!view.goal());
+  press("goal"), let(), key(Qt::Key_Return);
+  CHECK(sent == 1);
+  press("initialpose"), key(Qt::Key_Escape), let();
+  CHECK(posed == 0 && view.isVisible() && view.tool() == "initialpose");
+  press(""), key(Qt::Key_Escape);  // around the scene
+  const bool open = view.isVisible();
+  let();
+  CHECK(open);
+  key(Qt::Key_Escape);  // nothing is dragged
+  CHECK(!view.isVisible());
+}
+
 TEST(scene_pose_tool_draws_its_head_at_the_end) {
   const auto camera = camera_at_origin();
   PoseTool tool(camera);
@@ -373,7 +421,14 @@ TEST(scene_arm_target_is_dragged_by_its_ball_and_let_go) {
   CHECK(tool.press(pointer({400, 300})) && dragged == 1);
   CHECK(tool.move(moved({440, 300}, {40, 0})) && dragged == 2 && std::abs(tool.preview().target->translation.y) > 0.05);
   CHECK(!tool.release(pointer({440, 300}, Qt::RightButton)));
+  tool.release(pointer({440, 300}));
+  CHECK(finished == 1);
+  const auto before = tool.preview().target->translation;
+  tool.press(pointer({440, 300})), tool.move(moved({480, 320}, {40, 20}));
+  CHECK(tool.preview().target->translation.y != before.y);
   tool.cancel(), tool.cancel();
-  CHECK(finished == 1 && !tool.move(moved({700, 300}, {5, 0})));
+  const auto after = tool.preview().target->translation;
+  CHECK(finished == 1 && after.x == before.x && after.y == before.y && after.z == before.z);  // where it was before the drag, and it was not let go there
+  CHECK(!tool.move(moved({700, 300}, {5, 0})) && !tool.release(pointer({700, 300})));
   node.shutdown();
 }

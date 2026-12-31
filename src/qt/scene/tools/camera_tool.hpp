@@ -15,6 +15,7 @@ class CameraTool final : public SceneTool {
   bool press(const ScenePointer& pointer) override;
   bool move(const ScenePointer& pointer) override;
   bool release(const ScenePointer& pointer) override;
+  [[nodiscard]] bool dragging() const override { return button_ != Qt::NoButton; }
   void cancel() override;
 
  signals:
