@@ -1,0 +1,89 @@
+// Which Apps get the commands and which one is the reference: with a WebSocket made up here. Runs in a real Chrome: node test_targets.mjs <srf_viz_web> [www]
+import assert from 'node:assert/strict';
+import { hasChrome, open, sleep } from './browser.mjs';
+import { gateway } from './gateway.mjs';
+
+if (!hasChrome()) { console.log('skipped: no Chrome'); process.exit(77); }
+const server = await gateway(process.argv[2], { www: process.argv[3] ?? new URL('../../artifacts/web', import.meta.url).pathname });
+const [ANT, BEE, BEE2, FOX] = ['ant#11aa', 'bee#22bb', 'bee#33cc', 'fox#44dd'];
+const start = async (query) => {
+  const page = await open(server.url + '?lang=en&debug' + query, { before: `
+    globalThis.WebSocket = class {
+      static CONNECTING = 0; static OPEN = 1; static CLOSED = 3;
+      readyState = 0; sent = [];
+      constructor() { globalThis.socket = this; }
+      send(data) { this.sent.push(data); }
+      close() { this.readyState = 3; this.onclose?.({}); }
+    };` });
+  for (let i = 0; i < 80 && !await page.evaluate('Boolean(globalThis.srfViz)'); ++i) await sleep(100);
+  await page.evaluate(`(() => {
+    globalThis.host = srfViz.host;
+    globalThis.told = []; for (const name of ['app-targets', 'app-reference']) addEventListener(name, () => told.push(name));
+    const say = (origin) => { const w = new host.Writer(); w.u8(1); w.str('words\\0' + origin); w.u8(2); w.str('hi'); socket.onmessage({ data: w.result().buffer }); };
+    globalThis.alive = new Set(); setInterval(() => alive.forEach(say), 100);
+    globalThis.texts = () => socket.sent.filter((item) => typeof item === 'string').map((item) => JSON.parse(item));
+    // the Apps told to stand still: cmd_vel_teleop with nothing but zeros after the stamp
+    globalThis.stopped = () => socket.sent.filter((item) => typeof item !== 'string').map((item) => new Uint8Array(item.buffer ?? item)).flatMap((bytes) => {
+      const text = new TextDecoder().decode(bytes);
+      return text.includes('cmd_vel_teleop') && bytes.slice(-48).every((byte) => byte === 0) ? text.match(/[a-z_]+#[0-9a-f]{4}/g) ?? ['everybody'] : [];
+    });
+    globalThis.now = () => [host.reference(), host.targets(), new URLSearchParams(location.search).getAll('targets')];
+    socket.readyState = 1; socket.onopen?.({});
+    const asked = texts().find((item) => item.method === 'viz/self');
+    socket.onmessage({ data: JSON.stringify({ id: asked.id, ok: true, result: { name: 'aaa_viz', id: 'ff00' } }) });
+    return 0; })()`);
+  return page;
+};
+const come = (page, ...origins) => page.evaluate(`${JSON.stringify(origins)}.forEach((origin) => alive.add(origin)); new Promise((ok) => setTimeout(ok, 900))`);
+try {
+  // nobody chose: the first App that is not this viewer, and nothing of it in the address
+  let page = await start('');
+  const now = () => page.evaluate('now()');
+  await come(page, 'aaa_viz#ff00');
+  assert.deepEqual(await now(), ['aaa_viz#ff00', ['aaa_viz#ff00'], []]);
+  await come(page, ANT, BEE, FOX);
+  assert.deepEqual(await now(), [ANT, [ANT], []]);
+  assert.deepEqual(await page.evaluate("texts().filter((item) => item.type === 'apps').at(-1).names"), ['ant']);
+
+  // chosen by hand: in the address, the reference first. The last target stays, one that is taken out is stopped, and only that one
+  await page.evaluate(`told.length = 0; host.setTarget('${BEE}', true); 0`);
+  assert.deepEqual(await now(), [ANT, [ANT, BEE], ['ant', 'bee']]);
+  assert.deepEqual(await page.evaluate('told'), ['app-targets']);
+  assert.deepEqual(await page.evaluate("texts().filter((item) => item.type === 'apps').at(-1).names"), ['ant', 'bee']);
+  await page.evaluate(`host.setReference('bee'); 0`);
+  assert.deepEqual(await now(), [BEE, [ANT, BEE], ['bee', 'ant']]);
+  assert.deepEqual(await page.evaluate('stopped()'), []);
+  await page.evaluate(`host.setTarget('${BEE}', false); 0`);
+  assert.deepEqual([await now(), await page.evaluate('stopped()')], [[ANT, [ANT], ['ant']], [BEE]]);
+  await page.evaluate(`host.setTarget('${ANT}', false); 0`);
+  assert.deepEqual([await now(), await page.evaluate('stopped()')], [[ANT, [ANT], ['ant']], [BEE]]);
+  await page.evaluate('socket.sent.length = 0; host.selectAllTargets(); 0');
+  assert.deepEqual((await now())[1], ['aaa_viz#ff00', ANT, BEE, FOX]);
+  await page.evaluate('host.selectNoTargets(); 0');
+  assert.deepEqual([await now(), await page.evaluate('stopped().sort()')], [[ANT, [ANT], ['ant']], ['aaa_viz#ff00', BEE, FOX]]);
+
+  // a row of the menu: that one alone
+  await page.evaluate(`host.selectAllTargets(); socket.sent.length = 0; document.querySelector('#target-button').click(); document.querySelector('.target-row[data-origin="${FOX}"] .target-name').click(); 0`);
+  assert.deepEqual([await now(), await page.evaluate('stopped().sort()')], [[FOX, [FOX], ['fox']], ['aaa_viz#ff00', ANT, BEE]]);
+  // a call without an App goes to the reference, one to the targets to each of them, never to everybody
+  await page.evaluate(`host.setTarget('${ANT}', true); socket.sent.length = 0; host.rpc('one', {}, 50).catch(() => {}); host.rpcTargets('many', {}, 50); host.app.changeLang('ko'); 0`);
+  assert.deepEqual(await page.evaluate("texts().filter((item) => ['one', 'many'].includes(item.method)).map((item) => [item.method, item.app])"), [['one', FOX], ['many', ANT], ['many', FOX]]);
+  // what is not drawn of an App is in the address
+  await page.evaluate(`host.setAppVisible('${ANT}', false); 0`);
+  assert.equal(await page.evaluate("new URLSearchParams(location.search).get('off.ant')"), '*');
+  assert.deepEqual(page.troubles, []);
+  await page.close();
+
+  // from the address: both when they come, the first is the reference. Started again (another id) it stays what it was, nobody is stopped
+  page = await start('&targets=bee&targets=fox');
+  await come(page, ANT);
+  assert.deepEqual(await now(), [ANT, [ANT], ['bee', 'fox']]);
+  await come(page, BEE, FOX);
+  assert.deepEqual(await now(), [BEE, [ANT, BEE, FOX], ['bee', 'fox']]);
+  await page.evaluate(`alive.delete('${BEE}'); alive.add('${BEE2}'); 0`);
+  await sleep(7000);
+  assert.deepEqual([await now(), await page.evaluate('stopped()'), await page.evaluate("host.apps().map((app) => app.origin)")], [[BEE2, [ANT, BEE2, FOX], ['bee', 'fox']], [], [ANT, BEE2, FOX]]);
+  assert.deepEqual(page.troubles, []);
+  await page.close();
+  console.log('targets: by itself, by hand, stopped when taken out, calls, address, started again');
+} finally { await server.stop(); }

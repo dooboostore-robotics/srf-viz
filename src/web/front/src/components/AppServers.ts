@@ -48,7 +48,7 @@ export default (w: Window) => {
     take(@Inject({ symbol: ServiceService.SYMBOL }) services: ServiceService, @Inject({ symbol: AppService.SYMBOL }) apps: AppService) { this.services = services; this.apps = apps; }
 
     /** asks this viewer itself */
-    private call<Response>(name: string, request?: object, timeoutMs?: number) { return this.services.call<Response>(name, request, { timeoutMs, app: '' }); }
+    private call<Response>(name: string, request: object = {}, timeoutMs?: number) { return this.services.call<Response>(name, request, { timeoutMs, app: '' }); }
 
     @onConnectedBody
     render() {

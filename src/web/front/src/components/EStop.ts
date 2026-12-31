@@ -95,7 +95,7 @@ export default (w: Window) => {
 
     private press(kind: Kind, whom: { id: string } | { all: true }) { this.ask('e_stop/press', { ...whom, level: LEVEL[kind] }, (why) => kind === 'e_stop' ? t('srf-viz.e_stop.not_sent', why) : t('srf-viz.e_pause.not_sent', why)); }
 
-    private call(method: string, params?: object) { return this.services.call<State>(method, params, { timeoutMs: 2000, app: '' }); }
+    private call(method: string, params: object = {}) { return this.services.call<State>(method, params, { timeoutMs: 2000, app: '' }); }
 
     // The gateway answers at once. If it does not, the press did not go out: say so and what is left to do
     private ask(method: string, params: object, failed: (why: string) => Said) {

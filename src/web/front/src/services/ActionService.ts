@@ -4,10 +4,12 @@ import type { ConstructorType } from '@dooboostore/core';
 import { Listeners } from '../utils/Listeners.ts';
 import { GatewayRepository } from '../repositories/GatewayRepository.ts';
 import { ServiceService } from './ServiceService.ts';
+import { TargetService } from './TargetService.ts';
 
 export namespace ActionService {
   export const SYMBOL = Symbol.for('ActionService');
-  export type Options = ServiceService.Options;
+  /** app: 받을 App "이름#id". 없으면 기준 ★ */
+  export type Options = Partial<ServiceService.Options>;
   export interface Accepted {
     accepted: boolean;
     goal_id: string;
@@ -29,13 +31,13 @@ export default (container: symbol): ConstructorType<ActionService> => {
   class ActionServiceImpl implements ActionService {
     private readonly feedbacks = new Map<string, Listeners<[unknown]>>();
 
-    constructor(@Inject({ symbol: GatewayRepository.SYMBOL }) gateway: GatewayRepository, @Inject({ symbol: ServiceService.SYMBOL }) private readonly services: ServiceService) {
+    constructor(@Inject({ symbol: GatewayRepository.SYMBOL }) gateway: GatewayRepository, @Inject({ symbol: ServiceService.SYMBOL }) private readonly services: ServiceService, @Inject({ symbol: TargetService.SYMBOL }) private readonly targets: TargetService) {
       gateway.onText(({ event, params = {} }: GatewayRepository.Text & { params?: unknown }) => { if (event) this.feedbacks.get(event)?.tell(params); });
     }
 
     // ROS 2 처럼 목표와 취소는 서비스, 진행은 토픽으로 오간다
-    sendGoal(name: string, goal?: object, options?: ActionService.Options) { return this.services.call<ActionService.Accepted>(name, goal, options); }
-    cancelGoal<Response>(name: string, request?: object, options?: ActionService.Options) { return this.services.call<Response>(name, request, options); }
+    sendGoal(name: string, goal: object = {}, options?: ActionService.Options) { return this.services.call<ActionService.Accepted>(name, goal, { ...options, app: options?.app ?? this.targets.reference() }); }
+    cancelGoal<Response>(name: string, request: object = {}, options?: ActionService.Options) { return this.services.call<Response>(name, request, { ...options, app: options?.app ?? this.targets.reference() }); }
 
     onFeedback<Feedback>(name: string, listener: (feedback: Feedback) => void) {
       let listeners = this.feedbacks.get(name);

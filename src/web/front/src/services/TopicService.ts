@@ -4,8 +4,9 @@ import type { ConstructorType } from '@dooboostore/core';
 import { Listeners } from '../utils/Listeners.ts';
 import type { Arriving } from '../utils/MessageParts.ts';
 import { Writer } from '../utils/messages.ts';
-import { isFocused, state } from '../utils/state.ts';
+import { App } from '../models/App.ts';
 import { AppService } from './AppService.ts';
+import { TargetService } from './TargetService.ts';
 import { GatewayRepository } from '../repositories/GatewayRepository.ts';
 
 /** 게이트웨이가 글로 알리는 토픽의 일 */
@@ -28,8 +29,6 @@ export namespace TopicService {
 export interface TopicService {
   /** payload = Writer 로 만든 바이트, kind = 종류 번호. 기준 ★ 에게만, name 뒤에 "\0꼬리표" 를 붙이면 그 App 에게만. false = 못 보냈다 */
   publish(name: string, kind: number, payload: Iterable<number>): boolean;
-  /** 이 화면이 고른 App 들 (이름): 게이트웨이는 고른 App 의 것만 로봇에서 받는다 (여러 화면이 고른 것을 합친다) */
-  pickApps(names: string[]): void;
   /** null = 오는 중이 아니다 */
   receiving(name: string, origin?: string): TopicService.Receiving | null;
   /** 온 메시지마다, 그 토픽을 듣는 곳보다 먼저 */
@@ -43,7 +42,7 @@ export interface TopicService {
   /** 새 값이 왔다 */
   arrived(name: string, origin: string, value: unknown): void;
   /** 기준 ★ 이 바뀌었다: 기준 것만 듣는 곳에 새 기준의 마지막 값을 다시 준다 */
-  focusChanged(): void;
+  referenceChanged(): void;
   forget(name: string, origin: string): void;
   forgetApp(origin: string): void;
   clear(): void;
@@ -55,32 +54,32 @@ export default (container: symbol): ConstructorType<TopicService> => {
     private readonly listeners = new Map<string, Map<TopicService.Listener, boolean>>();  // 토픽 → (듣는 함수 → 모든 App 것을 듣나)
     private readonly last = new Map<string, Map<string, unknown>>();  // 토픽 → (낸 App → 마지막 값)
     private readonly onDemand = new Map<string, number>();  // 고른 동안만 듣는 토픽 (수십 MB 인 latched) → 듣는 부품 수
-    private picked: string[] = [];
+    private picked: string[] = [];  // 고른 App 들 (이름): 게이트웨이는 고른 App 의 것만 로봇에서 받는다 (여러 화면이 고른 것을 합친다)
     private incoming: Arriving[] = [];  // 로봇 → 게이트웨이에서 오는 중인 것
     private robotWasAway = false;
     private readonly messages = new Listeners<[GatewayRepository.Frame]>();
     private readonly changes = new Listeners<[string, string]>();
     private readonly receivings = new Listeners<[string]>();
 
-    constructor(@Inject({ symbol: GatewayRepository.SYMBOL }) private readonly gateway: GatewayRepository, @Inject({ symbol: AppService.SYMBOL }) private readonly apps: AppService) {
+    constructor(@Inject({ symbol: GatewayRepository.SYMBOL }) private readonly gateway: GatewayRepository, @Inject({ symbol: AppService.SYMBOL }) private readonly apps: AppService, @Inject({ symbol: TargetService.SYMBOL }) private readonly targets: TargetService) {
       gateway.onOpen(() => { this.tellListening(); this.tellPicked(); });
       gateway.onClose(() => { this.incoming = []; });
       gateway.onFrame((frame) => this.takeFrame(frame));
       gateway.onText((notice) => this.takeNotice(notice));
       gateway.onArriving((name) => this.receivings.tell(name));
       apps.onRobot((connected) => this.robotChanged(connected));
+      apps.onReplaced((old) => this.forgetApp(old.origin));
+      targets.onChanged(() => { this.picked = [...new Set(targets.origins().map(App.nameOf))]; this.tellPicked(); });
     }
 
     publish(name: string, kind: number, payload: Iterable<number>) {
-      const writer = new Writer();
+      const writer = new Writer(), reference = this.targets.reference();
       writer.u8(2);
-      writer.str(state.focus && !name.includes('\0') ? `${name}\0${state.focus}` : name);
+      writer.str(reference && !name.includes('\0') ? `${name}\0${reference}` : name);
       writer.u8(kind);
       writer.bytes(payload);
       return this.gateway.send(writer.result());
     }
-
-    pickApps(names: string[]) { this.picked = names; this.tellPicked(); }
 
     receiving(name: string, origin = ''): TopicService.Receiving | null {
       const same = (item: Arriving) => item.topic === name && (!origin || !item.origin || item.origin === origin);
@@ -101,7 +100,7 @@ export default (container: symbol): ConstructorType<TopicService> => {
       if (!listeners) this.listeners.set(name, (listeners = new Map()));
       listeners.set(listener, allOrigins || listeners.get(listener) === true);
       for (const [origin, value] of this.last.get(name) ?? []) {
-        if (value && (allOrigins || isFocused(origin))) this.tell(listener, value, origin);
+        if (value && (allOrigins || this.targets.fromReference(origin))) this.tell(listener, value, origin);
       }
       if (onDemand) this.listenOnDemand(name, 1);
       return () => { if (listeners.delete(listener) && onDemand) this.listenOnDemand(name, -1); };
@@ -112,14 +111,14 @@ export default (container: symbol): ConstructorType<TopicService> => {
       if (!byOrigin) this.last.set(name, (byOrigin = new Map()));
       byOrigin.set(origin, value);
       for (const [listener, allOrigins] of this.listeners.get(name) ?? []) {
-        if (allOrigins || isFocused(origin)) this.tell(listener, value, origin);
+        if (allOrigins || this.targets.fromReference(origin)) this.tell(listener, value, origin);
       }
     }
 
-    focusChanged() {
+    referenceChanged() {
       for (const [name, byOrigin] of this.last) {
         for (const [origin, value] of byOrigin) {
-          if (!origin || !value || !isFocused(origin)) continue;
+          if (!origin || !value || !this.targets.fromReference(origin)) continue;
           for (const [listener, allOrigins] of this.listeners.get(name) ?? []) if (!allOrigins) this.tell(listener, value, origin);
         }
       }

@@ -2,7 +2,7 @@
 import { Inject, Sim } from '@dooboostore/simple-boot';
 import type { ConstructorType } from '@dooboostore/core';
 import { LanguageRepository } from '../repositories/LanguageRepository.ts';
-import { Words, type Lang, type Said, type Shown, type Tr } from '../utils/i18n.ts';
+import { NO_TEXTS, Words, type Lang, type Said, type Shown, type Tr } from '../utils/i18n.ts';
 
 export namespace LanguageService {
   export const SYMBOL = Symbol.for('LanguageService');
@@ -39,7 +39,7 @@ export default (container: symbol): ConstructorType<LanguageService> => {
         this.texts = await this.repository.texts();
       } catch (error) {  // 페이지는 폴더에서 읽고 글은 프로그램 안에 있다: 옛 프로그램에는 없다
         console.warn('no texts', error);
-        this.missing = '화면의 글이 없다: 뷰어를 다시 빌드하고 다시 켜라 · No texts: rebuild and restart the viewer';
+        this.missing = NO_TEXTS;
       }
     }
     problem() { return this.missing; }

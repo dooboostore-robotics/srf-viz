@@ -2,7 +2,6 @@
 import { Inject, Sim } from '@dooboostore/simple-boot';
 import type { ConstructorType } from '@dooboostore/core';
 import { RPC_MESSAGE } from '../utils/messages.ts';
-import { state } from '../utils/state.ts';
 import { GatewayRepository } from '../repositories/GatewayRepository.ts';
 
 /** 부르고 답을 기다리는 것. data: 보낸 글 */
@@ -14,8 +13,8 @@ export namespace ServiceService {
   export const SYMBOL = Symbol.for('ServiceService');
   export interface Options {
     timeoutMs?: number;
-    /** 받을 App "이름#id". 없으면 기준 ★, '' = 이 viz 자신 (누구에게도 좁히지 않는다) */
-    app?: string;
+    /** 받을 App "이름#id". '' = 이 viz 자신 (누구에게도 좁히지 않는다). 늘 적는다: 빠뜨린 명령이 모두에게 가지 않게 */
+    app: string;
   }
   export interface Answer<Response = unknown> {
     origin: string;
@@ -26,9 +25,9 @@ export namespace ServiceService {
 
 /** 답의 모양 (Response) 은 부르는 쪽이 적는다: call<Paths>('nav/list_plugins'). 안 적으면 unknown. 요청의 모양은 준 값에서 나온다 */
 export interface ServiceService {
-  call<Response = unknown, Request extends object = object>(name: string, request?: Request, options?: ServiceService.Options): Promise<Response>;
+  call<Response = unknown, Request extends object = object>(name: string, request: Request, options: ServiceService.Options): Promise<Response>;
   /** 여러 App 에게 차례 없이 동시에. 하나가 실패해도 나머지의 답을 준다 */
-  callEach<Response = unknown, Request extends object = object>(apps: string[], name: string, request?: Request, options?: Omit<ServiceService.Options, 'app'>): Promise<ServiceService.Answer<Response>[]>;
+  callEach<Response = unknown, Request extends object = object>(apps: string[], name: string, request: Request, options?: Omit<ServiceService.Options, 'app'>): Promise<ServiceService.Answer<Response>[]>;
 }
 
 export default (container: symbol): ConstructorType<ServiceService> => {
@@ -43,9 +42,9 @@ export default (container: symbol): ConstructorType<ServiceService> => {
       gateway.onClose(() => { for (const id of [...this.pendings.keys()]) this.settle(id, undefined, 'websocket closed'); });
     }
 
-    call<Response>(name: string, request: object = {}, { timeoutMs = 10000, app }: ServiceService.Options = {}): Promise<Response> {
+    call<Response>(name: string, request: object, { timeoutMs = 10000, app }: ServiceService.Options): Promise<Response> {
       const id = ++this.sequence;
-      const data = JSON.stringify({ id, method: name, params: request, lang: document.documentElement.lang, app: (app ?? state.focus) || undefined });
+      const data = JSON.stringify({ id, method: name, params: request, lang: document.documentElement.lang, app: app || undefined });
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => this.settle(id, undefined, `${name} timeout`), timeoutMs);
         this.pendings.set(id, { data, resolve, reject, timer });
@@ -53,8 +52,8 @@ export default (container: symbol): ConstructorType<ServiceService> => {
       });
     }
 
-    callEach<Response>(apps: string[], name: string, request: object = {}, options: Omit<ServiceService.Options, 'app'> = {}): Promise<ServiceService.Answer<Response>[]> {
-      return Promise.all(apps.map((origin) => this.call<Response>(name, request, { ...options, app: origin || undefined })
+    callEach<Response>(apps: string[], name: string, request: object, options: Omit<ServiceService.Options, 'app'> = {}): Promise<ServiceService.Answer<Response>[]> {
+      return Promise.all(apps.map((origin) => this.call<Response>(name, request, { ...options, app: origin })
         .then((value) => ({ origin, value }), (error: Error) => ({ origin, error }))));
     }
 

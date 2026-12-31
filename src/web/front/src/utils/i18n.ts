@@ -3,6 +3,8 @@ import type { SwcAppInterface } from '@dooboostore/simple-web-component';
 import type { LanguageService } from '../services/LanguageService.ts';
 
 export type Lang = string;  // 파일 이름: en, ko
+/** 글이 하나도 없을 때의 글: 표에 둘 수 없는 단 하나 */
+export const NO_TEXTS = '화면의 글이 없다: 뷰어를 다시 빌드하고 다시 켜라 · No texts: rebuild and restart the viewer';
 
 /** 모든 언어의 글 하나. 템플릿에서는 언어마다 <span lang> 하나인 HTML 이 되고, globalStyle 이 그 가운데 하나를 보인다. 안에 든 이름은 글로 남는다 */
 export class Words {
