@@ -5,7 +5,7 @@
 #include <set>
 #include <utility>
 
-#include "srf_viz/core/bus.hpp"
+#include "srf_viz/core/worker.hpp"
 #include "srf_viz/core/robots.hpp"
 #include "srf_viz/core/store.hpp"
 #include "srf_engine/util/i18n/error.hpp"
@@ -17,10 +17,11 @@ namespace {
 bool valid_id(const std::string& id) { return id.size() == 16 && id.find_first_not_of("0123456789abcdef") == std::string::npos; }
 }  // namespace
 
-AppsModel::AppsModel(Store& store, Bus& bus)
+AppsModel::AppsModel(Store& store, Worker& worker)
     : context_(store.context()),
       attached_(store.robots()),
-      bus_(bus),
+      dispatcher_(store.dispatcher()),
+      worker_(worker),
       connect_to_me_(context_),
       inbox_(store.topic<srf_engine::msgs::String>(kTopic)),
       inbox_changed_(inbox_.slot().changed.connect([this] { collect(); })) {}
@@ -76,7 +77,7 @@ Task<AppDetail> AppsModel::detail(const std::string& id) {
     if (valid_id(app_id)) ids.push_back(app_id);
   }
   srf_engine::Context& context = context_;
-  return bus_.run([&context, ids = std::move(ids), id] {
+  return worker_.run(dispatcher_, [&context, ids = std::move(ids), id] {
     std::map<std::string, AppInterfaces> replies;
     std::string error;
     for (const auto& app_id : ids) {
@@ -97,7 +98,7 @@ Task<AppDetail> AppsModel::detail(const std::string& id) {
 namespace srf_viz::core {
 
 Task<std::vector<srf_engine::net::DiscoveredPeer>> AppsModel::discover() {
-  return bus_.run([self = context_.name()] {
+  return worker_.run(dispatcher_, [self = context_.name()] {
     std::vector<srf_engine::net::DiscoveredPeer> out;
     for (auto& peer : srf_engine::net::discover(1.5)) {
       if (peer.name != self) out.push_back(std::move(peer));
@@ -107,11 +108,11 @@ Task<std::vector<srf_engine::net::DiscoveredPeer>> AppsModel::discover() {
 }
 
 Task<std::vector<ConnectToMe::Target>> AppsModel::find_to_ask() {
-  return bus_.run([asks = connect_to_me_] { return asks.targets(); });
+  return worker_.run(dispatcher_, [asks = connect_to_me_] { return asks.targets(); });
 }
 
 Task<std::string> AppsModel::ask_to_connect(srf_engine::net::PeerServer app) {
-  return bus_.run([asks = connect_to_me_, app = std::move(app)]() mutable { return asks.ask(std::move(app)); });
+  return worker_.run(dispatcher_, [asks = connect_to_me_, app = std::move(app)]() mutable { return asks.ask(std::move(app)); });
 }
 
 }  // namespace srf_viz::core

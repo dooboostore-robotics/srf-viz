@@ -14,10 +14,10 @@ srf-viz 의 **TUI (터미널)** 를 옛 CLI (Lv2_bee_Assignment tools/cli) 구�
 
 ## 1. 원칙
 
-1. **한 책임 한 클래스.** 상태 보관(Store) · 명령(Bus) · 화면 틀(Window) · 부품(Component) · 창(Dialog) · 화면(Page) 을 섞지 않는다.
+1. **한 책임 한 클래스.** 상태 보관(Store) · 토픽(TopicService) · 서비스(ServiceService) · 액션(ActionService) · 화면 틀(Window) · 부품(Component) · 창(Dialog) · 화면(Page) 을 섞지 않는다.
 2. **화면은 상태를 그린 결과.** 부품은 상태(Store · Model)를 읽어 그린다. 키는 상태를 바꿀 뿐, 화면을 직접 고치지 않는다.
-3. **구독은 Store 한 곳, 명령은 Bus 한 곳.** 플러그인이 노드를 만들어 따로 구독하거나 화면 스레드에서 서비스를 부르지 않는다.
-4. **막히지 않는다.** 서비스 호출은 Bus 가 작업 스레드에서 돌리고 결과(Task)는 화면 스레드로 돌아온다. 누르면 바로 처리 중 표시.
+3. **로봇과 주고받는 것은 세 서비스로만.** 플러그인이 노드를 만들어 따로 구독하거나 화면 스레드에서 서비스를 부르지 않는다.
+4. **막히지 않는다.** 서비스 호출과 목표는 작업 스레드에서 보내고 결과(Task)는 화면 스레드로 돌아온다. 누르면 바로 처리 중 표시.
 5. **같은 일은 한 번만 짠다.** 지도 계산(MapGrid · Viewport · 도구 · 겹침 계산)과 기능 모델(Model)은 프레임워크를 모르는 core 에 두고, 화면마다 그리는 부분만 따로 둔다 (Bridge).
 6. **화면은 얇게.** 키 규칙 · 창 상태 · 메뉴 이동 같은 로직은 core 표현 모델 (core/presentation) 에, TUI 는 그리기와 키 넘기기만.
 7. **플러그인은 App 만 안다.** 플러그인은 `install(App&)` 에서 메뉴 · 상태 칸 · 경로(route) · 지도 겹침 · 도구를 더한다. Window 내부를 건드리지 않는다.
@@ -38,7 +38,8 @@ srf-viz 의 **TUI (터미널)** 를 옛 CLI (Lv2_bee_Assignment tools/cli) 구�
 ├──────────────────────────────────────────────────────────────────────────┤
 │ core (C++ — 프레임워크 모름)  srf_viz::core                                │
 │   Signal · Dispatcher · Lifetime · Task · Worker                           │
-│   Store · TopicSlot · Rate · Robots · Bus · Navigator · Params · Key       │
+│   TopicService · ServiceService · ActionService · Goal                     │
+│   Store · TopicSlot · Rate · Robots · Navigator · Params · Key             │
 │   map: MapGrid · Viewport · Layer · MapPainter · MapTool · MapScene        │
 │   models: DiagnosticsModel · AppsModel · TopicsModel · LogModel …              │
 ├──────────────────────────────────────────────────────────────────────────┤
@@ -52,11 +53,14 @@ Web 은 기존 웹 화면 (`src/web/front`) · 게이트웨이 (C++ `srf_viz::we
 
 | 클래스 | 책임 | 패턴 |
 |---|---|---|
-| `App` | 조립 루트. Store · Bus · Robots · Navigator · Ui · Window · 플러그인을 만들고 잇는다. 플러그인에 주는 유일한 입구 | Composition Root · Facade · Mediator |
+| `App` | 조립 루트. Store · 세 서비스 · Robots · Navigator · Ui · Window · 플러그인을 만들고 잇는다. 플러그인에 주는 유일한 입구 | Composition Root · Facade · Mediator |
 | `Store` | 구독한 최신 값 보관. 같은 토픽은 한 번만 구독하고 `TopicSlot<T>` 를 나눠 준다. 로봇(출처)별로 따로 보관 | Repository · Flyweight · Observer |
 | `TopicSlot<T>` | 토픽 하나의 최신 값(로봇별) · 받은 빈도(`Rate`) · 판(version) · `changed` 신호 | Observer |
 | `Robots` | 붙은 로봇(App) 목록 · 대상(focus) · App id → "이름#id" (app_label) | Observer |
-| `Bus` | 모든 명령. 발행(publisher 캐시) · 서비스 호출(`Task<T>`) · 파라미터 · 컨트롤러 전환. 대상 로봇에게 보낸다 | Command · Gateway · Flyweight |
+| `TopicService` | 토픽. `subscribe` (Store 의 `TopicSlot`) · `publish` (기준 ★ 에게, `app` 을 적으면 그 App) · `publish_to_targets`. 몰기는 `DriveChannel` | Gateway |
+| `ServiceService` | `call_service` · `call_service_to_targets`. 답은 `Task`. `read` 가 답을 화면이 쓸 값으로 바꾸거나, 거절된 까닭을 던진다 | Command · Gateway |
+| `ActionService` | `send_goal` (`Task<Goal>`: 받아들였나) · `cancel_goal` · `cancel_goal_to_targets` · `start_by` (서비스로 움직이는 일) · `stop_by` (다른 길로 멈추는 일). 취소는 앞의 호출을 기다리지 않고, 로봇을 움직이는 일 가운데 아직 안 나간 것은 버린다 | Command · Gateway |
+| `Goal` | 보낸 목표 하나. `accepted` · `result` (따로 오는 `Task`) · `cancel`. 진행은 화면 스레드로 온다 | Proxy |
 | `Task<T>` | 작업 스레드에서 도는 일 하나의 결과. `then` 콜백은 화면 스레드에서, 주인이 사라졌으면 부르지 않는다 | Future/Promise |
 | `Navigator` | 이름으로 화면 열기 `navigate("map", {mode: "goal"})`. 플러그인이 경로를 등록 | Registry · Factory Method |
 | `Ui` | 창 띄우기 입구: `confirm` · `input` · `form` · `select` · `pager` · `busy` · `toast` | Facade |
@@ -105,14 +109,14 @@ Web 은 기존 웹 화면 (`src/web/front`) · 게이트웨이 (C++ `srf_viz::we
 - **결정 전에 알아야 할 것은 확인창 body 에.** `ui.confirm({title, body, default_yes}, cb)`.
 - **값 검사는 InputDialog/FormDialog 의 validate 로.** 사유 글을 돌려주면 창이 닫히지 않고 사유를 보인다.
 - **취소는 아무것도 하지 않는다** (출력도 없음).
-- **처리 중 표시.** `bus.call(...)` 처럼 기다리는 명령은 `ui.busy(label)` 와 함께 — 몇 초 걸려도 눌린 것을 안다. 결과/실패는 `ui.toast` 또는 결과창.
+- **처리 중 표시.** `call_service(...)` 처럼 기다리는 명령은 `ui.busy(label)` 와 함께 — 몇 초 걸려도 눌린 것을 안다. 결과/실패는 `ui.toast` 또는 결과창.
 - **실행 결과 글이 여러 줄이면 결과창(pager).**
 - 상태바는 창이 떠 있어도 계속 갱신된다.
 
 ## 6. 스레드
 
 - 엔진 콜백 스레드: `TopicSlot` 에 값을 넣고 판(version)을 올린다. `changed` 는 `Dispatcher` 로 화면 스레드에 한 번만 (몰아서) 보낸다.
-- 작업 스레드 (`Worker`, Bus 소유): 서비스 호출 등 막히는 일. 결과는 `Dispatcher` 로 화면 스레드에. **떼어 둔(detached) 스레드는 없다** — Bus 가 사라질 때 끝나길 기다린다.
+- 작업 스레드 (`Worker`, App 소유. 취소는 `ActionService` 가 따로 가진 것): 서비스 호출 등 막히는 일. 목표는 받아들일 때까지만 스레드를 쥐고, 끝은 `GoalWatch` 가 되묻는다. 결과는 `Dispatcher` 로 화면 스레드에. **떼어 둔(detached) 스레드는 없다** — 주인이 사라질 때 끝나길 기다린다.
 - 화면 스레드: 모든 Component · Dialog · Page · Model 의 화면 쪽 상태. `Lifetime` 토큰으로 사라진 주인에게 결과를 보내지 않는다.
 - `Dispatcher` 구현은 `QueueDispatcher` 하나다: TUI 는 화면을 한 번 그릴 때마다 (0.1 초 · 키 하나) `App::tick()` 이 `drain()` 하고, 시험은 직접 `drain()` 한다. Qt 는 `Dispatcher` 를 쓰지 않고 `qt/background.hpp` 가 `QMetaObject::invokeMethod(…, Qt::QueuedConnection)` 로 돌려준다.
 
@@ -134,11 +138,11 @@ class NavigationPlugin final : public tui::Plugin {
  public:
   tui::PluginInfo info() const override { return {"navigation", tr("my_repo.nav.navigation")}; }
   void install(tui::App& app) override {
-    model_ = std::make_unique<NavigationModel>(app.bus(), app.store());                  // core 모델 (화면을 모른다)
+    model_ = std::make_unique<NavigationModel>(app.topics(), app.actions());             // core 모델 (화면을 모른다)
     app.navigator().route("navigation", [&app, this](const core::Params&) { return std::make_unique<NavigationPage>(app, *model_); });
     app.window().main_menu().add<tui::GoMenu>("n", i18n::tr_later("my_repo.nav.navigation"), app.window(), [&app] { return app.navigator().make("navigation"); });
     app.window().state_bar().add<tui::TextState>(1, [this] { return model_->goal_text(); });  // 상태 칸
-    app.map().add_layer<core::PathLayer>("plan", i18n::tr_later("my_repo.nav.plan"), app.store().topic<srf_engine::msgs::Path>("plan"), app.frames(), core::palette::kPlan);  // 지도 겹침
+    app.map().add_layer<core::PathLayer>("plan", i18n::tr_later("my_repo.nav.plan"), app.topics().subscribe<srf_engine::msgs::Path>("plan"), app.frames(), core::palette::kPlan);  // 지도 겹침
   }
 
  private:

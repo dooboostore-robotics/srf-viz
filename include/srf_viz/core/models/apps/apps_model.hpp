@@ -23,8 +23,9 @@ class Context;
 
 namespace srf_viz::core {
 
+class Dispatcher;
 class Store;
-class Bus;
+class Worker;
 class Robots;
 
 class AppsModel {
@@ -35,7 +36,7 @@ class AppsModel {
   static constexpr const char* kTopic = "srf/apps";
   static constexpr const char* kDetailService = "srf/apps/";  // + id
 
-  AppsModel(Store& store, Bus& bus);
+  AppsModel(Store& store, Worker& worker);
   AppsModel(const AppsModel&) = delete;
   AppsModel& operator=(const AppsModel&) = delete;
 
@@ -63,7 +64,8 @@ class AppsModel {
   };
   srf_engine::Context& context_;
   Robots& attached_;
-  Bus& bus_;
+  Dispatcher& dispatcher_;
+  Worker& worker_;
   ConnectToMe connect_to_me_;
   TopicInbox<srf_engine::msgs::String> inbox_;
   std::map<std::string, Heard> apps_;  // id →

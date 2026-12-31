@@ -1,17 +1,19 @@
 #include "srf_viz/core/rate.hpp"
-// core 단위 시험: Signal · Task · Bus · Store · Robots.
+// core 단위 시험: Signal · Task · Worker · TopicService · ServiceService · Store · Robots (액션은 test_actions.cpp).
 #include <chrono>
 #include <thread>
 
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/node.hpp"
-#include "srf_viz/core/bus.hpp"
 #include "srf_viz/core/queue_dispatcher.hpp"
 #include "srf_viz/core/key.hpp"
 #include "srf_viz/core/navigator.hpp"
 #include "srf_viz/core/presentation/pages/main_menu_model.hpp"
+#include "srf_viz/core/services/service_service.hpp"
+#include "srf_viz/core/services/topic_service.hpp"
 #include "srf_viz/core/store.hpp"
+#include "srf_viz/core/worker.hpp"
 #include "support/check.hpp"
 
 using namespace srf_viz::core;
@@ -91,26 +93,25 @@ TEST(promise_dropped_reports_cancelled) {
   CHECK(error == "cancelled");
 }
 
-TEST(bus_run_returns_value_error_and_unit) {
-  srf_engine::Context context;
+TEST(worker_run_returns_value_error_and_unit) {
   QueueDispatcher dispatcher;
-  Robots apps(context, dispatcher);
-  Bus bus(context, dispatcher, apps);
+  Worker worker;
   Lifetime owner;
   int value = 0;
   std::string error;
   bool unit = false;
-  bus.run([] { return 41 + 1; }).then(owner.guard(), [&](const Result<int>& r) { value = r.value(); });
-  bus.run([]() -> int { throw std::runtime_error("boom"); }).then(owner.guard(), [&](const Result<int>& r) { error = r.error(); });
-  bus.run([] {}).then(owner.guard(), [&](const Result<Unit>& r) { unit = r.ok(); });
+  worker.run(dispatcher, [] { return 41 + 1; }).then(owner.guard(), [&](const Result<int>& r) { value = r.value(); });
+  worker.run(dispatcher, []() -> int { throw std::runtime_error("boom"); }).then(owner.guard(), [&](const Result<int>& r) { error = r.error(); });
+  worker.run(dispatcher, [] {}).then(owner.guard(), [&](const Result<Unit>& r) { unit = r.ok(); });
   CHECK(pump_until(dispatcher, [&] { return value == 42 && error == "boom" && unit; }));
 }
 
-TEST(bus_call_reaches_service_off_screen_thread) {
+TEST(service_call_reaches_service_off_screen_thread) {
   srf_engine::Context context;
   QueueDispatcher dispatcher;
   Robots apps(context, dispatcher);
-  Bus bus(context, dispatcher, apps);
+  Worker worker;
+  ServiceService services(context, dispatcher, apps, worker);
   srf_engine::Node server(context, "server", {{"node_diagnostics_period", 0.0}});
   const auto screen = std::this_thread::get_id();
   std::thread::id handled_on;
@@ -121,11 +122,24 @@ TEST(bus_call_reaches_service_off_screen_thread) {
       });
   Lifetime owner;
   std::string message;
-  bus.call<srf_engine::msgs::TriggerRequest, srf_engine::msgs::TriggerResponse>("save", {})
+  services.call_service<srf_engine::msgs::TriggerRequest, srf_engine::msgs::TriggerResponse>("save", {})
       .then(owner.guard(), [&](const auto& r) { message = r ? r->message : r.error(); });
   CHECK(pump_until(dispatcher, [&] { return !message.empty(); }));
   CHECK(message == "saved");
   CHECK(handled_on != screen);
+
+  // read: 답에서 화면이 쓸 것만, 거절은 오류로
+  std::string error;
+  services.call_service<srf_engine::msgs::TriggerRequest, srf_engine::msgs::TriggerResponse>("save", {}, [](const srf_engine::msgs::TriggerResponse& answer) { throw std::runtime_error("not " + answer.message); })
+      .then(owner.guard(), [&](const Result<Unit>& r) { error = r.error(); });
+  CHECK(pump_until(dispatcher, [&] { return !error.empty(); }) && error == "not saved");
+  // 대상 모두: 없는 App 은 제 줄에 오류로, 나머지는 부른다
+  apps.seen(context.name()), apps.seen("away");
+  apps.select_all();
+  std::vector<TargetReply<srf_engine::msgs::TriggerResponse>> each;
+  services.call_service_to_targets<srf_engine::msgs::TriggerRequest, srf_engine::msgs::TriggerResponse>("save", {}).then(owner.guard(), [&](const auto& r) { each = r.value(); });
+  CHECK(pump_until(dispatcher, [&] { return each.size() == 2; }));
+  for (const auto& one : each) CHECK(one.value.has_value() == (one.name == context.name()) && one.error.empty() == one.value.has_value());
 }
 
 TEST(store_shares_one_slot_per_topic_and_notifies_once) {
@@ -182,16 +196,17 @@ TEST(store_waits_for_a_callback_that_runs_before_it_goes) {
   sender.join();
 }
 
-TEST(bus_commands_keep_the_robot_that_got_them) {
+TEST(topic_commands_keep_the_robot_that_got_them) {
   for (const bool all : {false, true}) {
     srf_engine::Context context;
     QueueDispatcher dispatcher;
     Robots apps(context, dispatcher);
-    Bus bus(context, dispatcher, apps);
+    Store store(context, dispatcher, apps);
+    TopicService topics(store);
     apps.prefer({"b"}, "b");
     apps.seen("a");
-    if (all) bus.publish_targets("goal", srf_engine::msgs::String{""});
-    else bus.publish("goal", srf_engine::msgs::String{""});
+    if (all) topics.publish_to_targets("goal", srf_engine::msgs::String{""});
+    else topics.publish("goal", srf_engine::msgs::String{""});
     apps.seen("b");
     CHECK(apps.targets() == std::vector<std::string>{"a"});
   }

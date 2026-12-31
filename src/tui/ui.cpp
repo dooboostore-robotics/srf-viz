@@ -11,12 +11,12 @@
 namespace srf_viz::tui {
 
 void BusyHandle::progress(std::string text) {
-  if (window_ == nullptr) return;
+  if (window_ == nullptr || !alive_.alive()) return;
   if (auto* busy = dynamic_cast<BusyDialog*>(window_->find(id_))) busy->set_progress(std::move(text));
 }
 
 void BusyHandle::close() {
-  if (window_ != nullptr) std::exchange(window_, nullptr)->close(id_);
+  if (auto* window = std::exchange(window_, nullptr); window != nullptr && alive_.alive()) window->close(id_);
 }
 
 void Ui::confirm(core::ConfirmSpec spec, std::function<void(bool)> done) {

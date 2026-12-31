@@ -1,12 +1,11 @@
 #pragma once
-
 #include <condition_variable>
 #include <functional>
 #include <mutex>
 #include <thread>
 #include <vector>
 
-namespace srf_viz::web {
+namespace srf_viz::core {
 
 // 보낸 목표가 끝났는지 되묻는 스레드 하나 (ActionClient 는 끝을 future 로만 준다). 목표가 없으면 잔다
 class GoalWatch {
@@ -31,4 +30,4 @@ class GoalWatch {
   std::thread thread_;
 };
 
-}  // namespace srf_viz::web
+}  // namespace srf_viz::core

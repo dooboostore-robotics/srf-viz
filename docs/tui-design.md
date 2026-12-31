@@ -14,10 +14,10 @@ Modelled on: the Component · Window · Bar · State · Dialog · View · Page �
 
 ## 1. Principles
 
-1. **One class, one responsibility.** Keeping state (Store), commands (Bus), the screen frame (Window), parts (Component), dialogs (Dialog) and pages (Page) are never mixed.
+1. **One class, one responsibility.** Keeping state (Store), topics (TopicService), service calls (ServiceService), actions (ActionService), the screen frame (Window), parts (Component), dialogs (Dialog) and pages (Page) are never mixed.
 2. **The screen is the result of drawing the state.** A part reads the state (Store · Model) and draws it. A key only changes the state; it never edits the screen directly.
-3. **Subscriptions only in Store, commands only in Bus.** A plugin does not make a node to subscribe on its own, and does not call a service on the screen thread.
-4. **Never block.** Bus runs a service call on a worker thread and the result (Task) comes back on the screen thread. A key press shows "in progress" at once.
+3. **Everything between the screen and a robot goes through the three services.** A plugin does not make a node to subscribe on its own, and does not call a service on the screen thread.
+4. **Never block.** A service call or a goal is sent on a worker thread and the result (Task) comes back on the screen thread. A key press shows "in progress" at once.
 5. **Write the same thing once.** Map math (MapGrid · Viewport · tools · overlay math) and feature models (Model) live in core, which knows no framework; only the drawing is separate per screen (Bridge).
 6. **Keep the screen thin.** Logic such as key rules, dialog state and menu movement lives in the core presentation models (core/presentation); the TUI only draws and passes keys on.
 7. **A plugin knows only App.** In `install(App&)` a plugin adds menu lines, state cells, routes, map overlays and tools. It does not touch the inside of Window.
@@ -39,7 +39,8 @@ Modelled on: the Component · Window · Bar · State · Dialog · View · Page �
 ├──────────────────────────────────────────────────────────────────────────┤
 │ core (C++, knows no framework)  srf_viz::core                            │
 │   Signal · Dispatcher · Lifetime · Task · Worker                         │
-│   Store · TopicSlot · Rate · Robots · Bus · Navigator · Params · Key     │
+│   TopicService · ServiceService · ActionService · Goal                   │
+│   Store · TopicSlot · Rate · Robots · Navigator · Params · Key           │
 │   map: MapGrid · Viewport · Layer · MapPainter · MapTool · MapScene      │
 │   models: DiagnosticsModel · AppsModel · TopicsModel · LogModel …        │
 ├──────────────────────────────────────────────────────────────────────────┤
@@ -53,11 +54,14 @@ Web uses the existing web page (`src/web/front`) and gateway (C++ `srf_viz::web`
 
 | Class | Responsibility | Pattern |
 |---|---|---|
-| `App` | Composition root. Makes and connects Store · Bus · Robots · Navigator · Ui · Window · plugins. The only entry given to a plugin | Composition Root · Facade · Mediator |
+| `App` | Composition root. Makes and connects Store · the three services · Robots · Navigator · Ui · Window · plugins. The only entry given to a plugin | Composition Root · Facade · Mediator |
 | `Store` | Keeps the latest subscribed values. Subscribes to a topic only once and hands out `TopicSlot<T>`. Kept separately per robot (origin) | Repository · Flyweight · Observer |
 | `TopicSlot<T>` | The latest value of one topic (per robot) · receive rate (`Rate`) · version · `changed` signal | Observer |
 | `Robots` | The connected robots (Apps) · the target (focus) · App id → "name#id" (app_label) | Observer |
-| `Bus` | Every command: publish (publisher cache) · service call (`Task<T>`) · parameters · controller switch. Sends to the target robot | Command · Gateway · Flyweight |
+| `TopicService` | Topics: `subscribe` (the `TopicSlot` of the Store) · `publish` (to the reference ★, or `app`) · `publish_to_targets`. Driving is `DriveChannel` | Gateway |
+| `ServiceService` | `call_service` · `call_service_to_targets`: the answer is a `Task`; `read` makes the value of the screen from it, or throws why it was refused | Command · Gateway |
+| `ActionService` | `send_goal` (a `Task<Goal>`: was it accepted) · `cancel_goal` · `cancel_goal_to_targets` · `start_by` (moves the robot by a service) · `stop_by` (stops by another path). A cancel does not wait for the calls before it, and what moves the robot and is not sent yet is dropped | Command · Gateway |
+| `Goal` | A goal that was sent: `accepted` · `result` (a `Task` of its own) · `cancel`. Its feedback comes to the screen thread | Proxy |
 | `Task<T>` | The result of one job on a worker thread. The `then` callback runs on the screen thread, and is not called when its owner is gone | Future/Promise |
 | `Navigator` | Opens a page by name: `navigate("map", {mode: "goal"})`. Plugins register the routes | Registry · Factory Method |
 | `Ui` | The entry for opening dialogs: `confirm` · `input` · `form` · `select` · `pager` · `busy` · `toast` | Facade |
@@ -106,14 +110,14 @@ Key names are one core `Key` (`"up"` `"enter"` `"esc"` `"tab"` `"a"` …).
 - **What the user must know before deciding goes in the body of the confirm dialog.** `ui.confirm({title, body, default_yes}, cb)`.
 - **Check values in the validate of InputDialog/FormDialog.** If it returns a reason, the dialog stays open and shows it.
 - **Cancel does nothing** (and prints nothing).
-- **Show work in progress.** A command that waits, such as `bus.call(...)`, goes with `ui.busy(label)` — even if it takes seconds, the user knows the key was taken. The result or failure goes to `ui.toast` or a result dialog.
+- **Show work in progress.** A command that waits, such as `call_service(...)`, goes with `ui.busy(label)` — even if it takes seconds, the user knows the key was taken. The result or failure goes to `ui.toast` or a result dialog.
 - **If the result is several lines, use a result dialog (pager).**
 - The state bar keeps updating while a dialog is open.
 
 ## 6. Threads
 
 - Engine callback threads: put the value in `TopicSlot` and raise the version. `changed` goes to the screen thread through `Dispatcher` only once (coalesced).
-- Worker threads (`Worker`, owned by Bus): blocking work such as service calls. Results go to the screen thread through `Dispatcher`. **There are no detached threads** — Bus waits for them to finish when it goes away.
+- Worker threads (`Worker`, owned by App; `ActionService` has its own for cancels): blocking work such as service calls. A goal holds one only until it is accepted; `GoalWatch` asks for its end. Results go to the screen thread through `Dispatcher`. **There are no detached threads** — their owner waits for them to finish when it goes away.
 - Screen thread: every Component · Dialog · Page · and the screen-side state of the Models. With a `Lifetime` token, no result is sent to an owner that is gone.
 - `QueueDispatcher` is the only `Dispatcher`: in the TUI `App::tick()` calls `drain()` each time the screen is drawn (every 0.1 s · once per key), and a test calls `drain()` itself. Qt does not use `Dispatcher`: `qt/background.hpp` returns results with `QMetaObject::invokeMethod(…, Qt::QueuedConnection)`.
 
@@ -135,11 +139,11 @@ class NavigationPlugin final : public tui::Plugin {
  public:
   tui::PluginInfo info() const override { return {"navigation", tr("my_repo.nav.navigation")}; }
   void install(tui::App& app) override {
-    model_ = std::make_unique<NavigationModel>(app.bus(), app.store());                  // core model (knows no screen)
+    model_ = std::make_unique<NavigationModel>(app.topics(), app.actions());             // core model (knows no screen)
     app.navigator().route("navigation", [&app, this](const core::Params&) { return std::make_unique<NavigationPage>(app, *model_); });
     app.window().main_menu().add<tui::GoMenu>("n", i18n::tr_later("my_repo.nav.navigation"), app.window(), [&app] { return app.navigator().make("navigation"); });
     app.window().state_bar().add<tui::TextState>(1, [this] { return model_->goal_text(); });  // state cell
-    app.map().add_layer<core::PathLayer>("plan", i18n::tr_later("my_repo.nav.plan"), app.store().topic<srf_engine::msgs::Path>("plan"), app.frames(), core::palette::kPlan);  // map overlay
+    app.map().add_layer<core::PathLayer>("plan", i18n::tr_later("my_repo.nav.plan"), app.topics().subscribe<srf_engine::msgs::Path>("plan"), app.frames(), core::palette::kPlan);  // map overlay
   }
 
  private:

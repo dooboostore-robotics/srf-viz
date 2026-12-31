@@ -118,7 +118,6 @@ translation:
   "srf-viz.attitude.no_orientation": "no orientation"
   "srf-viz.brush_tool.paint": "Paint"
   "srf-viz.brush_tool.space_paint_1_free_2": "Space paint · 1 free · 2 wall · 3 unknown · , . brush size"
-  "srf-viz.bus.unknown_error": "unknown error"
   "srf-viz.busy_dialog_model.request_sent_the_result_will": "Request sent. The result will appear here."
   "srf-viz.busy_dialog_model.working": "Working"
   "srf-viz.command_line.a_value_is_missing_after": "A value is missing after %s"
@@ -552,3 +551,4 @@ translation:
   "srf-viz.window_model.tab_next_side_fold_a": "Tab next side · [ ] fold a side"
   "srf-viz.window_model.tabs_change_enter": "←→ change the tab · Enter go in"
   "srf-viz.window_model.the_last_view_stays_open": "The last view stays open. Open another one with Ctrl+T first."
+  "srf-viz.worker.unknown_error": "unknown error"

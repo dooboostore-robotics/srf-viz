@@ -34,9 +34,9 @@ flowchart LR
 
 | Viewer | Uses from `srf_viz::core` |
 |---|---|
-| terminal | nearly all of it: `Store`, `Bus`, `Robots`, `map/`, `presentation/`, `models/` |
+| terminal | nearly all of it: `Store`, `services/` (`TopicService`, `ServiceService`, `ActionService`), `Robots`, `map/`, `presentation/`, `models/` |
 | Qt | `Store` (the last values), `Robots` (who is there, the targets, the reference ★) and `DriveChannel` (driving goes to the targets, one left out is stopped), as the terminal, and single pieces: `block_mesh`, `fill_choice`, `point_boxes`, `time_chart`, `worker`, `models/topics`, `models/apps/{app_card,app_clock}`; the 3D map panel of srf-map also `splats` and `hole_fill`. |
-| web gateway | `models/topics` (topic details and counters) |
+| web gateway | `models/topics` (topic details and counters), `services/goal_watch` (whether a goal has ended) |
 | web page | no C++. The same calculations exist again in JavaScript: `point_boxes.js`, `hole_fill.js`, `mesh3d.js`, `splats3d.js`, `plugins/fill_choice.js`, the chart (`models/TimeChartModel.ts`) |
 
 ### Where a plugin fits
@@ -68,9 +68,9 @@ Topic callbacks run on the threads of srf-engine. No viewer draws there.
 |---|---|---|
 | web gateway | one that accepts, one per connection that reads, one per browser that writes, two for RPC (one for slow calls), one that looks at the robot connection every 0.25 s | the callback encodes the message and puts it into the queue of each browser |
 | Qt | the Qt thread, short ones from `run_in_background` | the callback swaps a `shared_ptr` under a lock; the Qt thread repaints on a 33 ms timer |
-| terminal | the screen thread, two workers in `Bus` | the callback fills a `TopicSlot`; the screen thread reads it every 0.1 s and at every key |
+| terminal | the screen thread, two workers for calls and goals, two more for cancels, one that asks whether a goal has ended (only while one runs) | the callback fills a `TopicSlot`; the screen thread reads it every 0.1 s and at every key |
 
-Panels keep service calls off the screen thread with `run_in_background` (Qt) or `Bus` (terminal); the answer comes back to the screen thread. `run_in_background` asks the App that was the reference (★) when it was called. Closing the window wakes the calls that still wait, ends them, then removes the plugins.
+Panels keep service calls off the screen thread with `run_in_background` (Qt) or `ServiceService` and `ActionService` (terminal); the answer comes back to the screen thread. `run_in_background` asks the App that was the reference (★) when it was called. Closing the window wakes the calls that still wait, ends them, then removes the plugins.
 
 ## Flow
 

@@ -127,7 +127,7 @@ Element picture(const msgs::Image& image, int cols, int rows) {
 }  // namespace
 
 GalleryView::GalleryView(tui::App& app)
-    : app_(app), apps_(app.store(), app.bus()), model_(app.store()), steps_{{"Connect to the app", core::TaskState::Running}, {"Topic list"}, {"First scan"}, {"First TF"}, {"First map"}} {
+    : app_(app), apps_(app.store(), app.worker()), model_(app.store()), steps_{{"Connect to the app", core::TaskState::Running}, {"Topic list"}, {"First scan"}, {"First TF"}, {"First map"}} {
   core::MapLayerSet{}.install(scene_, app.store(), app.frames());
   scene_.add_layer<core::PathLayer>("plan", "path", app.store().topic<msgs::Path>("plan"), app.frames(), core::palette::kPlan);
   scene_.set_crosshair(false);

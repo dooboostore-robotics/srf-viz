@@ -14,7 +14,7 @@
 #include "srf_viz/tui/menus/menu.hpp"
 
 namespace srf_viz::core {
-class Bus;
+class Worker;
 class Robots;
 class Store;
 }  // namespace srf_viz::core
@@ -23,7 +23,7 @@ namespace srf_viz::features {
 
 class TopicsPage final : public tui::Menu {
  public:
-  TopicsPage(core::Store& store, core::Bus& bus, core::Robots& apps, std::shared_ptr<core::TopicsModel> model, std::string watch = {});
+  TopicsPage(core::Store& store, core::Worker& worker, core::Robots& apps, std::shared_ptr<core::TopicsModel> model, std::string watch = {});
   ~TopicsPage() override;
   [[nodiscard]] tui::Lines center_lines() override;
   void tick() override;
@@ -36,7 +36,7 @@ class TopicsPage final : public tui::Menu {
   void ask();  // 고른 토픽의 발행자 · 구독자를 작업 스레드에서 묻는다 (고른 때 · 열려 있는 동안 TopicDetail::kRefresh 마다)
 
   core::Store& store_;
-  core::Bus& bus_;
+  core::Worker& worker_;
   std::shared_ptr<core::TopicsModel> model_;
   core::Robots& apps_;
   std::string pending_watch_;

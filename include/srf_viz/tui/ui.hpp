@@ -1,7 +1,7 @@
 #pragma once
 // TUI 창 띄우기 입구 (Facade · core::UiPort 구현). 페이지 · 플러그인은 창 클래스를 몰라도 된다:
 //   ui.confirm({.title = "지도 저장", .question = "저장할까요?"}, [&](bool yes) { ... });
-//   ui.run("지도 저장 중", bus.call<...>(...), lifetime_.guard(), [&](const Res& r) { ui.toast("저장됨"); });
+//   ui.run("지도 저장 중", services.call_service<...>(...), lifetime_.guard(), [&](const Res& r) { ui.toast("저장됨"); });
 #include <functional>
 #include <type_traits>
 #include <optional>

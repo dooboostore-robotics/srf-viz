@@ -47,7 +47,7 @@ option(SRF_BUILD_VIZ_TUI "Build the terminal viewer (FTXUI)" ON)
 set(SRF_VIZ_INCLUDE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>)
 
 # ---------------------------------------------------------------------------
-# core (srf_viz::core): 프레임워크를 모르는 공용층 — Store · Bus · Robots · Frames · Task · 지도 계산 (docs/architecture.md)
+# core (srf_viz::core): 프레임워크를 모르는 공용층 — Store · services (토픽 · 서비스 · 액션) · Robots · Frames · Task · 지도 계산 (docs/architecture.md)
 add_library(srf_viz_core STATIC
   src/core/point_boxes.cpp
   src/core/block_mesh.cpp
@@ -58,7 +58,11 @@ add_library(srf_viz_core STATIC
   src/core/reception.cpp
   src/core/robots.cpp
   src/core/store.cpp
-  src/core/bus.cpp
+  src/core/services/cancel_lane.cpp
+  src/core/services/goal_watch.cpp
+  src/core/services/goal_gate.cpp
+  src/core/services/goal.cpp
+  src/core/services/action_service.cpp
   src/core/drive_channel.cpp
   src/core/frames.cpp
   src/core/static_transforms.cpp
@@ -129,7 +133,7 @@ target_compile_options(srf_viz_core PRIVATE -Wall -Wextra -Wpedantic)
 set_source_files_properties(src/core/hole_fill.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)  # ARM 의 FMA 는 끝자리를 바꾼다: 웹과 같은 삼각형이 되게
 install(TARGETS srf_viz_core ARCHIVE DESTINATION lib)
 if(SRF_BUILD_TESTS)
-  add_executable(srf_viz_core_tests tests/core/test_core.cpp tests/core/test_map.cpp tests/core/test_point_boxes.cpp tests/core/test_block_mesh.cpp tests/core/test_splats.cpp tests/core/test_hole_fill.cpp tests/core/test_fill_choice.cpp tests/core/test_presentation.cpp tests/core/test_time_chart.cpp tests/core/test_topics.cpp tests/core/test_log.cpp tests/core/test_diagnostics.cpp tests/core/test_apps.cpp tests/core/test_e_stop.cpp tests/core/main.cpp)
+  add_executable(srf_viz_core_tests tests/core/test_core.cpp tests/core/test_actions.cpp tests/core/test_map.cpp tests/core/test_point_boxes.cpp tests/core/test_block_mesh.cpp tests/core/test_splats.cpp tests/core/test_hole_fill.cpp tests/core/test_fill_choice.cpp tests/core/test_presentation.cpp tests/core/test_time_chart.cpp tests/core/test_topics.cpp tests/core/test_log.cpp tests/core/test_diagnostics.cpp tests/core/test_apps.cpp tests/core/test_e_stop.cpp tests/core/main.cpp)
   target_include_directories(srf_viz_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
   target_link_libraries(srf_viz_core_tests PRIVATE srf_viz::core)
   add_test(NAME srf_viz_core_tests COMMAND srf_viz_core_tests)
@@ -399,7 +403,6 @@ if(SRF_BUILD_VIZ_WEB)
     src/web/channel/web_socket_session.cpp
     src/web/web_auth.cpp
     src/web/web_rpc.cpp
-    src/web/goal_watch.cpp
     src/web/websocket.cpp
     src/web/pin_notice.cpp
     src/web/connection/connection.cpp

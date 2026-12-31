@@ -14,7 +14,7 @@
 #include "srf_engine/net/keys.hpp"
 #include "srf_engine/node.hpp"
 #include "srf_engine/util/yaml.hpp"
-#include "srf_viz/core/bus.hpp"
+#include "srf_viz/core/worker.hpp"
 #include "srf_viz/core/models/apps/app_detail.hpp"
 #include "srf_viz/core/models/apps/app_servers.hpp"
 #include "srf_viz/core/models/apps/apps_format.hpp"
@@ -234,8 +234,8 @@ TEST(apps_model_cards_stale_forget_and_detail) {
   QueueDispatcher dispatcher;
   Robots apps(context, dispatcher);
   Store store(context, dispatcher, apps);
-  Bus bus(context, dispatcher, apps);
-  AppsModel model(store, bus);
+  Worker worker;
+  AppsModel model(store, worker);
 
   // 진짜 토픽으로 두 App 의 보고 (이름은 같아도 id 가 다르면 다른 카드)
   srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
@@ -274,8 +274,8 @@ TEST(apps_model_does_not_count_itself_as_app) {
   QueueDispatcher dispatcher;
   Robots apps(context, dispatcher);
   Store store(context, dispatcher, apps);
-  Bus bus(context, dispatcher, apps);
-  AppsModel model(store, bus);
+  Worker worker;
+  AppsModel model(store, worker);
   srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
   other.publish(AppsModel::kTopic, msgs::String{report(context.name().c_str(), kPak, "pa23", kPa23, "out", 12.0, 0)});
   CHECK(pump_until(dispatcher, [&] { return model.cards().size() == 1; }));
@@ -287,8 +287,8 @@ TEST(apps_model_merges_restarted_app_and_marks_apps) {
   QueueDispatcher dispatcher;
   Robots apps(context, dispatcher);
   Store store(context, dispatcher, apps);
-  Bus bus(context, dispatcher, apps);
-  AppsModel model(store, bus);
+  Worker worker;
+  AppsModel model(store, worker);
   srf_engine::Node other(context, "robot", {{"node_diagnostics_period", 0.0}});
   apps.seen("pak");
   other.publish(AppsModel::kTopic, msgs::String{report("pak", kPak, "pa23", kPa23, "out", 12.0, 0)});
@@ -335,8 +335,8 @@ TEST(apps_model_shows_clock_offset_of_each_app) {
   QueueDispatcher dispatcher;
   Robots apps(context, dispatcher);
   Store store(context, dispatcher, apps);
-  Bus bus(context, dispatcher, apps);
-  AppsModel model(store, bus);
+  Worker worker;
+  AppsModel model(store, worker);
   options.network.name = "pak";
   options.network.host.clear();
   options.network.servers = {"127.0.0.1:" + std::to_string(context.peer_network()->port())};

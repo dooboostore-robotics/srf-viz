@@ -1,7 +1,7 @@
 #pragma once
 // 이 viz 에 붙은 App 들 · "대상" (명령을 같이 받는 App 들) · "기준 ★" (focus — 화면 · 따라가기 · 한 App 에게만 가는 명령이 그 App).
 // 이름 = 그 App 의 Context::name() (보통 호스트 이름). App 이 있으면 대상은 1 개 이상이고 기준은 늘 대상 안에 있다.
-//   Store 의 latest() 는 기준 로봇 것 · Bus::publish/call 은 기준에게만 · Bus::publish_targets/call_targets 는 대상 모두에게.
+//   Store 의 latest() 는 기준 로봇 것 · services 의 것은 기준에게만 · 이름이 _to_targets 로 끝나는 것은 대상 모두에게.
 //   다른 App 이 하나도 없으면 (이 App 안) 기준 "" = 모두.
 // App 사이에 구분이 없다 (로봇 · viz · probe · tui 모두 같다) — 붙었거나 메시지를 보낸 App 은 모두 목록에 든다. 끊겨도 남는다: 다시 붙은 App 은 새 App 이 아니라 고름이 그대로다
 //   (클래스 이름 Robots 는 예전 이름 그대로 — 뜻은 "붙은 App 들")
@@ -66,13 +66,13 @@ class Robots {
   // 지금 대상을 사람이 골랐나 (아니면 저절로 뽑혔거나 prefer 한 것). 고른 것만 저장한다 (어느 스레드든)
   [[nodiscard]] bool chosen() const;
   // 사람이 화면으로 로봇을 부리고 있다: 저절로 뽑힌 App 이 이제 물러나지 않고, prefer 한 것은 끝난다. 목표를 받은 로봇이 대상에서 빠지면 취소 · 정지가 다른 로봇에게 간다.
-  //   명령마다 부르지 않는다 (새 플러그인이 빠뜨린다): Qt 는 보기 · 패널을 누를 때 (CommandWatch), 터미널은 키를 누를 때, 그리고 DriveChannel 과 Bus 의 발행 (어느 스레드든)
+  //   명령마다 부르지 않는다 (새 플러그인이 빠뜨린다): Qt 는 보기 · 패널을 누를 때 (CommandWatch), 터미널은 키를 누를 때, 그리고 DriveChannel 과 TopicService 의 발행 (어느 스레드든)
   void commanded();
   // 보이는 꼴 "이름#id" (app_label · id 를 모르면 이름, 이름이 비면 "이 App")
   [[nodiscard]] std::string label(const std::string& name) const;
   // 기준에게만 보낼 필터 (기준이 없으면 모두)
   [[nodiscard]] srf_engine::net::AppFilter target() const;
-  // 대상마다 하나씩: 서비스는 답이 하나라 App 마다 부른다 (대상이 없으면 {모두} 하나). 토픽은 Bus::publish_targets 가 목록 하나로 한 번 낸다
+  // 대상마다 하나씩: 서비스는 답이 하나라 App 마다 부른다 (대상이 없으면 {모두} 하나). 토픽은 TopicService::publish_to_targets 가 목록 하나로 한 번 낸다
   [[nodiscard]] std::vector<srf_engine::net::AppFilter> target_filters() const;
   // 대상 고르기 (웹 팝업 · Qt 팝업 · TUI 창) 의 줄: 로봇마다 ☑ 대상 · ★ 기준 · ● 살아 있음 · "이름#id" · 마지막 수신
   struct Row {

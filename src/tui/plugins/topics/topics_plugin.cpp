@@ -13,7 +13,7 @@ namespace srf_viz::features {
 void TopicsTuiPlugin::install(tui::App& app) {
   const auto model = std::make_shared<core::TopicsModel>(app.store());
   app.navigator().route("topics", [&app, model](const core::Params& p) {
-    return std::make_unique<TopicsPage>(app.store(), app.bus(), app.robots(), model, p.get<std::string>("name"));
+    return std::make_unique<TopicsPage>(app.store(), app.worker(), app.robots(), model, p.get<std::string>("name"));
   });
   app.window().main_menu().add<tui::GoMenu>(menu_key_, i18n::tr_later("srf-viz.topics.topics_list_content"), app.window(), [&app] { return app.navigator().make("topics"); });
   app.window().left().add<TopicsSection>(1, model, app.robots(), app.window());

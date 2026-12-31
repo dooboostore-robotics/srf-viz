@@ -1,5 +1,5 @@
 #pragma once
-// 조립 루트 (Composition Root · Facade): Store · Bus · Robots · Frames · 지도 · Navigator · Window · Ui · 플러그인을 만들고 잇는다.
+// 조립 루트 (Composition Root · Facade): Store · services (토픽 · 서비스 · 액션) · Robots · Frames · 지도 · Navigator · Window · Ui · 플러그인을 만들고 잇는다.
 // 플러그인에 주는 유일한 입구. 멤버 순서가 곧 수명 순서다 (뒤에 것이 먼저 사라진다).
 #include <cstdint>
 #include <memory>
@@ -8,13 +8,16 @@
 #include <vector>
 
 #include "srf_engine/context.hpp"
-#include "srf_viz/core/bus.hpp"
 #include "srf_viz/core/queue_dispatcher.hpp"
 #include "srf_viz/core/frames.hpp"
 #include "srf_viz/core/map/map_scene.hpp"
 #include "srf_viz/core/models/e_stop/e_stop_model.hpp"
 #include "srf_viz/core/robots.hpp"
+#include "srf_viz/core/services/action_service.hpp"
+#include "srf_viz/core/services/service_service.hpp"
+#include "srf_viz/core/services/topic_service.hpp"
 #include "srf_viz/core/store.hpp"
+#include "srf_viz/core/worker.hpp"
 #include "srf_viz/tui/plugin.hpp"
 #include "srf_viz/tui/ui.hpp"
 #include "srf_viz/tui/window.hpp"
@@ -38,7 +41,11 @@ class App {
   [[nodiscard]] core::Robots& robots() { return apps_; }
   [[nodiscard]] core::Store& store() { return store_; }
   [[nodiscard]] core::Frames& frames() { return frames_; }
-  [[nodiscard]] core::Bus& bus() { return bus_; }
+  // 로봇과 주고받는 길: 토픽 · 서비스 · 액션. 그 밖의 막히는 일 (파일 복사, 여러 번 부르는 일) 은 worker
+  [[nodiscard]] core::TopicService& topics() { return topics_; }
+  [[nodiscard]] core::ServiceService& services() { return services_; }
+  [[nodiscard]] core::ActionService& actions() { return actions_; }
+  [[nodiscard]] core::Worker& worker() { return worker_; }
   // 모든 지도 화면이 같이 쓰는 지도 (플러그인이 겹침을 더한다)
   [[nodiscard]] core::MapScene& map() { return map_; }
   [[nodiscard]] Navigator& navigator() { return navigator_; }
@@ -63,7 +70,10 @@ class App {
   core::Robots apps_;
   core::Store store_;
   core::Frames frames_;
-  core::Bus bus_;
+  core::TopicService topics_;
+  core::Worker worker_;
+  core::ServiceService services_;
+  core::ActionService actions_;
   core::EStopModel e_stop_;
   DialogId targets_ = 0;           // 대상 고르기 창 (닫혔으면 find 가 없다고 한다)
   std::set<std::uint64_t> resets_;  // 풀라고 했고 아직 풀리지 않은 로봇

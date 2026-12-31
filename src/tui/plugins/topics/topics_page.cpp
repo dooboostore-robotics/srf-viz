@@ -3,7 +3,7 @@
 #include <cstdio>
 #include <string>
 
-#include "srf_viz/core/bus.hpp"
+#include "srf_viz/core/worker.hpp"
 #include "srf_viz/core/models/topics/pretty_json.hpp"
 #include "srf_viz/core/robots.hpp"
 #include "srf_viz/core/store.hpp"
@@ -32,10 +32,10 @@ std::string hz_text(double hz) {
 }
 }  // namespace
 
-TopicsPage::TopicsPage(core::Store& store, core::Bus& bus, core::Robots& apps, std::shared_ptr<core::TopicsModel> model, std::string watch)
+TopicsPage::TopicsPage(core::Store& store, core::Worker& worker, core::Robots& apps, std::shared_ptr<core::TopicsModel> model, std::string watch)
     : Menu(i18n::tr_later("srf-viz.common.topics"), Place::Main),
       store_(store),
-      bus_(bus),
+      worker_(worker),
       model_(std::move(model)),
       apps_(apps),
       pending_watch_(std::move(watch)),
@@ -64,7 +64,7 @@ void TopicsPage::ask() {
   if (topic != asked_) endpoints_.reset();
   asked_ = topic;
   asking_ = true;
-  bus_.run([&context = store_.context(), topic] { return core::TopicDetail::ask(context, topic); }).then(lifetime_.guard(), [this](const core::Result<core::TopicDetail>& result) {
+  worker_.run(store_.dispatcher(), [&context = store_.context(), topic] { return core::TopicDetail::ask(context, topic); }).then(lifetime_.guard(), [this](const core::Result<core::TopicDetail>& result) {
     asking_ = false;
     asked_at_ = std::chrono::steady_clock::now();
     if (result && result.value().topic == asked_) endpoints_ = result.value();

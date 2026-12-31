@@ -1,6 +1,6 @@
 #pragma once
 // Future (Promise 짝은 promise.hpp): 작업 스레드에서 끝난 일의 결과를 화면 스레드로 돌려준다.
-//   bus.call<Req, Res>("map_save", req).then(lifetime_.guard(), [this](const core::Result<Res>& r) {
+//   services.call_service<Req, Res>("map_save", req).then(lifetime_.guard(), [this](const core::Result<Res>& r) {
 //     if (!r) ui.toast(r.error(), Tone::Error); else ...;
 //   });
 // then 콜백은 Dispatcher 로 화면 스레드에서 한 번만 돈다. guard 의 주인이 사라졌으면 부르지 않는다.

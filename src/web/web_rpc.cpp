@@ -22,7 +22,7 @@
 #include "srf_engine/msgs/controller_manager_msgs.hpp"
 #include "srf_engine/util/i18n/in_language.hpp"
 #include "srf_viz/core/i18n.hpp"
-#include "web/goal_watch.hpp"
+#include "srf_viz/core/services/goal_watch.hpp"
 
 namespace srf_viz::web {
 
@@ -181,7 +181,7 @@ struct WebRpc::Impl {
   std::deque<Task> queue, slow_queue;  // 오래 걸리는 것은 따로: 그동안 다른 명령이 기다리지 않게
   std::deque<Task> e_stop_queue;       // "e_stop/…" 은 아무것도 기다리지 않는다
   std::thread worker, slow_worker, e_stop_worker;
-  GoalWatch open_goals;
+  core::GoalWatch open_goals;
   std::atomic<bool> stopping{false};
   bool started = false;
 
@@ -219,7 +219,7 @@ struct WebRpc::Impl {
     response["id"] = task.id, response["ok"] = true, response["result"] = std::move(goal.answer);
     reply(response.dump());
     if (!goal.result) return;
-    const GoalWatch::Check check = [reply, id = task.id, lang = task.lang, result = std::move(goal.result)] {
+    const core::GoalWatch::Check check = [reply, id = task.id, lang = task.lang, result = std::move(goal.result)] {
       const i18n::InLanguage language(lang);
       srf_engine::Json end = srf_engine::Json::object();
       end["goal"] = id;

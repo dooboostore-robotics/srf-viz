@@ -10,7 +10,7 @@
 namespace srf_viz::features {
 
 void AppsTuiPlugin::install(tui::App& app) {
-  model_ = std::make_unique<core::AppsModel>(app.store(), app.bus());
+  model_ = std::make_unique<core::AppsModel>(app.store(), app.worker());
   app.navigator().route("apps", [this, &app](const core::Params&) { return std::make_unique<AppsPage>(*model_, app.robots(), app.window(), app.ui()); });
   app.navigator().route("apps.detail", [this](const core::Params& p) {
     return std::make_unique<AppDetailPage>(*model_, p.get<std::string>("id"), p.get<std::string>("label"));

@@ -14,6 +14,19 @@ class QueueDispatcher final : public Dispatcher {
  public:
   explicit QueueDispatcher(std::function<void()> wake = {}) : wake_(std::move(wake)) {}
 
+  // 안 돌린 일은 버린다. 하나씩: 버려지는 일이 잡고 있던 Promise 가 "취소됨" 을 여기로 post 한다
+  ~QueueDispatcher() override {
+    std::function<void()> fn;
+    do {
+      fn = nullptr;
+      std::lock_guard<std::mutex> lock(mutex_);
+      wake_ = nullptr;
+      if (queue_.empty()) break;
+      fn = std::move(queue_.front());
+      queue_.pop_front();
+    } while (true);
+  }
+
   void post(std::function<void()> fn) override {
     std::function<void()> wake;
     {

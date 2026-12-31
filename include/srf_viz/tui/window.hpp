@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "srf_viz/core/key.hpp"
+#include "srf_viz/core/lifetime.hpp"
 #include "srf_viz/core/navigator.hpp"
 #include "srf_viz/core/params.hpp"
 #include "srf_viz/core/presentation/window/window_model.hpp"
@@ -59,6 +60,7 @@ class Window {
   // 창
   DialogId open(std::unique_ptr<Dialog> dialog) { return model_.open(std::move(dialog)); }
   void close(DialogId id) { model_.close(id); }
+  [[nodiscard]] core::Lifetime::Guard guard() const { return lifetime_.guard(); }
   [[nodiscard]] Dialog* modal() const { return model_.modal(); }
   [[nodiscard]] Dialog* find(DialogId id) const { return model_.find(id); }
 
@@ -100,6 +102,7 @@ class Window {
   std::function<void()> key_pressed_;
   core::WindowModel<Page, Dialog, Component> model_;  // 위 멤버들 뒤 — 그것들을 참조한다
   std::function<std::string()> header_;
+  core::Lifetime lifetime_;
 };
 
 }  // namespace srf_viz::tui

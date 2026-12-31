@@ -34,9 +34,9 @@ flowchart LR
 
 | 뷰어 | `srf_viz::core`에서 쓰는 것 |
 |---|---|
-| 터미널 | 거의 전부: `Store`, `Bus`, `Robots`, `map/`, `presentation/`, `models/` |
+| 터미널 | 거의 전부: `Store`, `services/`(`TopicService`, `ServiceService`, `ActionService`), `Robots`, `map/`, `presentation/`, `models/` |
 | Qt | 터미널과 같이 `Store` (마지막 값), `Robots` (붙은 App, 대상, 기준 ★)와 `DriveChannel` (주행 명령은 대상에게, 빠진 것은 세운다). 그 밖에 몇 가지: `block_mesh`, `fill_choice`, `point_boxes`, `time_chart`, `worker`, `models/topics`, `models/apps/{app_card,app_clock}`. srf-map의 3D 지도 패널은 `splats`와 `hole_fill`도. |
-| 웹 게이트웨이 | `models/topics` (토픽의 자세한 정보와 카운터) |
+| 웹 게이트웨이 | `models/topics` (토픽의 자세한 정보와 카운터), `services/goal_watch` (목표가 끝났는지) |
 | 웹 페이지 | C++은 없다. 같은 계산이 JavaScript로 한 번 더 있다: `point_boxes.js`, `hole_fill.js`, `mesh3d.js`, `splats3d.js`, `plugins/fill_choice.js`, 그래프(`models/TimeChartModel.ts`) |
 
 ### 플러그인이 끼는 자리
@@ -68,9 +68,9 @@ flowchart LR
 |---|---|---|
 | 웹 게이트웨이 | 연결을 받는 것 하나, 연결마다 읽는 것 하나, 브라우저마다 쓰는 것 하나, RPC용 둘(하나는 느린 호출용), 0.25초마다 로봇 연결을 보는 것 하나 | 콜백이 메시지를 인코딩해 브라우저마다의 큐에 넣는다 |
 | Qt | Qt 스레드, `run_in_background`가 잠깐 쓰는 것 | 콜백이 자물쇠를 잡고 `shared_ptr`를 바꿔 끼우고, Qt 스레드가 33 ms 타이머로 다시 그린다 |
-| 터미널 | 화면 스레드, `Bus`의 작업 스레드 둘 | 콜백이 `TopicSlot`을 채우고, 화면 스레드가 0.1초마다, 그리고 키를 누를 때마다 읽는다 |
+| 터미널 | 화면 스레드, 호출과 목표를 보내는 작업 스레드 둘, 취소를 보내는 것 둘, 목표가 끝났는지 되묻는 것 하나(목표가 있을 때만) | 콜백이 `TopicSlot`을 채우고, 화면 스레드가 0.1초마다, 그리고 키를 누를 때마다 읽는다 |
 
-패널은 `run_in_background`(Qt)나 `Bus`(터미널)로 서비스 호출을 화면 스레드 밖에서 하고, 답은 화면 스레드로 돌아온다. `run_in_background`는 부른 때의 기준 App(★)에게 묻는다. 창을 닫으면 기다리던 호출을 깨워 끝낸 다음 플러그인을 지운다.
+패널은 `run_in_background`(Qt)나 `ServiceService` · `ActionService`(터미널)로 서비스 호출을 화면 스레드 밖에서 하고, 답은 화면 스레드로 돌아온다. `run_in_background`는 부른 때의 기준 App(★)에게 묻는다. 창을 닫으면 기다리던 호출을 깨워 끝낸 다음 플러그인을 지운다.
 
 ## 흐름
 

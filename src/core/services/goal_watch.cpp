@@ -1,10 +1,10 @@
-#include "web/goal_watch.hpp"
+#include "srf_viz/core/services/goal_watch.hpp"
 
 #include <chrono>
 #include <iterator>
 #include <utility>
 
-namespace srf_viz::web {
+namespace srf_viz::core {
 
 void GoalWatch::add(Check check) {
   const std::lock_guard<std::mutex> lock(mutex_);
@@ -39,4 +39,4 @@ void GoalWatch::loop() {
   }
 }
 
-}  // namespace srf_viz::web
+}  // namespace srf_viz::core

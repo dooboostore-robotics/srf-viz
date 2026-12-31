@@ -1,7 +1,10 @@
 // TUI 프레임워크 시나리오: TuiDriver 로 키를 넣고 화면 글을 본다 (키를 보낸 뒤 화면만).
 #include <algorithm>
+#include <chrono>
+#include <future>
 #include <memory>
 #include <optional>
+#include <thread>
 
 #include "srf_viz/tui/plugins/default_tui_plugins.hpp"
 #include "srf_engine/context.hpp"
@@ -78,7 +81,7 @@ TEST(tui_main_menu_lists_items_and_status) {
 TEST(tui_a_robot_that_was_used_stays_the_target) {
   for (const bool used : {false, true}) {
     Fixture f;
-    auto& apps = f.app.bus().robots();
+    auto& apps = f.app.robots();
     apps.prefer({"b"}, "b");
     apps.seen("a");
     if (used) f.drive.press("down");
@@ -163,6 +166,22 @@ TEST(tui_busy_closes_with_handle) {
     CHECK(f.drive.shows("1/2 보내는 중"));
   }
   CHECK(!f.drive.shows("지도 저장"));
+}
+
+// 답을 기다리는 창이 떠 있는 채 닫는다: 버려진 답이 들고 있던 손잡이가 사라진 Window 를 닫지 않는다 (ASan 이 본다)
+TEST(tui_closes_while_an_answer_is_waited_for) {
+  core::Lifetime owner;
+  std::promise<void> release;
+  bool told = false;
+  std::thread later;
+  {
+    Fixture f;
+    f.app.ui().run("지도 저장", f.app.worker().run(f.app.store().dispatcher(), [held = release.get_future().share()] { held.wait(); }), owner.guard(), [&](const core::Unit&) { told = true; });
+    CHECK(f.drive.shows("지도 저장"));
+    later = std::thread([&] { std::this_thread::sleep_for(std::chrono::milliseconds(50)), release.set_value(); });
+  }
+  later.join();
+  CHECK(!told);
 }
 
 TEST(tui_map_page_focuses_center_and_tools_pick) {
