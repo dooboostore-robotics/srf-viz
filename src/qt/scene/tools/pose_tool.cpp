@@ -34,7 +34,7 @@ bool PoseTool::move(const ScenePointer& pointer) {
 }
 
 bool PoseTool::release(const ScenePointer& pointer) {
-  if (!dragging_) return false;
+  if (!dragging_ || !pointer.left()) return false;
   dragging_ = false;
   if (const auto end = ground(pointer); start_ && end) {
     const double dx = end->x() - start_->x(), dy = end->y() - start_->y();
@@ -46,14 +46,20 @@ bool PoseTool::release(const ScenePointer& pointer) {
   return true;
 }
 
+void PoseTool::cancel() {
+  if (!dragging_) return;
+  choose(use_);
+  emit changed();
+}
+
 void PoseTool::draw(const SceneBrush& brush) const {
   if (!dragging_ || !start_ || !now_) return;
   const QColor color = use_ == Use::Waypoints ? QColor(255, 210, 70, 240) : QColor(80, 235, 145, 240);
   const double dx = static_cast<double>(now_->x() - start_->x()), dy = static_cast<double>(now_->y() - start_->y());
-  const double distance = std::hypot(dx, dy), length = std::max(0.6, distance);
-  brush.draw_needle(*start_, distance > 0.03 ? std::atan2(dy, dx) : 0.0, {.length = length, .z = 0.03, .head = std::min(0.04, 0.08 * length), .spread = 2.55}, color, 4.0);
-  brush.painter().setPen(QPen(color, 2.0));
-  brush.draw_dot(QVector3D(start_->x(), start_->y(), 0.03F), 7.0, QColor(color.red(), color.green(), color.blue(), 55));
+  const double distance = std::hypot(dx, dy);
+  const QVector3D from(start_->x(), start_->y(), 0.03F);
+  brush.draw_needle(from, distance > 0.03 ? std::atan2(dy, dx) : 0.0, std::max(0.6, distance), color, 2.0, 10.0);
+  brush.draw_dot(from, 7.0, QColor(color.red(), color.green(), color.blue(), 55));
 }
 
 }  // namespace srf_viz::qt::scene

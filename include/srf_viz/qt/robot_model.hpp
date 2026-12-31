@@ -48,6 +48,7 @@ class RobotModel {
 
   explicit RobotModel(VizModel& model) : model_(model) { readers_.setMaxThreadCount(4); }  // 하나에 100 MB 쯤 쓴다
 
+  [[nodiscard]] const srf_engine::UrdfRobot* description();  // of the App being drawn. nullptr = none, or it could not be read
   [[nodiscard]] std::vector<Part> visuals(const Lookup& lookup);
   [[nodiscard]] std::vector<Part> collisions(const Lookup& lookup);
   // 팔의 다른 자세 (moveit_arm: base_link → end_effector_link 사슬의 링크 자세들) 로 옮긴 링크들 (base_link 기준) — 지금 자세와 다른 것만.

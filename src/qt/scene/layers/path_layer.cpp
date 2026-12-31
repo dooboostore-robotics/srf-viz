@@ -34,7 +34,7 @@ void PathLayer::draw(const SceneBrush& brush, const std::string&) {
     if (gone < 0.5 && !last) continue;
     gone = 0.0;
     brush.draw_dot(points[i], 2.0, color_);
-    brush.draw_needle(points[i], headings[i], {.length = last ? 0.22 : 0.16, .z = 0.035}, color_, 1.4);
+    brush.draw_needle(points[i], headings[i], last ? 0.22 : 0.16, color_, 1.4);
   }
 }
 

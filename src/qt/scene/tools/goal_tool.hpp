@@ -23,6 +23,7 @@ class GoalTool final : public SceneTool {
   bool press(const ScenePointer& pointer) override;
   bool move(const ScenePointer& pointer) override;
   bool release(const ScenePointer& pointer) override;
+  void cancel() override;  // the goal is again what it was before the drag
 
  signals:
   void draft_changed();
@@ -32,7 +33,8 @@ class GoalTool final : public SceneTool {
   enum class Drag { None, Place, Height, Heading };
   bool take_mark(const Transform& map, const ScenePointer& pointer);
   bool place(const Transform& map, const ScenePointer& pointer);
-  void begin(Drag drag);
+  void begin(Drag drag, double height);
+  void end();
   [[nodiscard]] srf_engine::msgs::Vector3 mark(const Transform& map) const;  // where it is drawn
   [[nodiscard]] std::optional<srf_engine::msgs::Vector3> on_map(const Transform& map, const ScenePointer& pointer, double height) const;
 
@@ -42,6 +44,8 @@ class GoalTool final : public SceneTool {
   bool chosen_ = false;
   std::optional<GoalMarker> goal_;
   Drag drag_ = Drag::None;
+  double height_ = 0.0;               // of the plane that the mouse is on during this drag
+  std::optional<GoalMarker> before_;  // the goal before this drag
 };
 
 }  // namespace srf_viz::qt::scene

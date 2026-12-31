@@ -4,7 +4,7 @@
 
 namespace srf_viz::qt::scene {
 
-// The axes of the wheels and of the joints of the arm
+// The axis that each joint of the URDF turns about or slides along, as in the web (srf-tf JointAxes.ts)
 class JointAxesLayer final : public AppLayer {
  public:
   JointAxesLayer(VizModel& model, const SceneDisplays& displays) : AppLayer("joint_axes", model, displays) {}

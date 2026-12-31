@@ -22,8 +22,8 @@ class CameraTool final : public SceneTool {
 
  private:
   SceneCamera& camera_;
-  bool orbiting_ = false;
-  bool panning_ = false;
+  Qt::MouseButton button_ = Qt::NoButton;  // that began it: a second one does nothing
+  bool panning_ = false;                   // else around
 };
 
 }  // namespace srf_viz::qt::scene

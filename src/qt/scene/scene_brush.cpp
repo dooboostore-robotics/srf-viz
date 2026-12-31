@@ -77,14 +77,17 @@ void SceneBrush::draw_yaw_arrow(const QVector3D& origin, const srf_engine::msgs:
   for (const double offset : {2.6, -2.6}) draw_line(tip, tip + away(yaw + offset, 0.25 * length), color, 2.0);
 }
 
-void SceneBrush::draw_needle(const QVector3D& from, double yaw, const Needle& needle, const QColor& color, double width) const {
-  const auto beside = [&](double angle, double by) {
-    return QVector3D(from.x() + static_cast<float>(std::cos(angle) * by), from.y() + static_cast<float>(std::sin(angle) * by), static_cast<float>(needle.z));
-  };
-  const QVector3D end = beside(yaw, needle.length);
+void SceneBrush::draw_needle(const QVector3D& from, double yaw, double length, const QColor& color, double width, double head) const {
+  const QVector3D end = from + QVector3D(static_cast<float>(std::cos(yaw) * length), static_cast<float>(std::sin(yaw) * length), 0.0F);
+  if (const auto start = camera_.project(from), tip = camera_.project(end); start && tip && std::hypot(tip->x() - start->x(), tip->y() - start->y()) > 6.0) {
+    const double way = std::atan2(tip->y() - start->y(), tip->x() - start->x());
+    const auto corner = [&](double turn) { return *tip - head * QPointF(std::cos(way + turn), std::sin(way + turn)); };
+    painter_.setPen(Qt::NoPen);
+    painter_.setBrush(color);
+    painter_.drawPolygon(QPolygonF{*tip, corner(-0.4), corner(0.4)});
+    painter_.setBrush(Qt::NoBrush);
+  }
   draw_line(from, end, color, width);
-  draw_line(end, beside(yaw + needle.spread, needle.head), color, width);
-  draw_line(end, beside(yaw - needle.spread, needle.head), color, width);
 }
 
 void SceneBrush::draw_label(const QVector3D& position, const QString& text, const QColor& color) const {

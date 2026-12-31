@@ -90,6 +90,11 @@ void RobotModel::refresh() {
   if (robot->second) app_ = &*robot->second;
 }
 
+const srf_engine::UrdfRobot* RobotModel::description() {
+  refresh();
+  return app_;
+}
+
 const RobotModel::Shape& RobotModel::load(const srf_engine::UrdfGeometry& g) {
   std::string key = g.filename + "|" + std::to_string(static_cast<int>(g.type));
   for (const double value : {g.scale[0], g.scale[1], g.scale[2], g.size[0], g.size[1], g.size[2], g.radius, g.length}) key += "," + std::to_string(value);

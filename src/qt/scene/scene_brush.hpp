@@ -30,12 +30,8 @@ class SceneBrush {
   void draw_box(const srf_engine::msgs::Transform& transform, const std::array<double, 3>& size, const QColor& fill, const QColor& outline) const;
   void draw_axes(const srf_engine::msgs::Transform& frame, double length, const std::array<QColor, 3>& colors, double width) const;
   void draw_yaw_arrow(const QVector3D& origin, const srf_engine::msgs::Quaternion& orientation, double length, const QColor& color) const;
-  // The way that a point of a path looks: a line to the height z, and from its end back to both sides of the point
-  struct Needle {
-    double length = 0.16, z = 0.0;
-    double head = 0.03, spread = 2.56;  // m and rad beside the point
-  };
-  void draw_needle(const QVector3D& from, double yaw, const Needle& needle, const QColor& color, double width) const;
+  // The arrow of the web (draw/Painter2d.ts): its head is so many pixels long however far away it is, and left out when the line is hardly longer
+  void draw_needle(const QVector3D& from, double yaw, double length, const QColor& color, double width, double head = 7.0) const;
   void draw_label(const QVector3D& position, const QString& text, const QColor& color) const;
 
  private:

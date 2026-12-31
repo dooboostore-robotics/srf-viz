@@ -1,12 +1,22 @@
 #include "scene/layers/joint_axes_layer.hpp"
 
 #include "scene/scene_brush.hpp"
+#include "scene/vectors.hpp"
+#include "srf_engine/math.hpp"
+#include "srf_viz/qt/robot_model.hpp"
+#include "srf_viz/qt/viz_model.hpp"
 
 namespace srf_viz::qt::scene {
 
 void JointAxesLayer::draw(const SceneBrush& brush, const std::string&) {
-  for (const char* link : {"wheel_left_link", "wheel_right_link", "link2", "link3", "link4", "link5", "end_effector_link"})
-    if (const auto frame = frames_.frame(link)) brush.draw_axes(*frame, 0.04, {QColor(255, 90, 90, 210), QColor(90, 235, 120, 210), QColor(110, 150, 255, 210)}, 1.4);
+  const auto* robot = model_.robot_model().description();
+  if (robot == nullptr) return;
+  for (const auto& joint : robot->joints) {
+    const auto frame = joint.movable() ? frames_.frame(joint.child) : std::nullopt;
+    if (!frame) continue;
+    const QVector3D from = vector_of(frame->translation), axis = vector_of(srf_engine::math::rotate(frame->rotation, {joint.axis[0], joint.axis[1], joint.axis[2]}));
+    brush.draw_line(from, from + 0.05F * axis, QColor(255, 123, 213), 2.0);
+  }
 }
 
 }  // namespace srf_viz::qt::scene

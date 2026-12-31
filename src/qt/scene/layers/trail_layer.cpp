@@ -40,7 +40,7 @@ void TrailLayer::draw(const SceneBrush& brush, const std::string& app) {
     gone = 0.0;
     if (!brush.camera().project(trail[i])) continue;
     brush.draw_dot(trail[i], 2.0, color);
-    brush.draw_needle(trail[i], std::atan2(static_cast<double>(step.y()), static_cast<double>(step.x())), {.length = 0.12, .z = 0.01}, color, 1.4);
+    brush.draw_needle(trail[i], std::atan2(static_cast<double>(step.y()), static_cast<double>(step.x())), 0.12, color, 1.4);
   }
 }
 
