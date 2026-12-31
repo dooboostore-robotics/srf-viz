@@ -80,6 +80,29 @@ export class Writer {
   result() { return new Uint8Array(this.view.buffer as ArrayBuffer, 0, this.length).slice(); }
 }
 
+export function twistBytes({ x, y, z }: Point, turn: number) {
+  const writer = new Writer();
+  for (const value of [x, y, z, 0, 0, turn]) writer.f64(value);
+  return writer.result();
+}
+export function jointStateBytes(names: readonly string[], positions: readonly number[]) {
+  const writer = new Writer();
+  writer.f64(Date.now() / 1000);
+  writer.str('');
+  writer.u32(names.length);
+  for (const name of names) writer.str(name);
+  writer.u32(positions.length);
+  for (const position of positions) writer.f64(position);
+  writer.u32(0);  // velocities
+  writer.u32(0);  // efforts
+  return writer.result();
+}
+export function stringBytes(text: string) {
+  const writer = new Writer();
+  writer.str(text);
+  return writer.result();
+}
+
 export function yawOf({ x, y, z, w }: Quaternion) {
   return Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z));
 }

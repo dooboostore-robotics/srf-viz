@@ -1,9 +1,13 @@
 import { mat4Apply } from '../draw/mat4.ts';
-import { drawParts } from '../draw/mesh3d.ts';
+import { Painter2d } from '../draw/Painter2d.ts';
+import { Painter3d } from '../draw/Painter3d.ts';
 import { drawPoints } from '../draw/points3d.ts';
 import { throttleTime } from '@dooboostore/core';
 import { say, t, tr } from './i18n.ts';
-import { KIND_NAMES, Writer, yawOf } from './messages.ts';
+import { makeCollapsible } from './collapsible.ts';
+import { clamp } from './math.ts';
+import { jointStateBytes, KIND_NAMES, stringBytes, twistBytes, Writer, yawOf } from './messages.ts';
+import { installSplitters } from './splitters.ts';
 import { App } from '../models/App.ts';
 import { ActionService } from '../services/ActionService.ts';
 import { AppService } from '../services/AppService.ts';
@@ -18,7 +22,6 @@ import { applyTransforms, frameTransform, frameTransform3d, lookup, robotHeight,
 import { armPoints, isArmLink, urdfArmOrigin, urdfBoxes, urdfJointAxes, urdfLinkFrames, urdfMeshItems, urdfPosedLinks, urdfPrimitives, urdfTransforms, urdfVisuals, urdfWorkspace } from './urdf.ts';
 
 const $ = (id) => document.getElementById(id);
-const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 // 서버가 아는 토픽 카탈로그와 현재 구독 상태. 플러그인이 추가한 토픽도 여기에 합친다.
 const topicCatalog = new Map();
@@ -39,12 +42,8 @@ const serviceService = simpleApplication.sim(ServiceService.SYMBOL);
 const actionService = simpleApplication.sim(ActionService.SYMBOL);
 const kept = (name) => addressRepository.values(name);
 const keep = (params) => addressRepository.keep(params);
-// 켬 · 끔 여럿: 기본과 다른 것만 'a' · '-b' (a 를 켰다, b 를 껐다)
-const keptOn = (name, key, standard) => (kept(name).includes(key) ? true : kept(name).includes('-' + key) ? false : standard);
-const withFlag = (list, key, on, standard) => [...list.filter((item) => item !== key && item !== '-' + key), ...(on === standard ? [] : [on ? key : '-' + key])];
-const keptNumbers = (name) => { const all = kept(name)[0]?.split(',').map((item) => (item.trim() ? Number(item) : NaN)) ?? []; return all.every(Number.isFinite) ? all : []; };
 const displayDefaults = new Map([['grid', true]]);  // 표시 → 처음 값 (기본과 다른 것만 주소에)
-state.settings.grid = keptOn('displays', 'grid', true);
+state.settings.grid = addressRepository.isOn('displays', 'grid', true);
 let activeControlTab = null, firstControlTab = null;
 let urlStateReady = false;  // 플러그인을 다 부르고 주소가 말한 탭을 연 뒤
 function scheduleUrlState() {
@@ -52,7 +51,7 @@ function scheduleUrlState() {
   keep({
     view: activeView ? [activeView] : [],
     tab: !activeControlTab || activeControlTab === firstControlTab ? [] : [activeControlTab],
-    displays: [...displayDefaults].reduce((list, [key, standard]) => withFlag(list, key, state.settings[key], standard), kept('displays')),
+    displays: addressRepository.switched('displays', [...displayDefaults].map(([key, standard]) => ({ key, on: state.settings[key], standard }))),
   });
 }
 
@@ -69,32 +68,14 @@ function sendBinary(topicName, kind, payload) {
 // app 을 주면 그 App 에게 (예: 다른 App 의 저장된 지도 읽기), 아니면 기준 ★ 에게
 const rpc = (method, params, timeoutMs, app) => serviceService.call(method, params ?? {}, { timeoutMs, app: app ?? targetService.reference() });
 
-function sendJointState(topicName, names, positions) {
-  const writer = new Writer();
-  writer.f64(Date.now() / 1000);
-  writer.str('');
-  writer.u32(names.length);
-  for (const name of names) writer.str(name);
-  writer.u32(positions.length);
-  for (const position of positions) writer.f64(position);
-  writer.u32(0);
-  writer.u32(0);
-  return sendBinary(topicName, 7, writer.result());
-}
+const sendJointState = (topicName, names, positions) => sendBinary(topicName, 7, jointStateBytes(names, positions));
+const sendString = (topicName, text) => sendBinary(topicName, 2, stringBytes(text));
 // lateral (linear.y) · vertical (linear.z) 은 드론 같은 로봇만 쓴다
 // 주행 명령은 헤더에서 고른 대상 모두에게 (로봇이 없으면 — 로봇 한 대 직결 — 모두). to: 꼬리표 목록을 주면 그들에게 (전체 정지 · 빠진 대상 세우기)
 function sendTwist(topicName, linear, angular, lateral = 0, vertical = 0, to = null) {
   const list = to || targetService.origins();
   if (!list.length && appService.all().length) return false;  // App 이 붙었는데 대상이 아직 없다 (0.5 초 안): 모두에게 몰지 않는다
-  const writer = new Writer();
-  writer.f64(linear); writer.f64(lateral); writer.f64(vertical);
-  writer.f64(0); writer.f64(0); writer.f64(angular);
-  return sendBinary(list.length ? [topicName, ...list].join('\0') : topicName, 1, writer.result());
-}
-function sendString(topicName, text) {
-  const writer = new Writer();
-  writer.str(text);  // u16 길이: 65535 바이트까지 — 긴 것은 부르는 쪽이 나눠 보낸다
-  return sendBinary(topicName, 2, writer.result());
+  return sendBinary(list.length ? [topicName, ...list].join('\0') : topicName, 1, twistBytes({ x: linear, y: lateral, z: vertical }, angular));
 }
 // 그 토픽의 큰 메시지가 얼마나 왔나: '로봇에서 40 %' · '화면으로 40 %' ('' = 오는 중이 아니다)
 function receivingText(topicName, origin = '') {
@@ -725,7 +706,7 @@ function setViewClosed(view, closed) {
   if (view.closed === closed) return;
   view.closed = closed;
   showViewTabs();
-  keep({ views: withFlag(kept('views'), view.key, !closed, view.standardOpen) });
+  keep({ views: addressRepository.switched('views', [{ key: view.key, on: !closed, standard: view.standardOpen }]) });
   if (closed) {
     view.panel.classList.remove('active');
     const sceneMode = sceneViews.get(view.id);
@@ -864,29 +845,6 @@ async function setTopicSubscribed(name, subscribed) {
   return response;
 }
 
-function enhancePanel(section) {
-  if (!section || section.dataset.collapsible === '1') return;
-  const heading = section.querySelector(':scope > h2');
-  if (!heading) return;
-  section.dataset.collapsible = '1';
-  heading.setAttribute('role', 'button');
-  heading.setAttribute('tabindex', '0');
-  heading.setAttribute('aria-expanded', String(!section.classList.contains('collapsed')));
-
-  const toggle = () => {
-    const collapsed = !section.classList.contains('collapsed');
-    section.classList.toggle('collapsed', collapsed);
-    heading.setAttribute('aria-expanded', String(!collapsed));
-  };
-  heading.addEventListener('click', toggle);
-  heading.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
-      event.preventDefault();
-      toggle();
-    }
-  });
-}
-
 const host = {
   // 화면에서 고른 것은 주소에: SWC 의 라우터. router.getSearchParams().getAll(이름) · router.replaceUpsertSearchParam({ 이름: 값들 }), [] = 기본값
   router,
@@ -908,7 +866,7 @@ const host = {
   addOverlay(overlay) {
     if (overlay.key && !(overlay.key in state.settings)) {
       displayDefaults.set(overlay.key, overlay.visible !== false);
-      state.settings[overlay.key] = keptOn('displays', overlay.key, overlay.visible !== false);
+      state.settings[overlay.key] = addressRepository.isOn('displays', overlay.key, overlay.visible !== false);
       addDisplay(overlay.key, overlay.label || overlay.key, overlay.color, overlay.topics);
     }
     if (overlay.key && overlay.tool) viewTools.add('scene', overlay.key, overlay.tool);  // 3D·Map 위쪽 토글 버튼
@@ -1014,12 +972,12 @@ const host = {
   },
   // 그리기 도우미 (표시의 draw2d · draw3d 안에서 부른다)
   draw: {
-    arrow2d: (origin, yaw, length, color, label) => drawYawArrow(origin, yaw, length, color, label),
-    grid2d: (message, builder, alpha) => drawGridMessage(message, builder, alpha),  // OccupancyGrid → builder(grid) 캔버스를 바닥에
-    grid3d: (message, builder, alpha) => draw3dOccupancyGrid(message, builder, alpha),
-    box3d: draw3dBox,
-    primitive3d: draw3dPrimitive,  // urdfPrimitives 한 개를 base 변환 {x, y, yaw} 에
-    mesh3d: draw3dMesh,  // urdfVisuals · urdfMeshItems 를 base 변환에 ({color: [r, g, b], alpha})
+    arrow2d: (...shape) => painter2d.arrow(...shape),
+    grid2d: (...shape) => painter2d.grid(...shape),  // OccupancyGrid → builder(grid) 캔버스를 바닥에
+    grid3d: (...shape) => painter3d.grid(...shape),
+    box3d: (...shape) => painter3d.box(...shape),
+    primitive3d: (...shape) => painter3d.primitive(...shape),  // urdfPrimitives 한 개를 base 변환 {x, y, yaw} 에
+    mesh3d: (...shape) => painter3d.mesh(...shape),  // urdfVisuals · urdfMeshItems 를 base 변환에 ({color: [r, g, b], alpha})
     // 3D 화면의 표시 몇 개 (addOverlay 의 key) 를 자기 캔버스 · 카메라를 가진 탭에도: 켜고 끄기 · 모양은 3D 화면과 같다. frame = 그 카메라가 재는 자리 (평평하게 놓인 base_link …)
     layers3d(ctx, keys, { camera, width, height }, frame) {
       const at = frameTransform(frame);
@@ -1072,7 +1030,7 @@ const host = {
       apps: appsMode,
       closable,
       standardOpen: open,
-      closed: closable && !keptOn('views', storeKey, open),
+      closed: closable && !addressRepository.isOn('views', storeKey, open),
       tools,
       activate() { activateView(viewId); },
       open(activate = true) { setViewClosed(view, false); if (activate) activateView(viewId); },
@@ -1152,7 +1110,7 @@ const host = {
     bodyElement.className = 'body';
     section.append(heading, bodyElement);
     (currentPluginView ?? $('control-panel-panels')).append(section);
-    enhancePanel(section);
+    makeCollapsible(section);
     if (!options.allApps) addRouteLine(bodyElement, options.route === 'targets', options.routeNote || '');
     return bodyElement;
   },
@@ -1190,7 +1148,7 @@ for (const side of ['left', 'right']) {
 if (kept('follow')[0] === '0' && $('follow')) $('follow').checked = false;
 
 // 3D 점 크기 배수 (3D 화면의 슬라이더, 주소의 dots). shortcut: WebGL 이 없을 때의 CPU 그리기는 안 따른다
-let pointScale = clamp(keptNumbers('dots')[0] ?? 1, 0.25, 4);
+let pointScale = clamp(addressRepository.numbers('dots')[0] ?? 1, 0.25, 4);
 
 // 켜고 끄기는 각 창의 도구 줄 (addOverlay 의 tool) 과 창 안의 App 표에서
 function addDisplay(key, label, color, topics = []) {
@@ -1349,7 +1307,7 @@ new ResizeObserver(() => renderViewApps()).observe(controls3d);  // 줄이 커�
 const view = { cx: 0, cy: 0, scale: 60 };
 const camera3d = { yaw: -0.55, pitch: 0.62, distance: 2.4, tx: 0, ty: 0, tz: 0 };  // tz: 보는 점의 높이 (PageUp/PageDown · Shift+휠)
 let followedHeight = 0;  // tz 가운데 따라가는 로봇의 높이 몫 (나머지는 손으로 올린 만큼). null: 따라가지 않던 주소로 열었다 — tz 에 이미 들어 있다
-const raise3d = (dz) => { camera3d.tz = Math.max(-2, Math.min(15, camera3d.tz + dz)); };
+const raise3d = (dz) => { camera3d.tz = clamp(camera3d.tz + dz, -2, 15); };
 let dragging = false;
 let dragged = false;
 let dragStart = { x: 0, y: 0 };
@@ -1539,85 +1497,7 @@ function fitView() {
 }
 $('fit').addEventListener('click', fitView);
 
-function drawGrid() {
-  if (!state.settings.grid) return;
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
-  const topLeft = screenToWorld(0, 0);
-  const bottomRight = screenToWorld(width, height);
-  const minX = Math.min(topLeft.x, bottomRight.x);
-  const maxX = Math.max(topLeft.x, bottomRight.x);
-  const minY = Math.min(topLeft.y, bottomRight.y);
-  const maxY = Math.max(topLeft.y, bottomRight.y);
-  let step = 1;
-  if (view.scale < 15) step = 5;
-  else if (view.scale > 120) step = 0.5;
-  if (!Number.isFinite(step) || step <= 0) return;
-  context.lineWidth = 1;
-  context.strokeStyle = '#141c27';
-  context.beginPath();
-  for (let x = Math.ceil(minX / step) * step; x <= maxX; x += step) {
-    const screen = worldToScreen(x, 0);
-    context.moveTo(screen.x, 0);
-    context.lineTo(screen.x, height);
-  }
-  for (let y = Math.ceil(minY / step) * step; y <= maxY; y += step) {
-    const screen = worldToScreen(0, y);
-    context.moveTo(0, screen.y);
-    context.lineTo(width, screen.y);
-  }
-  context.stroke();
-  const origin = worldToScreen(0, 0);
-  context.strokeStyle = '#26364a';
-  context.beginPath();
-  context.moveTo(origin.x - 10, origin.y); context.lineTo(origin.x + 10, origin.y);
-  context.moveTo(origin.x, origin.y - 10); context.lineTo(origin.x, origin.y + 10);
-  context.stroke();
-}
-
-function drawGridMessage(message, builder, alpha) {
-  const grid = typeof message === 'string' ? topic(message) : message;
-  if (!grid) return;
-  const transform = frameTransform(grid.header.frame);
-  if (!transform) return;
-  const origin = transformPoint(transform, grid.origin.position.x, grid.origin.position.y);
-  const originScreen = worldToScreen(origin.x, origin.y);
-  context.save();
-  context.globalAlpha = alpha;
-  context.translate(originScreen.x, originScreen.y);
-  context.rotate(-(transform.yaw + yawOf(grid.origin.orientation)));
-  context.scale(view.scale, -view.scale);
-  context.imageSmoothingEnabled = false;
-  const image = builder(grid);
-  if (!image) {
-    context.restore();
-    return;
-  }
-  context.drawImage(image, 0, 0, grid.width * grid.resolution, grid.height * grid.resolution);
-  context.restore();
-}
-
-function drawYawArrow(origin, yaw, length, color, label) {
-  const tip = { x: origin.x + Math.cos(yaw) * length, y: origin.y - Math.sin(yaw) * length };
-  context.strokeStyle = color;
-  context.lineWidth = 2;
-  context.beginPath();
-  context.moveTo(origin.x, origin.y);
-  context.lineTo(tip.x, tip.y);
-  context.stroke();
-  const angle = Math.atan2(tip.y - origin.y, tip.x - origin.x);
-  context.beginPath();
-  context.moveTo(tip.x, tip.y);
-  context.lineTo(tip.x - Math.cos(angle - 0.4) * 7, tip.y - Math.sin(angle - 0.4) * 7);
-  context.lineTo(tip.x - Math.cos(angle + 0.4) * 7, tip.y - Math.sin(angle + 0.4) * 7);
-  context.closePath();
-  context.fillStyle = color;
-  context.fill();
-  if (label) {
-    context.font = '11px system-ui';
-    context.fillText(label, tip.x + 6, tip.y - 4);
-  }
-}
+const painter2d = new Painter2d(context, { toScreen: worldToScreen, toWorld: screenToWorld, scale: () => view.scale });
 
 let size3d = null;  // draw3d 동안만: 점마다 DOM 크기를 읽지 않게 (mesh 는 프레임마다 수천 점)
 function project3d(x, y, z) {
@@ -1642,6 +1522,8 @@ function project3d(x, y, z) {
     depth,
   };
 }
+
+const painter3d = new Painter3d(context3d, camera3d, project3d, () => size3d ?? { width: canvas3d.clientWidth, height: canvas3d.clientHeight });
 
 // project3d 의 역: 화면의 한 점이 높이 z 인 수평면과 만나는 곳 · (x, y) 수직선 위에서 그 화면 높이에 오는 z
 function pointer3d(event) {
@@ -1718,300 +1600,6 @@ function drawAppReadout(ctx, cursor = null) {
   ctx.fillText(text, 14, 22);
 }
 
-function draw3dGrid() {
-  context3d.lineWidth = 1;
-  const extent = 5;
-  for (let i = -extent; i <= extent; ++i) {
-    const a = project3d(i, -extent, 0);
-    const b = project3d(i, extent, 0);
-    const c = project3d(-extent, i, 0);
-    const d = project3d(extent, i, 0);
-    context3d.strokeStyle = i === 0 ? '#2a3850' : '#141c27';
-    if (a && b) {
-      context3d.beginPath();
-      context3d.moveTo(a.x, a.y);
-      context3d.lineTo(b.x, b.y);
-      context3d.stroke();
-    }
-    if (c && d) {
-      context3d.beginPath();
-      context3d.moveTo(c.x, c.y);
-      context3d.lineTo(d.x, d.y);
-      context3d.stroke();
-    }
-  }
-}
-
-function draw3dBox(cx, cy, yaw, width, length, height, color) {
-  const c = Math.cos(yaw);
-  const s = Math.sin(yaw);
-  const corners = [
-    [-width / 2, -length / 2], [width / 2, -length / 2],
-    [width / 2, length / 2], [-width / 2, length / 2],
-  ];
-  const bottom = corners.map(([x, y]) => project3d(cx + c * x - s * y, cy + s * x + c * y, 0));
-  const top = corners.map(([x, y]) => project3d(cx + c * x - s * y, cy + s * x + c * y, height));
-  context3d.strokeStyle = color;
-  context3d.lineWidth = 1.5;
-  for (let i = 0; i < 4; ++i) {
-    const a = bottom[i];
-    const b = bottom[(i + 1) % 4];
-    const t = top[i];
-    if (a && b) {
-      context3d.beginPath(); context3d.moveTo(a.x, a.y); context3d.lineTo(b.x, b.y); context3d.stroke();
-    }
-    if (a && t) {
-      context3d.beginPath(); context3d.moveTo(a.x, a.y); context3d.lineTo(t.x, t.y); context3d.stroke();
-    }
-  }
-  context3d.fillStyle = 'rgba(160, 180, 200, 0.18)';
-  context3d.beginPath();
-  let started = false;
-  for (const point of top) {
-    if (!point) continue;
-    if (!started) { context3d.moveTo(point.x, point.y); started = true; }
-    else context3d.lineTo(point.x, point.y);
-  }
-  if (started) {
-    context3d.closePath();
-    context3d.fill();
-  }
-}
-
-function projectBasePoint(point, transform, c, s) {
-  return project3d(transform.x + c * point[0] - s * point[1],
-                   transform.y + s * point[0] + c * point[1], (transform.z || 0) + point[2]);
-}
-
-function draw3dPrimitive(primitive, transform) {
-  const c = Math.cos(transform.yaw);
-  const s = Math.sin(transform.yaw);
-  if (primitive.type === 'box') {
-    const edges = [[0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3], [2, 6], [3, 7],
-                   [4, 5], [4, 6], [5, 7], [6, 7]];
-    const projected = primitive.corners.map((corner) => projectBasePoint(corner, transform, c, s));
-    if (projected.some((point) => point === null)) return;
-    context3d.strokeStyle = '#b8c2d2';
-    context3d.lineWidth = 1;
-    context3d.beginPath();
-    for (const [a, b] of edges) {
-      context3d.moveTo(projected[a].x, projected[a].y);
-      context3d.lineTo(projected[b].x, projected[b].y);
-    }
-    context3d.stroke();
-    context3d.fillStyle = isArmLink(primitive.name)
-      ? 'rgba(150, 165, 185, 1.0)' : 'rgba(190, 170, 110, 1.0)';  // 3D는 불투명
-    // 8개 코너를 그대로 채우면 자기교차 다각형이 된다. 위쪽 면(1,3,7,5)만 채운다.
-    context3d.beginPath();
-    context3d.moveTo(projected[1].x, projected[1].y);
-    for (const index of [3, 7, 5]) {
-      context3d.lineTo(projected[index].x, projected[index].y);
-    }
-    context3d.closePath();
-    context3d.fill();
-  } else if (primitive.type === 'cylinder') {
-    const segments = 14;
-    const top = [];
-    const bottom = [];
-    for (let i = 0; i < segments; ++i) {
-      const angle = (i / segments) * Math.PI * 2;
-      const x = Math.cos(angle) * primitive.radius;
-      const y = Math.sin(angle) * primitive.radius;
-      top.push(projectBasePoint(mat4Apply(primitive.transform, [x, y, primitive.length / 2]), transform, c, s));
-      bottom.push(projectBasePoint(mat4Apply(primitive.transform, [x, y, -primitive.length / 2]), transform, c, s));
-    }
-    if (top.some((point) => point === null) || bottom.some((point) => point === null)) return;
-    context3d.strokeStyle = '#b8c2d2';
-    context3d.lineWidth = 1;
-    context3d.beginPath();
-    for (let i = 0; i < segments; ++i) {
-      const next = (i + 1) % segments;
-      context3d.moveTo(top[i].x, top[i].y); context3d.lineTo(top[next].x, top[next].y);
-      context3d.moveTo(bottom[i].x, bottom[i].y); context3d.lineTo(bottom[next].x, bottom[next].y);
-      context3d.moveTo(top[i].x, top[i].y); context3d.lineTo(bottom[i].x, bottom[i].y);
-    }
-    context3d.stroke();
-    context3d.fillStyle = 'rgba(190, 170, 110, 1.0)';  // 3D는 불투명
-    context3d.beginPath();
-    context3d.moveTo(top[0].x, top[0].y);
-    for (const point of top.slice(1)) context3d.lineTo(point.x, point.y);
-    context3d.closePath();
-    context3d.fill();
-  } else if (primitive.type === 'sphere') {
-    const center = projectBasePoint(primitive.center, transform, c, s);
-    if (!center) return;
-    const edge = projectBasePoint(
-        [primitive.center[0] + primitive.radius, primitive.center[1], primitive.center[2]], transform, c, s);
-    const radius = edge ? Math.hypot(edge.x - center.x, edge.y - center.y) : 2;
-    context3d.strokeStyle = '#b8c2d2';
-    context3d.beginPath();
-    context3d.arc(center.x, center.y, Math.max(1, radius), 0, Math.PI * 2);
-    context3d.stroke();
-  }
-}
-
-function draw3dMesh(items, transform, options = {}) {
-  const width = size3d ? size3d.width : canvas3d.clientWidth, height = size3d ? size3d.height : canvas3d.clientHeight;
-  if (drawParts(context3d, items, { camera: camera3d, width, height }, { ...options, frame: transform })) return;
-  // WebGL 이 없다: 성긴 메시를 canvas 로
-  const c = Math.cos(transform.yaw);
-  const s = Math.sin(transform.yaw);
-  const light = [0.35, -0.45, 0.82];
-  const alpha = options.alpha ?? 1.0;  // 3D 뷰는 불투명 (겹친 부분이 비쳐 보이지 않게)
-  const faces = [];
-  for (const item of items) {
-    const color = options.color || item.color || [185, 195, 210];
-    for (const triangle of item.triangles) {
-      const world = [];
-      let ok = true;
-      for (const vertex of triangle) {
-        const local = mat4Apply(item.transform, vertex);
-        const x = transform.x + c * local[0] - s * local[1];
-        const y = transform.y + s * local[0] + c * local[1];
-        const z = (transform.z || 0) + local[2];
-        const projected = project3d(x, y, z);
-        if (!projected) { ok = false; break; }
-        world.push({ x, y, z, projected });
-      }
-      if (!ok) continue;
-      const ux = world[1].x - world[0].x;
-      const uy = world[1].y - world[0].y;
-      const uz = world[1].z - world[0].z;
-      const vx = world[2].x - world[0].x;
-      const vy = world[2].y - world[0].y;
-      const vz = world[2].z - world[0].z;
-      const nx = uy * vz - uz * vy;
-      const ny = uz * vx - ux * vz;
-      const nz = ux * vy - uy * vx;
-      const length = Math.hypot(nx, ny, nz) || 1;
-      const dot = (nx / length) * light[0] + (ny / length) * light[1] + (nz / length) * light[2];
-      const shade = 0.5 + 0.5 * Math.min(1, Math.abs(dot));
-      const area = (world[1].projected.x - world[0].projected.x) * (world[2].projected.y - world[0].projected.y) -
-                   (world[2].projected.x - world[0].projected.x) * (world[1].projected.y - world[0].projected.y);
-      if (Math.abs(area) < 0.08) continue;
-      const depth = (world[0].projected.depth + world[1].projected.depth + world[2].projected.depth) / 3;
-      faces.push({ depth, shade, color, points: [world[0].projected, world[1].projected, world[2].projected] });
-    }
-  }
-  faces.sort((a, b) => b.depth - a.depth);
-  context3d.lineJoin = 'round';
-  const styles = new Map();  // 같은 색 문자열을 면마다 다시 만들지 않는다 (색은 shade 로 몇백 가지뿐)
-  for (const face of faces) {
-    const [r, g, b] = face.color;
-    const key = Math.round(r * face.shade) * 65536 + Math.round(g * face.shade) * 256 + Math.round(b * face.shade);
-    let style = styles.get(key);
-    if (!style) {
-      style = `rgba(${Math.round(r * face.shade)},${Math.round(g * face.shade)},${Math.round(b * face.shade)},${alpha})`;
-      styles.set(key, style);
-    }
-    context3d.fillStyle = style;
-    context3d.beginPath();
-    context3d.moveTo(face.points[0].x, face.points[0].y);
-    context3d.lineTo(face.points[1].x, face.points[1].y);
-    context3d.lineTo(face.points[2].x, face.points[2].y);
-    context3d.closePath();
-    context3d.fill();
-  }
-}
-
-// 3D 바닥에 occupancy grid/costmap을 그린다. 타일을 두 개의 삼각형으로
-// 나눠 각 삼각형에 정확한 affine 변환을 적용한다. 기존에는 타일 하나를
-// 평행사변형으로 근사해서 회전 시 타일이 벌어지거나 사라졌다.
-function draw3dTriangleTile(image, sx, sy, sw, sh, source, dest, ratio) {
-  const [s0, s1, s2] = source;
-  const [d0, d1, d2] = dest;
-  const den = (s1.x - s0.x) * (s2.y - s0.y) - (s2.x - s0.x) * (s1.y - s0.y);
-  if (Math.abs(den) < 1e-6) return;
-  const a = ((d1.x - d0.x) * (s2.y - s0.y) - (d2.x - d0.x) * (s1.y - s0.y)) / den;
-  const b = ((d1.y - d0.y) * (s2.y - s0.y) - (d2.y - d0.y) * (s1.y - s0.y)) / den;
-  const c = ((d2.x - d0.x) * (s1.x - s0.x) - (d1.x - d0.x) * (s2.x - s0.x)) / den;
-  const d = ((d2.y - d0.y) * (s1.x - s0.x) - (d1.y - d0.y) * (s2.x - s0.x)) / den;
-  const e = d0.x - a * s0.x - c * s0.y;
-  const f = d0.y - b * s0.x - d * s0.y;
-
-  // 인접 타일과 0.8px 겹쳐 anti-aliasing/반올림으로 생기는 검은 틈을 가린다.
-  const cx = (d0.x + d1.x + d2.x) / 3;
-  const cy = (d0.y + d1.y + d2.y) / 3;
-  const grow = (point) => {
-    const dx = point.x - cx;
-    const dy = point.y - cy;
-    const length = Math.hypot(dx, dy) || 1;
-    return { x: point.x + dx / length * 0.8, y: point.y + dy / length * 0.8 };
-  };
-  const g0 = grow(d0);
-  const g1 = grow(d1);
-  const g2 = grow(d2);
-
-  context3d.save();
-  context3d.beginPath();
-  context3d.moveTo(g0.x, g0.y);
-  context3d.lineTo(g1.x, g1.y);
-  context3d.lineTo(g2.x, g2.y);
-  context3d.closePath();
-  context3d.clip();
-  context3d.setTransform(a * ratio, b * ratio, c * ratio, d * ratio,
-                         e * ratio, f * ratio);
-  context3d.drawImage(image, sx, sy, sw, sh, sx, sy, sw, sh);
-  context3d.restore();
-}
-
-function draw3dOccupancyGrid(message, builder, alpha) {
-  const grid = typeof message === 'string' ? topic(message) : message;
-  if (!grid || !grid.width || !grid.height || !grid.resolution) return;
-  const frame = frameTransform(grid.header.frame);
-  if (!frame) return;
-  const image = builder(grid);
-  if (!image) return;
-  const res = grid.resolution;
-  const c0 = Math.cos(frame.yaw);
-  const s0 = Math.sin(frame.yaw);
-  const gx = frame.x + c0 * grid.origin.position.x - s0 * grid.origin.position.y;
-  const gy = frame.y + s0 * grid.origin.position.x + c0 * grid.origin.position.y;
-  const yaw = frame.yaw + yawOf(grid.origin.orientation);
-  const cy = Math.cos(yaw);
-  const sy = Math.sin(yaw);
-  const world = (px, py) => {
-    const wx = px * res;
-    const wy = py * res;
-    return { x: gx + cy * wx - sy * wy, y: gy + sy * wx + cy * wy };
-  };
-  const tiles = 24;
-  const ratio = window.devicePixelRatio || 1;
-  context3d.save();
-  context3d.globalAlpha = alpha;
-  context3d.imageSmoothingEnabled = false;
-  for (let ty = 0; ty < tiles; ++ty) {
-    const py0 = Math.floor(ty * grid.height / tiles);
-    const py1 = Math.floor((ty + 1) * grid.height / tiles);
-    const sh = py1 - py0;
-    if (sh <= 0) continue;
-    for (let tx = 0; tx < tiles; ++tx) {
-      const px0 = Math.floor(tx * grid.width / tiles);
-      const px1 = Math.floor((tx + 1) * grid.width / tiles);
-      const sw = px1 - px0;
-      if (sw <= 0) continue;
-      const a = world(px0, py0);
-      const b = world(px1, py0);
-      const c = world(px0, py1);
-      const d = world(px1, py1);
-      const p0 = project3d(a.x, a.y, 0.008);
-      const p1 = project3d(b.x, b.y, 0.008);
-      const p2 = project3d(c.x, c.y, 0.008);
-      const p3 = project3d(d.x, d.y, 0.008);
-      if (!p0 || !p1 || !p2 || !p3) continue;
-      // 카메라 바로 앞을 스치는 타일은 원근이 폭발하므로 건너뛴다.
-      if (Math.min(p0.depth, p1.depth, p2.depth, p3.depth) < 0.12) continue;
-      const s00 = { x: px0, y: py0 };
-      const s10 = { x: px1, y: py0 };
-      const s01 = { x: px0, y: py1 };
-      const s11 = { x: px1, y: py1 };
-      draw3dTriangleTile(image, px0, py0, sw, sh, [s00, s10, s01], [p0, p1, p2], ratio);
-      draw3dTriangleTile(image, px0, py0, sw, sh, [s10, s11, s01], [p1, p3, p2], ratio);
-    }
-  }
-  context3d.restore();
-}
-
 function draw3d() {
   const width = canvas3d.clientWidth;
   const height = canvas3d.clientHeight;
@@ -2032,7 +1620,7 @@ function draw3dScene(width, height) {
       raise3d(step);
     }
   }
-  draw3dGrid();
+  painter3d.floor();
   // 표시 (플러그인): order3d (없으면 order) 순서로
   const info = { project3d, camera: camera3d, width, height };
   info.drawPoints = (points) => drawPoints(context3d, points, { ...info, app: state.drawing?.origin, pointScale });
@@ -2101,7 +1689,7 @@ canvas3d.addEventListener('pointermove', (event) => {
     const [a, b] = [...pointers3d.values()];
     const distance = Math.hypot(a.x - b.x, a.y - b.y);
     if (pinch3d.distance > 1 && distance > 1) {
-      camera3d.distance = Math.max(0.15, Math.min(12.0, camera3d.distance * (pinch3d.distance / distance)));
+      camera3d.distance = clamp(camera3d.distance * (pinch3d.distance / distance), 0.15, 12);
     }
     pinch3d.distance = distance;
     // 두 손가락 중점 이동 = 화면(맵) pan
@@ -2137,7 +1725,7 @@ canvas3d.addEventListener('pointermove', (event) => {
     $('follow').checked = false;
   } else {
     camera3d.yaw -= dx * 0.008;
-    camera3d.pitch = Math.max(0.12, Math.min(1.25, camera3d.pitch - dy * 0.008));
+    camera3d.pitch = clamp(camera3d.pitch - dy * 0.008, 0.12, 1.25);
   }
 });
 canvas3d.addEventListener('pointerup', (event) => {
@@ -2169,7 +1757,7 @@ canvas3d.addEventListener('dblclick', () => {
 canvas3d.addEventListener('wheel', (event) => {
   event.preventDefault();
   if (event.shiftKey) return raise3d((event.deltaY || event.deltaX) < 0 ? 0.25 : -0.25);  // Shift+휠: 보는 점 위 · 아래
-  camera3d.distance = Math.max(0.15, Math.min(12.0, camera3d.distance * (event.deltaY < 0 ? 0.9 : 1.1)));
+  camera3d.distance = clamp(camera3d.distance * (event.deltaY < 0 ? 0.9 : 1.1), 0.15, 12);
 }, { passive: false });
 
 function render() {
@@ -2184,13 +1772,13 @@ function render() {
       const height = canvas3d.clientHeight;
       if (width >= 2 && height >= 2) {
         context3d.clearRect(0, 0, width, height);
-        draw3dGrid();
+        painter3d.floor();
       }
     } else {
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       context.clearRect(0, 0, width, height);
-      drawGrid();
+      if (state.settings.grid) painter2d.floor();
     }
     requestAnimationFrame(render);
     return;
@@ -2218,7 +1806,7 @@ function render() {
       view.cy += (pose.y - view.cy) * 0.15;
     }
   }
-  drawGrid();
+  if (state.settings.grid) painter2d.floor();
   // 표시 (플러그인): order 순서로 — 지도를 먼저 깔고 costmap · 경로 · 로봇을 위에 (반대면 불투명한 지도가 가린다)
   const info = { worldToScreen, screenToWorld, scale: view.scale, view, width, height };
   placedTags = [];
@@ -2378,79 +1966,21 @@ async function loadPlugins() {
 
 // Qt viz의 QSplitter처럼 좌/우 패널(모바일에선 상하 높이)을 드래그로 조절한다.
 // 데스크톱: --left-width/--right-width, 모바일: --stage-height/--right-height.
-function installSplitters() {
-  const root = document.documentElement;
-  const left = $('left');
-  const right = $('right');
-  const stage = $('stage');
-  const handles = [
-    { element: $('left-resizer'), mode: 'left' },
-    { element: $('right-resizer'), mode: 'right' },
-  ].filter((item) => item.element !== null);
-  const mobile = window.matchMedia('(max-width: 980px)');
-  const setVar = (name, value) => root.style.setProperty(name, `${Math.round(value)}px`);
-
-  for (const handle of handles) {
-    handle.element.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      const startX = event.clientX;
-      const startY = event.clientY;
-      const startLeft = left.getBoundingClientRect().width;
-      const startRight = right.getBoundingClientRect().width;
-      const startStage = stage.getBoundingClientRect().height;
-      const startRightHeight = right.getBoundingClientRect().height;
-      const isMobile = mobile.matches;
-      handle.element.classList.add('dragging');
-      document.body.style.userSelect = 'none';
-      try { handle.element.setPointerCapture(event.pointerId); } catch (error) { /* synthetic */ }
-
-      const onMove = (moveEvent) => {
-        if (isMobile) {
-          if (handle.mode === 'right') {
-            setVar('--stage-height', clamp(startStage + (moveEvent.clientY - startY),
-                                          160, Math.max(200, window.innerHeight * 0.8)));
-          } else {
-            setVar('--right-height', clamp(startRightHeight + (moveEvent.clientY - startY),
-                                           120, Math.max(160, window.innerHeight * 0.8)));
-          }
-        } else if (handle.mode === 'left') {
-          setVar('--left-width', clamp(startLeft + (moveEvent.clientX - startX),
-                                       140, Math.max(180, Math.min(560, window.innerWidth * 0.55))));
-        } else {
-          setVar('--right-width', clamp(startRight - (moveEvent.clientX - startX),
-                                        220, Math.max(260, Math.min(700, window.innerWidth * 0.62))));
-        }
-      };
-      const finish = () => {
-        handle.element.classList.remove('dragging');
-        document.body.style.userSelect = '';
-        handle.element.removeEventListener('pointermove', onMove);
-        handle.element.removeEventListener('pointerup', finish);
-        handle.element.removeEventListener('pointercancel', finish);
-      };
-      handle.element.addEventListener('pointermove', onMove);
-      handle.element.addEventListener('pointerup', finish);
-      handle.element.addEventListener('pointercancel', finish);
-    });
-  }
-}
-
 installSplitters();
 
 if (languageService.problem()) toast(languageService.problem(), 15000);
 for (const section of document.querySelectorAll('#left > .panel')) {
-  enhancePanel(section);
+  makeCollapsible(section);
 }
 loadPlugins();
 
 // 카메라 자리 (3D cam3 · 2D cam2) 와 따라가기: 손을 뗀 때 적는다. 따라가는 동안에는 보는 점을 적지 않는다 (로봇이 정한다)
 {
   const round = (value) => +value.toFixed(3), home3d = '-0.55,0.62,2.4,0';
-  const [yaw, pitch, distance, tz, tx = 0, ty = 0] = keptNumbers('cam3');
+  const [yaw, pitch, distance, tz, tx = 0, ty = 0] = addressRepository.numbers('cam3');
   if (tz !== undefined) Object.assign(camera3d, { yaw, pitch: clamp(pitch, 0.12, 1.25), distance: clamp(distance, 0.15, 12), tz: clamp(tz, -2, 15), tx, ty });
   if (tz !== undefined && !$('follow').checked) followedHeight = null;
-  const [scale, cx = 0, cy = 0] = keptNumbers('cam2');
+  const [scale, cx = 0, cy = 0] = addressRepository.numbers('cam2');
   if (scale !== undefined) Object.assign(view, { scale: clamp(scale, 5, 4000), cx, cy });
   const remember = () => {
     const follow = $('follow').checked, at = (x, y) => (follow || (!round(x) && !round(y)) ? [] : [x, y]);

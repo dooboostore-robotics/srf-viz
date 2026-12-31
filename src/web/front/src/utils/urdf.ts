@@ -1,5 +1,6 @@
 // 로봇의 모양 (robot_description = URDF) 을 관절값 (joint_states) 대로: 링크의 자리, 겉모습, 충돌 도형. 지금 그리는 App 의 것 (state.ts)
 import { mat4Apply, mat4Identity, mat4Multiply, mat4RotAxis, mat4Rpy, mat4Translate, type Matrix4 } from '../draw/mat4.ts';
+import { clamp } from './math.ts';
 import { meshParser, type MeshPart, rootLink, shapeTriangles, type Triangles, visualColor } from '../draw/urdf_mesh.ts';
 import { say, t, type Said, type Tr } from './i18n.ts';
 import type { Messages } from './messages.ts';
@@ -368,13 +369,13 @@ export function urdfWorkspace(pitch: number, q1 = 0, steps = 14) {
     limits.set(joint.name, [Math.min(lower, upper), Math.max(lower, upper)]);
   }
   if (limits.size < 4) return [];
-  const desired = Math.max(-1.5, Math.min(1.5, Number(pitch) || 0));
+  const desired = clamp(Number(pitch) || 0, -1.5, 1.5);
   const q1Limits = limits.get('joint1')!;
-  const q1Value = Math.max(q1Limits[0], Math.min(q1Limits[1], Number(q1) || 0));
+  const q1Value = clamp(Number(q1) || 0, q1Limits[0], q1Limits[1]);
   const [q2a, q2b] = limits.get('joint2')!;
   const [q3a, q3b] = limits.get('joint3')!;
   const [q4a, q4b] = limits.get('joint4')!;
-  const n = Math.max(8, Math.min(20, steps));
+  const n = clamp(steps, 8, 20);
   const points: number[][] = [];
   const position = new Map([['joint1', q1Value]]);
   for (let i = 0; i <= n; ++i) {
@@ -389,7 +390,7 @@ export function urdfWorkspace(pitch: number, q1 = 0, steps = 14) {
         const transforms = urdfTransforms(position);
         const tip = transforms && transforms.get('end_effector_link');
         if (!tip) continue;
-        const axisZ = Math.max(-1, Math.min(1, tip[2][0]));
+        const axisZ = clamp(tip[2][0], -1, 1);
         const toolPitch = -Math.asin(axisZ);
         if (Math.abs(toolPitch - desired) > 0.05) continue;
         // pitch_down은 asin이라 뒤집힌 자세(도구가 뒤를 봄)도 같은 값이 된다.

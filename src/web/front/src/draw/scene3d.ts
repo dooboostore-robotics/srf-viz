@@ -1,5 +1,6 @@
 // A 3D scene of a tab on a canvas of its own: the eye, the floor and the shapes of the URDF. What stands around them is drawn by the tab that owns it
 import { drawParts, type Part } from './mesh3d.ts';
+import { clamp } from '../utils/math.ts';
 import type { Point } from './pose.ts';
 
 export type Projected = { x: number; y: number; depth: number };
@@ -14,7 +15,7 @@ export class Scene3d {
     this.canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     this.canvas.addEventListener('wheel', (event) => {
       event.preventDefault();
-      camera.distance = Math.max(0.35, Math.min(5, camera.distance * (event.deltaY < 0 ? 0.9 : 1.1)));
+      camera.distance = clamp(camera.distance * (event.deltaY < 0 ? 0.9 : 1.1), 0.35, 5);
     }, { passive: false });
   }
 
@@ -52,7 +53,7 @@ export class Scene3d {
       camera.tz += (-dx * right[2] + dy * up[2]) * size;
     } else {
       camera.yaw -= dx * 0.008;
-      camera.pitch = Math.max(0.12, Math.min(1.55, camera.pitch - dy * 0.008));
+      camera.pitch = clamp(camera.pitch - dy * 0.008, 0.12, 1.55);
     }
   }
 
