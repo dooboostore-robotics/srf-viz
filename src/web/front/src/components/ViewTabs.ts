@@ -1,47 +1,33 @@
 // <srf-viz-view-tabs>: the tabs of the views in the middle, and "+ ▾" to open again what was closed
-import { attribute, createElement, elementDefine, eventClickDelegateLight, eventDocument, insertBeforeEnd, onConnectedAfter, onConnectedBody, query, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
+import { Inject } from '@dooboostore/simple-boot';
+import { attribute, createElement, elementDefine, eventClickDelegateLight, eventDocument, insertBeforeEnd, onConnectedAfter, onConnectedBefore, onConnectedBody, query, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED } from '../VizAppBody.ts';
-import { say, t, tr, type Said } from '../utils/i18n.ts';
-
-export interface View { id: string; title: Said; closable: boolean; closed: boolean }
-
-/** What the tabs ask of the page (utils/viewer.js) */
-export interface ViewTabsPage {
-  activate(id: string): void;
-  open(id: string): void;
-  close(id: string): void;
-}
-
-export interface ViewTabs extends HTMLElement {
-  page: ViewTabsPage;
-  /** all views, the closed ones too. New ones come last */
-  show(views: Iterable<View>, active: string | null): void;
-  /** the button of a shown view: plugins get it as view.tab, and their own click listeners run after page.activate */
-  tab(id: string): HTMLButtonElement | undefined;
-}
+import type { View } from '../models/View.ts';
+import { ViewService } from '../services/ViewService.ts';
+import { say, t, tr } from '../utils/i18n.ts';
 
 export default (w: Window) => {
   const tagName = 'srf-viz-view-tabs';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })
-  class ViewTabsImpl extends w.HTMLElement implements ViewTabs {
-    page!: ViewTabsPage;
-    private views: View[] = [];
-    private tabs = new Map<string, HTMLButtonElement>();
+  class ViewTabs extends w.HTMLElement {
+    private views!: ViewService;
     private menu?: HTMLElement;
     private closeTip = '';
     @query('.view-add') private button!: HTMLElement;
+    @query('#view-tab-list') private list!: HTMLElement;
+
+    @onConnectedBefore
+    take(@Inject({ symbol: ViewService.SYMBOL }) views: ViewService) {
+      this.views = views;
+      views.changes.subscribe(() => this.draw());
+    }
 
     @onConnectedBody
     render() {
       return '<div id="view-tab-list"></div><button id="view-add" class="view-add" type="button" aria-haspopup="menu">+ ▾</button>';
     }
-
-    /** those that were made before there was a body */
-    @onConnectedAfter
-    @replaceChildren('#view-tab-list')
-    fill() { return [...this.tabs.values()]; }
 
     @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED)
     @attribute('.view-add', 'title', { valueKey: 'add' })
@@ -52,26 +38,25 @@ export default (w: Window) => {
       return tips;
     }
 
-    show(views: Iterable<View>, active: string | null) {
-      this.views = [...views];
-      for (const [id, tab] of this.tabs) if (!this.views.some((view) => view.id === id)) { tab.remove(); this.tabs.delete(id); }
-      for (const view of this.views) {
-        if (!this.tabs.has(view.id)) this.tabs.set(view.id, this.newTab(view));
-        const tab = this.tabs.get(view.id)!;
+    /** a tab for every view, the closed ones too. New ones come last */
+    @onConnectedAfter
+    draw() {
+      const views = this.views.all(), active = this.views.active();
+      for (const tab of [...this.list.children]) if (!views.some((view) => view.tab === tab)) tab.remove();
+      for (const view of views) {
+        const tab = view.tab ??= this.newTab(view);
         say(tab.firstChild as HTMLElement, view.title);
         tab.hidden = view.closed;
-        tab.classList.toggle('active', view.id === active);
+        tab.classList.toggle('active', view === active);
       }
     }
 
-    tab(id: string) { return this.tabs.get(id); }
-
     // onclick and not a delegate: a plugin's own listener on its tab has to run after ours
     @insertBeforeEnd('#view-tab-list')
-    private newTab({ id, title, closable }: View) {
-      const tab = createElement<HTMLButtonElement>(w, 'button', { attrs: { type: 'button', class: 'view-tab', 'data-view': id }, property: { onclick: () => this.page.activate(id) } });
-      tab.append(say(createElement<HTMLSpanElement>(w, 'span'), title));
-      if (closable) tab.append(createElement(w, 'span', { attrs: { class: 'view-tab-close', title: this.closeTip }, property: { textContent: '×', onclick: (event: Event) => { event.stopPropagation(); this.page.close(id); } } }));
+    private newTab(view: View) {
+      const tab = createElement<HTMLButtonElement>(w, 'button', { attrs: { type: 'button', class: 'view-tab', 'data-view': view.id }, property: { onclick: () => view.activate() } });
+      tab.append(createElement<HTMLSpanElement>(w, 'span'));
+      if (view.closable) tab.append(createElement(w, 'span', { attrs: { class: 'view-tab-close', title: this.closeTip }, property: { textContent: '×', onclick: (event: Event) => { event.stopPropagation(); view.close(); } } }));
       return tab;
     }
 
@@ -88,8 +73,8 @@ export default (w: Window) => {
     onKey(event: KeyboardEvent) { if (event.key === 'Escape') this.closeMenu(); }
 
     private openMenu() {
-      const closed = this.views.filter((view) => view.closed).map(({ id, title }) =>
-        say(createElement<HTMLButtonElement>(w, 'button', { attrs: { type: 'button', role: 'menuitem' }, property: { onclick: () => { this.closeMenu(); this.page.open(id); } } }), title));
+      const closed = this.views.all().filter((view) => view.closed).map((view) =>
+        say(createElement<HTMLButtonElement>(w, 'button', { attrs: { type: 'button', role: 'menuitem' }, property: { onclick: () => { this.closeMenu(); view.open(); } } }), view.title));
       this.menu = createElement(w, 'div', { attrs: { class: 'view-add-menu', role: 'menu' }, innerHtml: closed.length ? '' : `<div class="muted">${t('srf-viz.common.all_views_are_open')}</div>` });
       this.menu.append(...closed);
       const { left, bottom } = this.button.getBoundingClientRect();

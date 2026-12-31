@@ -2,7 +2,7 @@ import { mat4Apply } from '../draw/mat4.ts';
 import { Painter2d } from '../draw/Painter2d.ts';
 import { Painter3d } from '../draw/Painter3d.ts';
 import { drawPoints } from '../draw/points3d.ts';
-import { Subject, throttleTime } from '@dooboostore/core';
+import { throttleTime } from '@dooboostore/core';
 import { say, t, tr } from './i18n.ts';
 import { makeCollapsible } from './collapsible.ts';
 import { clamp } from './math.ts';
@@ -17,12 +17,17 @@ import { GatewayRepository } from '../repositories/GatewayRepository.ts';
 import { LanguageService } from '../services/LanguageService.ts';
 import { DisplayService } from '../services/DisplayService.ts';
 import { DrawingService } from '../services/DrawingService.ts';
+import { DrawnAppService } from '../services/DrawnAppService.ts';
+import { FollowService } from '../services/FollowService.ts';
+import { OverlayService } from '../services/OverlayService.ts';
 import { RobotModelService } from '../services/RobotModelService.ts';
 import { PluginService } from '../services/PluginService.ts';
 import { ServiceService } from '../services/ServiceService.ts';
 import { TargetService } from '../services/TargetService.ts';
 import { TopicCatalogService } from '../services/TopicCatalogService.ts';
 import { TopicService } from '../services/TopicService.ts';
+import { NoticeService } from '../services/NoticeService.ts';
+import { ViewService } from '../services/ViewService.ts';
 import { transformPoint, yawOf } from './geometry.ts';
 
 const $ = (id) => document.getElementById(id);
@@ -42,13 +47,16 @@ const pluginService = simpleApplication.sim(PluginService.SYMBOL);
 const actionService = simpleApplication.sim(ActionService.SYMBOL);
 const drawingService = simpleApplication.sim(DrawingService.SYMBOL);
 const displayService = simpleApplication.sim(DisplayService.SYMBOL);
+const drawnAppService = simpleApplication.sim(DrawnAppService.SYMBOL);
+const followService = simpleApplication.sim(FollowService.SYMBOL);
+const overlayService = simpleApplication.sim(OverlayService.SYMBOL);
 const robotModelService = simpleApplication.sim(RobotModelService.SYMBOL);
+const viewService = simpleApplication.sim(ViewService.SYMBOL);
+const noticeService = simpleApplication.sim(NoticeService.SYMBOL);
 const kept = (name) => addressRepository.values(name);
 const keep = (params) => addressRepository.keep(params);
-let urlStateReady = false;  // 플러그인을 다 부르고 주소가 말한 뷰를 연 뒤
-function scheduleUrlState() {
-  if (urlStateReady) keep({ view: activeView ? [activeView] : [] });
-}
+const activeId = () => viewService.active()?.id ?? null;
+const viewMode = () => viewService.active()?.scene;  // 'map' · '3d' · 그리는 장면이 없는 화면
 
 function topic(topicName) {
   return drawingService.state().latest.get(topicName);
@@ -78,35 +86,6 @@ function receivingText(topicName, origin = '') {
   if (!now) return '';
   return now.from === 'robot' ? t('srf-viz.viewer.from_the_robot', `${now.percent} %`) : t('srf-viz.viewer.to_the_screen', `${now.percent} %`);
 }
-// 2D · 3D 뷰마다 그릴 로봇 (화면 안 체크박스): 뷰 id → 꼬리표 Set. 없으면 (null) 모두. 로봇 뷰는 처음에 그 로봇만
-const viewAppSelection = new Map();
-// 여러 로봇 뷰에서 끈 로봇 (hide.<뷰 id> = 이름들) 은 새로고침 · 다시 연결 뒤에도 꺼 둔다. 새로 붙은 로봇은 켜진 채
-const viewAppsOff = (id) => new Set(kept('hide.' + id));
-const saveViewAppsOff = (id, names) => keep({ ['hide.' + id]: [...names] });
-function viewSelection(id = activeView) {
-  if (!viewAppSelection.has(id)) {
-    const stored = viewAppsOff(id);  // 없음 = 모두 그린다 (무엇을 그릴지는 헤더의 대상이 정한다)
-    viewAppSelection.set(id, stored.size ? { has: (origin) => !stored.has(App.nameOf(origin)) } : null);
-  }
-  return viewAppSelection.get(id);
-}
-// 그릴 App: 헤더에서 고른 대상 중 이 뷰에서 끄지 않은 것 (기준 ★ 은 늘 — 따라가기 · 정보 줄이 그 App). 데이터가 없는 App 은 그냥 비어 있다.
-//   꼬리표 없는 데이터 (로봇 한 대 직결) 면 [null]
-function drawnApps() {
-  if (!appService.size()) return [null];
-  const selection = viewSelection();
-  const targets = new Set(targetService.origins());
-  return appService.all().filter((app) => app.visible && (!targets.size || targets.has(app.origin)) &&
-    (!selection || selection.has(app.origin) || app.origin === targetService.reference()));
-}
-// 지도 출처 (2D · 3D 오른쪽 아래 지도 고르기 — host.setMapSource): undefined = 로봇마다 자기 지도 (겹쳐),
-//   '로봇 꼬리표' = 그 로봇의 지도만 바닥에 (그 로봇을 체크 안 했어도), 'static' = 로봇 지도는 안 그린다 (플러그인이 받아 온 저장 지도를 once 표시로)
-let mapSource;
-// 이 표시를 그릴 로봇들: 지도 표시 (mapLayer) 는 지도 출처만, 나머지 (TF · 모델 · scan …) 는 체크한 로봇들
-function overlayApps(overlay, drawn) {
-  if (!overlay.mapLayer || mapSource === undefined || !appService.size()) return drawn;
-  return mapSource !== 'static' && appService.get(mapSource) ? [appService.get(mapSource)] : [];
-}
 // 화면 안 (2D · 3D 왼쪽 아래) 로봇 체크박스: 체크 = 이 뷰에 그린다 (여럿이면 겹쳐), 이름 누르기 = 명령 대상 (보는 로봇)
 let viewAppsSignature = '';
 let viewAppExtra = null;  // host.setViewAppExtra: 로봇 줄에 덧붙일 것 (origin) → { note, tone }
@@ -114,7 +93,7 @@ function renderViewApps() {
   const box = document.getElementById('view-apps');
   if (!box) return;
   const mode = viewMode();
-  const kind = viewRegistry.get(activeView)?.apps ?? (mode === 'map' || mode === '3d' ? 'scene' : 'target');
+  const kind = viewService.active()?.apps ?? (mode ? 'scene' : 'target');
   box.hidden = targetService.origins().length < 1 || appService.size() < 2 || kind !== 'scene';  // 2D · 3D 만 — 대상 · 기준은 헤더가 고른다
   const mapBox = document.getElementById('view-map');
   // 두 상자는 3D 에서 아래 줄 (controls3d) 위로: 줄이 길어지거나 좁은 화면에서 접혀도 가리지 않는다
@@ -126,11 +105,11 @@ function renderViewApps() {
   }
   if (box.hidden) return;
   const scene = kind === 'scene';
-  const selection = viewSelection();
+  const hidden = drawnAppService.hidden();
   const targets = new Set(targetService.origins());
   const list = appService.all().filter((app) => targets.has(app.origin)).sort((a, b) => a.origin.localeCompare(b.origin));  // 대상만
   const extras = new Map(scene && viewAppExtra ? list.map((app) => [app.origin, viewAppExtra(app.origin) || null]) : []);
-  const signature = activeView + '#' + kind + '#' + targetService.reference() + '#' + targetService.origins().join(',') + '#' + list.map((app) => `${app.origin}:${appService.label(app.origin)}:${!selection || selection.has(app.origin)}:${app.live()}:${extras.get(app.origin)?.note}:${extras.get(app.origin)?.tone}:${displayService.all().map((item) => `${app.settings[item.key] !== false}${displayService.isOn(item.key) ? 1 : 0}`).join('')}`).join('|');
+  const signature = activeId() + '#' + kind + '#' + targetService.reference() + '#' + targetService.origins().join(',') + '#' + list.map((app) => `${app.origin}:${appService.label(app.origin)}:${!hidden.has(app.name)}:${app.live()}:${extras.get(app.origin)?.note}:${extras.get(app.origin)?.tone}:${displayService.all().map((item) => `${app.settings[item.key] !== false}${displayService.isOn(item.key) ? 1 : 0}`).join('')}`).join('|');
   if (signature === viewAppsSignature) return;
   viewAppsSignature = signature;
   box.replaceChildren();
@@ -174,16 +153,15 @@ function renderViewApps() {
     th.append(box);
     allRow.append(th);
   };
-  allCheck(list.every((app) => !selection || selection.has(app.origin)), t('srf-viz.viewer.show_or_hide_all_apps'), (on) => {
-    saveViewAppsOff(activeView, on ? new Set() : new Set(list.map((app) => app.name)));
-    viewAppSelection.delete(activeView);
+  allCheck(list.every((app) => !hidden.has(app.name)), t('srf-viz.viewer.show_or_hide_all_apps'), (on) => {
+    drawnAppService.hide(on ? [] : list.map((app) => app.name));
     renderViewApps();
   });
   { const th = document.createElement('th'); say(th, t('srf-viz.viewer.all')); th.className = 'view-app-all-label'; allRow.append(th); }
   for (const column of columns) {
     const globallyOff = column.keys.every((key) => !displayService.isOn(key));
     allCheck(!globallyOff && list.every((app) => column.keys.some((key) => app.settings[key] !== false)), t('srf-viz.viewer.show_or_hide_for_all', column.label), (on) => {
-      if (on && globallyOff) for (const key of column.keys) applyViewSetting(key, true);
+      if (on && globallyOff) for (const key of column.keys) displayService.set(key, true);
       for (const app of list) {
         for (const key of column.keys) app.settings[key] = on;
         appService.saveDisplays(app);
@@ -200,13 +178,12 @@ function renderViewApps() {
     const drawCell = row.insertCell();
     const check = document.createElement('input');
     check.type = 'checkbox';
-    check.checked = !selection || selection.has(app.origin);
+    check.checked = !hidden.has(app.name);
     say(check, t('srf-viz.viewer.show_or_hide_this_robot'), 'title');
     check.addEventListener('change', () => {
-        const off = viewAppsOff(activeView);
+      const off = drawnAppService.hidden();
       if (check.checked) off.delete(app.name); else off.add(app.name);
-      saveViewAppsOff(activeView, off);
-      viewAppSelection.delete(activeView);
+      drawnAppService.hide(off);
       renderViewApps();
     });
     drawCell.append(check);
@@ -229,7 +206,7 @@ function renderViewApps() {
       box.classList.toggle('globally-off', globallyOff);  // 위 도구 줄에서 꺼져 있다 — 체크하면 그것도 켠다
       say(box, globallyOff ? t('srf-viz.viewer.off_in_the_tool_bar', column.keys.join(', ')) : t((tr) => `${appService.label(app.origin)}: ${tr(column.label)} (${column.keys.join(', ')})`), 'title');
       box.addEventListener('change', () => {
-        if (box.checked && globallyOff) for (const key of column.keys) applyViewSetting(key, true);
+        if (box.checked && globallyOff) for (const key of column.keys) displayService.set(key, true);
         for (const key of column.keys) app.settings[key] = box.checked;
         appService.saveDisplays(app);
         appPanelsBuilt = '';  // 왼쪽 Robots 의 같은 토글도 다시
@@ -267,6 +244,7 @@ appService.replaced.subscribe(() => { appPanelsBuilt = ''; });
 // ---- 대상 · 기준 ★ (TargetService) 을 화면에 ----
 //   대상 모두에게: 텔레옵 · 정지 · 내비 취소 · SLAM 시작/정지 · 지도 load/unload · 충돌 토글 (host.sendTwist · host.rpcTargets).
 //   기준에게만: 목표 · initialpose · 경유점 · 경로 미리보기 · 지도 저장/복사 · 장치 패널 (host.rpc · sendBinary)
+displayService.changes.subscribe(() => renderAppPanels());
 targetService.changes.subscribe(() => {
   renderTargetButton();
   renderTargetMenu();
@@ -602,50 +580,9 @@ setInterval(() => {
   }
 }, 500);
 
-function toast(message, ms = 4000, ok = false) {  // ok: 됐다는 말 · 알림 (초록), 아니면 안 됐다는 말 (빨강)
-  $('toast').show(message, ms, ok);  // components/Toast.ts
-}
+const toast = (...notice) => noticeService.show(...notice);
 
 $('e-stop').page = { toast, changed: renderTargetMenu };  // components/EStop.ts
-
-const viewRegistry = new Map();
-let activeView = null;
-// 가운데 탭 줄과 끝의 "+ ▾" (닫힌 뷰를 골라 다시 연다 — components/ViewTabs.ts)
-const viewTabs = $('view-tabs');
-viewTabs.page = { activate: activateView, open: (id) => viewRegistry.get(id).open(), close: (id) => viewRegistry.get(id).close() };
-const showViewTabs = () => viewTabs.show(viewRegistry.values(), activeView);
-showViewTabs();
-// 뷰마다 보이게 되었나 · 떠났나 (view.visibility): 떠난 것부터
-function tellVisibility() {
-  const changed = [...viewRegistry.values()].filter((view) => view.shown !== (view.id === activeView)).sort((a, b) => b.shown - a.shown);
-  for (const view of changed) {
-    view.shown = !view.shown;
-    view.visibility.next(view.shown);
-  }
-}
-// 지금 뷰가 닫히거나 지워졌다: 열린 첫 뷰로 (없으면 빈 가운데)
-function activateNextView() {
-  activeView = null;
-  const next = [...viewRegistry.values()].find((view) => !view.closed);
-  if (next) activateView(next.id);
-  else viewTools.show(null);
-  tellVisibility();
-}
-function setViewClosed(view, closed) {
-  if (view.closed === closed) return;
-  view.closed = closed;
-  showViewTabs();
-  keep({ views: addressRepository.switched('views', [{ key: view.key, on: !closed, standard: view.standardOpen }]) });
-  if (closed) {
-    view.panel.classList.remove('active');
-    const sceneMode = sceneViews.get(view.id);
-    if (sceneMode && sceneHolders[sceneMode] === view.panel) moveScene(sceneMode, sceneHomes[sceneMode]);  // 화면을 원래 자리로
-    if (activeView === view.id) activateNextView();
-  }
-  scheduleUrlState();
-}
-const sceneViews = new Map();  // 장면 뷰 id → 'map' | '3d' (host.addSceneView — 코어 2D/3D 화면을 그 탭에서 그린다)
-const viewMode = (id = activeView) => sceneViews.get(id) ?? id;  // 'map' · '3d' · 그 밖의 뷰 id
 
 const pluginHints = [];  // host.addHint — 2D · 3D 화면의 안내 줄 끝에 플러그인이 붙인 글
 function renderHint() {
@@ -655,47 +592,6 @@ function renderHint() {
     : mode === 'map'
       ? t((tr) => [tr('srf-viz.common.drag_pan_wheel_zoom_click'), ...pluginHints.map((hint) => tr(hint))].join(' · '))
       : '');  // 플러그인의 탭은 자기 자리에 설명을 둔다 (화면 위에 떠서 겹치지 않게)
-}
-
-function activateView(id) {
-  const selected = viewRegistry.get(id);
-  if (!selected || selected.closed) {
-    return;
-  }
-  activeView = id;
-  for (const item of viewRegistry.values()) {
-    item.panel.classList.toggle('active', item.id === id);
-  }
-  showViewTabs();
-  const sceneMode = sceneViews.get(id);
-  if (sceneMode) moveScene(sceneMode, selected.panel);  // 코어 2D/3D 화면 (canvas · 위에 얹힌 것들) 을 이 탭으로 옮긴다
-  renderHint();
-  viewTools.show(selected.tools === true ? 'scene' : Array.isArray(selected.tools) ? id : null);
-  viewTools.sync();
-  renderViewApps();
-  scheduleUrlState();
-  if (typeof resizeCanvas === 'function') {
-    resizeCanvas();
-  }
-  tellVisibility();
-}
-
-// 도구 줄 (탭 줄 바로 아래, components/ViewTools.ts) 은 지금 뷰의 버튼 묶음만 보인다: 'scene' = 코어 2D · 3D 화면 토글 (Grid + addOverlay 의 tool) —
-//   addView({ tools: true }) 인 뷰 (2D · 3D · 로봇 뷰 · MoveIt), addView({ tools: [{ label, key }] }) 는 그 뷰만의 묶음 (열쇠 = 뷰 id)
-const viewTools = $('view-tools');
-viewTools.page = { isOn: (key) => displayService.isOn(key), toggle: (key) => applyViewSetting(key, !displayService.isOn(key)) };
-viewTools.add('scene', 'grid', t('srf-viz.common.grid'));  // 나머지 (Visual · Collision · Axes · Scan …) 는 플러그인이 addOverlay 의 tool 로 더한다
-
-function applyViewSetting(key, value) {
-  displayService.set(key, value);
-  viewTools.sync();
-  if (!value) return;
-  // 켰는데 그 토픽의 구독이 꺼져 있으면 아무것도 안 보인다: 구독도 켠다
-  for (const name of displayService.all().find((item) => item.key === key)?.topics ?? []) {
-    const info = topicCatalog.get(name);
-    if (info?.subscribed === false) topicCatalog.subscribe(name, true).catch(() => {});
-    for (const app of info?.muted ?? []) rpc('topic/subscribe', { name, app }).then(() => topicCatalog.refresh()).catch(() => {});
-  }
 }
 
 function topicMetaText(info) {
@@ -737,28 +633,14 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
   // 화면에서 고른 것은 주소에: SWC 의 라우터. router.getSearchParams().getAll(이름) · router.replaceUpsertSearchParam({ 이름: 값들 }), [] = 기본값
   router,
   app: document.querySelector('#app'),  // SwcAppInterface: 언어가 바뀌면 app.observeMessage('viz:lang-changed') 로 안다 (t() · say() 로 적은 글은 저절로 바뀐다)
-  // 지도 위에 덧그린다: { key, label, visible, draw2d(ctx, { worldToScreen, screenToWorld, scale }), draw3d(ctx, { project3d }) }
-  //   key·label: 켜고 끌 수 있는 표시 (visible: 처음 켜짐 여부, 기본 true). tool = 2D·3D 창 위쪽 도구 줄의 켜고 끄는 단추 이름. visible: false 면 tool 을 꼭 준다 (안 그러면 켤 곳이 없다)
-  //   order (2D 그리는 순서, 작을수록 먼저 · 기본 60) · order3d (3D, 기본 order) · bounds() → {minX, minY, maxX, maxY} (Fit 이 맞춘다)
-  //   draw 없이 key·label·tool 만 주면 다른 표시가 읽는 켜고 끄기 칸만 생긴다 (예: URDF visual · collision)
-  // 지도 출처: undefined (로봇마다 자기 지도) · 로봇 꼬리표 (그 로봇 지도만) · 'static' (로봇 지도는 안 그린다 — once 표시가 그린다)
-  //   overlay.mapLayer: 지도 표시 (지도 출처만 그린다) · overlay.once: 로봇마다가 아니라 한 번만 그린다
-  setMapSource(source) { mapSource = source || source === 'static' ? source : undefined; },
-  mapSource() { return mapSource; },
+  addOverlay: (overlay) => overlayService.add(overlay),  // 지도 위에 덧그린다 (SrfViz.Overlay)
+  setMapSource: (source) => overlayService.setSource(source),
+  mapSource: () => overlayService.source(),
   // 2D · 3D 화면 오른쪽 아래에 얹는다 (지도 고르기 같은 화면 전체 설정). 로봇이 붙어 있을 때만 보인다
   // 2D · 3D 왼쪽 아래 로봇 줄마다 덧붙인다: fn(origin) → { note, tone ('base' | 'same' | 'other'), action: { label, title, run } }
   setViewAppExtra(fn) { viewAppExtra = fn; viewAppsSignature = ''; renderViewApps(); },
   //   mode '3d' = 3D 화면의 점 크기 줄에 (3D 그림의 설정, 로봇이 없어도 보인다)
   addSceneControl(element, mode) { if (mode === '3d') controls3d.prepend(element); else document.getElementById('view-map')?.append(element); renderViewApps(); },
-  addOverlay(overlay) {
-    if (overlay.key && !displayService.has(overlay.key)) {
-      displayService.add({ key: overlay.key, label: overlay.label || overlay.key, topics: overlay.topics }, overlay.visible !== false);
-      renderAppPanels();
-    }
-    if (overlay.key && overlay.tool) viewTools.add('scene', overlay.key, overlay.tool);  // 3D·Map 위쪽 토글 버튼
-    overlays.push(overlay);
-    return () => { const index = overlays.indexOf(overlay); if (index >= 0) overlays.splice(index, 1); };
-  },
   // 지도(2D) 왼쪽 클릭을 받는다: callback({x, y} 지도 좌표, event). null이면 놓는다.
   captureMapClick(callback) { mapCapture = callback || null; },
   // 지도(2D) 누르고 끄는 도구 (예: srf-nav 목표 · Initialpose Estimate): { active() → 지금 받을지, down(world, event), move(world, event),
@@ -866,7 +748,7 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
       const info = { width, height, camera: { ...camera, yaw: camera.yaw + at.yaw, tx: at.x + c * camera.tx - s * camera.ty, ty: at.y + s * camera.tx + c * camera.ty, tz: (at.z || 0) + (camera.tz || 0) } };
       info.app = drawingService.app()?.origin ?? targetService.reference();
       info.drawPoints = (points) => drawPoints(ctx, points, { ...info, pointScale });
-      for (const overlay of sortedOverlays('order3d')) if (keys.includes(overlay.key) && displayService.settings[overlay.key]) overlay.draw3d?.(ctx, info);
+      for (const overlay of overlayService.sorted('order3d')) if (keys.includes(overlay.key) && displayService.settings[overlay.key]) overlay.draw3d?.(ctx, info);
     },
   },
   // 로봇의 모양 (RobotModelService)
@@ -890,66 +772,11 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
   //   closable (기본 true): 탭에 × (닫으면 탭만 숨고 패널은 그대로 — 탭 줄 끝 "+ ▾" 에서 다시 연다). 마지막 남은 보기는 닫지 않는다.
   //   못 닫게 할 때만 closable: false. 열림 · 닫힘은 주소에 남는다 (열쇠 key, 기본 id)
   //   open: false = 처음엔 닫힌 채 ("+ ▾" 에만 — 로봇별 뷰 등). tools: true = 코어 2D · 3D 토글 줄 · [{ label, key }] = 이 뷰만의 토글 줄
-  addView({ id, title, apps: appsMode, closable = true, open = true, tools = (id || title) === 'moveit', key }) {
-    const viewId = id || title;
-    if (!viewId) {
-      throw new Error('addView: an id is needed');
-    }
-    if (viewRegistry.has(viewId)) {
-      return viewRegistry.get(viewId);
-    }
-    const panel = document.createElement('div');
-    panel.className = 'view-panel';
-    $('view-panels').append(panel);
-    const storeKey = key || viewId;
-    const view = {
-      id: viewId,
-      key: storeKey,
-      title: title || viewId,
-      panel,
-      apps: appsMode,
-      closable,
-      standardOpen: open,
-      closed: closable && !addressRepository.isOn('views', storeKey, open),
-      shown: false,
-      visibility: new Subject(),
-      tools,
-      activate() { activateView(viewId); },
-      open(activate = true) { setViewClosed(view, false); if (activate) activateView(viewId); },
-      close() {
-        if (!closable) return;
-        if (![...viewRegistry.values()].some((other) => other !== view && !other.closed)) { toast(t('srf-viz.common.the_last_view_stays_open')); return; }
-        setViewClosed(view, true);
-      },
-      setTitle(text) { view.title = text; showViewTabs(); },
-    };
-    if (Array.isArray(tools)) for (const tool of tools) viewTools.add(viewId, tool.key, tool.label);
-    viewRegistry.set(viewId, view);
-    showViewTabs();
-    view.tab = viewTabs.tab(viewId);
-    return view;
-  },
+  addView: (options) => viewService.add(options),
   // 장면 뷰 (멀티 로봇 ws — 코어 2D · 3D 가 없을 때): 코어 2D (mode 'map') · 3D (mode '3d') 화면을 그리는 탭 "2D 맵" · "3D 맵".
   //   그리는 로봇 = 헤더에서 고른 대상 (기준 ★ = 따라가기). 로봇마다 따로 여는 뷰는 없다. closable · open: addView 와 같다
-  addSceneView({ mode, title, closable = true, open = true }) {
-    const id = `${mode}@*`;
-    if (viewRegistry.has(id)) return viewRegistry.get(id);
-    sceneViews.set(id, mode);
-    return host.addView({ id, title: title || (mode === '3d' ? t('srf-viz.viewer.3d_map') : t('srf-viz.common.2d_map')), closable, open, tools: true });
-  },
-  removeView(id) {
-    const view = viewRegistry.get(id);
-    if (!view) return;
-    const sceneMode = sceneViews.get(id);
-    if (sceneMode && sceneHolders[sceneMode] === view.panel) moveScene(sceneMode, sceneHomes[sceneMode]);  // 화면을 원래 자리로
-    sceneViews.delete(id);
-    viewRegistry.delete(id);
-    showViewTabs();
-    view.panel.remove();
-    if (view.shown) view.visibility.next(false);
-    if (activeView === id) activateNextView();
-    scheduleUrlState();
-  },
+  addSceneView: ({ mode, title, closable, open }) => viewService.add({ id: `${mode}@*`, title: title || (mode === '3d' ? t('srf-viz.viewer.3d_map') : t('srf-viz.common.2d_map')), closable, open, tools: true, scene: mode }),
+  removeView: (id) => viewService.remove(id),
   setReference: (origin) => targetService.setReference(origin),  // 기준 ★ 바꾸기 (대상이 아니면 대상에도)
   // 붙은 App 들: [{ origin: "이름#id", name, id, visible, label }] — 이름이 같아도 id 로 가른다
   apps: () => appService.all().map(({ origin, name, id, visible }) => ({ origin, name, id, visible, label: appService.label(origin) })),
@@ -979,7 +806,8 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
     return found;
   },
   //   view(id): 가운데 화면 탭 { id, tab, panel, activate() } — 코어 2D 는 'map', 3D 는 '3d', 로봇 뷰는 'map@이름#id' · '3d@…'
-  view(id) { return viewRegistry.get(id) || null; },  views() { return [...viewRegistry.values()]; },
+  view: (id) => viewService.get(id) ?? null,
+  views: () => viewService.all(),
   controlPanel: () => $('control-panel-panels'),
   addRow(parent, left, right) {
     const row = document.createElement('div');
@@ -1011,8 +839,6 @@ for (const side of ['left', 'right']) {
     keep({ [side]: hidden ? ['0'] : [] });
   });
 }
-
-if (kept('follow')[0] === '0' && $('follow')) $('follow').checked = false;
 
 // 3D 점 크기 배수 (3D 화면의 슬라이더, 주소의 dots). shortcut: WebGL 이 없을 때의 CPU 그리기는 안 따른다
 let pointScale = clamp(addressRepository.numbers('dots')[0] ?? 1, 0.25, 4);
@@ -1049,33 +875,17 @@ targetService.connections.subscribe(updateAppStatus);
 topicService.messages.subscribe(({ topic: topicName, kind }) => updateTopicRow(topicName, kind));
 topicService.receivings.subscribe((topicName) => updateTopicRow(topicName, 0));
 
-// canvas/view composition: 플러그인(내장 뷰 포함)이 addView로 탭을 만든다.
-// 코어가 만들 뷰: 게이트웨이가 알려 준다 (기본 2D · 3D). 없는 뷰는 탭도 그리기도 없다 — 플러그인이 자기 뷰를 만든다 (멀티 로봇 등)
-const builtinViews = new Set(await fetch('/builtin_views.json', { cache: 'no-store' }).then((response) => response.json()).catch(() => ['map', '3d']));
-const detachedView = () => ({ panel: document.createElement('div') });  // 안 만든 뷰의 자리 (아래 코드가 canvas 를 붙이는 곳 — 화면에는 없다)
-const mapView = builtinViews.has('map') ? host.addView({ id: 'map', title: '2D', tools: true }) : detachedView();  // 바닥 그림 (지도 · costmap … 은 플러그인 표시)
+// 2D · 3D 장면은 하나씩: 그것을 그리는 화면으로 옮겨 간다 (게이트웨이가 정한 화면, 없으면 플러그인이 만든 것)
+await viewService.start();
 const canvas = document.createElement('canvas');
 canvas.id = 'scene';
-mapView.panel.append(canvas);
 const context = canvas.getContext('2d');
 
-const view3d = builtinViews.has('3d') ? host.addView({ id: '3d', title: '3D', tools: true }) : detachedView();
-// 코어 2D/3D 화면을 지금 들고 있는 패널 — 로봇 뷰를 열면 그 탭으로 옮긴다 (그리는 것은 하나, 보는 로봇만 바뀐다)
-const sceneHomes = { map: mapView.panel, '3d': view3d.panel };
-const sceneHolders = { ...sceneHomes };
-function moveScene(mode, panel) {
-  const from = sceneHolders[mode];
-  if (!from || from === panel) return;
-  panel.append(...from.childNodes);
-  sceneHolders[mode] = panel;
-}
 const canvas3d = document.createElement('canvas');
 canvas3d.id = 'scene3d';
-view3d.panel.append(canvas3d);
 const context3d = canvas3d.getContext('2d');
 const controls3d = document.createElement('div');  // 3D 화면 오른쪽 아래 줄: host.addSceneControl(element, '3d') 의 것들 · 점 크기
 controls3d.style.cssText = 'position:absolute;right:8px;bottom:8px;z-index:5;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 14px;max-width:min(100% - 16px, 780px);padding:4px 9px;border-radius:6px;background:rgba(8,11,16,0.82);border:1px solid var(--line);color:var(--muted);font-size:12px';
-view3d.panel.append(controls3d);
 new ResizeObserver(() => renderViewApps()).observe(controls3d);  // 줄이 커지면 (토픽 칸을 펼침 · 좁은 화면) 지도 고르기 · App 상자를 그 위로 민다
 {  // 점 크기
   const wrapper = document.createElement('label');
@@ -1123,7 +933,17 @@ if (typeof ResizeObserver !== 'undefined') {
   const stageElement = $('stage');
   if (stageElement) new ResizeObserver(() => resizeCanvas()).observe(stageElement);
 }
-activateView('map');
+const sceneNodes = { map: [canvas], '3d': [canvas3d, controls3d] };
+const placeScene = (shown) => { if (shown?.scene && sceneNodes[shown.scene][0].parentNode !== shown.panel) shown.panel.append(...sceneNodes[shown.scene]); };
+viewService.all().forEach(placeScene);
+viewService.activated.subscribe((shown) => {
+  if (!shown) return;
+  placeScene(shown);
+  renderHint();
+  renderViewApps();
+  resizeCanvas();
+});
+viewService.activate('map');
 
 function screenToWorld(x, y) {
   return {
@@ -1142,7 +962,6 @@ function worldToScreen(x, y) {
 }
 
 // 플러그인이 지도 위에 덧그리기 (2D·3D) · 지도 클릭 받기 (host.addOverlay / host.captureMapClick)
-const overlays = [];
 let mapCapture = null;
 const mapTools = [];
 const view3dTools = [];
@@ -1218,7 +1037,7 @@ canvas.addEventListener('pointermove', (event) => {
     const dx = event.clientX - dragStart.x;
     const dy = event.clientY - dragStart.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) dragged = true;
-    $('follow').checked = false;  // as in 3D: or the map would slide back
+    followService.set(false);  // as in 3D: or the map would slide back
     view.cx -= dx / view.scale;
     view.cy += dy / view.scale;
     dragStart = { x: event.clientX, y: event.clientY };
@@ -1269,14 +1088,7 @@ canvas.addEventListener('wheel', (event) => {
 
 // 표시들이 준 bounds() 를 모두 담게 2D 뷰를 맞춘다. 아무도 안 주면 원점 · 기본 배율로
 function fitView() {
-  let box = null;
-  for (const overlay of overlays) {
-    if (overlay.key && !displayService.settings[overlay.key]) continue;
-    let b = null;
-    try { b = overlay.bounds?.(); } catch (error) { console.error('bounds', error); }
-    if (!b || ![b.minX, b.minY, b.maxX, b.maxY].every(Number.isFinite)) continue;
-    box = box ? { minX: Math.min(box.minX, b.minX), minY: Math.min(box.minY, b.minY), maxX: Math.max(box.maxX, b.maxX), maxY: Math.max(box.maxY, b.maxY) } : { ...b };
-  }
+  const box = overlayService.bounds();
   if (!box) {
     view.cx = 0; view.cy = 0; view.scale = 60;
     return;
@@ -1285,8 +1097,7 @@ function fitView() {
   view.cy = (box.minY + box.maxY) / 2;
   const size = Math.max(box.maxX - box.minX, box.maxY - box.minY, 1);
   view.scale = Math.min(canvas.clientWidth, canvas.clientHeight) / size * 0.9;
-  const follow = document.getElementById('follow');
-  if (follow) follow.checked = false;
+  followService.set(false);
 }
 $('fit').addEventListener('click', fitView);
 
@@ -1344,12 +1155,7 @@ function pointer3d(event) {
 }
 
 // 2D · 3D 왼쪽 위: 로봇 (base_link, 없으면 base_footprint) 의 map 자리 — 드론은 높이 z 가 여기서만 숫자로 보인다
-// 따라갈 · 숫자로 보일 로봇: 보는 로봇, 없으면 그리는 첫 로봇
-const followedState = () => followedApp()?.state ?? drawingService.state();
-function followedApp() {
-  if (targetService.reference()) return appService.of(targetService.reference());
-  return drawnApps()[0] || null;
-}
+const followedState = () => drawnAppService.followed()?.state ?? drawingService.state();
 // 로봇 여럿을 같이 그릴 때 로봇 위에 이름표 (같은 이름이면 id 도)
 let placedTags = [];  // 이번 그림에 놓은 이름표 (겹치면 위로 올린다)
 function drawAppTag(ctx, project) {
@@ -1404,7 +1210,7 @@ function draw3d() {
 
 function draw3dScene(width, height) {
   context3d.clearRect(0, 0, width, height);
-  if ($('follow').checked) {
+  if (followService.on()) {
     const pose = followedState().robotPose();
     if (pose) {
       camera3d.tx += (pose.x - camera3d.tx) * 0.05;
@@ -1419,25 +1225,9 @@ function draw3dScene(width, height) {
   const info = { project3d, camera: camera3d, width, height };
   info.drawPoints = (points) => drawPoints(context3d, points, { ...info, app: drawingService.app()?.origin, pointScale });
   placedTags = [];
-  // 표시마다 모든 로봇 (그 로봇의 값 · tf 로): 지도를 모두 깐 뒤 로봇 모양을 올린다 — 로봇마다 다 그리면 뒤 로봇의 지도가 앞 로봇을 가린다
-  const drawn3d = drawnApps();
-  for (const overlay of sortedOverlays('order3d')) {
-    if (overlay.once) { try { overlay.draw3d?.(context3d, info); } catch (error) { console.error('overlay3d', error); } continue; }
-    for (const app of overlayApps(overlay, drawn3d)) drawingService.withApp(app, () => {
-      if (overlay.key && !displayService.settings[overlay.key]) return;
-      try { overlay.draw3d?.(context3d, { ...info, app: app?.origin }); } catch (error) { console.error('overlay3d', error); }
-    });
-  }
-  if (appService.size() > 1) for (const app of drawnApps()) drawingService.withApp(app, () => drawAppTag(context3d, (x, y, z) => project3d(x, y, z)));  // 이름표는 맨 위에 (뒤 로봇의 지도가 가리지 않게)
-  drawingService.withApp(followedApp(), () => drawAppReadout(context3d));
-}
-
-// 그리는 순서: 작은 order 먼저 (지도 10 · costmap 20 · 경로 30 · scan 40 · TF 45 · … · 로봇 80). 같으면 더한 순서
-function sortedOverlays(field) {
-  const rank = (overlay) => overlay[field] ?? overlay.order ?? 60;
-  return overlays.map((overlay, index) => ({ overlay, index }))
-    .sort((a, b) => rank(a.overlay) - rank(b.overlay) || a.index - b.index)
-    .map((item) => item.overlay);
+  overlayService.draw('order3d', (overlay) => overlay.draw3d?.(context3d, { ...info, app: drawingService.app()?.origin }));
+  if (appService.size() > 1) for (const app of drawnAppService.all()) drawingService.withApp(app, () => drawAppTag(context3d, (x, y, z) => project3d(x, y, z)));  // 이름표는 맨 위에 (뒤 로봇의 지도가 가리지 않게)
+  drawingService.withApp(drawnAppService.followed(), () => drawAppReadout(context3d));
 }
 
 let drag3d = false;
@@ -1497,8 +1287,7 @@ canvas3d.addEventListener('pointermove', (event) => {
       const sy = Math.sin(camera3d.yaw);
       camera3d.tx -= (cy * dx + sy * dy) * step;
       camera3d.ty -= (sy * dx - cy * dy) * step;
-      const follow = document.getElementById('follow');
-      if (follow) follow.checked = false;
+      followService.set(false);
     }
     pinch3d.midX = midX;
     pinch3d.midY = midY;
@@ -1516,7 +1305,7 @@ canvas3d.addEventListener('pointermove', (event) => {
     const sy = Math.sin(camera3d.yaw);
     camera3d.tx -= (cy * dx + sy * dy) * step;
     camera3d.ty -= (sy * dx - cy * dy) * step;
-    $('follow').checked = false;
+    followService.set(false);
   } else {
     camera3d.yaw -= dx * 0.008;
     camera3d.pitch = clamp(camera3d.pitch - dy * 0.008, 0.12, 1.25);
@@ -1546,7 +1335,7 @@ canvas3d.addEventListener('dblclick', () => {
   camera3d.distance = 2.4;
   camera3d.yaw = -0.55;
   camera3d.pitch = 0.62;
-  $('follow').checked = true;
+  followService.set(true);
 });
 canvas3d.addEventListener('wheel', (event) => {
   event.preventDefault();
@@ -1556,7 +1345,7 @@ canvas3d.addEventListener('wheel', (event) => {
 
 function render() {
   try {
-  if (!builtinViews.has('map') && viewMode() !== 'map' && viewMode() !== '3d') {  // 2D 가 없으면 (3D 도 안 보이면) 그릴 것이 없다
+  if (!viewService.get('map') && !viewMode()) {  // 2D 가 없으면 (3D 도 안 보이면) 그릴 것이 없다
     requestAnimationFrame(render);
     return;
   }
@@ -1582,7 +1371,7 @@ function render() {
     requestAnimationFrame(render);
     return;
   }
-  if (activeView && viewMode() !== 'map') {  // Camera·MoveIt 등 다른 화면: 안 보이는 지도를 그리지 않는다
+  if (viewService.active() && viewMode() !== 'map') {  // Camera·MoveIt 등 다른 화면: 안 보이는 지도를 그리지 않는다
     requestAnimationFrame(render);
     return;
   }
@@ -1593,7 +1382,7 @@ function render() {
   const height = canvas.clientHeight;
   mapSize = { width, height };
   context.clearRect(0, 0, width, height);
-  if ($('follow').checked && !activeTool) {  // a goal keeps the direction that was drawn
+  if (followService.on() && !activeTool) {  // a goal keeps the direction that was drawn
     const pose = followedState().robotPose();
     if (pose) {
       view.cx += (pose.x - view.cx) * 0.15;
@@ -1604,17 +1393,9 @@ function render() {
   // 표시 (플러그인): order 순서로 — 지도를 먼저 깔고 costmap · 경로 · 로봇을 위에 (반대면 불투명한 지도가 가린다)
   const info = { worldToScreen, screenToWorld, scale: view.scale, view, width, height };
   placedTags = [];
-  // 표시마다 모든 로봇 (그 로봇의 값 · tf 로): 지도를 모두 깐 뒤 경로 · scan · 로봇 모양을 올린다
-  const drawn2d = drawnApps();
-  for (const overlay of sortedOverlays('order')) {
-    if (overlay.once) { try { overlay.draw2d?.(context, info); } catch (error) { console.error('overlay', error); } continue; }
-    for (const app of overlayApps(overlay, drawn2d)) drawingService.withApp(app, () => {
-      if (overlay.key && !displayService.settings[overlay.key]) return;
-      try { overlay.draw2d?.(context, info); } catch (error) { console.error('overlay', error); }
-    });
-  }
-  if (appService.size() > 1) for (const app of drawnApps()) drawingService.withApp(app, () => drawAppTag(context, (x, y) => worldToScreen(x, y)));  // 이름표는 맨 위에
-  drawingService.withApp(followedApp(), () => drawAppReadout(context, mapCursor));
+  overlayService.draw('order', (overlay) => overlay.draw2d?.(context, info));
+  if (appService.size() > 1) for (const app of drawnAppService.all()) drawingService.withApp(app, () => drawAppTag(context, (x, y) => worldToScreen(x, y)));  // 이름표는 맨 위에
+  drawingService.withApp(drawnAppService.followed(), () => drawAppReadout(context, mapCursor));
   } catch (error) {
     console.error('render', error);
   }
@@ -1653,20 +1434,9 @@ window.addEventListener('keydown', (event) => {
     return;
   }
   if (key === 'f' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {  // F: follow robot 켜기 · 끄기
-    const follow = $('follow');
-    follow.checked = !follow.checked;
-    follow.dispatchEvent(new Event('change'));
+    followService.set(!followService.on());
     return;
   }
-});
-
-// 플러그인이 만든 뷰까지 모두 있다: 주소가 말한 뷰, 없으면 처음 등록된 열린 뷰
-pluginService.loaded.then(() => {
-  const asked = kept('view')[0];
-  if (viewRegistry.has(asked)) activateView(asked);
-  else if (!activeView) activateNextView();
-  urlStateReady = true;
-  scheduleUrlState();
 });
 
 // Qt viz의 QSplitter처럼 좌/우 패널(모바일에선 상하 높이)을 드래그로 조절한다.
@@ -1683,20 +1453,20 @@ for (const section of document.querySelectorAll('#left > .panel')) {
   const round = (value) => +value.toFixed(3), home3d = '-0.55,0.62,2.4,0';
   const [yaw, pitch, distance, tz, tx = 0, ty = 0] = addressRepository.numbers('cam3');
   if (tz !== undefined) Object.assign(camera3d, { yaw, pitch: clamp(pitch, 0.12, 1.25), distance: clamp(distance, 0.15, 12), tz: clamp(tz, -2, 15), tx, ty });
-  if (tz !== undefined && !$('follow').checked) followedHeight = null;
+  if (tz !== undefined && !followService.on()) followedHeight = null;
   const [scale, cx = 0, cy = 0] = addressRepository.numbers('cam2');
   if (scale !== undefined) Object.assign(view, { scale: clamp(scale, 5, 4000), cx, cy });
   const remember = () => {
-    const follow = $('follow').checked, at = (x, y) => (follow || (!round(x) && !round(y)) ? [] : [x, y]);
+    const follow = followService.on(), at = (x, y) => (follow || (!round(x) && !round(y)) ? [] : [x, y]);
     const three = [camera3d.yaw, camera3d.pitch, camera3d.distance, camera3d.tz - (follow ? followedHeight : 0), ...at(camera3d.tx, camera3d.ty)].map(round).join(',');
     const two = [view.scale, ...at(view.cx, view.cy)].map(round).join(',');
-    keep({ follow: follow ? [] : ['0'], cam3: three === home3d ? [] : [three], cam2: two === '60' ? [] : [two] });
+    keep({ cam3: three === home3d ? [] : [three], cam2: two === '60' ? [] : [two] });
   };
   const rememberSoon = throttleTime(remember, 400);  // 휠은 이어서 온다: 묶어서
   window.addEventListener('pagehide', remember);  // 돌리고 바로 새로고침해도 남게
   for (const target of [canvas, canvas3d]) for (const type of ['pointerup', 'pointercancel', 'wheel', 'dblclick']) target.addEventListener(type, rememberSoon);
   $('fit').addEventListener('click', remember);
-  $('follow').addEventListener('change', remember);
+  followService.changes.subscribe(remember);
   window.addEventListener('keyup', (event) => { if (event.key === 'PageUp' || event.key === 'PageDown') remember(); });
 }
 if (new URLSearchParams(location.search).has('debug')) window.srfViz = { apps: appService, drawing: drawingService, topics: topicService, host };  // 개발용: ?debug 일 때만 콘솔에서 코어 상태를 본다

@@ -42,7 +42,7 @@ const viewerPageFactory = (w: Window) => {
               <div id="view-body">
                 <div id="view-apps" hidden></div>
                 <div id="view-map" hidden></div>
-                <div id="view-panels"></div>
+                <srf-viz-view-panels id="view-panels"></srf-viz-view-panels>
                 <srf-viz-mesh-note></srf-viz-mesh-note>
               </div>
             </div>

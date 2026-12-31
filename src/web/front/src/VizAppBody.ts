@@ -7,6 +7,7 @@ import { LanguageService } from './services/LanguageService.ts';
 import { PluginService } from './services/PluginService.ts';
 import { TargetService } from './services/TargetService.ts';
 import { TopicCatalogService } from './services/TopicCatalogService.ts';
+import { ViewService } from './services/ViewService.ts';
 import type { PluginHost } from './plugin/PluginHost.ts';
 import type { Lang } from './utils/i18n.ts';
 
@@ -32,21 +33,23 @@ export const defineVizAppBody = async (w: Window) => {
     private languages!: LanguageService;
     private plugins!: PluginService;
     private topics!: TopicCatalogService;
+    private views!: ViewService;
     private started = false;
 
     override onConnected(): void {}
     override onDisconnected(): void {}
 
-    // connect() is done, there is a router: first the address, then the language once, elements that come later get it too
+    // connect() is done, there is a router: the language once, elements that come later get it too
     override onSwcAppConnected(@Inject({ symbol: AddressRepository.SYMBOL }) address: AddressRepository, @Inject({ symbol: LanguageService.SYMBOL }) languages: LanguageService,
       @Inject({ symbol: GatewayRepository.SYMBOL }) gateway: GatewayRepository, @Inject({ symbol: AppService.SYMBOL }) apps: AppService, @Inject({ symbol: TargetService.SYMBOL }) targets: TargetService,
-      @Inject({ symbol: PluginService.SYMBOL }) plugins: PluginService, @Inject({ symbol: TopicCatalogService.SYMBOL }) topics: TopicCatalogService): void {
+      @Inject({ symbol: PluginService.SYMBOL }) plugins: PluginService, @Inject({ symbol: TopicCatalogService.SYMBOL }) topics: TopicCatalogService,
+      @Inject({ symbol: ViewService.SYMBOL }) views: ViewService): void {
       this.address = address;
       this.gateway = gateway;
       this.languages = languages;
       this.plugins = plugins;
       this.topics = topics;
-      address.open();
+      this.views = views;
       apps.start();
       targets.start();
       const chosen = address.values('lang')[0] ?? '';
@@ -58,6 +61,7 @@ export const defineVizAppBody = async (w: Window) => {
       if (this.started || !panels) return;  // told also while the texts are still on their way: this body is then the only element
       this.started = true;
       const { host } = await import('./utils/viewer.js');
+      this.plugins.loaded.then(() => this.views.begin());
       const loading = this.plugins.start(host as unknown as PluginHost.Page, panels);
       this.gateway.connect();  // the plugins need not wait for it
       await loading;
