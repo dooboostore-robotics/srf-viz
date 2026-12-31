@@ -7,6 +7,7 @@
 #include <QWheelEvent>
 
 #include <algorithm>
+#include <initializer_list>
 #include <utility>
 
 #include "app_readout.hpp"
@@ -260,6 +261,8 @@ void SceneView::ask_tools(bool (scene::SceneTool::*what)(const scene::ScenePoint
 void SceneView::mousePressEvent(QMouseEvent* event) {
   setFocus(Qt::MouseFocusReason);
   last_mouse_ = event->position().toPoint();
+  if (event->button() == Qt::LeftButton)
+    for (scene::SceneTool* tool : std::initializer_list<scene::SceneTool*>{arm_, goal_, pose_}) tool->cancel();  // the release of the one before never came: it must not follow the mouse
   ask_tools(&scene::SceneTool::press, *event);
 }
 
@@ -284,7 +287,7 @@ void SceneView::keyPressEvent(QKeyEvent* event) {
       return;
     case Qt::Key_Return:
     case Qt::Key_Enter:
-      if (goal() && goal()->draft && !dragging()) emit goal_send_requested();
+      if (goal() && goal()->draft && !goal_->dragging() && !arm_->dragging()) emit goal_send_requested();
       return;
     case Qt::Key_C:
     case Qt::Key_R:

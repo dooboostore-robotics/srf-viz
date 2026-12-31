@@ -290,6 +290,17 @@ TEST(scene_view_keys_during_a_drag_send_nothing_and_leave_the_window_open) {
   CHECK(!view.goal());
   press("goal"), let(), key(Qt::Key_Return);
   CHECK(sent == 1);
+  view.set_tool("");
+  mouse(QEvent::MouseButtonPress, {100, 500}, Qt::LeftButton, Qt::LeftButton);  // around the scene: the goal stands still
+  key(Qt::Key_Return);
+  mouse(QEvent::MouseButtonRelease, {100, 500}, Qt::LeftButton, Qt::NoButton);
+  CHECK(sent == 2);
+  view.set_goal(std::nullopt);
+  press("goal");  // its release never comes
+  view.set_tool("");
+  mouse(QEvent::MouseButtonPress, {100, 500}, Qt::LeftButton, Qt::LeftButton);
+  CHECK(!view.goal());
+  mouse(QEvent::MouseButtonRelease, {100, 500}, Qt::LeftButton, Qt::NoButton);
   press("initialpose"), key(Qt::Key_Escape), let();
   CHECK(posed == 0 && view.isVisible() && view.tool() == "initialpose");
   press(""), key(Qt::Key_Escape);  // around the scene
