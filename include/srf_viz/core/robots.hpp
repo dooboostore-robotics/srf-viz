@@ -45,7 +45,7 @@ class Robots {
   [[nodiscard]] bool alone() const;
 
   // 아래는 화면 스레드에서
-  // 기준 ★ (보는 로봇). 로봇이 있으면 늘 하나 (처음 로봇이 붙을 때 저절로 — prefer 한 이름이 있으면 그것. 먼저 저절로 뽑힌 App 은 prefer 한 App 이 붙으면 물러난다)
+  // 기준 ★ (보는 로봇). 로봇이 있으면 늘 하나 (처음 로봇이 붙을 때 저절로 — prefer 한 이름이 있으면 그것. 먼저 저절로 뽑힌 App 은 prefer 한 App 이 붙으면 물러난다 — 이미 몰았으면 (drove) 남는다)
   [[nodiscard]] std::string focus() const;
   // 화면에 그릴 로봇: 대상, "모두 보기" 면 첫 로봇 (이름순 — 웹의 처음 켜 둔 App 과 같다). 로봇마다 지도 · map→odom 이 달라
   //   여럿을 한 버퍼에 섞으면 지도가 로봇마다 번갈아 바뀌고 TF 가 뒤섞였다. 명령 대상은 그대로 target() (모두)
@@ -62,6 +62,10 @@ class Robots {
   void select_none();
   // 저장해 둔 고름 (이름 — 웹 localStorage · Qt QSettings · TUI 세션). 그 이름의 로봇이 붙으면 대상 · 기준이 된다
   void prefer(std::vector<std::string> targets, const std::string& reference);
+  // 지금 대상을 사람이 골랐나 (아니면 저절로 뽑혔거나 prefer 한 것). 고른 것만 저장한다 (어느 스레드든)
+  [[nodiscard]] bool chosen() const;
+  // 이 App 들에 움직이는 명령을 보냈다 (DriveChannel). 저절로 뽑힌 App 이 들어 있으면 이제 물러나지 않고 prefer 한 것은 끝: 모는 도중에 다른 로봇으로 넘어가지 않는다 (어느 스레드든)
+  void drove(const std::vector<std::string>& names);
   // 보이는 꼴 "이름#id" (app_label · id 를 모르면 이름, 이름이 비면 "이 App")
   [[nodiscard]] std::string label(const std::string& name) const;
   // 기준에게만 보낼 필터 (기준이 없으면 모두)
@@ -86,6 +90,7 @@ class Robots {
 
  private:
   void notify();
+  void choose();  // 사람이 골랐다 (mutex_ 를 잡고 부른다)
   void join(const std::string& name);  // 처음 보는 App: 고른 적 있으면 대상 · 기준으로 (mutex_ 를 잡고 부른다)
   // 대상이 받는 것 없는 App 뿐이고 받는 App 이 있으면 그 App 을 대상으로 (mutex_ 를 잡고 부른다). 바뀌었으면 true
   bool leave_silent_targets();
@@ -99,7 +104,8 @@ class Robots {
   std::set<std::string> targets_;  // mutex_ · 대상 (기준 포함)
   std::set<std::string> wanted_;   // mutex_ · prefer 한 대상 이름 (아직 안 붙은 것도)
   std::string wanted_focus_;       // mutex_
-  std::string stand_in_;           // mutex_ · 아무도 고르지 않았는데 대상이 된 App ("" = 없다 · 사람이 골랐다)
+  std::string stand_in_;           // mutex_ · 아무도 고르지 않았는데 대상이 된 App ("" = 없다 · 사람이 골랐다 · 몰았다)
+  bool chosen_ = false;            // mutex_
   std::set<std::string> silent_;   // mutex_ · 받는 것이 없는 App
   std::map<std::string, std::string> ids_;  // mutex_ · 이름 → 지금 id
   Lifetime lifetime_;

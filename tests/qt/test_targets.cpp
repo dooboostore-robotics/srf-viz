@@ -9,6 +9,9 @@
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/node.hpp"
+#include "srf_viz/core/drive_channel.hpp"
+#include "srf_viz/core/queue_dispatcher.hpp"
+#include "srf_viz/core/robots.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "support/check.hpp"
 
@@ -145,14 +148,49 @@ TEST(targets_of_the_last_time_come_back_with_their_apps) {
   auto& model = screen.model;
   model.prefer_targets({"b", "c"}, "c");
   Robot a("a");
-  CHECK(screen.attached(1) && model.targets() == Names{"a"} && screen.drives(a, 0.2));  // none of them is there
+  CHECK(screen.attached(1) && model.targets() == Names{"a"} && screen.reachable(a, "a"));  // none of them is there
   Robot b("b");
-  CHECK(screen.attached(2) && model.targets() == Names{"b"} && model.focus_robot() == "b");  // nobody chose a: it goes, and stands
-  CHECK(until([&] { return a.speed == 0.0; }));
-  const int stopped = a.commands;
+  CHECK(screen.attached(2) && model.targets() == Names{"b"} && model.focus_robot() == "b");  // nobody chose a: it goes
   Robot c("c");
   CHECK(screen.attached(3) && model.targets() == Names({"b", "c"}) && model.focus_robot() == "c");
-  CHECK(screen.drives(c, 0.3) && screen.drives(b, 0.4) && a.commands == stopped);
+  CHECK(screen.drives(c, 0.3) && screen.drives(b, 0.4) && a.commands == 0);  // and was not held up: nobody drove it from here
+}
+
+TEST(targets_an_app_that_was_driven_stays) {
+  Screen screen;
+  auto& model = screen.model;
+  model.prefer_targets({"b"}, "b");
+  Robot a("a");
+  CHECK(screen.attached(1) && screen.drives(a, 0.2));
+  Robot b("b");
+  CHECK(screen.attached(2) && screen.reachable(b, "b"));
+  CHECK(model.targets() == Names{"a"} && model.focus_robot() == "a" && screen.drives(a, 0.3) && b.commands == 0);
+}
+
+TEST(targets_one_left_out_by_hand_is_stopped_even_when_never_driven) {
+  Screen screen;
+  Robot a("a"), b("b");
+  CHECK(screen.attached(2) && screen.reachable(a, "a") && screen.reachable(b, "b"));
+  screen.model.select_all_targets(), screen.model.set_targeted("a", false);
+  CHECK(until([&] { return a.speed == 0.0; }) && a.commands == 1);
+}
+
+TEST(targets_one_that_leaves_while_it_is_driven_is_stopped) {
+  srf_engine::Context context(viewer());
+  srf_viz::core::QueueDispatcher dispatcher;
+  srf_viz::core::Robots robots(context, dispatcher);
+  srf_engine::Node node(context, "screen");
+  srf_viz::core::DriveChannel drive(node, robots);
+  Robot a("a");
+  robots.prefer({"b"}, "b");
+  robots.seen("a"), dispatcher.drain();
+  robots.seen("b");  // heard, but the screen does not know yet: the command still goes to a
+  Twist twist;
+  twist.linear.x = 0.2;
+  CHECK(until([&] { return drive.send(twist), a.speed == 0.2; }));
+  dispatcher.drain();
+  CHECK(until([&] { return a.speed == 0.0; }));
+  node.shutdown();
 }
 
 TEST(targets_of_the_last_time_do_not_take_the_reference_from_the_hand) {

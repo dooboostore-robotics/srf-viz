@@ -84,6 +84,7 @@ class VizModel {
   void select_no_targets();  // 기준만 남긴다
   // 저장한 고름 (QSettings — 이름). 그 이름의 로봇이 붙으면 대상 · 기준이 된다
   void prefer_targets(std::vector<std::string> names, const std::string& reference);
+  [[nodiscard]] bool targets_chosen() const;  // by a person: only these are kept for the next start
   // 붙은 App 을 다시 본다 (창의 1 초 타이머): 첫 App = 대상 + 기준 · 저장한 고름 적용
   void ensure_targets();
   // 대상마다 하나씩: 서비스는 답이 하나라 App 마다 부른다 (대상이 없으면 {모두} 하나) — PublishTargetScope 로 하나씩 걸고 부른다

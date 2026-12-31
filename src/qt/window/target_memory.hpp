@@ -8,7 +8,7 @@ class VizModel;
 class TargetMemory {
  public:
   explicit TargetMemory(VizModel& model);
-  void keep();  // 지금 고른 것을. 고른 것이 없으면 (붙은 App 이 없다) 그대로 둔다
+  void keep();  // 지금 사람이 고른 것을. 저절로 뽑힌 App · 지난번 고름 가운데 붙은 것만으로는 덮지 않는다
 
  private:
   VizModel& model_;

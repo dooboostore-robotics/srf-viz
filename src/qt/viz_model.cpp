@@ -705,6 +705,8 @@ void VizModel::select_all_targets() { robots_->select_all(); }
 
 void VizModel::select_no_targets() { robots_->select_none(); }
 
+bool VizModel::targets_chosen() const { return robots_->chosen(); }
+
 void VizModel::prefer_targets(std::vector<std::string> names, const std::string& reference) { robots_->prefer(std::move(names), reference); }
 
 void VizModel::ensure_targets() {

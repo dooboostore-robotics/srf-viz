@@ -37,6 +37,7 @@ void Robots::join(const std::string& name) {
     if (focus_ == stand_in_) focus_.clear();
     stand_in_.clear();
   }
+  if (targets_.empty()) chosen_ = false;  // 아무도 없을 때 누른 것은 고른 것이 아니다
   if (!wanted && targets_.empty()) stand_in_ = name;
   if (wanted || targets_.empty()) targets_.insert(name);
   if (targets_.count(name) != 0 && (focus_.empty() || name == wanted_focus_)) focus_ = name;
@@ -62,6 +63,7 @@ bool Robots::leave_silent_targets() {
   targets_ = {next->first};
   focus_ = next->first;
   stand_in_ = wanted_.count(focus_) != 0 ? std::string() : focus_;
+  chosen_ = false;
   return true;
 }
 
@@ -124,7 +126,7 @@ std::string Robots::shown() const {
 void Robots::set_focus(const std::string& name) {
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    stand_in_.clear();
+    choose();
     wanted_focus_.clear();  // 이제 고른 것이 ★: 저장해 둔 로봇이 나중에 붙어도 바꾸지 않는다
     if (focus_ == name && (name.empty() || targets_.count(name) != 0)) return;
     focus_ = name;
@@ -146,7 +148,7 @@ bool Robots::targeted(const std::string& name) const {
 void Robots::set_targeted(const std::string& name, bool on) {
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    stand_in_.clear();
+    choose();
     if (on) {
       if (!targets_.insert(name).second) return;
       if (focus_.empty()) focus_ = name, wanted_focus_.clear();
@@ -162,7 +164,7 @@ void Robots::set_targeted(const std::string& name, bool on) {
 void Robots::select_all() {
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    stand_in_.clear();
+    choose();
     const auto before = targets_.size();
     for (const auto& [name, at] : seen_) if (silent_.count(name) == 0) targets_.insert(name);
     if (focus_.empty() && !targets_.empty()) focus_ = *targets_.begin();
@@ -174,7 +176,7 @@ void Robots::select_all() {
 void Robots::select_none() {
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    stand_in_.clear();
+    choose();
     if (targets_.size() <= 1) return;
     targets_.clear();
     if (!focus_.empty()) targets_.insert(focus_);
@@ -194,10 +196,29 @@ void Robots::prefer(std::vector<std::string> targets, const std::string& referen
     if (next.empty()) return;
     targets_ = std::move(next);
     stand_in_.clear();
+    chosen_ = false;
     if (targets_.count(reference) != 0) focus_ = reference;
     else if (targets_.count(focus_) == 0) focus_ = *targets_.begin();
   }
   notify();
+}
+
+bool Robots::chosen() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return chosen_;
+}
+
+void Robots::choose() {
+  stand_in_.clear();
+  chosen_ = true;
+}
+
+void Robots::drove(const std::vector<std::string>& names) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (stand_in_.empty() || std::find(names.begin(), names.end(), stand_in_) == names.end()) return;
+  stand_in_.clear();
+  wanted_.clear();  // 함께 비운다: 남기면 prefer 한 로봇이 붙을 때 둘이 같이 움직인다
+  wanted_focus_.clear();
 }
 
 std::string Robots::label(const std::string& name) const {

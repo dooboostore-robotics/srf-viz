@@ -1,7 +1,8 @@
 #pragma once
 // Driving commands → topic (cmd_vel_teleop), for the terminal and the Qt window: to every target of Robots. An App that is no target any more is stopped, whoever
-//   changed the targets. Without any other App it goes to all (the nodes of this one).
+//   changed the targets; one that left by itself and was never driven from here gets nothing (a 0 would hold up a robot that drives by itself). Without any other App it goes to all (the nodes of this one).
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,7 @@ class DriveChannel {
   const std::string topic_;
   std::mutex mutex_;                // held while publishing: no command of before comes after the stop
   std::vector<std::string> names_;  // mutex_ · those that get the commands
+  std::set<std::string> driven_;    // mutex_ · those that were told to move
   Connection targets_changed_;
 };
 

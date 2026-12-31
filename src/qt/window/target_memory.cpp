@@ -15,8 +15,9 @@ TargetMemory::TargetMemory(VizModel& model) : model_(model) {
 }
 
 void TargetMemory::keep() {
+  if (!model_.targets_chosen()) return;
   const auto targets = model_.targets();
-  if (targets.empty()) return;
+  if (targets.empty()) return;  // "모두 고르기" 를 눌렀지만 붙은 App 이 없다
   QStringList names;
   for (const auto& name : targets) names << QString::fromStdString(name);
   QSettings settings("srf", "viz");

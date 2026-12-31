@@ -264,6 +264,16 @@ TEST(apps_targets_and_reference) {
   kept.seen("c");
   CHECK(kept.targets() == (std::vector<std::string>{"a", "c"}) && kept.focus() == "a");
 
+  Robots driven(context, dispatcher);  // 저절로 뽑힌 App 도 한 번 몰았으면 남고, 저장한 로봇이 같이 움직이지도 않는다
+  driven.prefer({"b", "c"}, "c");
+  driven.seen("a");
+  driven.drove({"other"});
+  driven.drove({"a"});
+  driven.seen("b"), driven.seen("c");
+  CHECK(driven.targets() == (std::vector<std::string>{"a"}) && driven.focus() == "a");
+  // 고른 것 = 사람이 만진 것만: 저절로 뽑힌 것 · 저장한 것 · 몰기만 한 것은 아니다
+  CHECK(!driven.chosen() && !later.chosen() && chosen.chosen() && kept.chosen() && apps.chosen());
+
   Robots moved(context, dispatcher);  // ★ 을 대상에서 빼서 옮긴 것도 고른 것이다
   moved.prefer({"b", "c"}, "c");
   moved.seen("a");

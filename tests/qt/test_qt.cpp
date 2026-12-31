@@ -221,6 +221,8 @@ TEST(target_memory_keeps_the_choice_for_the_next_start) {
     srf_viz::qt::TargetMemory memory(model);
     srf_engine::Node node(context, "pub");
     memory.keep();  // nobody is there: what was kept stays
+    model.select_all_targets();  // choosing nobody is no choice, now and for those that connect
+    memory.keep();
     for (const auto& [id, name] : {std::pair{301, "m1"}, {302, "m2"}, {303, "m3"}}) {
       srf_engine::net::detail::remember_app(id, name);
       srf_engine::net::detail::receiving_origin() = id;
@@ -243,6 +245,14 @@ TEST(target_memory_keeps_the_choice_for_the_next_start) {
     memory.keep();
     CHECK(kept("targets") == QStringList("m2"));
   });
+  for (const QStringList& stored : {QStringList({"m2", "m9"}), QStringList({"m8", "m9"})}) {  // some or all of them are away: what a person chose is not written over
+    QSettings("srf", "viz").setValue("targets", stored);
+    start([&](auto& model, auto& memory) {
+      CHECK(model.targets().size() == 1);
+      memory.keep();
+      CHECK(kept("targets") == stored);
+    });
+  }
   for (const char* key : {"targets", "target_reference"}) QSettings("srf", "viz").remove(key);
 }
 
