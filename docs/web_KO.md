@@ -278,9 +278,30 @@ WebSocket 하나(`/ws`)에 **바이너리**와 **글** 프레임이 함께 흐�
 
 ## 늘리기 — 플러그인
 
+### 플러그인이 내놓는 것: `PluginDefinition`
+
+파일의 `default`는 목록이다. `/plugins.json`의 이름마다 `SrfViz.PluginDefinition`을 돌려주는 함수 하나를 둔다(플러그인이 하나뿐이어도 같은 꼴). 페이지는 이것으로 탭을 만들고, 화면이 보일 때와 떠날 때 플러그인에게 알린다. 파일에 그 이름이 없으면 화면에 그렇다고 뜬다.
+
+| 이름 | 뜻 |
+|---|---|
+| `main` | 가운데 탭: `{ title, factory, connected, disconnected }`과 `addView`의 옵션 (`id`를 안 적으면 플러그인의 이름) |
+| `menu` | 오른쪽 자기 탭의 칸: 같은 넷과 `addPanel`의 옵션. 한 탭에 칸이 여럿이면 목록으로 |
+| `overlays` | 2D · 3D 위에 그리는 것, `addOverlay` 참고 |
+| `api` | 다른 플러그인이 쓸 것: `host.plugin(이름).api` |
+| `placed()` | `main`과 `menu`가 자리를 잡은 뒤 한 번 |
+
+```
+페이지가 뜬다             함수(host, entry), 이어서 placed()
+탭을 처음 연다            factory(host) → connected(host, 요소)
+다른 탭으로 가거나 닫는다   disconnected(host, 요소)
+탭을 다시 연다            connected(host, 요소)      factory는 한 번만
+```
+
+`factory`는 요소, 글(`div`에 담겨 온다), 또는 그것을 돌려주는 함수다. 타이머와 그리기는 `connected`에서 시작해 `disconnected`에서 끝낸다. 탭이 안 보여도 들어야 하는 것(기록, 겹쳐 그리기)은 함수 안에서 바로 구독한다.
+
 ### 라이브러리의 패널, TypeScript 로
 
-라이브러리는 웹 패널의 소스를 `viz/web/front/` (C++ 쪽은 `viz/web/`)에, 결과인 파일 **하나**를 `artifacts/viz/web/<라이브러리>.js`에 둔다(`srf-scheduler` → `srf_scheduler.js`). 결과는 저장소에 올려서 Node가 없는 로봇은 그대로 내준다. 파일에는 패널마다 콜백 하나씩만 들어 있다. 페이지는 `/plugins.json`의 이름(등록부의 id)으로 골라 `plugins[이름](host, entry)`를 부른다. 다 갖춘 예는 [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler/tree/main/viz/web/front)다.
+라이브러리는 웹 패널의 소스를 `viz/web/front/` (C++ 쪽은 `viz/web/`)에, 결과인 파일 **하나**를 `artifacts/viz/web/<라이브러리>.js`에 둔다(`srf-scheduler` → `srf_scheduler.js`). 결과는 저장소에 올려서 Node가 없는 로봇은 그대로 내준다. 파일에는 플러그인이 이름별로 들어 있다. 페이지는 `/plugins.json`의 이름(등록부의 id)으로 골라 `default[이름](host, entry)`를 부른다. 다 갖춘 예는 [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler/tree/main/viz/web/front)다.
 
 `viz/web/front/index.ts` (시작하는 곳. 파일은 옆에 얼마든지 나눠도 된다):
 
@@ -305,12 +326,28 @@ const defineBattery = (w: Window) => {
   return tagName;
 };
 
-export const plugins = {
-  battery(host: { onTopic(name: 'battery_status', callback: (message: { data: string }) => void, options: SrfViz.TopicOptions): () => void } & SrfViz.Host) {
-    const battery = host.addPanel(t('my-battery.battery')).appendChild(document.createElement(defineBattery(window)) as Battery);
-    host.onTopic('battery_status', (message) => battery.show(JSON.parse(message.data).voltage), { kind: 2, qos: 'latched' });
-  },
-};
+type BatteryHost = { onTopic(name: 'battery_status', callback: (message: { data: string }) => void, options: SrfViz.TopicOptions): () => void } & SrfViz.Host;
+
+class BatteryPlugin implements SrfViz.PluginDefinition {
+  private volts = 0;
+  private stop = () => {};
+
+  readonly menu: SrfViz.PluginMenu<Battery> = {
+    title: t('my-battery.battery'),
+    factory: ({ window }) => window.document.createElement(defineBattery(window)),
+    connected: (host, battery) => {
+      const timer = host.window.setInterval(() => battery.show(this.volts), 500);
+      this.stop = () => host.window.clearInterval(timer);
+    },
+    disconnected: () => this.stop(),
+  };
+
+  constructor(host: BatteryHost) {
+    host.onTopic('battery_status', (message) => { this.volts = JSON.parse(message.data).voltage; }, { kind: 2, qos: 'latched' });
+  }
+}
+
+export default { battery: (host: BatteryHost) => new BatteryPlugin(host) };
 ```
 
 `viz/web/front/`은 저마다 하나의 `pnpm` 프로젝트다: `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, esbuild를 돌리는 `build.mjs`(다른 라이브러리에서 넷을 복사하고 이름만 바꾼다), 그리고 편집기와 타입 검사가 쓰는 `tsconfig.json`:
@@ -329,34 +366,44 @@ export const plugins = {
 
 ### JS 플러그인 만들기
 
-보통 `.js` 파일은 빌드가 필요 없고 `init`을 export한다. `www/plugins/battery.js`:
+보통 `.js` 파일은 빌드가 필요 없다. `default`는 같은 꼴의 목록이다. `www/plugins/battery.js`:
 
 ```js
 import { row, setLevel } from './util.js';
 
-export function init(host, entry) {
-  const body = host.addPanel('Battery');          // one panel in this plugin's tab
-  const volts = row(body, 'voltage');
+export default {
+  battery(host, entry) {
+    let volts, last = 0;
+    const show = () => volts && setLevel(volts, `${last.toFixed(2)} V`, last < 11 ? 'bad' : 'ok');
 
-  // with kind given, the gateway registers a subscription even for topics it doesn't know yet (2 = String; assumes the robot publishes a JSON string)
-  host.onTopic('battery_status', (msg) => {
-    const { voltage } = JSON.parse(msg.data);     // String arrives as { data: "..." }
-    setLevel(volts, `${voltage.toFixed(2)} V`, voltage < 11 ? 'bad' : 'ok');
-  }, { kind: 2, qos: 'latched' });
+    // with kind given, the gateway registers a subscription even for topics it doesn't know yet (2 = String; assumes the robot publishes a JSON string)
+    host.onTopic('battery_status', (msg) => { last = JSON.parse(msg.data).voltage; show(); }, { kind: 2, qos: 'latched' });
 
-  host.addOverlay({                                // draw over the map (tool: a button above the view)
-    key: 'battery_text', label: 'Battery',
-    draw2d(ctx, { worldToScreen }) {
-      const pose = host.robotPose();
-      if (!pose) return;
-      const p = worldToScreen(pose.x, pose.y);
-      ctx.fillText('BAT', p.x + 12, p.y - 12);
-    },
-  });
-}
+    return {
+      menu: {
+        title: 'Battery',
+        factory: () => {                             // when the tab is opened first
+          const box = host.window.document.createElement('div');
+          volts = row(box, 'voltage');
+          return box;
+        },
+        connected: show,
+      },
+      overlays: [{                                   // draw over the map (tool: a button above the view)
+        key: 'battery_text', label: 'Battery',
+        draw2d(ctx, { worldToScreen }) {
+          const pose = host.robotPose();
+          if (!pose) return;
+          const p = worldToScreen(pose.x, pose.y);
+          ctx.fillText('BAT', p.x + 12, p.y - 12);
+        },
+      }],
+    };
+  },
+};
 ```
 
-브라우저가 `/plugins.json`을 가져와 저마다의 `module`을 `import()`하고, 모듈에 `plugins[이름](host, entry)`가 있으면 그것을, 없으면 `init(host, entry)`를 부른다. `/plugins.json`에는 게이트웨이의 main이 등록부에 넣은 것만 있다.
+브라우저가 `/plugins.json`을 가져와 저마다의 `module`을 `import()`하고, `default[이름](host, entry)`를 부른다. (아직 안 옮긴 파일의 `plugins[이름]`과 `init`도 돌지만 곧 없앤다.) `/plugins.json`에는 게이트웨이의 main이 등록부에 넣은 것만 있다.
 
 ### C++ 쪽 — `VizWebPlugin`
 

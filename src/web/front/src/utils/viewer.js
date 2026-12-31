@@ -2,7 +2,7 @@ import { mat4Apply } from '../draw/mat4.ts';
 import { Painter2d } from '../draw/Painter2d.ts';
 import { Painter3d } from '../draw/Painter3d.ts';
 import { drawPoints } from '../draw/points3d.ts';
-import { throttleTime } from '@dooboostore/core';
+import { Subject, throttleTime } from '@dooboostore/core';
 import { say, t, tr } from './i18n.ts';
 import { makeCollapsible } from './collapsible.ts';
 import { clamp } from './math.ts';
@@ -617,12 +617,21 @@ const viewTabs = $('view-tabs');
 viewTabs.page = { activate: activateView, open: (id) => viewRegistry.get(id).open(), close: (id) => viewRegistry.get(id).close() };
 const showViewTabs = () => viewTabs.show(viewRegistry.values(), activeView);
 showViewTabs();
+// 뷰마다 보이게 되었나 · 떠났나 (view.visibility): 떠난 것부터
+function tellVisibility() {
+  const changed = [...viewRegistry.values()].filter((view) => view.shown !== (view.id === activeView)).sort((a, b) => b.shown - a.shown);
+  for (const view of changed) {
+    view.shown = !view.shown;
+    view.visibility.next(view.shown);
+  }
+}
 // 지금 뷰가 닫히거나 지워졌다: 열린 첫 뷰로 (없으면 빈 가운데)
 function activateNextView() {
   activeView = null;
   const next = [...viewRegistry.values()].find((view) => !view.closed);
   if (next) activateView(next.id);
   else viewTools.show(null);
+  tellVisibility();
 }
 function setViewClosed(view, closed) {
   if (view.closed === closed) return;
@@ -670,6 +679,7 @@ function activateView(id) {
   if (typeof resizeCanvas === 'function') {
     resizeCanvas();
   }
+  tellVisibility();
 }
 
 // 도구 줄 (탭 줄 바로 아래, components/ViewTools.ts) 은 지금 뷰의 버튼 묶음만 보인다: 'scene' = 코어 2D · 3D 화면 토글 (Grid + addOverlay 의 tool) —
@@ -903,6 +913,8 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
       closable,
       standardOpen: open,
       closed: closable && !addressRepository.isOn('views', storeKey, open),
+      shown: false,
+      visibility: new Subject(),
       tools,
       activate() { activateView(viewId); },
       open(activate = true) { setViewClosed(view, false); if (activate) activateView(viewId); },
@@ -936,6 +948,7 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
     viewRegistry.delete(id);
     showViewTabs();
     view.panel.remove();
+    if (view.shown) view.visibility.next(false);
     if (activeView === id) activateNextView();
     scheduleUrlState();
   },

@@ -6,9 +6,10 @@ export namespace PluginRepository {
   export const SYMBOL = Symbol.for('PluginRepository');
   /** /plugins.json 의 한 줄. module: 그 js 의 주소 */
   export interface Entry { name: string; title?: string; module: string; options?: Record<string, unknown> }
-  export type Init = (host: SrfViz.Host, entry: Entry) => unknown;
-  /** js 가 export 한 것: 플러그인 하나면 init, 라이브러리는 파일 하나에 플러그인마다 하나씩 */
-  export interface Module { init?: Init; plugins?: Record<string, Init> }
+  export type Factory = (host: SrfViz.Host, entry: Entry) => SrfViz.PluginDefinition | Promise<SrfViz.PluginDefinition>;
+  type Init = (host: SrfViz.Host, entry: Entry) => unknown;
+  /** js 가 export 한 것: default 에 플러그인의 이름마다 하나씩. init · plugins 는 옮기는 중인 플러그인의 것 (모두 옮기면 없앤다) */
+  export interface Module { default?: Record<string, Factory>; init?: Init; plugins?: Record<string, Init> }
 }
 
 export interface PluginRepository {

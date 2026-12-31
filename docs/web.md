@@ -278,9 +278,30 @@ A request may carry `app` (`name#id`): the call goes to that App only; with a no
 
 ## Extending — plugins
 
+### What a plugin gives: `PluginDefinition`
+
+The `default` of the file is a list: for each name in `/plugins.json` a function that gives a `SrfViz.PluginDefinition` (one file, one or more plugins, always the same form). The page builds the tabs from it and tells the plugin when its screens are seen. A file without the name says so on the screen.
+
+| Member | What it is |
+|---|---|
+| `main` | The tab in the middle: `{ title, factory, connected, disconnected }` and the options of `addView` (`id`: the name of the plugin when left out) |
+| `menu` | The panel in its tab on the right: the same four and the options of `addPanel`. A list for several panels in one tab |
+| `overlays` | What is drawn over 2D and 3D, see `addOverlay` |
+| `api` | For other plugins: `host.plugin(name).api` |
+| `placed()` | Once, when `main` and `menu` have their places |
+
+```
+the page is loaded        the function(host, entry), then placed()
+the tab is opened first   factory(host) → connected(host, element)
+another tab, or closed    disconnected(host, element)
+the tab again             connected(host, element)      factory is called once
+```
+
+`factory` is an element, a text (it comes in a `div`) or a function that gives one. Timers and drawing go into `connected` and end in `disconnected`. What has to be heard while the tab is not shown (records, overlays) is subscribed in the function itself.
+
 ### The panels of a library, in TypeScript
 
-A library keeps the sources of its web panels in `viz/web/front/` (the C++ side stands in `viz/web/`) and the result, **one** file, in `artifacts/viz/web/<library>.js` (`srf-scheduler` → `srf_scheduler.js`). It is committed, so a robot without Node serves it as it is. The file holds only the callbacks, one for each panel: the page calls `plugins[name](host, entry)` with the name in `/plugins.json` (the id in the registry). [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler/tree/main/viz/web/front) is a complete one.
+A library keeps the sources of its web panels in `viz/web/front/` (the C++ side stands in `viz/web/`) and the result, **one** file, in `artifacts/viz/web/<library>.js` (`srf-scheduler` → `srf_scheduler.js`). It is committed, so a robot without Node serves it as it is. The file holds the plugins by name: the page calls `default[name](host, entry)` with the name in `/plugins.json` (the id in the registry). [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler/tree/main/viz/web/front) is a complete one.
 
 `viz/web/front/index.ts` (the start; more files next to it as you like):
 
@@ -305,12 +326,28 @@ const defineBattery = (w: Window) => {
   return tagName;
 };
 
-export const plugins = {
-  battery(host: { onTopic(name: 'battery_status', callback: (message: { data: string }) => void, options: SrfViz.TopicOptions): () => void } & SrfViz.Host) {
-    const battery = host.addPanel(t('my-battery.battery')).appendChild(document.createElement(defineBattery(window)) as Battery);
-    host.onTopic('battery_status', (message) => battery.show(JSON.parse(message.data).voltage), { kind: 2, qos: 'latched' });
-  },
-};
+type BatteryHost = { onTopic(name: 'battery_status', callback: (message: { data: string }) => void, options: SrfViz.TopicOptions): () => void } & SrfViz.Host;
+
+class BatteryPlugin implements SrfViz.PluginDefinition {
+  private volts = 0;
+  private stop = () => {};
+
+  readonly menu: SrfViz.PluginMenu<Battery> = {
+    title: t('my-battery.battery'),
+    factory: ({ window }) => window.document.createElement(defineBattery(window)),
+    connected: (host, battery) => {
+      const timer = host.window.setInterval(() => battery.show(this.volts), 500);
+      this.stop = () => host.window.clearInterval(timer);
+    },
+    disconnected: () => this.stop(),
+  };
+
+  constructor(host: BatteryHost) {
+    host.onTopic('battery_status', (message) => { this.volts = JSON.parse(message.data).voltage; }, { kind: 2, qos: 'latched' });
+  }
+}
+
+export default { battery: (host: BatteryHost) => new BatteryPlugin(host) };
 ```
 
 `viz/web/front/` is a `pnpm` project of its own: `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` and `build.mjs`, which runs esbuild (copy the four from another library and change the name) and `tsconfig.json`, for the editor and the type check:
@@ -329,34 +366,44 @@ export const plugins = {
 
 ### Writing a JS plugin
 
-A plain `.js` file needs no build. It exports `init`. `www/plugins/battery.js`:
+A plain `.js` file needs no build. Its `default` is the same list. `www/plugins/battery.js`:
 
 ```js
 import { row, setLevel } from './util.js';
 
-export function init(host, entry) {
-  const body = host.addPanel('Battery');          // one panel in this plugin's tab
-  const volts = row(body, 'voltage');
+export default {
+  battery(host, entry) {
+    let volts, last = 0;
+    const show = () => volts && setLevel(volts, `${last.toFixed(2)} V`, last < 11 ? 'bad' : 'ok');
 
-  // with kind given, the gateway registers a subscription even for topics it doesn't know yet (2 = String; assumes the robot publishes a JSON string)
-  host.onTopic('battery_status', (msg) => {
-    const { voltage } = JSON.parse(msg.data);     // String arrives as { data: "..." }
-    setLevel(volts, `${voltage.toFixed(2)} V`, voltage < 11 ? 'bad' : 'ok');
-  }, { kind: 2, qos: 'latched' });
+    // with kind given, the gateway registers a subscription even for topics it doesn't know yet (2 = String; assumes the robot publishes a JSON string)
+    host.onTopic('battery_status', (msg) => { last = JSON.parse(msg.data).voltage; show(); }, { kind: 2, qos: 'latched' });
 
-  host.addOverlay({                                // draw over the map (tool: a button above the view)
-    key: 'battery_text', label: 'Battery',
-    draw2d(ctx, { worldToScreen }) {
-      const pose = host.robotPose();
-      if (!pose) return;
-      const p = worldToScreen(pose.x, pose.y);
-      ctx.fillText('BAT', p.x + 12, p.y - 12);
-    },
-  });
-}
+    return {
+      menu: {
+        title: 'Battery',
+        factory: () => {                             // when the tab is opened first
+          const box = host.window.document.createElement('div');
+          volts = row(box, 'voltage');
+          return box;
+        },
+        connected: show,
+      },
+      overlays: [{                                   // draw over the map (tool: a button above the view)
+        key: 'battery_text', label: 'Battery',
+        draw2d(ctx, { worldToScreen }) {
+          const pose = host.robotPose();
+          if (!pose) return;
+          const p = worldToScreen(pose.x, pose.y);
+          ctx.fillText('BAT', p.x + 12, p.y - 12);
+        },
+      }],
+    };
+  },
+};
 ```
 
-The browser fetches `/plugins.json`, `import()`s each `module` and calls `plugins[name](host, entry)` when the module has it, else `init(host, entry)`. `/plugins.json` lists only what the gateway main put into the registry.
+The browser fetches `/plugins.json`, `import()`s each `module` and calls `default[name](host, entry)`. (Files not moved yet, with `plugins[name]` or `init`, still run; that goes away.) `/plugins.json` lists only what the gateway main put into the registry.
 
 ### The C++ side — `VizWebPlugin`
 

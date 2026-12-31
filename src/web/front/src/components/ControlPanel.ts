@@ -1,4 +1,5 @@
 // <srf-control-panel>: the right column, a tab for every plugin that puts something there. The open tab is kept in the address
+import { Subject } from '@dooboostore/core';
 import { Inject } from '@dooboostore/simple-boot';
 import { createElement, elementDefine, onConnectedBefore, onConnectedBody, query } from '@dooboostore/simple-web-component';
 import type { Plugin } from '../models/Plugin.ts';
@@ -15,7 +16,8 @@ export default (w: Window) => {
   @elementDefine(tagName, { window: w })
   class ControlPanelImpl extends w.HTMLElement implements ControlPanel {
     private address!: AddressRepository;
-    private readonly places = new Map<string, Plugin.Place>();
+    private readonly places = new Map<string, Plugin.Place & { visibility: Subject<boolean> }>();
+    private shown?: string;
     private opened = false;
     @query('#control-panel-tabs') private tabs!: HTMLElement;
     @query('#control-panel-panels') private panels!: HTMLElement;
@@ -34,7 +36,7 @@ export default (w: Window) => {
       const panel = createElement<HTMLElement>(w, 'div', { attrs: { class: 'plugin-view', role: 'tabpanel' } });
       this.tabs.append(tab);
       this.panels.append(panel);
-      const place = { tab, panel, activate, remove: () => { tab.remove(); panel.remove(); this.places.delete(name); } };
+      const place = { tab, panel, visibility: new Subject<boolean>(), activate, remove: () => { tab.remove(); panel.remove(); this.places.delete(name); } };
       this.places.set(name, place);
       return place;
     }
@@ -55,7 +57,13 @@ export default (w: Window) => {
         panel.classList.toggle('active', other === name);
         tab.ariaSelected = String(other === name);
       }
-      if (this.opened) this.address.keep({ tab: !name || name === this.first() ? [] : [name] });
+      if (!this.opened) return;
+      this.address.keep({ tab: !name || name === this.first() ? [] : [name] });
+      if (name === this.shown) return;
+      const left = this.shown;
+      this.shown = name;
+      if (left) this.places.get(left)?.visibility.next(false);
+      if (name) this.places.get(name)?.visibility.next(true);
     }
   }
 

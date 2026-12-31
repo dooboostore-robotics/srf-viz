@@ -49,7 +49,7 @@ flowchart LR
     REG --> W["웹<br/>configure(VizWebHost)"]
     REG --> Q["Qt<br/>initialize(VizHost)"]
     REG --> T["터미널<br/>install(App)"]
-    W --> JS["브라우저의 JS 모듈<br/>init(host, entry)"]
+    W --> JS["브라우저의 JS 모듈<br/>default[name](host, entry)"]
 ```
 
 | 뷰어 | 바탕 클래스 | 더할 수 있는 것 | 딸려 오는 것 |

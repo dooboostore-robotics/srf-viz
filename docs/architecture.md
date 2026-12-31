@@ -49,7 +49,7 @@ flowchart LR
     REG --> W["web<br/>configure(VizWebHost)"]
     REG --> Q["Qt<br/>initialize(VizHost)"]
     REG --> T["terminal<br/>install(App)"]
-    W --> JS["JS module in the browser<br/>init(host, entry)"]
+    W --> JS["JS module in the browser<br/>default[name](host, entry)"]
 ```
 
 | Viewer | Base class | It can add | Shipped here |

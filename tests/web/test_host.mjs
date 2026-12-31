@@ -56,11 +56,24 @@ export const plugins = {
   },
 };`;
 
+// a definition: what it gives is made when its tab is opened, and it hears when it is shown and left
+const LIFE = `
+export default {
+  life: (host, entry) => {
+    const heard = globalThis.life = [];
+    const screen = (name, factory) => ({ title: name, factory: () => { heard.push(name + ' made'); return factory; },
+      connected: (given, element) => heard.push([name, 'on', element.textContent, element.checkVisibility(), given === host].join(' ')), disconnected: (given, element) => heard.push(name + ' off ' + element.textContent) });
+    const node = host.window.document.createElement('p');
+    node.textContent = 'node';
+    return { main: screen('main', '<b>text</b>'), menu: [screen('one', node), { ...screen('two', ''), factory: () => { throw new Error('two is broken'); } }], api: { of: entry.name }, placed: () => heard.push('placed ' + Boolean(host.view('life'))) };
+  },
+};`;
+
 const server = await gateway(process.argv[2], { www: WWW });
 let page;
 try {
   const manifest = await (await fetch(server.url + 'plugins.json')).json();
-  page = await open(server.url + '?debug', { files: { '/plugins.json': JSON.stringify([...manifest, ...['probe_a', 'probe_b', 'probe_c'].map((name) => ({ name, title: name, module: '/probe_library.js' })), { name: 'probe', title: 'Probe', module: '/plugins/probe_test.js' }]), '/plugins/probe_test.js': PROBE, '/probe_library.js': LIBRARY } });
+  page = await open(server.url + '?debug', { files: { '/plugins.json': JSON.stringify([...manifest, ...['probe_a', 'probe_b', 'probe_c'].map((name) => ({ name, title: name, module: '/probe_library.js' })), { name: 'life', title: 'Life', module: '/probe_life.js' }, { name: 'probe', title: 'Probe', module: '/plugins/probe_test.js' }]), '/plugins/probe_test.js': PROBE, '/probe_library.js': LIBRARY, '/probe_life.js': LIFE } });
   for (let i = 0; i < 100 && !await page.evaluate('Boolean(globalThis.probe && globalThis.srfViz?.host.plugin("probe"))'); ++i) await sleep(100);
   const { names, router, panel, row, view, looks } = await page.evaluate('(({ active, reference, said, option, host, ...rest }) => rest)(probe)');
 
@@ -71,7 +84,26 @@ try {
   assert.deepEqual(looks, { bad: true, warn: true, primary: true, field: true }, 'classes of style.css');
 
   assert.deepEqual(await page.evaluate("(({ plugin }) => [plugin('probe_a').api, plugin('probe_b').api.slice(0, 2), plugin('probe_b').api[2].textContent, plugin('probe_a').tab])(srfViz.host)"), [['probe_a', 1], ['probe_b', 2], 'made', null], 'a library: the callback of its id, one module for both');
-  assert.deepEqual(page.troubles.splice(0), ['plugin probe_c: /probe_library.js has no plugins.probe_c']);
+  const [missing, ...others] = page.troubles.splice(0);
+  assert.ok(missing.includes('plugin probe_c') && missing.includes('/probe_library.js has no default.probe_c') && !others.length, 'a file without the plugin says so: ' + missing + others);
+
+  // its life: placed at the start, made when its tab is opened first, on and off each time
+  const life = () => page.evaluate('life.splice(0)');
+  assert.deepEqual([await life(), await page.evaluate("srfViz.host.plugin('life').api")], [['placed true'], { of: 'life' }]);
+  const open_ = (what) => page.evaluate(`srfViz.host.${what}.activate(); 0`);
+  await open_("view('life')");
+  await open_("view('life')");
+  assert.deepEqual(await life(), ['main made', 'main on text true true']);
+  await open_("view('map')");
+  await open_("view('life')");
+  assert.deepEqual(await life(), ['main off text', 'main on text true true']);
+  await page.evaluate("srfViz.host.view('life').close(); 0");
+  assert.deepEqual(await life(), ['main off text']);
+  await open_("plugin('life')");
+  assert.deepEqual(await life(), ['one made', 'one on node true true']);
+  assert.ok(page.troubles.splice(0).join().includes('two is broken'), 'a screen that cannot be made says so, the others stay');
+  await open_("plugin('diagnostics')");
+  assert.deepEqual(await life(), ['one off node']);
 
   // after init too, what a plugin does is its own: its name on the topics, its tab for the panels. No tab (probe_a): under all of them
   assert.deepEqual(await page.evaluate(`(async () => {

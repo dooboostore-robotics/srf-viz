@@ -217,13 +217,45 @@ declare global {
     interface View {
       id: string;
       panel: HTMLElement;
+      /** 보이게 되었다 (true) · 다른 탭으로 떠났거나 닫혔다 (false) */
+      visibility: import('@dooboostore/core').Observable<boolean>;
       activate(): void;
       open(activate?: boolean): void;
       close(): void;
       setTitle(text: Said): void;
     }
 
-    /** 뷰어에 불러온 플러그인: api = 그 init 이 돌려준 값, panel · tab = 오른쪽 패널 (없으면 null) */
+    /**
+     * 플러그인 하나가 내놓는 것. js 의 default 는 이름마다 이것을 만드는 함수다 (하나뿐이어도):
+     *   export default { battery: (host: BatteryHost) => new BatteryPlugin(host) };
+     * 차례: 그 함수 (페이지가 뜰 때 한 번) → 탭과 칸이 생긴다 → placed
+     *   탭이 처음 보일 때 factory → connected, 떠날 때 disconnected, 다시 보일 때 connected (factory 는 한 번뿐)
+     * 안 보여도 받아야 하는 것 (기록 · 2D · 3D 의 표시) 은 connected 가 아니라 만들 때 onTopic 으로 듣는다.
+     */
+    interface PluginDefinition {
+      /** 가운데 탭 */
+      main?: PluginMain;
+      /** 오른쪽 자기 탭의 칸. 여럿이면 차례로 */
+      menu?: PluginMenu | PluginMenu[];
+      /** 2D · 3D 화면에 겹쳐 그리는 것 */
+      overlays?: Overlay[];
+      /** 다른 플러그인이 쓸 것: host.plugin(이름).api */
+      api?: unknown;
+      /** main · menu 가 자리를 잡았다, 한 번 */
+      placed?(): void;
+    }
+    /** 화면 하나. 글로 준 것은 div 에 담겨 온다 */
+    interface PluginScreen<Element extends HTMLElement = HTMLElement> {
+      title: Said;
+      factory: string | HTMLElement | ((host: Host) => string | HTMLElement);
+      connected?(host: Host, element: Element): void;
+      disconnected?(host: Host, element: Element): void;
+    }
+    /** id 가 없으면 플러그인의 이름 */
+    interface PluginMain<Element extends HTMLElement = HTMLElement> extends PluginScreen<Element>, Omit<ViewOptions, 'id' | 'title'> { id?: string }
+    interface PluginMenu<Element extends HTMLElement = HTMLElement> extends PluginScreen<Element>, PanelOptions {}
+
+    /** 뷰어에 불러온 플러그인: api = 다른 플러그인이 쓰라고 준 것, panel · tab = 오른쪽 패널 (없으면 null) */
     interface Plugin {
       name: string;
       title: Said;
