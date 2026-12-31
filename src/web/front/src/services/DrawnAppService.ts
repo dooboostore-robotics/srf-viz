@@ -3,12 +3,15 @@ import { Inject, Sim } from '@dooboostore/simple-boot';
 import type { ConstructorType } from '@dooboostore/core';
 import type { App } from '../models/App.ts';
 import { AddressRepository } from '../repositories/AddressRepository.ts';
+import type { Said } from '../utils/i18n.ts';
 import { AppService } from './AppService.ts';
 import { TargetService } from './TargetService.ts';
 import { ViewService } from './ViewService.ts';
 
 export namespace DrawnAppService {
   export const SYMBOL = Symbol.for('DrawnAppService');
+  /** tone: 'base' | 'same' | 'other' */
+  export interface Note { note: Said; tone: string }
 }
 
 export interface DrawnAppService {
@@ -20,11 +23,14 @@ export interface DrawnAppService {
   hidden(): ReadonlySet<string>;
   /** 이 화면에서 끈 것은 이제 이것뿐 */
   hide(names: Iterable<string>): void;
+  /** App (꼬리표) 이름 밑에 적을 것: 플러그인이 정한다 (srf-map: 이 로봇이 보는 지도) */
+  noteOf?: (origin: string) => DrawnAppService.Note | null;
 }
 
 export default (container: symbol): ConstructorType<DrawnAppService> => {
   @Sim({ symbol: DrawnAppService.SYMBOL, container })
   class DrawnAppServiceImpl implements DrawnAppService {
+    noteOf?: (origin: string) => DrawnAppService.Note | null;
     private readonly off = new Map<string, ReadonlySet<string>>();  // 그림마다 묻는다: 주소는 화면마다 한 번만 읽는다
 
     constructor(@Inject({ symbol: AppService.SYMBOL }) private readonly apps: AppService, @Inject({ symbol: TargetService.SYMBOL }) private readonly targets: TargetService,

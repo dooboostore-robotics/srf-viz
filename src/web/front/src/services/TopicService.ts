@@ -3,6 +3,7 @@ import { Inject, Sim } from '@dooboostore/simple-boot';
 import { Subject, type ConstructorType, type Observable } from '@dooboostore/core';
 import { Writer, type Arriving } from '../messages/index.ts';
 import { App } from '../models/App.ts';
+import { t, type Said } from '../utils/i18n.ts';
 import { AppService } from './AppService.ts';
 import { TargetService } from './TargetService.ts';
 import { GatewayRepository } from '../repositories/GatewayRepository.ts';
@@ -29,6 +30,8 @@ export interface TopicService {
   publish(name: string, kind: number, payload: Iterable<number>): boolean;
   /** null = 오는 중이 아니다 */
   receiving(name: string, origin?: string): TopicService.Receiving | null;
+  /** '로봇에서 40 %' · '화면으로 40 %'. '' = 오는 중이 아니다 */
+  receivingText(name: string, origin?: string): Said;
   /** 온 메시지마다, 그 토픽을 듣는 곳보다 먼저 */
   readonly messages: Observable<GatewayRepository.Frame>;
   /** 이 토픽의 receiving() 이 바뀌었다 */
@@ -83,6 +86,12 @@ export default (container: symbol): ConstructorType<TopicService> => {
       if (arriving && same(arriving)) return { from: 'gateway', percent: percent(arriving.part) };
       const item = this.incoming.find(same);
       return item ? { from: 'robot', percent: percent(item.part) } : null;
+    }
+
+    receivingText(name: string, origin = '') {
+      const now = this.receiving(name, origin);
+      if (!now) return '';
+      return now.from === 'robot' ? t('srf-viz.viewer.from_the_robot', `${now.percent} %`) : t('srf-viz.viewer.to_the_screen', `${now.percent} %`);
     }
 
     on<Message>(name: string, heard: TopicService.Listener<Message>, { allOrigins = false, onDemand = false }: TopicService.Options = {}) {

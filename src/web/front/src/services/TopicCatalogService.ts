@@ -3,8 +3,10 @@ import { Inject, Sim } from '@dooboostore/simple-boot';
 import { Subject, type ConstructorType, type Observable } from '@dooboostore/core';
 import { AddressRepository } from '../repositories/AddressRepository.ts';
 import { GatewayRepository } from '../repositories/GatewayRepository.ts';
+import { AppService } from './AppService.ts';
 import { ServiceService } from './ServiceService.ts';
 import { TargetService } from './TargetService.ts';
+import { TopicService } from './TopicService.ts';
 
 const PERIOD = 5000;  // ms
 
@@ -34,8 +36,6 @@ export interface TopicCatalogService {
   subscribe(name: string, on: boolean): Promise<unknown>;
   /** 꺼 두었으면 (모두에게, 또는 App 하나에서) 다시 받는다 */
   wake(name: string): void;
-  /** 이 토픽의 메시지가 왔다: 목록에 없던 것이면 더한다 */
-  heard(name: string, kind: number): void;
   readonly changes: Observable<void>;
 }
 
@@ -50,12 +50,16 @@ export default (container: symbol): ConstructorType<TopicCatalogService> => {
     readonly changes = new Subject<void>();
 
     constructor(@Inject({ symbol: ServiceService.SYMBOL }) private readonly services: ServiceService, @Inject({ symbol: TargetService.SYMBOL }) private readonly targets: TargetService,
-      @Inject({ symbol: AddressRepository.SYMBOL }) private readonly address: AddressRepository, @Inject({ symbol: GatewayRepository.SYMBOL }) gateway: GatewayRepository) {
+      @Inject({ symbol: AddressRepository.SYMBOL }) private readonly address: AddressRepository, @Inject({ symbol: GatewayRepository.SYMBOL }) gateway: GatewayRepository,
+      @Inject({ symbol: AppService.SYMBOL }) apps: AppService, @Inject({ symbol: TopicService.SYMBOL }) messages: TopicService) {
       gateway.opened.subscribe(() => {
         if (this.openedBefore) for (const one of this.registered.values()) this.call('topic/register', one).catch(() => {});
         this.openedBefore = true;
         setTimeout(() => this.refresh(), 0);
       });
+      messages.messages.subscribe(({ topic, kind }) => this.heard(topic, kind));
+      messages.receivings.subscribe((topic) => this.heard(topic, 0));
+      apps.counted.subscribe(() => { for (const [topic, { kind }] of apps.everyone.stats) this.heard(topic, kind); });  // 게이트웨이의 목록에는 없는 것
     }
 
     all() { return [...this.topics.values()]; }
@@ -104,7 +108,8 @@ export default (container: symbol): ConstructorType<TopicCatalogService> => {
       for (const app of info?.muted ?? []) this.call('topic/subscribe', { name, app }).then(() => this.refresh()).catch(() => {});
     }
 
-    heard(name: string, kind: number) {
+    /** 이 토픽의 것이 왔다: 목록에 없던 것이면 더한다 */
+    private heard(name: string, kind: number) {
       if (this.topics.has(name)) return;
       this.topics.set(name, { name, kind, source: 'live', subscribed: true, qos: 'default' });
       this.changes.next();

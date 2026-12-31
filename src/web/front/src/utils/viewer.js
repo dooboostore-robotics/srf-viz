@@ -1,10 +1,7 @@
 import { mat4Apply } from '../draw/mat4.ts';
 import { drawPoints } from '../draw/points3d.ts';
 import { say, t, tr } from './i18n.ts';
-import { makeCollapsible } from './collapsible.ts';
-import { jointStateBytes, KIND_NAMES, stringBytes, twistBytes, Writer } from '../messages/index.ts';
-import { installSplitters } from './splitters.ts';
-import { App } from '../models/App.ts';
+import { jointStateBytes, stringBytes, twistBytes, Writer } from '../messages/index.ts';
 import { Urdf } from '../models/Urdf.ts';
 import { ActionService } from '../services/ActionService.ts';
 import { AppService } from '../services/AppService.ts';
@@ -49,9 +46,6 @@ const orbitSceneService = simpleApplication.sim(OrbitSceneService.SYMBOL);
 const robotModelService = simpleApplication.sim(RobotModelService.SYMBOL);
 const viewService = simpleApplication.sim(ViewService.SYMBOL);
 const noticeService = simpleApplication.sim(NoticeService.SYMBOL);
-const activeId = () => viewService.active()?.id ?? null;
-const viewMode = () => viewService.active()?.scene;  // 'map' · '3d' · 그리는 장면이 없는 화면
-
 function topic(topicName) {
   return drawingService.state().latest.get(topicName);
 }
@@ -74,170 +68,9 @@ function sendTwist(topicName, linear, angular, lateral = 0, vertical = 0, to = n
   if (!list.length && appService.all().length) return false;  // App 이 붙었는데 대상이 아직 없다 (0.5 초 안): 모두에게 몰지 않는다
   return sendBinary(list.length ? [topicName, ...list].join('\0') : topicName, 1, twistBytes({ x: linear, y: lateral, z: vertical }, angular));
 }
-// 그 토픽의 큰 메시지가 얼마나 왔나: '로봇에서 40 %' · '화면으로 40 %' ('' = 오는 중이 아니다)
-function receivingText(topicName, origin = '') {
-  const now = topicService.receiving(topicName, origin);
-  if (!now) return '';
-  return now.from === 'robot' ? t('srf-viz.viewer.from_the_robot', `${now.percent} %`) : t('srf-viz.viewer.to_the_screen', `${now.percent} %`);
-}
-// 화면 안 (2D · 3D 왼쪽 아래) 로봇 체크박스: 체크 = 이 뷰에 그린다 (여럿이면 겹쳐), 이름 누르기 = 명령 대상 (보는 로봇)
-let viewAppsSignature = '';
-let viewAppExtra = null;  // host.setViewAppExtra: 로봇 줄에 덧붙일 것 (origin) → { note, tone }
-function renderViewApps() {
-  const box = document.getElementById('view-apps');
-  if (!box) return;
-  const mode = viewMode();
-  const kind = viewService.active()?.apps ?? (mode ? 'scene' : 'target');
-  box.hidden = targetService.origins().length < 1 || appService.size() < 2 || kind !== 'scene';  // 2D · 3D 만 — 대상 · 기준은 헤더가 고른다
-  const mapBox = document.getElementById('view-map');
-  if (mapBox) mapBox.hidden = kind !== 'scene' || !appService.size() || !mapBox.childElementCount;  // 오른쪽 아래 지도 고르기 (host.addSceneControl): 2D · 3D 에서만
-  if (box.hidden) return;
-  const scene = kind === 'scene';
-  const hidden = drawnAppService.hidden();
-  const targets = new Set(targetService.origins());
-  const list = appService.all().filter((app) => targets.has(app.origin)).sort((a, b) => a.origin.localeCompare(b.origin));  // 대상만
-  const extras = new Map(scene && viewAppExtra ? list.map((app) => [app.origin, viewAppExtra(app.origin) || null]) : []);
-  const signature = activeId() + '#' + kind + '#' + targetService.reference() + '#' + targetService.origins().join(',') + '#' + list.map((app) => `${app.origin}:${appService.label(app.origin)}:${!hidden.has(app.name)}:${app.live()}:${extras.get(app.origin)?.note}:${extras.get(app.origin)?.tone}:${displayService.all().map((item) => `${app.settings[item.key] !== false}${displayService.isOn(item.key) ? 1 : 0}`).join('')}`).join('|');
-  if (signature === viewAppsSignature) return;
-  viewAppsSignature = signature;
-  box.replaceChildren();
-  const title = document.createElement('div');
-  title.className = 'view-apps-title';
-  say(title, t('srf-viz.viewer.apps_what_to_draw_reference'));
-  box.append(title);
-  const nameButton = (app) => {
-    const name = document.createElement('span');
-    name.className = 'view-app-name';
-    name.textContent = (app.origin === targetService.reference() ? '★ ' : '') + appService.label(app.origin);
-    say(name, app.origin === targetService.reference() ? t('srf-viz.viewer.reference_follow_info_line_goals') : app.origin, 'title');
-    return name;
-  };
-  const dotOf = (app) => {
-    const dot = document.createElement('span');
-    dot.className = `dot ${app.live() ? 'on' : 'off'}`;
-    return dot;
-  };
-  // 2D · 3D: 표 — 행 = 로봇, 열 = 그리기 · 표시 (TF · Scan · Points · 모델 · 경로). 칸은 그 로봇만 (왼쪽 Robots 의 로봇별 토글과 같은 값)
-  const columns = viewAppColumns();
-  const table = document.createElement('table');
-  table.className = 'view-app-table';
-  const head = table.createTHead().insertRow();
-  for (const text of [t('srf-viz.viewer.all'), t('srf-viz.common.robot'), ...columns.map((column) => column.label)]) {
-    const th = document.createElement('th');
-    say(th, text);
-    head.append(th);
-  }
-  // 둘째 머리줄: 세로 전체 토글 — 그 열을 모든 App 에서 한 번에 (전체 열 = 모든 App 켜기 · 끄기)
-  const allRow = table.tHead.insertRow();
-  allRow.className = 'view-app-all';
-  const allCheck = (checked, title, onChange, disabled = false) => {
-    const th = document.createElement('th');
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.checked = checked;
-    box.disabled = disabled;
-    say(box, title, 'title');
-    box.addEventListener('change', () => onChange(box.checked));
-    th.append(box);
-    allRow.append(th);
-  };
-  allCheck(list.every((app) => !hidden.has(app.name)), t('srf-viz.viewer.show_or_hide_all_apps'), (on) => {
-    drawnAppService.hide(on ? [] : list.map((app) => app.name));
-    renderViewApps();
-  });
-  { const th = document.createElement('th'); say(th, t('srf-viz.viewer.all')); th.className = 'view-app-all-label'; allRow.append(th); }
-  for (const column of columns) {
-    const globallyOff = column.keys.every((key) => !displayService.isOn(key));
-    allCheck(!globallyOff && list.every((app) => column.keys.some((key) => app.settings[key] !== false)), t('srf-viz.viewer.show_or_hide_for_all', column.label), (on) => {
-      if (on && globallyOff) for (const key of column.keys) displayService.set(key, true);
-      for (const app of list) {
-        for (const key of column.keys) app.settings[key] = on;
-        appService.saveDisplays(app);
-      }
-      appPanelsBuilt = '';
-      renderAppPanels();
-      renderViewApps();
-    });
-  }
-  const body = table.createTBody();
-  for (const app of list) {
-    const row = body.insertRow();
-    row.className = `view-app${app.origin === targetService.reference() ? ' focus' : ''}`;
-    const drawCell = row.insertCell();
-    const check = document.createElement('input');
-    check.type = 'checkbox';
-    check.checked = !hidden.has(app.name);
-    say(check, t('srf-viz.viewer.show_or_hide_this_robot'), 'title');
-    check.addEventListener('change', () => {
-      const off = new Set(drawnAppService.hidden());
-      if (check.checked) off.delete(app.name); else off.add(app.name);
-      drawnAppService.hide(off);
-      renderViewApps();
-    });
-    drawCell.append(check);
-    const nameCell = row.insertCell();
-    nameCell.className = 'view-app-who';
-    nameCell.append(dotOf(app), nameButton(app));
-    const extra = extras.get(app.origin);
-    if (extra?.note) {  // 이 로봇이 지금 보는 지도 (srf-map)
-      const note = document.createElement('div');
-      note.className = `view-app-note ${extra.tone || ''}`;
-      say(note, extra.note);
-      nameCell.append(note);
-    }
-    for (const column of columns) {
-      const cell = row.insertCell();
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      const globallyOff = column.keys.every((key) => !displayService.isOn(key));
-      box.checked = column.keys.some((key) => app.settings[key] !== false) && !globallyOff;
-      box.classList.toggle('globally-off', globallyOff);  // 위 도구 줄에서 꺼져 있다 — 체크하면 그것도 켠다
-      say(box, globallyOff ? t('srf-viz.viewer.off_in_the_tool_bar', column.keys.join(', ')) : t((tr) => `${appService.label(app.origin)}: ${tr(column.label)} (${column.keys.join(', ')})`), 'title');
-      box.addEventListener('change', () => {
-        if (box.checked && globallyOff) for (const key of column.keys) displayService.set(key, true);
-        for (const key of column.keys) app.settings[key] = box.checked;
-        appService.saveDisplays(app);
-        appPanelsBuilt = '';  // 왼쪽 Robots 의 같은 토글도 다시
-        renderAppPanels();
-        renderViewApps();
-      });
-      cell.append(box);
-    }
-  }
-  box.append(table);
-}
-// 로봇 표의 열: 있는 표시만 (플러그인이 더한 것). 한 칸이 여러 표시를 같이 켜고 끈다
-function viewAppColumns() {
-  const have = new Set(displayService.all().map((item) => item.key));
-  const columns = [
-    { label: 'TF', keys: ['tf', 'axes'] },
-    { label: t('srf-viz.common.scan'), keys: ['scan'] },
-    { label: t('srf-viz.viewer.points'), keys: [...have].filter((key) => /points/.test(key) && !key.startsWith('map')) },
-    { label: t('srf-viz.viewer.model'), keys: ['robot', 'urdf_visual'] },
-    { label: t('srf-viz.common.plan'), keys: ['path'] },
-    { label: t('srf-viz.common.local_plan'), keys: ['local_plan'] },
-    { label: t('srf-viz.common.trail'), keys: ['trail'] },
-    { label: t('srf-viz.viewer.markers'), keys: ['map_markers', 'map_zones'] },  // srf-map markers 플러그인이 있을 때만
-  ];
-  return columns.map((column) => ({ ...column, keys: column.keys.filter((key) => have.has(key)) })).filter((column) => column.keys.length);
-}
-setInterval(renderViewApps, 500);
-topicService.references.subscribe(() => {
-  renderAppPanels();
-  renderViewApps();
-});
-appService.added.subscribe(() => renderAppPanels());
-appService.replaced.subscribe(() => { appPanelsBuilt = ''; });
-
 // ---- 대상 · 기준 ★ (TargetService) 을 화면에 ----
 //   대상 모두에게: 텔레옵 · 정지 · 내비 취소 · SLAM 시작/정지 · 지도 load/unload · 충돌 토글 (host.sendTwist · host.rpcTargets).
 //   기준에게만: 목표 · initialpose · 경유점 · 경로 미리보기 · 지도 저장/복사 · 장치 패널 (host.rpc · sendBinary)
-displayService.changes.subscribe(() => renderAppPanels());
-targetService.changes.subscribe(() => {
-  viewAppsSignature = '';
-  renderViewApps();
-  renderAppPanels();
-});
 targetService.drops.subscribe((origins) => sendTwist('cmd_vel_teleop', 0, 0, 0, 0, origins));  // 빠지는 로봇은 세운다
 // 대상 모두에게 같은 rpc (차례 없이 동시에). [{ origin, value } | { origin, error }] — 로봇이 없으면 꼬리표 '' 하나 (모두)
 function rpcTargets(method, params, timeoutMs) {
@@ -250,202 +83,7 @@ function noteReferenceOnly(what) {
   if (targetService.origins().length > 1) toast(t('srf-viz.viewer.only_reference', what, appService.label(targetService.reference())), 4000, true);
 }
 
-// ---- 왼쪽 App 토픽: 헤더에서 고른 App (대상) 마다 보이기 · 표시 켜고 끄기 · 그 App 이 내는 토픽 (Hz) ----
-let appPanelsBuilt = '';
-function renderAppPanels() {
-  const holder = document.getElementById('app-panels');
-  if (!holder) return;
-  const shown = targetService.origins().map((origin) => appService.get(origin));
-  holder.closest('section').hidden = !shown.length;
-  const signature = shown.map((app) => app.origin).join('|') + '#' + displayService.all().length + '#' + targetService.reference();
-  if (signature !== appPanelsBuilt) {
-    appPanelsBuilt = signature;
-    const folded = new Set([...holder.querySelectorAll('details:not([open])')].map((item) => item.dataset.app));
-    holder.replaceChildren();
-    for (const app of shown) {
-      const details = document.createElement('details');
-      details.className = 'app-panel';
-      details.dataset.app = app.origin;
-      details.open = !folded.has(app.origin);  // 새로 고른 App 은 펼쳐서
-      const summary = document.createElement('summary');
-      const visible = document.createElement('input');
-      visible.type = 'checkbox';
-      visible.checked = app.visible;
-      say(visible, t('srf-viz.viewer.draw_this_robot_in_2d'), 'title');
-      visible.addEventListener('click', (event) => event.stopPropagation());
-      visible.addEventListener('change', () => { app.visible = visible.checked; appService.saveDisplays(app); });
-      const dot = document.createElement('span');
-      dot.className = 'dot';
-      const name = document.createElement('span');
-      name.className = 'app-name';
-      name.title = app.origin;
-      summary.append(visible, dot, name);
-      const displaysBox = document.createElement('div');
-      displaysBox.className = 'displays app-displays';
-      for (const { key, label, topics } of displayService.all()) {
-        if (topics?.length) continue;  // 토픽이 있는 표시는 창의 도구 줄 · App 표에서
-        const row = document.createElement('label');
-        const box = document.createElement('input');
-        box.type = 'checkbox';
-        box.checked = app.settings[key] !== false;
-        box.addEventListener('change', () => { app.settings[key] = box.checked; appService.saveDisplays(app); });
-        row.append(box, say(document.createElement('span'), label));
-        displaysBox.append(row);
-      }
-      const topicsBox = document.createElement('div');
-      topicsBox.className = 'app-topics';
-      details.append(summary, displaysBox, topicsBox);
-      holder.append(details);
-    }
-  }
-  const now = performance.now();
-  // 내는 App 이 없는 토픽 (viz 플러그인이 받으려고 걸어 둔 것): 주인은 그것을 구독한 viz 자신 — viz App 아래에 "받기만" 으로 둔다
-  const published = new Set();
-  for (const app of appService.all()) {
-    for (const name of app.state.stats.keys()) published.add(name);
-    for (const name of app.publishes || []) published.add(name);
-  }
-  const waiting = topicCatalog.all().map(({ name }) => name).filter((name) => !published.has(name));
-  for (const details of holder.children) {
-    const app = appService.get(details.dataset.app);
-    if (!app) continue;
-    details.querySelector('.dot').className = `dot ${app.live() ? 'on' : 'off'}`;
-    details.querySelector('.app-name').textContent = appService.label(app.origin);
-    if (!details.open) continue;
-    // 이 App 에서 받은 토픽: 구독 체크 (게이트웨이가 토픽 이름 단위로 켜고 끈다 — 모든 App 의 같은 이름이 같이) · 이 App 에서의 Hz · 종류. 누르면 자세히
-    // 이 App 이 내는 토픽 (srf/apps 의 publishes — 아직 메시지가 안 온 것도) + 실제로 받은 토픽. viz 가 받을 줄 모르는 (등록 안 된) 토픽은 흐리게 · 토글 없이
-    const mine = app.origin === appService.self() ? waiting : [];  // viz 자신: 구독만 하고 아무도 안 내는 토픽도 그 주인으로
-    const names = [...new Set([...(app.publishes || []), ...app.state.stats.keys(), ...mine])].sort((a, b) => a.localeCompare(b));
-    const rows = names.map((topicName) => {
-      const onlySubscribed = mine.includes(topicName) && !app.state.stats.has(topicName) && !(app.publishes || new Set()).has(topicName);
-      const stats = app.state.stats.get(topicName) || {};
-      const known = topicCatalog.has(topicName);
-      const info = topicCatalog.get(topicName) || { name: topicName, subscribed: false };
-      const subscribed = known && info.subscribed !== false && !(info.muted || []).includes(app.name);  // App 단위 구독
-      const row = document.createElement('div');
-      row.className = `topic app-topic${subscribed ? '' : ' off'}`;
-      if (!known) say(row, t('srf-viz.viewer.not_registered_in_viz_so', topicName), 'title');
-      if (onlySubscribed) say(row, t('srf-viz.viewer.subscribed_to_by_but_no', topicName, appService.label(app.origin)), 'title');
-      const main = document.createElement('div');
-      main.className = 'topic-main';
-      const checkbox = document.createElement('input');
-      checkbox.type = 'checkbox';
-      checkbox.checked = subscribed;
-      checkbox.disabled = !known;
-      say(checkbox, t('srf-viz.viewer.subscribe_receive_this_topic_from', appService.label(app.origin)), 'title');
-      checkbox.addEventListener('click', (event) => event.stopPropagation());
-      checkbox.addEventListener('change', () => {
-        const on = checkbox.checked;
-        rpc(on ? 'topic/subscribe' : 'topic/unsubscribe', onlySubscribed ? { name: topicName } : { name: topicName, app: app.name }).then((reply) => {
-          if (!reply?.ok) throw new Error(tr(reply?.error || 'Subscribing failed'));
-          topicCatalog.refresh();
-        }).catch((error) => {
-          checkbox.checked = !on;
-          toast(`topic ${topicName}: ${error.message}`);
-        });
-      });
-      const nameNode = document.createElement('span');
-      nameNode.className = 'name';
-      nameNode.textContent = topicName;
-      const hz = document.createElement('span');
-      hz.className = 'hz';
-      hz.textContent = stats.hz ? stats.hz.toFixed(1) : '-';
-      const meta = document.createElement('span');
-      meta.className = 'meta';
-      meta.classList.toggle('attention', Boolean(info.attention));
-      meta.title = info.stats || '';  // 이 viz 가 받은 수 · 버린 수 · 나이 · deadline (모든 App 의 같은 이름을 더한 것)
-      say(meta, t((tr) => (info.kind !== undefined ? topicMetaText(info) : '') + (onlySubscribed ? ' · ' + tr('srf-viz.viewer.nobody_publishes_it') : '')));
-      main.append(checkbox, nameNode, hz, meta);
-      main.addEventListener('click', () => topicWindow.open(topicName));
-      row.append(main);
-      return row;
-    });
-    const legend = document.createElement('div');  // 머리줄: 토픽 줄과 같은 칸
-    legend.className = 'app-topic-legend';
-    for (const [text, title] of [[t('srf-viz.viewer.sub'), t('srf-viz.viewer.receive_this_topic_from_this')], [t('srf-viz.common.topic'), t('srf-viz.viewer.topics_this_app_publishes')], ['Hz', t('srf-viz.viewer.rate_received_from_this_app')]]) {
-      const cell = document.createElement('span');
-      say(cell, text);
-      say(cell, title, 'title');
-      legend.append(cell);
-    }
-    details.querySelector('.app-topics').replaceChildren(legend, ...rows);
-  }
-  // 공용 Topics: viz 플러그인이 받으려고 걸어 둔 토픽 중 어느 App 도 내지 않는 것만 (내는 App 이 있으면 — 아직 한 번도 안 왔어도 — 그 App 아래에 있다).
-  //   예: DepthProcessorNode 가 없는 로봇의 camera/depth/image_rect_raw/process, 2D 라이다 로봇의 costmap_voxels. 없으면 섹션을 숨긴다
-  const seen = new Set();
-  for (const app of appService.all()) {
-    for (const name of app.state.stats.keys()) seen.add(name);
-    for (const name of app.publishes || []) seen.add(name);  // App 정보 (srf/apps/<id>) 가 알려 준 내는 토픽
-  }
-  if (appService.self() && appService.get(appService.self())) for (const name of waiting) seen.add(name);  // 내는 App 없는 토픽은 viz App 아래 (받기만)
-  const left = topicList.hide(seen);
-  const topicsSection = document.getElementById('topics-section');
-  if (topicsSection) {
-    topicsSection.style.display = appService.size() > 0 && left === 0 ? 'none' : '';  // (섹션 CSS 가 display 를 정해 hidden 속성이 안 먹는다)
-    say(topicsSection.querySelector('h2'), appService.size() > 0 ? t('srf-viz.viewer.topics_nobody_publishes_them') : t('srf-viz.common.topics'));
-    say(topicsSection, appService.size() > 0 ? t('srf-viz.viewer.topics_the_viz_plugins_wait') : '', 'title');
-  }
-}
-setInterval(renderAppPanels, 1000);
-// App 마다 내는 토픽 (전체 소개 — app/info → 그 App 의 srf/apps/<id>): 처음 보이면 바로, 그 뒤로 5 초마다. App 아래 토픽 목록이 이것으로 (아직 메시지가 안 온 토픽도)
-setInterval(() => {
-  const now = performance.now();
-  for (const app of appService.all()) {
-    if (!app.live() || now - app.asked < 5000) continue;  // 끊긴 App 은 건너뛴다
-    app.asked = now;
-    rpc('app/info', { app: app.origin }, 3000).then((info) => {
-      if (Array.isArray(info?.publishes)) {
-        const first = !app.publishes;
-        app.publishes = new Set(info.publishes);
-        if (first) renderAppPanels();
-      }
-      if (typeof info?.receives === 'number') app.silent = info.receives === 0;
-    }).catch(() => {});
-  }
-}, 500);
-
 const toast = (...notice) => noticeService.show(...notice);
-
-const pluginHints = [];  // host.addHint — 2D · 3D 화면의 안내 줄 끝에 플러그인이 붙인 글
-function renderHint() {
-  const mode = viewMode();
-  say($('hint'), mode === '3d'
-    ? t((tr) => [tr('srf-viz.viewer.left_drag_orbit_right_shift'), ...pluginHints.map((hint) => tr(hint))].join(' · '))
-    : mode === 'map'
-      ? t((tr) => [tr('srf-viz.common.drag_pan_wheel_zoom_click'), ...pluginHints.map((hint) => tr(hint))].join(' · '))
-      : '');  // 플러그인의 탭은 자기 자리에 설명을 둔다 (화면 위에 떠서 겹치지 않게)
-}
-
-function topicMetaText(info) {
-  return `${info.stats_short ? `${info.stats_short} · ` : ''}${KIND_NAMES[info.kind] ?? info.kind} · ${info.source || 'core'}`;
-}
-
-// 토픽 창 (components/TopicWindow.ts)
-const topicWindow = $('topic-window');
-topicWindow.page = {
-  topic: (name) => topicCatalog.get(name),
-  kindName: (kind) => KIND_NAMES[kind] ?? kind,
-  stats: (name) => appService.everyone.stats.get(name),
-  message: topic,
-  detail: (name) => rpc('topic/detail', { name }, 30000),  // 답하지 않는 App 이 있으면 그 시간 제한만큼 걸린다
-  subscribe: (name, on) => topicCatalog.subscribe(name, on),
-  toast: (text, ok) => toast(text, 4000, ok),
-};
-
-// 왼쪽 토픽 목록 (components/TopicList.ts)
-const topicList = $('topics');
-topicList.page = {
-  meta: topicMetaText,
-  rate(name) { const hz = appService.everyone.stats.get(name)?.hz; return receivingText(name) || (hz ? hz.toFixed(1) : '-'); },
-  open: (name) => topicWindow.open(name),
-  subscribe: (name, on) => topicCatalog.subscribe(name, on),
-  toast,
-};
-
-topicCatalog.changes.subscribe(() => {
-  topicList.show(topicCatalog.all());
-  topicWindow.refresh();
-});
 
 export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onTopic · registerTopic · addPanel) 은 plugin/PluginHost.ts 가 더한다
   window,
@@ -460,9 +98,9 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
   mapSource: () => overlayService.source(),
   // 2D · 3D 화면 오른쪽 아래에 얹는다 (지도 고르기 같은 화면 전체 설정). 로봇이 붙어 있을 때만 보인다
   // 2D · 3D 왼쪽 아래 로봇 줄마다 덧붙인다: fn(origin) → { note, tone ('base' | 'same' | 'other'), action: { label, title, run } }
-  setViewAppExtra(fn) { viewAppExtra = fn; viewAppsSignature = ''; renderViewApps(); },
+  setViewAppExtra(noteOf) { drawnAppService.noteOf = noteOf; },
   //   mode '3d' = 3D 화면의 점 크기 줄에 (3D 그림의 설정, 로봇이 없어도 보인다)
-  addSceneControl(element, mode) { if (mode === '3d') $('scene-controls').prepend(element); else document.getElementById('view-map')?.append(element); renderViewApps(); },
+  addSceneControl(element, mode) { if (mode === '3d') $('scene-controls').prepend(element); else $('view-map').add(element); },
   // 지도(2D) 왼쪽 클릭을 받는다: callback({x, y} 지도 좌표, event). null이면 놓는다.
   captureMapClick(callback) { mapSceneService.click = callback; },
   // 지도(2D) 누르고 끄는 도구 (예: srf-nav 목표 · Initialpose Estimate): { active() → 지금 받을지, down(world, event), move(world, event),
@@ -471,7 +109,7 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
   // 3D 화면 누르고 끄는 도구 (예: srf-nav 의 3D 목표): { active(), down(pointer, event) → true 면 이 끌기를 가져간다 (아니면 orbit · pan),
   //   move(pointer, event), up(pointer, event), cancel() }. pointer = { x, y (화면), onPlane(z) → {x, y} | null, heightAt(x, y) → z | null }
   add3dTool: (tool) => orbitSceneService.tools.add(tool),
-  receivingText,  // (토픽, 꼬리표) → 큰 메시지가 오는 중이면 '화면으로 40 %'
+  receivingText: (topicName, origin) => topicService.receivingText(topicName, origin),  // (토픽, 꼬리표) → 큰 메시지가 오는 중이면 '화면으로 40 %'
   topicInfo(name) { return topicCatalog.get(name); },  // { name, kind, qos, source, subscribed } — 게이트웨이가 아는 그대로
   subscribeTopic: (name) => topicCatalog.subscribe(name, true),
   unsubscribeTopic: (name) => topicCatalog.subscribe(name, false),
@@ -503,7 +141,7 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
   noteReferenceOnly,
   setAppLinks: (links) => appService.measured(links),
   sendString,
-  addHint(text) { pluginHints.push(text); renderHint(); },  // 2D · 3D 화면 안내 줄 끝에 붙인다 (예: 텔레옵의 'WASD teleop')
+  addHint: (text) => viewService.addHint(text),  // 2D · 3D 화면 안내 줄 끝에 붙인다 (예: 텔레옵의 'WASD teleop')
   sendJointState,
   // 바이너리 토픽 보내기 (kind = net_protocol Kind 번호, payload = Writer 로 만든 바이트)
   sendBinary,
@@ -601,10 +239,7 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
   setAppVisible(origin, on) {
     const app = appService.get(origin);
     if (!app) return;
-    app.visible = !!on;
-    appService.saveDisplays(app);
-    appPanelsBuilt = '';
-    renderAppPanels();
+    appService.setVisible(app, !!on);
   },
   // 표시의 draw2d · draw3d 안: 지금 그리는 로봇 { origin, name, id } (로봇 구분 없는 데이터면 null) — 플러그인이 로봇마다 쌓는 값 (지나온 길 …) 의 열쇠
   drawingApp() { const app = drawingService.app(); return app && { origin: app.origin, name: app.name, id: app.id }; },
@@ -639,36 +274,8 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
   },
 };
 
-function updateTopicRow(topicName, kind) {
-  topicCatalog.heard(topicName, kind);
-  topicList.arrived(topicName);
-  topicWindow.arrived(topicName);
-}
-
-appService.counted.subscribe(() => { for (const [topicName, { kind }] of appService.everyone.stats) updateTopicRow(topicName, kind); });
-appService.cleared.subscribe(() => {
-  renderAppPanels();
-  topicList.show(topicCatalog.all());
-});
-
-topicService.messages.subscribe(({ topic: topicName, kind }) => updateTopicRow(topicName, kind));
-topicService.receivings.subscribe((topicName) => updateTopicRow(topicName, 0));
-
 await viewService.start();
-viewService.activated.subscribe((shown) => {
-  if (!shown) return;
-  renderHint();
-  renderViewApps();
-});
 viewService.activate('map');
 
-// Qt viz의 QSplitter처럼 좌/우 패널(모바일에선 상하 높이)을 드래그로 조절한다.
-// 데스크톱: --left-width/--right-width, 모바일: --stage-height/--right-height.
-installSplitters();
-
 if (languageService.problem()) toast(languageService.problem(), 15000);
-for (const section of document.querySelectorAll('#left > .panel')) {
-  makeCollapsible(section);
-}
-
 if (new URLSearchParams(location.search).has('debug')) window.srfViz = { apps: appService, drawing: drawingService, topics: topicService, host };  // 개발용: ?debug 일 때만 콘솔에서 코어 상태를 본다

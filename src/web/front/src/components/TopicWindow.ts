@@ -1,36 +1,17 @@
 // <srf-viz-topic-window>: one topic up close: its rate, who publishes and subscribes, and its last message
 import { ClipBoardUtils } from '@dooboostore/core-web';
-import { attribute, elementDefine, eventChangeDelegateLight, eventClick, eventClickDelegateLight, eventDocument, innerHtml, innerText, onConnectedBody, property, replaceChildren, setInterval, subscribeSwcAppMessageBehaviorConnectedDone, updateClass } from '@dooboostore/simple-web-component';
+import { Inject } from '@dooboostore/simple-boot';
+import { attribute, elementDefine, eventChangeDelegateLight, eventClick, eventClickDelegateLight, eventDocument, innerHtml, innerText, onConnectedAfter, onConnectedBefore, onConnectedBody, property, replaceChildren, setInterval, subscribeSwcAppMessageBehaviorConnectedDone, updateClass } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED } from '../VizAppBody.ts';
+import { AppService } from '../services/AppService.ts';
+import { DrawingService } from '../services/DrawingService.ts';
+import { NoticeService } from '../services/NoticeService.ts';
+import { TopicCatalogService } from '../services/TopicCatalogService.ts';
+import { TopicDetailService } from '../services/TopicDetailService.ts';
+import { TopicService } from '../services/TopicService.ts';
 import { t, tr, type Said, type Words } from '../utils/i18n.ts';
+import { kindName } from '../utils/topics.ts';
 import { line } from './shared.ts';
-
-export interface Topic { name: string; kind: number; source?: string; qos?: string; subscribed?: boolean; stats?: string; attention?: boolean }
-interface Endpoint { app: string; node: string; node_class: string; qos: string; stats?: string; attention?: boolean }
-export interface TopicDetail { type?: string; publishers: Endpoint[]; subscriptions: Endpoint[]; unknown: string[] }
-
-/** What the window asks of the page (utils/viewer.js) */
-export interface TopicPage {
-  /** undefined: not registered in this viewer, so only who publishes and subscribes is known */
-  topic(name: string): Topic | undefined;
-  kindName(kind: number): string | number;
-  stats(name: string): { hz?: number; count: number } | undefined;
-  /** the last one. null: the browser cannot decode it */
-  message(name: string): unknown;
-  detail(name: string): Promise<TopicDetail>;
-  subscribe(name: string, on: boolean): Promise<unknown>;
-  /** ok: something worked (green), else it did not (red) */
-  toast(text: Said, ok?: boolean): void;
-}
-
-export interface TopicWindow extends HTMLElement {
-  page: TopicPage;
-  open(name: string): void;
-  /** the list of topics changed */
-  refresh(): void;
-  /** a message of this topic came */
-  arrived(name: string): void;
-}
 
 /** A message to read. limit = Infinity (to copy): nothing left out but the bytes of images and clouds */
 function messageText(value: unknown, limit = 40000): string {
@@ -54,14 +35,30 @@ export default (w: Window) => {
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })
-  class TopicWindowImpl extends w.HTMLElement implements TopicWindow {
-    page!: TopicPage;
+  class TopicWindow extends w.HTMLElement {
+    private apps!: AppService;
+    private drawing!: DrawingService;
+    private notices!: NoticeService;
+    private catalog!: TopicCatalogService;
+    private details!: TopicDetailService;
+    private messages!: TopicService;
     private name = '';
-    private detail: TopicDetail | undefined;
+    private detail: TopicDetailService.Detail | undefined;
     private asking = false;
     private paused = false;  // the last message stands still while it is read
     private changing = false;  // between a click on subscribe and its answer
     private drawn = 0;
+
+    @onConnectedBefore
+    take(@Inject({ symbol: AppService.SYMBOL }) apps: AppService, @Inject({ symbol: DrawingService.SYMBOL }) drawing: DrawingService, @Inject({ symbol: NoticeService.SYMBOL }) notices: NoticeService,
+      @Inject({ symbol: TopicCatalogService.SYMBOL }) catalog: TopicCatalogService, @Inject({ symbol: TopicDetailService.SYMBOL }) details: TopicDetailService, @Inject({ symbol: TopicService.SYMBOL }) messages: TopicService) {
+      this.apps = apps;
+      this.drawing = drawing;
+      this.notices = notices;
+      this.catalog = catalog;
+      this.details = details;
+      this.messages = messages;
+    }
 
     @onConnectedBody
     render() {
@@ -99,7 +96,16 @@ export default (w: Window) => {
     @attribute('.topic-modal-copy', 'title', { valueKey: 'copy' })
     renderLang() { return { close: tr('srf-viz.topic_window.close'), copy: tr('srf-viz.common.copy_the_whole_last_message') }; }
 
-    open(name: string) {
+    @onConnectedAfter
+    start() {
+      this.details.opened.subscribe((name) => this.open(name));
+      this.catalog.changes.subscribe(() => this.refresh());
+      this.apps.counted.subscribe(() => this.arrived(this.name));
+      this.messages.messages.subscribe(({ topic }) => this.arrived(topic));
+      this.messages.receivings.subscribe((topic) => this.arrived(topic));
+    }
+
+    private open(name: string) {
       this.name = name;
       this.detail = undefined;
       this.paused = false;
@@ -121,7 +127,7 @@ export default (w: Window) => {
     @eventDocument('keydown')
     onKey(event: KeyboardEvent) { if (event.key === 'Escape') this.close(); }
 
-    refresh() {
+    private refresh() {
       if (!this.name) return;
       this.showDetail();
       this.showMessage();
@@ -130,8 +136,8 @@ export default (w: Window) => {
       this.showPaused();
     }
 
-    arrived(name: string) {
-      if (name !== this.name || performance.now() - this.drawn < 500) return;
+    private arrived(name: string) {
+      if (!name || name !== this.name || performance.now() - this.drawn < 500) return;
       this.drawn = performance.now();
       this.refresh();
     }
@@ -147,10 +153,10 @@ export default (w: Window) => {
     @innerText('.count', { valueKey: 'count' })
     @innerText('.queue', { valueKey: 'queue' })
     private showTopic() {
-      const { name } = this, topic = this.page.topic(name), stats = this.page.stats(name);
+      const { name } = this, topic = this.catalog.get(name), stats = this.apps.everyone.stats.get(name);
       return {
         name, classes: { unregistered: !topic },
-        kind: topic && `${this.page.kindName(topic.kind)} (${topic.kind})`,
+        kind: topic && `${kindName(topic.kind)} (${topic.kind})`,
         source: topic?.source || 'core',
         qos: topic?.qos || 'default',
         on: String(topic?.subscribed ? t('srf-viz.common.on') : t('srf-viz.common.off')),
@@ -161,14 +167,17 @@ export default (w: Window) => {
     }
 
     @property('.subscribe', 'checked')
-    private showSubscribed() { return this.changing ? undefined : Boolean(this.page.topic(this.name)?.subscribed); }
+    private showSubscribed() { return this.changing ? undefined : Boolean(this.catalog.get(this.name)?.subscribed); }
 
     @property('.pause', 'checked')
     private showPaused() { return this.paused; }
 
     @setInterval(500)
     @innerText('.topic-modal-echo')
-    showMessage() { return this.name && !this.paused ? messageText(this.page.message(this.name)) : undefined; }
+    showMessage() { return this.name && !this.paused ? messageText(this.message()) : undefined; }
+
+    /** the last one. null: the browser cannot decode it */
+    private message() { return this.drawing.state().latest.get(this.name); }
 
     @eventChangeDelegateLight('.pause')
     onPause(event: Event) { this.paused = (event.target as HTMLInputElement).checked; }
@@ -178,9 +187,9 @@ export default (w: Window) => {
       const box = event.target as HTMLInputElement, { name } = this;
       box.disabled = this.changing = true;  // the answer is not here yet: the box stays as it was clicked
       try {
-        await this.page.subscribe(name, box.checked);
+        await this.catalog.subscribe(name, box.checked);
       } catch (error) {
-        this.page.toast(`topic ${name}: ${(error as Error).message}`);
+        this.notices.show(`topic ${name}: ${(error as Error).message}`);
       } finally {
         box.disabled = this.changing = false;
       }
@@ -190,8 +199,8 @@ export default (w: Window) => {
     @eventClickDelegateLight('.topic-modal-copy')
     async onCopy(event: Event) {
       event.preventDefault();  // inside the label of the pause box
-      const { name } = this, ok = await ClipBoardUtils.writeText(messageText(this.page.message(name), Infinity), w).then(() => true, () => false);
-      this.page.toast(ok ? t('srf-viz.topic_window.message_copied', name) : t('srf-viz.topic_window.copying_failed'), ok);
+      const { name } = this, ok = await ClipBoardUtils.writeText(messageText(this.message(), Infinity), w).then(() => true, () => false);
+      this.notices.show(ok ? t('srf-viz.topic_window.message_copied', name) : t('srf-viz.topic_window.copying_failed'), 4000, ok);
     }
 
     /** who publishes and subscribes: when the window opens and every 5 s while it is open */
@@ -201,7 +210,7 @@ export default (w: Window) => {
       if (!name || this.asking) return;
       this.asking = true;
       try {
-        const detail = await this.page.detail(name);
+        const detail = await this.details.ask(name);
         if (this.name === name) this.detail = detail;
       } catch { /* asked again next time */ } finally {
         this.asking = false;
@@ -214,7 +223,7 @@ export default (w: Window) => {
     private showDetail() {
       if (!this.detail) return line('endpoint-note', t('srf-viz.common.asking_for_publishers_and_subscribers'));
       const { type, publishers, subscriptions, unknown } = this.detail;
-      const part = (title: Words, list: Endpoint[]) => [
+      const part = (title: Words, list: TopicDetailService.Endpoint[]) => [
         line('endpoint-title', title),
         ...list.flatMap((end) => [
           line('endpoint-who', line('', end.app), line('', end.node), line('', end.node_class)),

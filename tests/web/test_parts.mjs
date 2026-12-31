@@ -38,16 +38,20 @@ try {
     const topic = { name: ${JSON.stringify(NAME)}, kind: 2, subscribed: true, stats: 'received 5' };
     globalThis.asked = [];
     globalThis.win = document.querySelector('srf-viz-topic-window');
+    globalThis.service = (name) => document.querySelector('#app').simpleApplication.sim(Symbol.for(name));
+    const catalog = service('TopicCatalogService'), details = service('TopicDetailService'), state = service('DrawingService').state();
+    globalThis.show = (name) => details.open(name);
     globalThis.said = (selector) => [...win.querySelectorAll(selector)].filter((node) => node.checkVisibility()).map(seen);
     globalThis.last = { data: '{"a":[' + Array(40).fill('0.123456789') + ']}' };
-    win.page = {
-      topic: (name) => (name === topic.name ? topic : undefined), kindName: () => 'String', stats: () => ({ hz: 9.96, count: 5 }), message: () => last,
-      detail: async () => ({ type: 'std_msgs/String', publishers: [end('robot#1')], subscriptions: [], unknown: ['silent#2'] }),
-      subscribe: async (name, on) => { asked.push(['subscribe', on]); if (!on) throw new Error('no answer'); }, toast: (text) => asked.push(['toast', text]),
-    };
-    win.open(topic.name);
+    catalog.get = (name) => (name === topic.name ? topic : undefined);
+    catalog.subscribe = async (name, on) => { asked.push(['subscribe', on]); if (!on) throw new Error('no answer'); };
+    details.ask = async () => ({ type: 'std_msgs/String', publishers: [end('robot#1')], subscriptions: [], unknown: ['silent#2'] });
+    service('AppService').everyone.stats.get = (name) => (name === topic.name ? { hz: 9.96, count: 5 } : undefined);
+    state.latest.get = (name) => (name === topic.name ? last : undefined);
+    service('NoticeService').show = (text) => asked.push(['toast', text]);
+    show(topic.name);
   })()`);
-  await sleep(300);
+  for (let i = 0; i < 50 && !await evaluate("(said('pre')[0] ?? '').includes('in total') && said('.endpoint-title').length"); ++i) await sleep(100);
   assert.equal(await evaluate('win.hidden'), false);
   assert.deepEqual(await evaluate("said('.title')"), [NAME]);
   assert.deepEqual(await evaluate("said('.topic-modal-row')"), ['kindString (2)', 'sourcecore', 'viz qosdefault', 'subscribedon', 'rate10.0 Hz', 'received5', 'queuereceived 5']);
@@ -67,32 +71,33 @@ try {
 
   await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
   assert.equal(await evaluate('win.hidden'), true);
-  await evaluate("win.open('elsewhere')");  // a topic that this viewer did not register
+  await evaluate("show('elsewhere')");  // a topic that this viewer did not register
   assert.deepEqual(await evaluate("[said('.topic-modal-row'), said('.topic-modal-toggle')]"), [['viznot registered, not received'], []]);
   await evaluate("win.querySelector('.topic-modal-name').click()");
   assert.equal(await evaluate('win.hidden'), false);
   await evaluate('win.click()');  // beside the card
   assert.equal(await evaluate('win.hidden'), true);
-  await evaluate("win.open('elsewhere'); win.querySelector('.modal-close').click()");
+  await evaluate("show('elsewhere'); win.querySelector('.modal-close').click()");
   assert.equal(await evaluate('win.hidden'), true);
 
   // <srf-viz-topic-list>
   await evaluate(`(() => {
     globalThis.asked = [];
-    globalThis.list = document.createElement('srf-viz-topic-list');
-    globalThis.topics = [{ name: 'b', subscribed: true, stats: 'received 5', attention: true }, { name: ${JSON.stringify(NAME)}, subscribed: false }];
+    globalThis.list = document.querySelector('srf-viz-topic-list');
+    const catalog = service('TopicCatalogService');
+    service('AppTopicService').shown = () => new Set();
+    globalThis.fill = (topics) => { catalog.all = () => [...topics]; catalog.changes.next(); };
+    globalThis.topics = [{ name: 'b', subscribed: true, kind: 2, stats: 'dropped 3', stats_short: 'received 5', attention: true }, { name: ${JSON.stringify(NAME)}, kind: 2, subscribed: false }];
     globalThis.lines = () => [...list.querySelector('.topics').children];
     globalThis.rows = () => lines().filter((row) => !row.hidden).map((row) => [...row.querySelectorAll('span')].map((node) => node.textContent).join(' '));
     globalThis.boxes = () => [...list.querySelectorAll('input')].map((box) => [box.checked, box.disabled]);
-    list.page = {
-      meta: (topic) => 'kind ' + (topic.stats ?? ''), rate: (name) => (name === 'b' ? '9.9' : '-'), open: (name) => asked.push(['open', name]),
-      subscribe: async (name, on) => { asked.push([on ? 'on' : 'off', name]); if (name === 'b') throw new Error('no answer'); }, toast: (text) => asked.push(['toast', text]),
-    };
-    document.body.append(list);
-    list.show(topics);
+    service('AppService').everyone.stats.get = (name) => (name === 'b' ? { hz: 9.9, count: 5 } : undefined);
+    service('TopicDetailService').open = (name) => asked.push(['open', name]);
+    catalog.subscribe = async (name, on) => { asked.push([on ? 'on' : 'off', name]); if (name === 'b') throw new Error('no answer'); };
+    fill(topics);
   })()`);
   await sleep(300);
-  assert.deepEqual(await evaluate('rows()'), [`${NAME} - kind `, 'b 9.9 kind received 5']);
+  assert.deepEqual(await evaluate('rows()'), [`${NAME} - String · core`, 'b 9.9 received 5 · String · core']);
   assert.deepEqual(await evaluate("[boxes(), lines().map((row) => row.className), list.querySelectorAll('.attention').length]"), [[[false, false], [true, false]], ['topic off', 'topic'], 1]);
   await evaluate("list.querySelectorAll('input')[0].click(); list.querySelectorAll('input')[1].click()");  // the second is refused: said, and the box goes back
   await sleep(200);
@@ -100,10 +105,13 @@ try {
   assert.deepEqual(await evaluate('boxes()'), [[true, false], [true, false]]);
   await evaluate("asked = []; list.querySelector('.name').click()");
   assert.deepEqual(await evaluate('asked'), [['open', NAME]]);
-  await evaluate("globalThis.kept = lines().at(-1); list.show([...topics, { name: 'a', subscribed: true }])");  // sorted, and the line that was there stays the same element
-  assert.deepEqual(await evaluate("[rows(), lines().at(-1) === kept, list.hide(new Set(['a'])), rows().length]"), [[`${NAME} - kind `, 'a - kind ', 'b 9.9 kind received 5'], true, 2, 2]);
-  await evaluate('list.show(topics.slice(0, 1))');
-  assert.deepEqual(await evaluate('rows()'), ['b 9.9 kind received 5']);
+  await evaluate("globalThis.kept = lines().at(-1); fill([...topics, { name: 'a', kind: 2, subscribed: true }])");  // sorted, and the line that was there stays the same element
+  assert.deepEqual(await evaluate("[rows(), lines().at(-1) === kept]"), [[`${NAME} - String · core`, 'a - String · core', 'b 9.9 received 5 · String · core'], true]);
+  await evaluate("service('AppTopicService').shown = () => new Set(['a']); list.sort()");  // it is under its App
+  assert.equal(await evaluate('rows().length'), 2);
+  await evaluate("service('AppTopicService').shown = () => new Set(); fill(topics.slice(0, 1))");
+  assert.deepEqual(await evaluate('rows()'), ['b 9.9 received 5 · String · core']);
+  await evaluate("for (const name of ['all', 'get', 'subscribe']) delete service('TopicCatalogService')[name]; delete service('NoticeService').show; delete service('TopicDetailService').open; delete service('AppTopicService').shown; service('TopicCatalogService').refresh()");
 
   // the grid: the button above the map and the address say the same
   const grid = "[document.querySelector('.view-tool[data-setting=grid]').classList.contains('active'), location.search.includes('displays=-grid')]";

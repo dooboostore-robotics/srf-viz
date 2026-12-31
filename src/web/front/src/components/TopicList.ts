@@ -1,108 +1,123 @@
-// <srf-viz-topic-list>: a line for every topic of this viewer: receive it or not, its name, its rate, its kind
-import { attribute, createElement, elementDefine, eventChangeDelegateLight, eventClickDelegateLight, onConnectedAfter, onConnectedBody, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
+// <srf-viz-topic-list class="panel grow">: on the left, the topics that are not shown under an App (AppPanels): receive it or not, its name, its rate, its kind. Without Apps: all the topics of this viewer
+import { Inject } from '@dooboostore/simple-boot';
+import { attribute, createElement, elementDefine, eventChangeDelegateLight, eventClickDelegateLight, onConnectedAfter, onConnectedBefore, onConnectedBody, query, setInterval, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED } from '../VizAppBody.ts';
-import { say, tr, type Said } from '../utils/i18n.ts';
-import type { Topic } from './TopicWindow.ts';
-
-/** What the list asks of the page (utils/viewer.js) */
-export interface TopicListPage {
-  /** the small line under the name */
-  meta(topic: Topic): string;
-  rate(name: string): Said;
-  open(name: string): void;
-  subscribe(name: string, on: boolean): Promise<unknown>;
-  toast(text: string): void;
-}
-
-export interface TopicList extends HTMLElement {
-  page: TopicListPage;
-  show(topics: Iterable<Topic>): void;
-  /** these are shown under their App. Returns how many are left here */
-  hide(names: Set<string>): number;
-  /** a message of this topic came: called for every message, so only the rate is touched */
-  arrived(name: string): void;
-}
-
-interface Row { line: HTMLElement; box: HTMLInputElement; rate: HTMLElement; meta: HTMLElement }
+import { AppService } from '../services/AppService.ts';
+import { AppTopicService } from '../services/AppTopicService.ts';
+import { NoticeService } from '../services/NoticeService.ts';
+import { TopicCatalogService } from '../services/TopicCatalogService.ts';
+import { TopicDetailService } from '../services/TopicDetailService.ts';
+import { TopicService } from '../services/TopicService.ts';
+import { arrange } from '../utils/children.ts';
+import { makeCollapsible } from '../utils/collapsible.ts';
+import { say, t, tr } from '../utils/i18n.ts';
+import { aboutTopic } from '../utils/topics.ts';
 
 export default (w: Window) => {
   const tagName = 'srf-viz-topic-list';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })
-  class TopicListImpl extends w.HTMLElement implements TopicList {
-    page!: TopicListPage;
-    private rows = new Map<string, Row>();
-    private hiding = new Set<string>();
+  class TopicList extends w.HTMLElement {
+    private apps!: AppService;
+    private appTopics!: AppTopicService;
+    private catalog!: TopicCatalogService;
+    private details!: TopicDetailService;
+    private messages!: TopicService;
+    private notices!: NoticeService;
+    private rows = new Map<string, HTMLElement>();
     private tip = '';
+    @query('h2') private heading!: HTMLElement;
+    @query('.topics') private lines!: HTMLElement;
 
-    @onConnectedBody
-    render() {
-      return '<div class="topics"></div>';
+    @onConnectedBefore
+    take(@Inject({ symbol: AppService.SYMBOL }) apps: AppService, @Inject({ symbol: AppTopicService.SYMBOL }) appTopics: AppTopicService, @Inject({ symbol: TopicCatalogService.SYMBOL }) catalog: TopicCatalogService,
+      @Inject({ symbol: TopicDetailService.SYMBOL }) details: TopicDetailService, @Inject({ symbol: TopicService.SYMBOL }) messages: TopicService, @Inject({ symbol: NoticeService.SYMBOL }) notices: NoticeService) {
+      this.apps = apps;
+      this.appTopics = appTopics;
+      this.catalog = catalog;
+      this.details = details;
+      this.messages = messages;
+      this.notices = notices;
     }
 
-    /** the names changed, or there is a body now */
+    @onConnectedBody
+    render() { return `<h2>${t('srf-viz.common.topics')}</h2><div class="topics"></div>`; }
+
     @onConnectedAfter
-    @replaceChildren('.topics')
-    fill() { return [...this.rows.values()].map((row) => row.line); }
+    start() {
+      makeCollapsible(this);
+      this.catalog.changes.subscribe(() => this.fill());
+      this.apps.added.subscribe(() => this.sort());
+      this.apps.introduced.subscribe(() => this.sort());
+      this.apps.cleared.subscribe(() => this.fill());
+      this.apps.counted.subscribe(() => { for (const name of this.rows.keys()) this.showRate(name); });
+      this.messages.messages.subscribe(({ topic }) => this.showRate(topic));
+      this.messages.receivings.subscribe((topic) => this.showRate(topic));
+      this.fill();
+    }
 
     @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED)
     @attribute((list: HTMLElement) => [...list.querySelectorAll('input')], 'title', { valueKey: 'box' })
     renderLang() { return { box: this.tip = tr('srf-viz.common.subscribe_on_or_off') }; }
 
-    show(topics: Iterable<Topic>) {
-      const sorted = [...topics].sort((a, b) => a.name.localeCompare(b.name));
-      const names = [...this.rows.keys()].join('\n');
-      this.rows = new Map(sorted.map((topic) => [topic.name, this.rows.get(topic.name) ?? this.row(topic.name)]));
-      for (const topic of sorted) this.write(this.rows.get(topic.name)!, topic);
-      if ([...this.rows.keys()].join('\n') !== names) this.fill();
-      this.hide(this.hiding);
+    private fill() {
+      const topics = this.catalog.all().sort((a, b) => a.name.localeCompare(b.name));
+      const rows = arrange<HTMLElement>(this.lines, topics.map(({ name }) => name), ({ dataset }) => dataset.topic, (name) => this.row(name));
+      this.rows = new Map(rows.map((row) => [row.dataset.topic!, row]));
+      topics.forEach((topic, i) => this.write(rows[i], topic));
+      this.sort();
     }
 
-    hide(names: Set<string>) {
-      this.hiding = names;
+    /** which of them are here, which under their App */
+    @setInterval(1000)
+    sort() {
+      const elsewhere = this.appTopics.shown(), any = this.apps.size() > 0;
       let left = 0;
-      for (const [name, { line }] of this.rows) if (!(line.hidden = names.has(name))) ++left;
-      return left;
+      for (const [name, row] of this.rows) if (!(row.hidden = elsewhere.has(name))) ++left;
+      this.hidden = any && !left;
+      say(this.heading, any ? t('srf-viz.viewer.topics_nobody_publishes_them') : t('srf-viz.common.topics'));
+      say(this, any ? t('srf-viz.viewer.topics_the_viz_plugins_wait') : '', 'title');
     }
 
-    arrived(name: string) {
-      const row = this.rows.get(name);
-      if (row) say(row.rate, this.page.rate(name));
-    }
-
-    private row(name: string): Row {
-      const line = createElement(w, 'div', { attrs: { class: 'topic', 'data-topic': name }, innerHtml: '<div class="topic-main"><input type="checkbox"><span class="name"></span><span class="hz"></span><span class="meta"></span></div>' });
-      const [box, label, rate, meta] = line.firstElementChild!.children as unknown as [HTMLInputElement, HTMLElement, HTMLElement, HTMLElement];
-      box.title = this.tip;
+    private row(name: string) {
+      const row = createElement<HTMLElement>(w, 'div', { attrs: { class: 'topic', 'data-topic': name }, innerHtml: '<div class="topic-main"><input type="checkbox"><span class="name"></span><span class="hz"></span><span class="meta"></span></div>' });
+      const label = row.querySelector<HTMLElement>('.name')!;
+      row.querySelector('input')!.title = this.tip;
       label.title = label.textContent = name;
-      return { line, box, rate, meta };
+      return row;
     }
 
-    private write({ line, box, rate, meta }: Row, topic: Topic) {
-      const about = this.page.meta(topic);
-      line.classList.toggle('off', !topic.subscribed);
-      line.title = `${topic.name}\n${about} · ${topic.qos || 'default'}${topic.stats ? `\n${topic.stats}` : ''}`;
+    private write(row: HTMLElement, topic: TopicCatalogService.Info) {
+      const about = aboutTopic(topic), box = row.querySelector('input')!, meta = row.querySelector('.meta')!;
+      row.classList.toggle('off', !topic.subscribed);
+      row.title = `${topic.name}\n${about} · ${topic.qos || 'default'}${topic.stats ? `\n${topic.stats}` : ''}`;
       if (!box.disabled) box.checked = Boolean(topic.subscribed);  // disabled: the person just clicked it and the answer is not here yet
-      say(rate, this.page.rate(topic.name));
       meta.textContent = about;
       meta.classList.toggle('attention', Boolean(topic.attention));
+      this.showRate(topic.name);
+    }
+
+    /** called for every message */
+    private showRate(name: string) {
+      const node = this.rows.get(name)?.querySelector<HTMLElement>('.hz'), hz = this.apps.everyone.stats.get(name)?.hz;
+      if (node) say(node, this.messages.receivingText(name) || (hz ? hz.toFixed(1) : '-'));
     }
 
     private nameOf(event: Event) { return (event.target as HTMLElement).closest<HTMLElement>('.topic')!.dataset.topic!; }
 
     @eventClickDelegateLight('.topic-main')
-    onOpen(event: Event) { if ((event.target as Element).localName !== 'input') this.page.open(this.nameOf(event)); }
+    onOpen(event: Event) { if ((event.target as Element).localName !== 'input') this.details.open(this.nameOf(event)); }
 
     @eventChangeDelegateLight('input')
     async onSubscribe(event: Event) {
       const box = event.target as HTMLInputElement, name = this.nameOf(event), on = box.checked;
       box.disabled = true;
       try {
-        await this.page.subscribe(name, on);
+        await this.catalog.subscribe(name, on);
       } catch (error) {
         box.checked = !on;
-        this.page.toast(`topic ${name}: ${(error as Error).message}`);
+        this.notices.show(`topic ${name}: ${(error as Error).message}`);
       } finally {
         box.disabled = false;
       }

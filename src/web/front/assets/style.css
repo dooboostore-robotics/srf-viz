@@ -26,7 +26,9 @@ body {
   overflow: hidden;
 }
 
-srf-viz-viewer-page, srf-viz-app-header, srf-viz-topic-list, srf-viz-toast { display: contents; }
+srf-viz-viewer-page, srf-viz-app-header, srf-viz-toast { display: contents; }
+srf-viz-app-panels, srf-viz-app-panel, srf-viz-app-topic-row { display: block; }
+srf-viz-app-panels[hidden], srf-viz-topic-list[hidden] { display: none; }
 header {
   height: 48px;
   display: flex;

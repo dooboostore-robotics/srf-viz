@@ -33,6 +33,9 @@ export interface ViewService {
   /** 열린 마지막 하나는 닫지 않고 알린다 */
   close(id: string): void;
   rename(id: string, title: Said): void;
+  /** 2D · 3D 의 안내 줄 끝에 붙는 글들 */
+  hints(): Said[];
+  addHint(text: Said): void;
   /** 더하고 빼고, 열고 닫고, 이름이나 보는 것이 바뀌었다 */
   readonly changes: Observable<void>;
   /** 이 화면을 본다 (보고 있던 것을 또 골라도). null = 남은 것이 없다. 이 다음에 화면마다 visibility 로 안다 */
@@ -43,6 +46,7 @@ export default (container: symbol): ConstructorType<ViewService> => {
   @Sim({ symbol: ViewService.SYMBOL, container })
   class ViewServiceImpl implements ViewService {
     private readonly views = new Map<string, View>();
+    private readonly notes: Said[] = [];
     private seen: View | null = null;
     private begun = false;
     readonly changes = new Subject<void>();
@@ -109,6 +113,12 @@ export default (container: symbol): ConstructorType<ViewService> => {
       const view = this.views.get(id);
       if (!view) return;
       view.title = title;
+      this.changes.next();
+    }
+
+    hints() { return this.notes; }
+    addHint(text: Said) {
+      this.notes.push(text);
       this.changes.next();
     }
 

@@ -37,6 +37,9 @@ export class View implements SrfViz.View {
     this.scene = scene;
   }
 
+  /** App 들을 겹쳐 그리는 화면: App 표가 뜬다 */
+  get drawsApps() { return (this.apps ?? (this.scene && 'scene')) === 'scene'; }
+
   activate() { this.views.activate(this.id); }
   open(activate = true) { this.views.open(this.id, activate); }
   close() { this.views.close(this.id); }

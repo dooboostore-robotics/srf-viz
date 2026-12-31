@@ -23,17 +23,11 @@ const viewerPageFactory = (w: Window) => {
         <style>${globalStyle(this.languages.languages())}</style>
         <srf-viz-app-header></srf-viz-app-header>
         <main>
-          <div id="left-resizer" class="resizer" role="separator"></div>
-          <div id="right-resizer" class="resizer" role="separator"></div>
+          <srf-viz-splitter id="left-resizer" class="resizer" role="separator" data-side="left"></srf-viz-splitter>
+          <srf-viz-splitter id="right-resizer" class="resizer" role="separator" data-side="right"></srf-viz-splitter>
           <aside id="left">
-            <section class="panel" hidden>
-              <h2>${t('srf-viz.common.app_topics')}</h2>
-              <div id="app-panels"></div>
-            </section>
-            <section id="topics-section" class="panel grow">
-              <h2>${t('srf-viz.common.topics')}</h2>
-              <srf-viz-topic-list id="topics"></srf-viz-topic-list>
-            </section>
+            <srf-viz-app-panels class="panel"></srf-viz-app-panels>
+            <srf-viz-topic-list class="panel grow"></srf-viz-topic-list>
           </aside>
           <section id="stage">
             <div id="view-panel">
@@ -42,11 +36,11 @@ const viewerPageFactory = (w: Window) => {
               <div id="view-body">
                 <div id="view-over">
                   <div id="view-boxes">
-                    <div id="view-apps" hidden></div>
-                    <div id="view-map" hidden></div>
+                    <srf-viz-view-apps id="view-apps" hidden></srf-viz-view-apps>
+                    <srf-viz-view-map id="view-map" hidden></srf-viz-view-map>
                   </div>
                   <div id="view-foot">
-                    <div id="hint">${t('srf-viz.common.drag_pan_wheel_zoom_click')}</div>
+                    <srf-viz-view-hint id="hint"></srf-viz-view-hint>
                     <srf-viz-scene-controls id="scene-controls"></srf-viz-scene-controls>
                   </div>
                 </div>
