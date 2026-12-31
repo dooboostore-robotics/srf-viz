@@ -26,7 +26,7 @@ flowchart LR
 | core | `include/srf_viz/core`, `src/core` | What does not depend on a screen: store, commands, map calculations, menu and dialog rules, models, 3D and graph calculations |
 | web gateway | `src/web`: `VizWeb`, `ContextLink`, `HttpServer`, `WebRpc` | Serves the page, turns topics into WebSocket frames and back, turns JSON RPC into service calls. Draws nothing |
 | web page | `src/web/front/src` | Keeps the values per robot, draws 2D · 3D, gives plugins the `host` API |
-| Qt viewer | `src/qt`: `Viz`, `VizWindow`, `VizModel`, `MapView2D`, `SceneView`; `src/qt/window`: the parts `VizWindow` puts together (`SidePanes`, `ViewTabs`, `SceneViews`, `ControlPanel`, …) | `VizModel` subscribes and keeps the last values, the views draw them |
+| Qt viewer | `src/qt`: `Viz`, `VizWindow`, `VizModel`, `MapView2D`, `SceneView`; `src/qt/window`: the parts `VizWindow` puts together (`SidePanes`, `ViewTabs`, `SceneViews`, `ControlPanel`, …); `src/qt/scene`: the 3D scene, whose `SceneView` orders the layers that are drawn (`layers/`) and the tools of the mouse (`tools/`) | `VizModel` subscribes and keeps the last values, the views draw them |
 | terminal viewer | `src/tui`: `App`, `Window`, `Page` | Draws with FTXUI what the core store and models hold |
 | panels | `src/{qt,web,tui}/plugins/<name>`, `src/web/front/src/plugins/<name>.ts` | The panels that ship with srf-viz |
 

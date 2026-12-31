@@ -189,7 +189,38 @@ if(SRF_BUILD_VIZ)
       src/qt/viz.cpp
       src/qt/viz_cli.cpp
       src/qt/map_view.cpp
-      src/qt/scene_view.cpp
+      src/qt/scene/app_layer.cpp
+      src/qt/scene/layers/arm_preview_layer.cpp
+      src/qt/scene/layers/axes_layer.cpp
+      src/qt/scene/layers/costmap_image.cpp
+      src/qt/scene/layers/costmap_layer.cpp
+      src/qt/scene/layers/costmap_voxels.cpp
+      src/qt/scene/layers/ghost_layer.cpp
+      src/qt/scene/layers/goal_layer.cpp
+      src/qt/scene/layers/grid_layer.cpp
+      src/qt/scene/layers/hud_layer.cpp
+      src/qt/scene/layers/imu_layer.cpp
+      src/qt/scene/layers/joint_axes_layer.cpp
+      src/qt/scene/layers/logs_layer.cpp
+      src/qt/scene/layers/map_layer.cpp
+      src/qt/scene/layers/odometry_layer.cpp
+      src/qt/scene/layers/overlay_layer.cpp
+      src/qt/scene/layers/path_layer.cpp
+      src/qt/scene/layers/robot_layer.cpp
+      src/qt/scene/layers/scan_layer.cpp
+      src/qt/scene/layers/trail_layer.cpp
+      src/qt/scene/layers/underlay_layer.cpp
+      src/qt/scene/layers/waypoints_layer.cpp
+      src/qt/scene/scene_brush.cpp
+      src/qt/scene/scene_camera.cpp
+      src/qt/scene/scene_frames.cpp
+      src/qt/scene/scene_view.cpp
+      src/qt/scene/tools/arm_target.cpp
+      src/qt/scene/tools/camera_tool.cpp
+      src/qt/scene/tools/goal_tool.cpp
+      src/qt/scene/tools/pick_point.cpp
+      src/qt/scene/tools/pose_tool.cpp
+      src/qt/scene/scene_tool.hpp
       src/qt/tip_handle.cpp
       src/qt/point_cloud_layer.cpp
       src/qt/point_style.cpp
@@ -260,6 +291,9 @@ if(SRF_BUILD_VIZ)
       include/srf_viz/qt/viz_cli.hpp
       include/srf_viz/qt/map_view.hpp
       include/srf_viz/qt/scene_view.hpp
+      include/srf_viz/qt/scene/arm_preview.hpp
+      include/srf_viz/qt/scene/ghost.hpp
+      include/srf_viz/qt/scene/goal_marker.hpp
       include/srf_viz/qt/tip_handle.hpp
       include/srf_viz/qt/point_cloud_layer.hpp
       include/srf_viz/qt/point_style.hpp
@@ -293,8 +327,8 @@ if(SRF_BUILD_VIZ)
 
     # Stand-alone viewer: an empty grid with the built-in panels, to try the viewer itself.
     if(SRF_BUILD_TESTS)
-      add_executable(srf_viz_qt_tests tests/qt/test_qt.cpp tests/qt/test_tip_handle.cpp tests/qt/main.cpp)
-      target_include_directories(srf_viz_qt_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src)
+      add_executable(srf_viz_qt_tests tests/qt/test_qt.cpp tests/qt/test_scene.cpp tests/qt/test_tip_handle.cpp tests/qt/main.cpp)
+      target_include_directories(srf_viz_qt_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/src/qt)
       target_link_libraries(srf_viz_qt_tests PRIVATE srf_viz::qt srf_viz::qt_plugins)
       target_compile_options(srf_viz_qt_tests PRIVATE -Wall -Wextra -Wpedantic)
       add_test(NAME srf_viz_qt_tests COMMAND srf_viz_qt_tests)
