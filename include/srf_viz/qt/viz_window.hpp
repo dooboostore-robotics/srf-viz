@@ -66,7 +66,8 @@ class VizWindow : public QMainWindow, public VizHost {
   QWidget* topics_column();
   void open_topic(const std::string& topic);
   void open_targets();
-  void refresh_targets();  // 1 초마다 · 고름이 바뀔 때: 버튼 글 · 패널 줄 · 기억
+  void refresh_targets();  // 1 초마다: 붙은 App 을 다시 보고 show_targets
+  void show_targets();     // 고름이 바뀔 때: 버튼 글 · 패널 줄 · 기억
   void every(int milliseconds, const std::function<void()>& work);
 
   VizModel model_;
@@ -83,6 +84,7 @@ class VizWindow : public QMainWindow, public VizHost {
   OfflineNote* offline_ = nullptr;
   QPointer<TopicDialog> topic_dialog_;
   bool was_connected_ = true;
+  core::Connection targets_changed_;
 };
 
 }  // namespace srf_viz::qt

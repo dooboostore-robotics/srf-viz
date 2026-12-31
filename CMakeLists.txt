@@ -346,12 +346,8 @@ if(SRF_BUILD_VIZ)
     # Built-in panels, split out of VizWindow as plugins.
     add_library(srf_viz_qt_plugins STATIC
       src/qt/plugins/registry.cpp
-      src/qt/plugins/apps/apps_view.cpp
-      src/qt/plugins/apps/apps_view.hpp
       src/qt/plugins/apps/apps_qt_plugin.cpp
       src/qt/plugins/apps/apps_qt_plugin.hpp
-      src/qt/plugins/diagnostics/diagnostics_view.cpp
-      src/qt/plugins/diagnostics/diagnostics_view.hpp
       src/qt/plugins/diagnostics/diagnostics_qt_plugin.cpp
       src/qt/plugins/diagnostics/diagnostics_qt_plugin.hpp
       include/srf_viz/qt/plugins/registry.hpp)

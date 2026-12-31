@@ -20,14 +20,19 @@
 #include <chrono>
 #include <set>
 
-#include "apps_view.hpp"
+#include "srf_viz/core/models/apps/apps_format.hpp"
+#include "srf_viz/core/models/apps/apps_model.hpp"
+#include "srf_viz/core/presentation/figure.hpp"
+#include "srf_viz/core/worker.hpp"
 #include "srf_viz/qt/app_overlays.hpp"
-#include "srf_viz/qt/background.hpp"
 #include "srf_viz/qt/viz_model.hpp"
 #include "srf_viz/core/i18n.hpp"
 #include "srf_viz/qt/translator.hpp"
 
 namespace srf_viz::qt {
+
+using core::AppsFormat;
+using core::app_label;
 
 namespace {
 
@@ -63,7 +68,8 @@ AppsPlugin::~AppsPlugin() { shutdown(); }
 void AppsPlugin::initialize(VizHost& host) {
   if (active_) return;
   host_ = &host;
-  view_ = std::make_shared<AppsView>(host.model().node());
+  worker_ = std::make_unique<core::Worker>();
+  model_ = std::make_unique<core::AppsModel>(host.model().store(), *worker_);
 
   auto* page = new QWidget();
   auto* layout = new QVBoxLayout(page);
@@ -78,8 +84,9 @@ void AppsPlugin::initialize(VizHost& host) {
   connect(find_, &QPushButton::clicked, this, [this] {
     find_->setEnabled(false);
     say(find_, "srf-viz.apps.searching");
-    run_in_background(find_, [view = view_, self = host_->model().node().context().name()] { return view->discover_missing(self); },
-                      [this](std::optional<std::vector<srf_engine::net::DiscoveredPeer>> peers, const std::string&) { show_found(peers.value_or(std::vector<srf_engine::net::DiscoveredPeer>{})); });
+    model_->discover().then(lifetime_.guard(), [this](const auto& found) {
+      if (active_) show_found(found ? model_->unheard(found.value()) : std::vector<srf_engine::net::DiscoveredPeer>{});
+    });
   });
   found_ = new QLabel(page);
   found_->setStyleSheet("color: #8e9bb0;");
@@ -162,25 +169,26 @@ void AppsPlugin::shutdown() {
   if (!active_) return;
   active_ = false;
   if (timer_ != nullptr) timer_->stop();
-  view_.reset();
+  model_.reset();
+  worker_.reset();
 }
 
 void AppsPlugin::fetch_detail() {
   if (asking_ || selected_.empty()) return;  // 이미 부르는 중이면 다음 차례에
   detail_age_ms_ = 0, asking_ = true;
-  run_in_background(detail_, [view = view_, id = selected_] { return view->detail(id); }, [this, id = selected_](std::optional<AppDetail> detail, const std::string&) {
+  model_->detail(selected_).then(lifetime_.guard(), [this, id = selected_](const core::Result<core::AppDetail>& detail) {
     asking_ = false;
     if (!active_) return;
     if (id != selected_) return fetch_detail();  // 그 사이 다른 App 을 눌렀다
-    if (detail) show_detail(*detail);
+    if (detail) show_detail(detail.value());
   });
 }
 
 void AppsPlugin::refresh() {
-  if (!active_ || view_ == nullptr) return;
+  if (!active_) return;
   if (!selected_.empty() && (detail_age_ms_ += 1000) >= 5000) fetch_detail();  // 펼친 동안 5 초마다
 
-  const auto cards = view_->snapshot();
+  const auto cards = model_->cards();
   std::set<std::string> apps;  // 고를 수 있는 App = 이 viz 에 붙은 다른 App 모두 (구분 없음 — VizModel::robot_rows)
   for (const auto& row : host_->model().robot_rows()) apps.insert(row.name);
   const std::string focus = host_->model().focus_robot();
@@ -245,10 +253,10 @@ void AppsPlugin::refresh() {
       auto* child = new QTreeWidgetItem(item);
       child->setData(0, Qt::UserRole, q(card.id));
       child->setText(0, QString("   %1 %2").arg(link.dir == "out" ? "→" : "←", q(app_label(link.app, link.id))));
-      child->setText(kInfo, q(rtt_text(link.rtt_ms)));
-      child->setText(kInfo + 1, QString("↑%1/s ↓%2/s").arg(q(human_bytes(link.tx_rate)), q(human_bytes(link.rx_rate))));
-      child->setText(kInfo + 2, q(spark(link.rtt_history) + "  " + spark(link.rate_history)));
-      child->setText(kInfo + 3, QString("%1 (%2)").arg(link.queued).arg(q(human_bytes(link.queued_bytes))));
+      child->setText(kInfo, q(AppsFormat::rtt(link.rtt_ms)));
+      child->setText(kInfo + 1, QString("↑%1/s ↓%2/s").arg(q(AppsFormat::bytes(link.tx_rate)), q(AppsFormat::bytes(link.rx_rate))));
+      child->setText(kInfo + 2, q(core::spark(link.rtt_history) + "  " + core::spark(link.rate_history)));
+      child->setText(kInfo + 3, QString("%1 (%2)").arg(link.queued).arg(q(AppsFormat::bytes(link.queued_bytes))));
       child->setText(kInfo + 4, QString::number(link.dropped));
       for (int column = 0; column < kColumns; ++column) child->setForeground(column, QBrush(faded(column == 0 ? text : muted, card.fade)));
       if (link.rtt_ms >= 100.0) child->setForeground(kInfo, QBrush(faded(bad, card.fade)));
@@ -281,7 +289,7 @@ void AppsPlugin::say_found(const QString& text) {
   found_->show();
 }
 
-void AppsPlugin::show_detail(const AppDetail& detail) {
+void AppsPlugin::show_detail(const core::AppDetail& detail) {
   if (!detail.error.empty()) {
     detail_->setHtml(QString("<span style='color:#ff6b6b'>%1</span>").arg(q(detail.error).toHtmlEscaped()));
     return;
@@ -301,7 +309,7 @@ void AppsPlugin::show_detail(const AppDetail& detail) {
     html += "</div>";
   };
   // 웹 상세처럼: 요약 줄 + 연결별 endpoint · rtt · 속도 · 누적 바이트 · 버림
-  for (const auto& card : view_->snapshot()) {
+  for (const auto& card : model_->cards()) {
     if (card.id != selected_) continue;
     html += QString("<div style='color:#8e9bb0'>%1 · %2 · %3%4</div>")
                 .arg(q(app_label(card.app, card.id)).toHtmlEscaped())
@@ -310,8 +318,8 @@ void AppsPlugin::show_detail(const AppDetail& detail) {
     html += QString("<h4 style='color:#8e9bb0'>%1</h4><div style='font-family:monospace'>").arg(q(i18n::text("srf-viz.common.connections", card.links.size())));
     for (const auto& link : card.links) {
       html += QString("%1 %2  %3  %4  ↑%5/s ↓%6/s  %7  %8<br>")
-                  .arg(link.dir == "out" ? "→" : "←", q(app_label(link.app, link.id)).toHtmlEscaped(), q(link.endpoint).toHtmlEscaped(), q(rtt_text(link.rtt_ms)), q(human_bytes(link.tx_rate)),
-                       q(human_bytes(link.rx_rate)), q(i18n::text("srf-viz.apps.total", human_bytes(link.tx_bytes).c_str(), human_bytes(link.rx_bytes).c_str())), q(i18n::text("srf-viz.apps.dropped_2", std::to_string(link.dropped).c_str())));
+                  .arg(link.dir == "out" ? "→" : "←", q(app_label(link.app, link.id)).toHtmlEscaped(), q(link.endpoint).toHtmlEscaped(), q(AppsFormat::rtt(link.rtt_ms)), q(AppsFormat::bytes(link.tx_rate)),
+                       q(AppsFormat::bytes(link.rx_rate)), q(i18n::text("srf-viz.apps.total", AppsFormat::bytes(link.tx_bytes).c_str(), AppsFormat::bytes(link.rx_bytes).c_str())), q(i18n::text("srf-viz.apps.dropped_2", std::to_string(link.dropped).c_str())));
     }
     html += "</div>";
   }

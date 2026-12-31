@@ -62,6 +62,7 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent, const std::s
   target_memory_ = std::make_unique<TargetMemory>(model_);
   every(300, [this] { e_stop_.tick(); });
   every(1000, [this] { refresh_targets(); });
+  targets_changed_ = model_.store().robots().changed.connect([this] { show_targets(); });  // at once: what is pressed goes to the new ones already
   every(500, [this] { topics_->refresh(), scene_views_->refresh(); });
   topics_->refresh();
   set_fixed_frame(model_.fixed_frame());
@@ -160,6 +161,10 @@ void VizWindow::open_targets() {
 
 void VizWindow::refresh_targets() {
   model_.ensure_targets();
+  show_targets();
+}
+
+void VizWindow::show_targets() {
   header_->targets().show_targets(QString::fromStdString(model_.targets_text()));
   target_memory_->keep();
   panels_->show_routes(model_);

@@ -295,6 +295,38 @@ TEST(apps_targets_and_reference) {
     CHECK(through.targets() == (std::vector<std::string>{"t1", "t2"}));
   }
 
+  // 다시 켜지는 로봇은 받는 것이 잠깐 없다: 고르거나 부린 로봇이면 명령은 그대로 그 로봇의 것이다 (다른 로봇이 대신 움직이지 않게)
+  for (const std::string by : {"nobody", "command", "hand", "last time"}) {
+    Robots restarted(context, dispatcher);
+    if (by == "last time") restarted.prefer({"a"}, "a");
+    restarted.seen("a"), restarted.seen("b");
+    restarted.receives("a", true), restarted.receives("b", true);
+    if (by == "command") restarted.commanded();
+    if (by == "hand") restarted.set_focus("a");
+    restarted.receives("a", false);
+    CHECK(restarted.targets() == std::vector<std::string>{by == "nobody" ? "b" : "a"} && restarted.focus() == restarted.targets()[0]);
+  }
+
+  // 켜지는 중에 처음 만난 로봇도 같다: 첫 소식이 "받는 것 없음" 이다
+  for (const bool by_hand : {false, true}) {
+    Robots booting(context, dispatcher);
+    if (!by_hand) booting.prefer({"a"}, "a");
+    booting.seen("b"), booting.receives("b", true);
+    booting.seen("a");
+    if (by_hand) booting.set_targeted("b", false), booting.set_focus("a"), booting.set_targeted("b", false);
+    booting.receives("a", false);
+    booting.seen("c");  // 또 다른 로봇이 붙어도
+    CHECK(booting.targets() == std::vector<std::string>{"a"} && booting.focus() == "a");
+  }
+  // 받는 것이 없는 App 은 부릴 수 없다: 누른 뒤에 로봇이 붙어도 로봇에게 간다
+  {
+    Robots pressed(context, dispatcher);
+    pressed.seen("router"), pressed.receives("router", false);
+    pressed.commanded();
+    pressed.seen("t1");
+    CHECK(pressed.targets() == std::vector<std::string>{"t1"} && pressed.focus() == "t1");
+  }
+
   // 저장한 고름 (이름): 아직 안 붙은 로봇도 붙으면 대상 · 기준이 된다
   Robots later(context, dispatcher);
   later.prefer({"b", "c"}, "c");

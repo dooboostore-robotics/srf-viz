@@ -12,6 +12,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "srf_engine/context.hpp"
@@ -55,6 +56,8 @@ class Robots {
   void set_focus(const std::string& name);
   // 대상 (이름순) · 그 로봇이 대상인가
   [[nodiscard]] std::vector<std::string> targets() const;
+  // 같은 순간의 기준과 대상 (따로 물으면 그 사이에 바뀔 수 있다)
+  [[nodiscard]] std::pair<std::string, std::vector<std::string>> choice() const;
   [[nodiscard]] bool targeted(const std::string& name) const;
   // 대상에 넣기 · 빼기. 마지막 대상은 못 뺀다 (1 대 이상). 기준을 빼면 남은 첫 대상이 기준
   void set_targeted(const std::string& name, bool on);
@@ -73,7 +76,8 @@ class Robots {
   // 기준에게만 보낼 필터 (기준이 없으면 모두)
   [[nodiscard]] srf_engine::net::AppFilter target() const;
   // 대상마다 하나씩: 서비스는 답이 하나라 App 마다 부른다 (대상이 없으면 {모두} 하나). 토픽은 TopicService::publish_to_targets 가 목록 하나로 한 번 낸다
-  [[nodiscard]] std::vector<srf_engine::net::AppFilter> target_filters() const;
+  [[nodiscard]] std::vector<srf_engine::net::AppFilter> target_filters() const { return filters(targets()); }
+  [[nodiscard]] static std::vector<srf_engine::net::AppFilter> filters(const std::vector<std::string>& names);
   // 대상 고르기 (웹 팝업 · Qt 팝업 · TUI 창) 의 줄: 로봇마다 ☑ 대상 · ★ 기준 · ● 살아 있음 · "이름#id" · 마지막 수신
   struct Row {
     std::string name;
@@ -94,7 +98,8 @@ class Robots {
   void notify();
   void choose();  // 사람이 골랐다 (mutex_ 를 잡고 부른다)
   void join(const std::string& name);  // 처음 보는 App: 고른 적 있으면 대상 · 기준으로 (mutex_ 를 잡고 부른다)
-  // 대상이 받는 것 없는 App 뿐이고 받는 App 이 있으면 그 App 을 대상으로 (mutex_ 를 잡고 부른다). 바뀌었으면 true
+  // 저절로 뽑힌 대상이 받는 것 없는 App 이고 받는 App 이 있으면 그 App 을 대상으로 (mutex_ 를 잡고 부른다). 바뀌었으면 true.
+  //   사람이 고르거나 부린 로봇 · prefer 한 로봇은 떠나지 않는다: 켜지는 동안 받는 것이 잠깐 없는데, 그때 누른 것이 다른 로봇에게 간다
   bool leave_silent_targets();
 
   srf_engine::Context& context_;

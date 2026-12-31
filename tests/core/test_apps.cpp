@@ -5,6 +5,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <atomic>
+#include <memory>
 #include <optional>
 #include <thread>
 
@@ -267,6 +269,36 @@ TEST(apps_model_cards_stale_forget_and_detail) {
   CHECK(pump_until(dispatcher, [&] { return got.has_value(); }));
   CHECK(got && got->ok() && got->value().publishes.size() == 2);
   CHECK(got->value().shared_topics.count("cmd_vel") == 1 && got->value().shared_topics.count("odom") == 0);
+}
+
+// closing the viewer while an App does not answer: the question is woken, the worker does not wait for its time limit
+TEST(apps_model_goes_while_an_app_does_not_answer) {
+  srf_engine::Context::Options door, mine;
+  door.name = door.network.name = "pak", door.network.host = "127.0.0.1", door.network.announce = false, door.network.security = false;
+  srf_engine::Context pak(door);
+  std::atomic<bool> asked{false}, done{false};
+  auto service = pak.services().create_service<msgs::Empty, msgs::String>(std::string(AppsModel::kDetailService) + kPak, [&](const msgs::Empty&) {
+    asked = true;
+    for (int i = 0; i < 400 && !done; ++i) std::this_thread::sleep_for(10ms);
+    return msgs::String{"{}"};
+  });
+  mine.name = mine.network.name = "viz", mine.network.announce = false, mine.network.security = false;
+  mine.network.add_server("127.0.0.1", pak.peer_network()->port());
+  srf_engine::Context context(mine);
+  QueueDispatcher dispatcher;
+  Robots apps(context, dispatcher);
+  Store store(context, dispatcher, apps);
+  auto worker = std::make_unique<Worker>();
+  auto model = std::make_unique<AppsModel>(store, *worker);
+  srf_engine::Node here(context, "here", {{"node_diagnostics_period", 0.0}});
+  here.publish(AppsModel::kTopic, msgs::String{report("pak", kPak, "viz", kPa23, "in", 1.0, 0)});
+  CHECK(pump_until(dispatcher, [&] { return !model->cards().empty() && context.peer_network()->peers().size() == 1; }));
+  CHECK(pump_until(dispatcher, [&] { if (!asked && worker->pending() == 0) (void)model->detail(kPak); return asked.load(); }));
+  const auto start = std::chrono::steady_clock::now();
+  model.reset();
+  worker.reset();
+  CHECK(std::chrono::steady_clock::now() - start < 1s);
+  done = true;
 }
 
 TEST(apps_model_does_not_count_itself_as_app) {

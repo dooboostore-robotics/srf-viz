@@ -172,14 +172,14 @@ void VizModel::set_focus_robot(const std::string& name) {
 }
 
 void VizModel::follow_robots() {
-  const std::string reference = robots_.focus();
+  const auto [reference, names] = robots_.choice();
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    reference_ = reference;
+    reference_ = reference, targets_ = names;
   }
   // shortcut: thread_local 대상을 화면 스레드에 걸어 둔다 — 화면 스레드에서 내는 발행 · 서비스 호출이 모두 이 로봇에게 간다
   srf_engine::net::detail::publish_target() = reference.empty() ? srf_engine::net::AppFilter{} : srf_engine::net::app_named(reference);
-  store_.reception().pick(robots_.targets());
+  store_.reception().pick(names);
 }
 
 void VizModel::clear_app_data() {
@@ -190,7 +190,7 @@ void VizModel::clear_app_data() {
 const srf_tf::Buffer& VizModel::tf_buffer() const { return frames_->buffer(drawn_app()); }
 
 std::vector<std::string> VizModel::drawn_apps() const {
-  auto names = robots_.targets();
+  auto names = targets();
   const std::string reference = focus_robot();
   std::erase(names, reference);
   names.push_back(reference);
@@ -235,9 +235,15 @@ std::vector<std::string> VizModel::robots() const {
   return names;
 }
 
-std::vector<std::string> VizModel::targets() const { return robots_.targets(); }
+std::vector<std::string> VizModel::targets() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return targets_;
+}
 
-bool VizModel::targeted(const std::string& name) const { return robots_.targeted(name); }
+bool VizModel::targeted(const std::string& name) const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return std::find(targets_.begin(), targets_.end(), name) != targets_.end();
+}
 
 void VizModel::set_targeted(const std::string& name, bool on) { robots_.set_targeted(name, on); }
 
@@ -268,7 +274,7 @@ double VizModel::app_rtt(const std::string& name) const {
 
 double VizModel::app_age(const std::string& name) const { return robots_.last_seen_sec(name).value_or(-1.0); }
 
-std::vector<srf_engine::net::AppFilter> VizModel::target_filters() const { return robots_.target_filters(); }
+std::vector<srf_engine::net::AppFilter> VizModel::target_filters() const { return core::Robots::filters(targets()); }
 
 std::string VizModel::targets_text() const { return robots_.focus().empty() ? "" : robots_.targets_text(); }
 

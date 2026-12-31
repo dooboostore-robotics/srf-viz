@@ -5,6 +5,7 @@
 #include <set>
 #include <utility>
 
+#include "srf_engine/net/origin_state.hpp"
 #include "srf_viz/core/worker.hpp"
 #include "srf_viz/core/robots.hpp"
 #include "srf_viz/core/store.hpp"
@@ -25,6 +26,8 @@ AppsModel::AppsModel(Store& store, Worker& worker)
       connect_to_me_(context_),
       inbox_(store.topic<srf_engine::msgs::String>(kTopic)),
       inbox_changed_(inbox_.slot().changed.connect([this] { collect(); })) {}
+
+AppsModel::~AppsModel() { *closing_ = true; }
 
 void AppsModel::collect() {
   const auto now = Clock::now();
@@ -77,7 +80,8 @@ Task<AppDetail> AppsModel::detail(const std::string& id) {
     if (valid_id(app_id)) ids.push_back(app_id);
   }
   srf_engine::Context& context = context_;
-  return worker_.run(dispatcher_, [&context, ids = std::move(ids), id] {
+  return worker_.run(dispatcher_, [&context, ids = std::move(ids), id, closing = closing_] {
+    srf_engine::net::detail::call_stop() = closing.get();  // an App that does not answer holds up nobody who closes
     std::map<std::string, AppInterfaces> replies;
     std::string error;
     for (const auto& app_id : ids) {
@@ -89,6 +93,7 @@ Task<AppDetail> AppsModel::detail(const std::string& id) {
         if (app_id == id) error = srf_engine::i18n::local_message(e);
       }
     }
+    srf_engine::net::detail::call_stop() = nullptr;
     return AppDetail::compose(id, replies, error);
   });
 }
@@ -105,6 +110,13 @@ Task<std::vector<srf_engine::net::DiscoveredPeer>> AppsModel::discover() {
     }
     return out;
   });
+}
+
+std::vector<srf_engine::net::DiscoveredPeer> AppsModel::unheard(std::vector<srf_engine::net::DiscoveredPeer> found) {
+  std::set<std::string> heard;
+  for (const auto& card : cards()) if (!card.stale) heard.insert(card.app);
+  std::erase_if(found, [&](const auto& peer) { return heard.count(peer.name) != 0; });
+  return found;
 }
 
 Task<std::vector<ConnectToMe::Target>> AppsModel::find_to_ask() {

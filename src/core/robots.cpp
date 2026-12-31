@@ -71,7 +71,7 @@ void Robots::receives(const std::string& name, bool any) {
 
 bool Robots::leave_silent_targets() {
   const auto silent = [this](const std::string& name) { return silent_.count(name) != 0; };
-  if (targets_.empty() || !std::all_of(targets_.begin(), targets_.end(), silent)) return false;
+  if (stand_in_.empty() || !silent(stand_in_)) return false;
   const auto next = std::find_if(seen_.begin(), seen_.end(), [&](const auto& entry) { return !silent(entry.first); });
   if (next == seen_.end()) return false;
   targets_ = {next->first};
@@ -152,6 +152,11 @@ std::vector<std::string> Robots::targets() const {
   return {targets_.begin(), targets_.end()};
 }
 
+std::pair<std::string, std::vector<std::string>> Robots::choice() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return {focus_, {targets_.begin(), targets_.end()}};
+}
+
 bool Robots::targeted(const std::string& name) const {
   std::lock_guard<std::mutex> lock(mutex_);
   return targets_.count(name) != 0;
@@ -229,7 +234,7 @@ void Robots::choose() {
 
 void Robots::commanded() {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (focus_.empty()) return;  // 아직 아무 로봇도 없다
+  if (focus_.empty() || (focus_ == stand_in_ && silent_.count(focus_) != 0)) return;  // 아직 부릴 로봇이 없다
   wanted_focus_.clear();  // ★ 도 그대로: 옮겨 가면 취소 · 팔 멈추기가 다른 로봇에게 간다. prefer 한 다른 로봇은 붙으면 대상에 더해진다
   if (stand_in_.empty()) return;
   stand_in_.clear();
@@ -248,9 +253,9 @@ srf_engine::net::AppFilter Robots::target() const {
   return name.empty() ? srf_engine::net::AppFilter{} : srf_engine::net::app_named(name);
 }
 
-std::vector<srf_engine::net::AppFilter> Robots::target_filters() const {
+std::vector<srf_engine::net::AppFilter> Robots::filters(const std::vector<std::string>& names) {
   std::vector<srf_engine::net::AppFilter> out;
-  for (const auto& name : targets()) out.push_back(srf_engine::net::app_named(name));
+  for (const auto& name : names) out.push_back(srf_engine::net::app_named(name));
   if (out.empty()) out.emplace_back();
   return out;
 }

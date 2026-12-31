@@ -19,6 +19,8 @@
 #include <QTabBar>
 #include <QTabWidget>
 #include <QToolButton>
+#include <QTextBrowser>
+#include <QTreeWidget>
 
 #include <atomic>
 #include <chrono>
@@ -60,7 +62,6 @@
 #include "srf_viz/qt/translator.hpp"
 #include "qt/app_topics/app_topics_box.hpp"
 #include "qt/app_topics/topic_line.hpp"
-#include "qt/plugins/apps/apps_view.hpp"
 #include "support/check.hpp"
 
 using srf_viz::qt::echo_text;
@@ -231,8 +232,8 @@ TEST(model_reference_is_the_app_that_the_screen_sends_to) {
   srf_viz::qt::VizModel model(context);
   srf_engine::Node node(context, "pub");
   introduce(node, 101, "a");
-  CHECK(wait_for([&] { return model.targets() == std::vector<std::string>{"a"}; }));
-  CHECK(model.focus_robot() == sent_to());  // the event loop has not run
+  CHECK(wait_for([&] { return model.app_age("a") >= 0.0; }));
+  CHECK(model.focus_robot() == sent_to() && model.targets().empty());  // the event loop has not run
   model.set_focus_robot("a");               // chosen by hand before that
   CHECK(model.focus_robot() == "a" && sent_to() == "a");
   node.shutdown();
@@ -256,10 +257,11 @@ TEST(model_takes_a_new_reference_for_everything_at_once) {
   send_as(node, 101, 2.0);
   CHECK(wait_for([&] { return model.plan() && model.tf_buffer().can_transform("map", "base_footprint"); }));
   introduce(node, 102, "b");
-  CHECK(wait_for([&] { return model.targets() == std::vector<std::string>{"b"}; }));
+  CHECK(wait_for([&] { return model.app_age("b") >= 0.0; }));  // the rules know it, the event loop has not run: a stop to the targets goes where the ★ is
   CHECK(model.focus_robot() == "a" && x() == std::pair(2.0, 3.0) && sent_to() == "a");
+  CHECK(model.targets() == std::vector<std::string>{"a"} && model.targeted("a") && model.target_filters()[0].entries().front().name == "a");
   CHECK(wait_for([&] { QCoreApplication::processEvents(); return model.focus_robot() == "b"; }));
-  CHECK(sent_to() == "b");
+  CHECK(sent_to() == "b" && model.targets() == std::vector<std::string>{"b"});
   send_as(node, 102, 5.0);
   CHECK(wait_for([&] { return model.plan() && model.tf_buffer().can_transform("map", "base_footprint") && x() == std::pair(5.0, 6.0); }));
   node.shutdown();
@@ -326,8 +328,49 @@ TEST(target_memory_keeps_the_choice_for_the_next_start) {
   for (const char* key : {"targets", "target_reference"}) QSettings("srf", "viz").remove(key);
 }
 
-// 모든 목록의 꼴 "이름#id" (보낸 App 의 id 를 메시지에서 안다) · Apps 탭 모델: 다시 켠 App 의 옛 id 는 새 id 에 합친다
-TEST(model_app_label_and_apps_view_merges_restarted_app) {
+// 모든 목록의 꼴 "이름#id" (보낸 App 의 id 를 메시지에서 안다)
+// the panel shows each App by itself: the reference and this viewer, as the web and the terminal do
+TEST(diagnostics_panel_keeps_the_apps_apart) {
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  srf_viz::i18n::set_language("en");
+  srf_engine::Context context;
+  srf_viz::qt::VizWindow window(context);
+  srf_viz::qt::VizPluginRegistry registry;
+  srf_viz::qt::register_qt_plugins(registry, {"diagnostics"});
+  window.load_plugins(registry, {"diagnostics"});
+  srf_engine::Node node(context, "pub");
+  const auto send = [&](std::uint64_t from, const std::string& topic, const std::string& item, int level) {
+    srf_engine::msgs::DiagnosticArray array;
+    if (topic != srf_engine::DIAGNOSTICS_TOPIC_NAME) array.status.push_back({level, "/Sensors"});
+    array.status.push_back({level, item});
+    srf_engine::net::detail::receiving_origin() = from;
+    node.publish(topic, array);
+    srf_engine::net::detail::receiving_origin() = 0;
+  };
+  introduce(node, 301, "pa23");
+  introduce(node, 302, "pak");
+  CHECK(wait_for([&] { return window.model().app_age("pak") >= 0.0; }));
+  CHECK(wait_for([&] { QCoreApplication::processEvents(); return !window.model().targets().empty(); }));
+  CHECK(window.findChild<QToolButton*>("targetButton")->accessibleName().contains("pa"));  // with the choice itself, not a second later
+  window.model().select_all_targets();
+  window.model().set_focus_robot("pak");
+  send(301, srf_engine::DIAGNOSTICS_AGG_TOPIC_NAME, "/Sensors/lidar", 2);  // the aggregator of another robot hides nothing of the ★
+  send(302, srf_engine::DIAGNOSTICS_TOPIC_NAME, "motor", 1);
+  auto* tree = window.findChild<QTreeWidget*>();
+  const auto shows = [&](const char* text) { return !tree->findItems(text, Qt::MatchExactly | Qt::MatchRecursive).isEmpty(); };
+  CHECK(wait_for([&] { QCoreApplication::processEvents(); return shows("motor"); }));
+  CHECK(!shows("lidar") && !tree->findItems("pak", Qt::MatchStartsWith).isEmpty() && tree->findItems("pa23", Qt::MatchStartsWith).isEmpty());
+  CHECK(tree->parentWidget()->findChild<QLabel*>()->text().contains("pak#"));
+  window.model().set_focus_robot("pa23");
+  CHECK(wait_for([&] { QCoreApplication::processEvents(); return shows("lidar"); }));
+  CHECK(!shows("motor") && tree->findItems("lidar", Qt::MatchExactly | Qt::MatchRecursive)[0]->parent()->isExpanded());
+  node.shutdown();
+}
+
+TEST(model_app_label_knows_the_id) {
   srf_engine::Context context;
   srf_viz::qt::VizModel model(context);
   srf_engine::Node node(context, "pub");
@@ -337,24 +380,39 @@ TEST(model_app_label_and_apps_view_merges_restarted_app) {
   node.publish("tf", srf_engine::msgs::TFMessage{}, srf_engine::QOS_TF);
   srf_engine::net::detail::receiving_origin() = 0;
   CHECK(wait_for([&] { return model.app_label("pak") == "pak#00f7d6"; }));
-  CHECK(srf_viz::app_label("probe", "") == "probe" && srf_viz::app_label("viz", "0123456789abcdef") == "viz#012345");
+  CHECK(srf_viz::core::app_label("probe", "") == "probe" && srf_viz::core::app_label("viz", "0123456789abcdef") == "viz#012345");
 
-  srf_viz::AppsView view(node);
-  const auto report = [&](const std::string& app, const std::string& id) {
-    node.publish("srf/apps", srf_engine::msgs::String{R"({"app":")" + app + R"(","id":")" + id + R"(","links":[]})"});
+  node.shutdown();
+}
+
+// the tab draws the cards of core::AppsModel, and a click asks the App what it publishes
+TEST(apps_tab_shows_the_cards_and_the_detail) {
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  srf_viz::i18n::set_language("en");
+  srf_engine::Context context;
+  srf_viz::qt::VizWindow window(context);
+  srf_viz::qt::VizPluginRegistry registry;
+  srf_viz::qt::register_qt_plugins(registry, {"apps"});
+  window.load_plugins(registry, {"apps"});
+  srf_engine::Node node(context, "pub");
+  const std::string pak = "00f7d6c3aaaaaaaa", pa23 = "0123456789abcdef";
+  auto service = node.create_service<srf_engine::msgs::Empty, srf_engine::msgs::String>("srf/apps/" + pak, [](const srf_engine::msgs::Empty&) {
+    return srf_engine::msgs::String{R"({"app":"pak","publishes":["odom"],"subscribes":["scan"],"services":[]})"};
+  });
+  node.publish("srf/apps", srf_engine::msgs::String{R"({"app":"pak","id":")" + pak + R"(","links":[{"app":"pa23","id":")" + pa23 + R"(","dir":"out","rtt_ms":12.0,"tx_rate":1536.0}]})"});
+  auto* tree = window.findChild<QTreeWidget*>();
+  const auto item = [&](const char* text) {
+    const auto found = tree->findItems(text, Qt::MatchContains | Qt::MatchRecursive);
+    return found.isEmpty() ? nullptr : found[0];
   };
-  report("pak", "aaaaaaaaaaaaaaaa");
-  report("probe", "bbbbbbbbbbbbbbbb");
-  CHECK(wait_for([&] { return view.snapshot().size() == 2; }));
-  const auto old_heard = std::chrono::steady_clock::now();
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  const auto new_heard = std::chrono::steady_clock::now();
-  report("pak", "cccccccccccccccc");  // pak 을 다시 켰다
-  CHECK(wait_for([&] { return view.snapshot().size() == 3; }));
-  const auto at = new_heard + std::chrono::milliseconds(4990);  // 새 pak 은 아직 들리고 옛 것은 멈췄다
-  CHECK(at - old_heard > std::chrono::seconds(5));
-  const auto cards = view.snapshot(at);
-  CHECK(cards.size() == 2 && cards[0].id == "cccccccccccccccc" && cards[1].app == "probe" && cards[1].stale);
+  CHECK(wait_for([&] { QCoreApplication::processEvents(); return item("pak#00f7d6") != nullptr; }));
+  CHECK(item("pa23#012345") != nullptr && item("pa23#012345")->text(6) == "12ms" && item("pa23#012345")->text(7).startsWith("↑1.5K/s"));
+  auto* detail = window.findChild<QTextBrowser*>();
+  emit tree->itemClicked(item("pak#00f7d6"), 0);
+  CHECK(wait_for([&] { QCoreApplication::processEvents(); return detail->toPlainText().contains("odom"); }));
   node.shutdown();
 }
 

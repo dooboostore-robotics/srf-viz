@@ -44,6 +44,8 @@ class VizModel {
   VizModel& operator=(const VizModel&) = delete;
 
   [[nodiscard]] srf_engine::Node& node() { return store_.node(); }
+  // For the models of srf_viz::core (DiagnosticsModel, AppsModel …), the ones of the terminal: each takes store() and store().robots(). Screen thread only
+  [[nodiscard]] core::Store& store() { return store_; }
   [[nodiscard]] core::Reception& reception() { return store_.reception(); }  // 플러그인: 대상이 아닌 App 에게서도 받을 토픽 (from_all)
   // URDF package:// 메시를 푸는 표 (viz App 의 Context::Options::packages)
   [[nodiscard]] const std::map<std::string, std::string>& packages() const { return context_.packages(); }
@@ -79,7 +81,7 @@ class VizModel {
   [[nodiscard]] double app_rtt(const std::string& name) const;
   // 마지막으로 받은 뒤 초 (받은 적 없으면 음수)
   [[nodiscard]] double app_age(const std::string& name) const;
-  // 기준 ★. 값 · TF · 화면이 내는 명령이 모두 이것 하나를 본다: 저절로 바뀐 ★ 은 화면 스레드가 받아 적을 때 셋에 함께 미친다 (어느 스레드든)
+  // 기준 ★. 값 · TF · 화면이 내는 명령이 모두 이것 하나를 본다 (targets() 도 이 때의 것이다): 저절로 바뀐 ★ 은 화면 스레드가 받아 적을 때 함께 미친다 (어느 스레드든)
   [[nodiscard]] std::string focus_robot() const;
   // 사람이 보기나 패널을 눌렀다 (core::Robots::commanded). 화면 스레드
   void commanded();
@@ -183,7 +185,8 @@ class VizModel {
   core::Connection robots_changed_;
   std::map<std::string, double> rtt_;        // mutex_
   mutable std::mutex mutex_;
-  std::string reference_;  // mutex_ · follow_robots 가 적는다
+  std::string reference_;              // mutex_ · follow_robots 가 적는다
+  std::vector<std::string> targets_;  // mutex_ · 같은 때의 대상
   core::LogModel logs_{store_, 50};
   std::unique_ptr<MergedDiagnostics> diagnostics_;
   std::unique_ptr<TopicTable> topics_;

@@ -13,13 +13,13 @@ class QLabel;
 class QTimer;
 class QTreeWidget;
 
-namespace srf_viz {
-class DiagnosticsView;
+namespace srf_viz::core {
+class DiagnosticsModel;
 }
 
 namespace srf_viz::qt {
 
-// 진단 패널: 전체 상태(diagnostics_toplevel_state) + 항목 트리 (diagnostics_agg, 없으면 diagnostics 를 직접 모은 것).
+// 진단 패널 (웹 진단 칸과 같다): App 마다 전체 상태와 항목 트리. 모으고 나누는 것은 core::DiagnosticsModel.
 // 항목을 펼치면 값이 나온다 (노드면 발행·구독·서비스·액션·파라미터).
 class DiagnosticsPlugin final : public QObject, public VizPlugin {
   Q_OBJECT
@@ -34,8 +34,7 @@ class DiagnosticsPlugin final : public QObject, public VizPlugin {
  private:
   void refresh();
 
-  std::unique_ptr<DiagnosticsView> view_;
-  VizHost* host_ = nullptr;
+  std::unique_ptr<core::DiagnosticsModel> model_;
   QDockWidget* dock_ = nullptr;
   QLabel* summary_ = nullptr;
   QTreeWidget* tree_ = nullptr;

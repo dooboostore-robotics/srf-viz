@@ -1,6 +1,5 @@
 #include "tui/plugins/apps/apps_page.hpp"
 
-#include <set>
 
 #include "tui/plugins/apps/app_item.hpp"
 #include "srf_viz/core/presentation/ui_port.hpp"
@@ -63,12 +62,7 @@ void AppsPage::find() {
       found_.push_back(std::string(tr("srf-viz.apps.find_apps")) + ": " + result.error());
       return;
     }
-    std::set<std::string> heard;
-    for (const auto& card : model_.cards()) {
-      if (!card.stale) heard.insert(card.app);
-    }
-    for (const auto& peer : result.value()) {
-      if (heard.count(peer.name) != 0) continue;
+    for (const auto& peer : model_.unheard(result.value())) {
       found_.push_back("○ " + peer.name + ": " + i18n::text("srf-viz.apps.found_at_not_connected_to", peer.host.c_str(), static_cast<int>(peer.port)) +
                        (peer.auth ? std::string(" · ") + tr("srf-viz.apps.only_listed_apps") : std::string()));
     }
