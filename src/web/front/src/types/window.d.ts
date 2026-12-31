@@ -7,13 +7,6 @@ declare global {
     HTMLBodyElement: typeof HTMLBodyElement;
   }
 
-  interface WindowEventMap {
-    /** 기준 ★ 이 바뀌었다 (detail = 꼬리표) */
-    'app-reference': CustomEvent<string>;
-    /** 대상이 바뀌었다 */
-    'app-targets': CustomEvent;
-  }
-
   interface HTMLElementTagNameMap {
     'srf-viz-app-servers': import('../components/AppServers.ts').AppServers;
     'srf-viz-attitude': import('../components/Attitude.ts').Attitude;
@@ -51,7 +44,7 @@ declare global {
     }
 
     /**
-     * 뷰어가 플러그인의 init(host) 에 넣어 주는 것 가운데 플러그인들이 같이 쓰는 몫 (만드는 곳: utils/viewer.js 의 host, 플러그인마다 다른 것은 plugin/PluginHost.ts).
+     * 뷰어가 플러그인을 만드는 함수 (default 의 이름마다 하나) 에 넣어 주는 것 가운데 플러그인들이 같이 쓰는 몫 (만드는 곳: utils/viewer.js 의 host, 플러그인마다 다른 것은 plugin/PluginHost.ts).
      * 플러그인은 자기 토픽 · rpc 의 모양과 혼자 쓰는 것을 & 로 더한다. onTopic · rpc 는 앞에 적은 모양부터 맞춰 보니 자기 것을 앞에 적는다:
      *   type AppsHost = { rpc(method: 'apps/detail', params: { id: string }): Promise<AppDetail> } & SrfViz.Host;
      * 모양을 더하지 않은 토픽 · rpc 의 값은 unknown 이다.
@@ -103,7 +96,7 @@ declare global {
         primitive3d(primitive: import('../services/RobotModelService.ts').RobotModelService.Primitive, base: import('../utils/geometry.ts').Flat): void;
         mesh3d(items: import('../draw/mesh3d.ts').Part[], base: import('../utils/geometry.ts').Flat, look?: { color?: number[]; alpha?: number }): void;
       };
-      // 다른 플러그인 찾기. plugin: 아직 안 불렀거나 없으면 null · requirePlugin: 다 부른 뒤에 찾고, 없으면 화면에 알린다 (init 안에서는 await 하지 않는다)
+      // 다른 플러그인 찾기. plugin: 아직 안 불렀거나 없으면 null · requirePlugin: 다 부른 뒤에 찾고, 없으면 화면에 알린다 (플러그인을 만드는 함수 안에서는 await 하지 않는다)
       plugin(name: string): Plugin | null;
       plugins(): Plugin[];
       requirePlugin(name: string, why?: string): Promise<Plugin | null>;

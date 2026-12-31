@@ -358,7 +358,7 @@ export default { battery: (host: BatteryHost) => new BatteryPlugin(host) };
 
 - What srf-viz serves is imported and not copied into the file: SWC as `@dooboostore/simple-web-component`, the parts as `srf-viz/i18n`, `srf-viz/util`, `srf-viz/device_status` (`DeviceStatus`: what one device says of itself in `diagnostics`), `srf-viz/points3d`, `srf-viz/mesh3d`, `srf-viz/splats3d`, `srf-viz/scene3d` (a 3D canvas of a tab), `srf-viz/tip_handle` (the handle at the tip of an arm), `srf-viz/fill_choice` …. SWC runs once for the page and all plugins (`/swc.js`). `/vendor/…` (`/vendor/xterm/xterm.mjs`) is imported by its address.
 - What another library exports from its `viz/web/front/index.ts` is imported by the name of its folder and stays in its own file: `import { InitialPose } from 'srf-map'` → `/srf_map.js`, `import { ArmWays } from 'openarm-srf'` → `/openarm_srf.js`. That folder stands next to this one, and the viewer has to serve it.
-- `SrfViz.Host` (`src/web/front/src/types/window.d.ts`) is the type of `host`. A name that srf-viz no longer has fails the build.
+- `SrfViz.Host` (`src/web/front/src/types/window.d.ts`) is the type of `host`. A name that srf-viz no longer has fails the build, and so does the global `window` or `document` in a plugin: take `host.window` and `host.window.document`.
 - Build: `pnpm install`, then `pnpm build` in `viz/web/front/` (srf-viz and the packages checkout next to the library). `build.mjs` there bundles `index.ts` into one file with the esbuild of the library. Its plugin `srfViz`, from `srf-viz/src/web/front/esbuild_plugin.mjs`, checks the types and keeps out what srf-viz serves. With `srf_viz_web_library(<web target>)` in its `viz/CMakeLists.txt` CMake does it when a `.ts` changed, where Node, `pnpm` and the packages checkout are there, and `ctest` (`<web target>_built`) fails when the committed file is not from these sources.
 - The C++ side gives `artifacts/viz/web` to `add_www` and names `/<library>.js` as the module, the same for every panel of the library.
 - The panels of an app are made the same way, in its `viz/web/`: `srf_viz_web_library(<web target> <folder of the app>)` in CMake, `options.overlay_root` = its `artifacts/viz/web`, and `/<app>.js` as the module ([multi-control-ws](https://github.com/dooboostore-robotics/srf-examples/tree/main/examples/multi-control-ws/viz/web)).
@@ -403,7 +403,7 @@ export default {
 };
 ```
 
-The browser fetches `/plugins.json`, `import()`s each `module` and calls `default[name](host, entry)`. (Files not moved yet, with `plugins[name]` or `init`, still run; that goes away.) `/plugins.json` lists only what the gateway main put into the registry.
+The browser fetches `/plugins.json`, `import()`s each `module` and calls `default[name](host, entry)`. A file whose `default` has no such name is an error on the screen, the other plugins stay. `/plugins.json` lists only what the gateway main put into the registry.
 
 ### The C++ side — `VizWebPlugin`
 
@@ -556,6 +556,7 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 
 - Pages are sent with `Content-Security-Policy: script-src 'self'`: only `.js` files that this gateway serves run. A `<script>` or `onclick="…"` inside HTML text, `eval` and `new Function` do not run, so text from outside (an App name, a topic name) cannot become a program. Use `addEventListener` and `textContent`. A Worker may also come from a `blob:`.
 - `tests/web/host_names.json` holds the names of the host object. A test in a real Chrome (`srf_viz_web_host` in `ctest`, skipped without Chrome) fails when one goes away. After adding one: `node tests/web/test_host.mjs <srf_viz_web> --write`.
+- `tests/web/play_page.mjs` is for the test of a library or an app: its built file in a real Chrome where only the host is played, so what each press sends can be counted without a viewer and without a robot ([srf-map](https://github.com/dooboostore-robotics/srf-map/blob/main/viz/tests/test_web.mjs) uses it).
 - Before and after changing the page itself, with a recording: `tests/web/inventory.mjs` lists every text, tooltip and button in all views and tabs (English, Korean, wide, phone) and names those that are gone; `tests/web/speed.mjs` measures the first picture and the 3D frames.
 - The page is made in `src/web/front`: `src/` (TypeScript, SWC elements and `index.html`) and `assets/` (`style.css`, `pin.html`, `vendor/`) → `build.sh` → `artifacts/web/`, which is committed and is the only folder the viewer serves. Building the web viewer with CMake runs `build.sh` by itself when the sources changed, if Node, `pnpm` and the packages checkout are there. `src/web/front/build.sh --watch` builds again at every save (reload the page to see it; types are checked only by `build.sh` and CMake). Without them (a robot) the committed `dist/` is served as it is; `ctest` (`srf_viz_web_built`) fails when it is not from these sources. After merging two branches, build again instead of merging `dist`. The modules that plugins import keep their address (`/swc.js`, `/i18n.js`, `/mesh3d.js`, `/plugins/util.js`, …).
 

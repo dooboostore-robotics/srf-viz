@@ -20,10 +20,21 @@ export const MODULES = new Map([
 ]);
 const addressOf = (file) => MODULES.get(relative(src, file).replaceAll('\\', '/').replace(/\.ts$/, ''));
 
+// A plugin lives in the window of its host: host.window, host.window.document. A name declared in the file itself (const { document } = host.window) is not the global one, so esbuild has to say which is which
+const GLOBALS = ['window', 'document', 'globalThis', 'localStorage', 'location', 'confirm', 'setInterval', 'requestAnimationFrame'];
+const globalIn = async (esbuild, path) => {
+  const { code } = await esbuild.transform(readFileSync(path, 'utf8'), { loader: 'ts', define: Object.fromEntries(GLOBALS.map((name) => [name, '__global_' + name])), tsconfigRaw: { compilerOptions: { experimentalDecorators: true } } });
+  return code.match(/\b__global_(\w+)/)?.[1];
+};
+
 // library: true for the panels of a library or an app
 export const resolver = (library = false) => ({
   name: 'srf-viz',
   setup(build) {
+    build.onLoad({ filter: library ? /\.ts$/ : /[\\/]src[\\/]plugin(s|-parts)[\\/].*\.ts$/ }, async ({ path }) => {
+      const name = !path.startsWith(packages) && await globalIn(build.esbuild, path);
+      return name ? { errors: [{ text: `the global ${name}: a plugin takes that of its host (host.window)`, location: { file: relative(build.initialOptions.absWorkingDir, path) } }] } : undefined;
+    });
     build.onResolve({ filter: /^\/vendor\// }, ({ path }) => ({ path, external: true }));  // served as they are: a panel loads xterm when its terminal opens
     build.onResolve({ filter: /^\.\.?\// }, ({ path, resolveDir, kind }) => {
       const name = addressOf(resolve(resolveDir, path));

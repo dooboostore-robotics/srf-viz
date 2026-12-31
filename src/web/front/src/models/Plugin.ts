@@ -29,10 +29,9 @@ export class Plugin implements SrfViz.Plugin {
 
   async start(module: PluginRepository.Module, host: SrfViz.Host) {
     this.module = module;
-    const make = module.default?.[this.name], init = module.plugins?.[this.name] ?? module.init;
-    if (make) this.settle(await make(host, this.entry), host);
-    else if (init) this.api = (await init(host, this.entry)) ?? null;
-    else throw new Error(`${this.entry.module} has no default.${this.name}`);
+    const make = module.default?.[this.name];
+    if (!make) throw new Error(`${this.entry.module} has no default.${this.name}`);
+    this.settle(await make(host, this.entry), host);
   }
 
   private settle(definition: SrfViz.PluginDefinition, host: SrfViz.Host) {

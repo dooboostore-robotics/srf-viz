@@ -1,5 +1,5 @@
 // What a plugin (plain js in another repository) may rely on: the names of the host object, that adding a panel gives its element at once,
-// the events of the window and the classes of style.css. Runs in a real Chrome on a real gateway: node test_host.mjs <srf_viz_web>
+// what it tells (the reference, the targets, a lost connection) and the classes of style.css. Runs in a real Chrome on a real gateway: node test_host.mjs <srf_viz_web>
 // A name was added on purpose: node test_host.mjs <srf_viz_web> --write
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -9,16 +9,16 @@ import { gateway } from './gateway.mjs';
 if (!hasChrome()) { console.log('skipped: no Chrome'); process.exit(77); }
 const NAMES = new URL('./host_names.json', import.meta.url), WWW = new URL('../../artifacts/web', import.meta.url).pathname;
 
-// The probe is an ordinary plugin
+// The probe is an ordinary plugin that makes its panel by itself
 const PROBE = `
 import { say, t } from '../i18n.js';
-export function init(host) {
+export default { probe: (host) => {
   const seen = globalThis.probe = { events: [], host };
   const all = (object) => { const list = []; for (const key in object) list.push(key); return list; };  // the inherited ones too
   const names = (object, front = '') => all(object).flatMap((key) => [front + key, ...(key === 'draw' ? names(object[key], 'draw.') : [])]);
   seen.names = names(host).sort();
   seen.router = host.router === document.querySelector('#app').router;
-  for (const name of ['app-reference', 'app-targets', 'app-offline']) window.addEventListener(name, (event) => seen.events.push([name, event.detail ?? null]));
+  for (const name of ['references', 'targetChanges', 'cleared']) host[name].subscribe((value) => seen.events.push([name, value ?? null]));
 
   const body = host.addPanel('Probe panel');
   seen.panel = body instanceof HTMLElement && body.isConnected && body.className === 'body' && body.parentElement.matches('section.panel') && body.closest('.plugin-view') !== null;
@@ -39,20 +39,21 @@ export function init(host) {
     return make(name) !== make(name.split(' ').slice(0, -1).join(' '));
   };
   seen.looks = { bad: look('span', 'value bad', 'color'), warn: look('span', 'value warn', 'color'), primary: look('button', 'primary', 'backgroundColor'), field: look('div', 'field', 'display') };
-}`;
+  return {};
+} };`;
 
-// and this is what a library ships: one file with a callback for each of its panels
+// and this is what a library ships: one file with a function for each of its panels
 const LIBRARY = `
 import { elementDefine, onConnectedBody } from '/swc.js';
 let calls = 0;
-export const plugins = {
-  probe_a(host, entry) { globalThis.hostA = host; return [entry.name, ++calls]; },
+export default {
+  probe_a(host, entry) { globalThis.hostA = host; return { api: [entry.name, ++calls] }; },
   probe_b(host, entry) {
     class Probe extends HTMLElement { render() { return '<b>made</b>'; } }
     onConnectedBody(Probe.prototype, 'render', Object.getOwnPropertyDescriptor(Probe.prototype, 'render'));
     elementDefine('probe-element', { window })(Probe);
     const element = host.addPanel('B').appendChild(document.createElement('probe-element'));
-    return [entry.name, ++calls, element];
+    return { api: [entry.name, ++calls, element] };
   },
 };`;
 
@@ -76,7 +77,7 @@ const server = await gateway(process.argv[2], { www: WWW });
 let page;
 try {
   const manifest = await (await fetch(server.url + 'plugins.json')).json();
-  page = await open(server.url + '?debug', { files: { '/plugins.json': JSON.stringify([...manifest, ...['probe_a', 'probe_b', 'probe_c'].map((name) => ({ name, title: name, module: '/probe_library.js' })), { name: 'life', title: 'Life', module: '/probe_life.js' }, { name: 'probe', title: 'Probe', module: '/plugins/probe_test.js' }]), '/plugins/probe_test.js': PROBE, '/probe_library.js': LIBRARY, '/probe_life.js': LIFE } });
+  page = await open(server.url + '?debug', { files: { '/plugins.json': JSON.stringify([...manifest, ...['probe_a', 'probe_b', 'probe_c'].map((name) => ({ name, title: name, module: '/probe_library.js' })), { name: 'probe_d', module: '/probe_other.js' }, { name: 'life', title: 'Life', module: '/probe_life.js' }, { name: 'probe', title: 'Probe', module: '/plugins/probe_test.js' }]), '/plugins/probe_test.js': PROBE, '/probe_library.js': LIBRARY, '/probe_other.js': 'export function init() {}', '/probe_life.js': LIFE } });
   for (let i = 0; i < 100 && !await page.evaluate('Boolean(globalThis.probe && globalThis.srfViz?.host.plugin("probe"))'); ++i) await sleep(100);
   const { names, router, panel, row, view, looks } = await page.evaluate('(({ active, reference, said, option, host, ...rest }) => rest)(probe)');
 
@@ -86,9 +87,10 @@ try {
   assert.ok(panel && row && view, 'addPanel, addRow and addView give their element at once, in the page');
   assert.deepEqual(looks, { bad: true, warn: true, primary: true, field: true }, 'classes of style.css');
 
-  assert.deepEqual(await page.evaluate("(({ plugin }) => [plugin('probe_a').api, plugin('probe_b').api.slice(0, 2), plugin('probe_b').api[2].textContent, plugin('probe_a').tab])(srfViz.host)"), [['probe_a', 1], ['probe_b', 2], 'made', null], 'a library: the callback of its id, one module for both');
-  const [missing, ...others] = page.troubles.splice(0);
-  assert.ok(missing.includes('plugin probe_c') && missing.includes('/probe_library.js has no default.probe_c') && !others.length, 'a file without the plugin says so: ' + missing + others);
+  assert.deepEqual(await page.evaluate("(({ plugin }) => [plugin('probe_a').api, plugin('probe_b').api.slice(0, 2), plugin('probe_b').api[2].textContent, plugin('probe_a').tab])(srfViz.host)"), [['probe_a', 1], ['probe_b', 2], 'made', null], 'a library: the function of its id, one module for both');
+  const [missing, other, ...others] = page.troubles.splice(0);
+  assert.ok(missing.includes('plugin probe_c') && missing.includes('/probe_library.js has no default.probe_c') && other?.includes('/probe_other.js has no default.probe_d') && !others.length, 'a file without the plugin says so: ' + [missing, other, ...others]);
+  assert.ok(await page.evaluate("document.querySelector('srf-viz-toast').textContent.includes('has no default.probe_d')"), 'also on the screen');
 
   // its life: placed at the start, made when its tab is opened first, on and off each time
   const life = () => page.evaluate('life.splice(0)');
@@ -134,7 +136,7 @@ try {
   assert.equal(await page.evaluate('probe.active()'), true, 'the view that is shown has the class active');
 
   await page.evaluate('probe.events.length = 0; srfViz.host.setReference("probe_b#2222")');
-  assert.deepEqual(await page.evaluate('probe.events'), [['app-reference', 'probe_b#2222'], ['app-targets', null]]);
+  assert.deepEqual(await page.evaluate('probe.events'), [['references', 'probe_b#2222'], ['targetChanges', null]]);
 
   // a press that the browser breaks off: the tool drops it, and hears no release of a later one
   assert.deepEqual(await page.evaluate(`(() => {
@@ -192,6 +194,6 @@ try {
   await page.evaluate('probe.events.length = 0');
   await server.stop();
   for (let i = 0; i < 30 && !await page.evaluate('probe.events.length'); ++i) await sleep(100);
-  assert.equal((await page.evaluate('probe.events'))[0]?.[0], 'app-offline');
+  assert.equal((await page.evaluate('probe.events'))[0]?.[0], 'cleared');
   console.log(`host: ${names.length} names, panel, row, view, events, classes, script policy`);
 } finally { await page?.close(); await server.stop(); }

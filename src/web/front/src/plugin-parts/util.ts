@@ -9,8 +9,6 @@ export const elementOf = (document: Document) => <K extends keyof HTMLElementTag
   return node;
 };
 const inside = (parent: ParentNode) => elementOf(parent.ownerDocument!);
-/** 옮기는 중: 모두 elementOf 로 바꾸면 없앤다 */
-export const element = elementOf(document);
 
 export function row(parent: ParentNode, label: Said) {
   const element = inside(parent);

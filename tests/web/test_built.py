@@ -73,8 +73,6 @@ class LibraryTest(unittest.TestCase):
         self.check_features(self.sources())
 
     def test_names_of_elements(self):
-        if "export const plugins" in (LIBRARY / "viz/web/front/index.ts").read_text(encoding="utf-8"):
-            self.skipTest("not moved to export default yet")
         self.check_tags(self.sources(), LIBRARY.name.replace("_", "-") + "-")
 
 

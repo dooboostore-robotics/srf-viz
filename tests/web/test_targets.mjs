@@ -18,7 +18,7 @@ const start = async (query) => {
   for (let i = 0; i < 80 && !await page.evaluate('Boolean(globalThis.srfViz)'); ++i) await sleep(100);
   await page.evaluate(`(() => {
     globalThis.host = srfViz.host;
-    globalThis.told = []; for (const name of ['app-targets', 'app-reference']) addEventListener(name, () => told.push(name));
+    globalThis.told = []; for (const name of ['targetChanges', 'references']) host[name].subscribe(() => told.push(name));
     const say = (origin) => { const w = new host.Writer(); w.u8(1); w.str('words\\0' + origin); w.u8(2); w.str('hi'); socket.onmessage({ data: w.result().buffer }); };
     globalThis.alive = new Set(); setInterval(() => alive.forEach(say), 100);
     globalThis.texts = () => socket.sent.filter((item) => typeof item === 'string').map((item) => JSON.parse(item));
@@ -48,7 +48,7 @@ try {
   // chosen by hand: in the address, the reference first. The last target stays, one that is taken out is stopped, and only that one
   await page.evaluate(`told.length = 0; host.setTarget('${BEE}', true); 0`);
   assert.deepEqual(await now(), [ANT, [ANT, BEE], ['ant', 'bee']]);
-  assert.deepEqual(await page.evaluate('told'), ['app-targets']);
+  assert.deepEqual(await page.evaluate('told'), ['targetChanges']);
   assert.deepEqual(await page.evaluate("texts().filter((item) => item.type === 'apps').at(-1).names"), ['ant', 'bee']);
   await page.evaluate(`host.setReference('bee'); 0`);
   assert.deepEqual(await now(), [BEE, [ANT, BEE], ['bee', 'ant']]);

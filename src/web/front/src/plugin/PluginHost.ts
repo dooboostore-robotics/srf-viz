@@ -9,7 +9,7 @@ export namespace PluginHost {
   export type Page = Omit<SrfViz.Host, 'onTopic' | 'registerTopic' | 'addPanel'> & { controlPanel(): HTMLElement };
 }
 
-/** 플러그인 하나가 받는 host: 그 플러그인의 이름으로 토픽을 쓰고, 그 플러그인의 탭에 패널을 둔다. init 이 끝난 뒤에 불러도 같다 */
+/** 플러그인 하나가 받는 host: 그 플러그인의 이름으로 토픽을 쓰고, 그 플러그인의 탭에 패널을 둔다. 만든 뒤에 불러도 같다 */
 export class PluginHost {
   constructor(private readonly plugin: Plugin, private readonly page: PluginHost.Page, private readonly topics: TopicService, private readonly catalog: TopicCatalogService) {}
 

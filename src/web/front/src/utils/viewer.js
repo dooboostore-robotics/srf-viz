@@ -257,10 +257,9 @@ function viewAppColumns() {
   return columns.map((column) => ({ ...column, keys: column.keys.filter((key) => have.has(key)) })).filter((column) => column.keys.length);
 }
 setInterval(renderViewApps, 500);
-topicService.references.subscribe((origin) => {
+topicService.references.subscribe(() => {
   renderAppPanels();
   renderViewApps();
-  window.dispatchEvent(new CustomEvent('app-reference', { detail: origin }));
 });
 appService.added.subscribe(() => renderAppPanels());
 appService.replaced.subscribe(() => { appPanelsBuilt = ''; });
@@ -274,7 +273,6 @@ targetService.changes.subscribe(() => {
   viewAppsSignature = '';
   renderViewApps();
   renderAppPanels();
-  window.dispatchEvent(new CustomEvent('app-targets'));
 });
 targetService.drops.subscribe((origins) => sendTwist('cmd_vel_teleop', 0, 0, 0, 0, origins));  // 빠지는 로봇은 세운다
 setInterval(() => { renderTargetButton(); renderTargetMenu(); }, 500);
@@ -795,7 +793,7 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
   sendTwist,  // 대상 모두에게 (마지막 인자 to = 꼬리표 목록이면 그들에게)
   // ---- 대상 · 기준 ★ (헤더 왼쪽 대상 고르기 하나 — 패널이 따로 고르지 않는다) ----
   //   targets(): 대상 꼬리표들 "이름#id" · reference(): 기준 ★ (화면 · 한 App 에게만 가는 명령이 그 App 것) · rpcTargets: 대상 모두에게 같은 rpc
-  //   noteReferenceOnly('목표'): 대상이 여럿일 때 "→ ★ 에게만" 알림 · 바뀌면 'app-targets' 이벤트 (기준이 바뀌면 'app-reference' 도)
+  //   noteReferenceOnly('목표'): 대상이 여럿일 때 "→ ★ 에게만" 알림 · 바뀌면 targetChanges (기준이 바뀌면 references 도)
   targets: () => targetService.origins(),
   reference: () => targetService.reference(),
   isTarget: (origin) => targetService.origins().includes(origin),
@@ -968,12 +966,12 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
   // 표시의 draw2d · draw3d 안: 지금 그리는 로봇 { origin, name, id } (로봇 구분 없는 데이터면 null) — 플러그인이 로봇마다 쌓는 값 (지나온 길 …) 의 열쇠
   drawingApp() { const app = drawingService.app(); return app && { origin: app.origin, name: app.name, id: app.id }; },
   // ---- 다른 플러그인 · 화면 찾기 ----
-  //   plugin(name): plugins.json 의 name 으로 { name, title, module (그 플러그인이 export 한 것), api (init 이 돌려준 값),
+  //   plugin(name): plugins.json 의 name 으로 { name, title, module (그 플러그인이 export 한 것), api (PluginDefinition 의 api),
   //   panel (오른쪽 패널 칸 — 더 붙일 수 있다), tab, activate() }. 아직 안 불렀거나 없으면 null
   plugin: (name) => pluginService.find(name),
   plugins: () => pluginService.all(),
   //   requirePlugin(name, why): 모든 플러그인을 부른 뒤 그 플러그인 (없으면 "플러그인을 추가해 주세요" 알림 + null).
-  //   init 안에서는 await 하지 말고 .then 으로 (플러그인을 차례로 부르므로 기다리면 멈춘다)
+  //   플러그인을 만드는 함수 안에서는 await 하지 말고 .then 으로 (플러그인을 차례로 부르므로 기다리면 멈춘다)
   async requirePlugin(name, why = '') {
     await pluginService.loaded;
     const found = pluginService.find(name);
@@ -1029,7 +1027,6 @@ appService.counted.subscribe(() => { for (const [topicName, { kind }] of appServ
 appService.cleared.subscribe(() => {
   renderAppPanels();
   topicList.show(topicCatalog.all());
-  window.dispatchEvent(new CustomEvent('app-offline'));
 });
 
 function updateAppStatus() {

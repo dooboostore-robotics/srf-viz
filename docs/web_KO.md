@@ -358,7 +358,7 @@ export default { battery: (host: BatteryHost) => new BatteryPlugin(host) };
 
 - srf-viz가 내주는 것은 import만 하고 파일에 넣지 않는다: SWC는 `@dooboostore/simple-web-component`, 부품은 `srf-viz/i18n`, `srf-viz/util`, `srf-viz/device_status` (`DeviceStatus`: 장치 하나가 `diagnostics`로 알리는 상태), `srf-viz/points3d`, `srf-viz/mesh3d`, `srf-viz/splats3d`, `srf-viz/scene3d` (탭의 3D 캔버스), `srf-viz/tip_handle` (팔 끝 손잡이), `srf-viz/fill_choice` …. SWC는 페이지와 모든 플러그인에 한 벌만 돈다(`/swc.js`). `/vendor/…`(`/vendor/xterm/xterm.mjs`)는 주소 그대로 import 한다.
 - 다른 라이브러리가 자기 `viz/web/front/index.ts`에서 내보낸 것은 폴더 이름으로 import 하고, 그 라이브러리의 파일에 그대로 남는다: `import { InitialPose } from 'srf-map'` → `/srf_map.js`, `import { ArmWays } from 'openarm-srf'` → `/openarm_srf.js`. 그 폴더는 옆에 있어야 하고, 뷰어가 그것도 내주어야 한다.
-- `host`의 타입은 `SrfViz.Host`(`src/web/front/src/types/window.d.ts`)다. srf-viz에서 없어진 이름을 쓰면 빌드가 떨어진다.
+- `host`의 타입은 `SrfViz.Host`(`src/web/front/src/types/window.d.ts`)다. srf-viz에서 없어진 이름을 쓰면 빌드가 떨어진다. 플러그인이 전역 `window`나 `document`를 써도 떨어진다: `host.window`와 `host.window.document`를 쓴다.
 - 빌드: `viz/web/front/`에서 `pnpm install` 뒤에 `pnpm build` (srf-viz와 packages 저장소가 라이브러리 옆에 있어야 한다). 그 폴더의 `build.mjs`가 그 라이브러리의 esbuild로 `index.ts`를 한 파일로 묶는다. 거기서 쓰는 플러그인 `srfViz`(`srf-viz/src/web/front/esbuild_plugin.mjs`)가 타입을 검사하고, srf-viz가 내주는 것을 파일에서 뺀다. `viz/CMakeLists.txt`에 `srf_viz_web_library(<웹 타깃>)` 한 줄이 있으면 `.ts`가 바뀌었을 때 CMake가 알아서 짓고(Node, `pnpm`, packages 저장소가 있을 때), 올려 둔 파일이 지금 소스로 만든 것이 아니면 `ctest`의 `<웹 타깃>_built`가 떨어진다.
 - C++ 쪽은 `add_www`에 `artifacts/viz/web`을 주고 모듈로 `/<라이브러리>.js`를 적는다. 한 라이브러리의 패널은 모두 같은 파일이다.
 - 앱의 패널도 앱의 `viz/web/`에서 똑같이 만든다: CMake에 `srf_viz_web_library(<웹 타깃> <앱 폴더>)`, `options.overlay_root`에 앱의 `artifacts/viz/web`, 모듈은 `/<앱>.js` ([multi-control-ws](https://github.com/dooboostore-robotics/srf-examples/tree/main/examples/multi-control-ws/viz/web)).
@@ -403,7 +403,7 @@ export default {
 };
 ```
 
-브라우저가 `/plugins.json`을 가져와 저마다의 `module`을 `import()`하고, `default[이름](host, entry)`를 부른다. (아직 안 옮긴 파일의 `plugins[이름]`과 `init`도 돌지만 곧 없앤다.) `/plugins.json`에는 게이트웨이의 main이 등록부에 넣은 것만 있다.
+브라우저가 `/plugins.json`을 가져와 저마다의 `module`을 `import()`하고, `default[이름](host, entry)`를 부른다. `default`에 그 이름이 없는 파일은 화면에 오류로 보이고, 다른 플러그인은 그대로 뜬다. `/plugins.json`에는 게이트웨이의 main이 등록부에 넣은 것만 있다.
 
 ### C++ 쪽 — `VizWebPlugin`
 
@@ -556,6 +556,7 @@ target_link_libraries(my_viz_web PRIVATE srf_viz::web)
 
 - 페이지는 `Content-Security-Policy: script-src 'self'` 와 함께 나간다: 이 게이트웨이가 내주는 `.js` 파일만 돈다. HTML 글 안의 `<script>` · `onclick="…"`, `eval`, `new Function` 은 돌지 않으니, 바깥에서 온 글(앱 이름, 토픽 이름)이 프로그램이 될 수 없다. `addEventListener` 와 `textContent` 를 쓴다. Worker 는 `blob:` 로도 만들 수 있다.
 - `tests/web/host_names.json` 에 host 객체의 이름이 있다. 하나라도 없어지면 진짜 Chrome 으로 도는 시험(`ctest` 의 `srf_viz_web_host`, Chrome 이 없으면 건너뜀)이 떨어진다. 이름을 더한 뒤에는 `node tests/web/test_host.mjs <srf_viz_web> --write`.
+- `tests/web/play_page.mjs` 는 라이브러리나 앱의 시험이 쓴다: 빌드된 파일을 진짜 Chrome 에 띄우고 host 만 흉내 내니, 뷰어도 로봇도 없이 누를 때마다 무엇이 나가는지 셀 수 있다([srf-map](https://github.com/dooboostore-robotics/srf-map/blob/main/viz/tests/test_web.mjs) 이 쓴다).
 - 화면 자체를 고치기 전과 뒤에, 녹화 하나로: `tests/web/inventory.mjs` 는 모든 뷰와 탭의 글 · 도움말 · 단추를(영어, 한국어, 넓은 화면, 휴대폰) 적고 없어진 것을 알려 준다. `tests/web/speed.mjs` 는 첫 그림까지의 시간과 3D 의 초당 그림 수를 잰다.
 - 화면은 `src/web/front` 에서 만든다: `src/` (TypeScript, SWC 요소와 `index.html`) 와 `assets/` (`style.css`, `pin.html`, `vendor/`) → `build.sh` → `artifacts/web/`. 이 폴더는 저장소에 넣어 두며 뷰어가 내주는 폴더는 이것뿐이다. CMake 로 웹 뷰어를 빌드하면 원본이 바뀌었을 때 `build.sh` 가 저절로 돈다 (Node, `pnpm`, packages 저장소가 있을 때). `src/web/front/build.sh --watch` 는 저장할 때마다 다시 빌드한다 (화면은 새로고침. 타입 검사는 `build.sh` 와 CMake 에서만 한다). 없으면 (로봇) 저장소에 든 `dist/` 를 그대로 내준다. `dist/` 가 지금 원본으로 만든 것이 아니면 `ctest` 의 `srf_viz_web_built` 가 떨어진다. 두 가지를 합친 뒤에는 `dist` 를 손으로 합치지 말고 다시 빌드한다. 플러그인이 import 하는 모듈의 주소는 그대로다 (`/swc.js`, `/i18n.js`, `/mesh3d.js`, `/plugins/util.js` …).
 

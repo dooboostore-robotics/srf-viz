@@ -641,7 +641,7 @@ void suite() {
   // configure()가 initialize()에서 불리고, 플러그인 www 폴더가 코어 www보다 먼저 서빙된다.
   const auto folder = std::filesystem::temp_directory_path() / "srf_viz_web_test_www";
   std::filesystem::create_directories(folder / "plugins");
-  std::ofstream(folder / "plugins" / "probe.js") << "export function init() {} // probe";
+  std::ofstream(folder / "plugins" / "probe.js") << "export default { probe: () => ({}) }; // probe";
   probe->folder = folder.string();
 
   srf_engine::Context context;
