@@ -34,9 +34,19 @@ declare global {
     /** 종류 번호 (net_protocol 의 Kind) → 메시지의 모양: SrfViz.Messages[4] = LaserScan */
     type Messages = import('../messages/index.ts').Messages;
 
-    type Coordinates = Pick<typeof import('../utils/transforms.ts'), 'frameTransform' | 'frameTransform3d' | 'lookup' | 'robotPose' | 'transformPoint' | 'yawOf'>
-      & Pick<typeof import('../draw/mat4.ts'), 'mat4Apply'>;
-    type Urdf = Pick<typeof import('../utils/urdf.ts'), 'armPoints' | 'isArmLink' | 'urdfJointAxes' | 'urdfLinkFrames' | 'urdfMeshItems' | 'urdfPrimitives' | 'urdfTransforms' | 'urdfVisuals'>;
+    type Coordinates = Pick<import('../models/AppState.ts').AppState, 'frameTransform' | 'frameTransform3d' | 'robotPose'> & { lookup(target: string, source: string): import('../utils/geometry.ts').Transform | null }
+      & Pick<typeof import('../utils/geometry.ts'), 'transformPoint' | 'yawOf'> & Pick<typeof import('../draw/mat4.ts'), 'mat4Apply'>;
+    type RobotModel = import('../services/RobotModelService.ts').RobotModelService;
+    interface Urdf {
+      isArmLink: typeof import('../models/Urdf.ts').Urdf.isArmLink;
+      armPoints: RobotModel['armPoints'];
+      urdfJointAxes: RobotModel['jointAxes'];
+      urdfLinkFrames: RobotModel['linkFrames'];
+      urdfMeshItems: RobotModel['meshItems'];
+      urdfPrimitives: RobotModel['primitives'];
+      urdfTransforms: RobotModel['transforms'];
+      urdfVisuals: RobotModel['visuals'];
+    }
 
     /**
      * 뷰어가 플러그인의 init(host) 에 넣어 주는 것 가운데 플러그인들이 같이 쓰는 몫 (만드는 곳: utils/viewer.js 의 host).
@@ -85,8 +95,8 @@ declare global {
         grid3d(grid: string | Grid, canvasOf: (grid: Grid) => HTMLCanvasElement | null, alpha: number): void;
         arrow2d(origin: { x: number; y: number }, yaw: number, length: number, color: string, label: string): void;
         box3d(x: number, y: number, yaw: number, width: number, length: number, height: number, color: string): void;
-        primitive3d(primitive: import('../utils/urdf.ts').Primitive, base: import('../utils/transforms.ts').Flat): void;
-        mesh3d(items: import('../draw/mesh3d.ts').Part[], base: import('../utils/transforms.ts').Flat, look?: { color?: number[]; alpha?: number }): void;
+        primitive3d(primitive: import('../services/RobotModelService.ts').RobotModelService.Primitive, base: import('../utils/geometry.ts').Flat): void;
+        mesh3d(items: import('../draw/mesh3d.ts').Part[], base: import('../utils/geometry.ts').Flat, look?: { color?: number[]; alpha?: number }): void;
       };
       // 다른 플러그인 찾기. plugin: 아직 안 불렀거나 없으면 null · requirePlugin: 다 부른 뒤에 찾고, 없으면 화면에 알린다 (init 안에서는 await 하지 않는다)
       plugin(name: string): Plugin | null;

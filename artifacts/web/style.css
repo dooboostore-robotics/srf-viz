@@ -530,7 +530,7 @@ aside {
 .edit-dialog input { width: 100%; }
 .edit-dialog .btn-row { margin-top: 2px; }
 .moveit-check { display: flex; align-items: center; gap: 6px; grid-column: 1 / -1; color: #b9c6d8; }
-#mesh-note {
+srf-mesh-note > button {
   position: absolute;
   left: 50%;
   top: 32px;  /* 아래는 지도 고르기 · 3D 지도 단추 자리 */
@@ -545,7 +545,7 @@ aside {
   font-size: 12px;
   text-align: left;
 }
-#mesh-note[hidden] { display: none; }
+srf-mesh-note > button[hidden] { display: none; }
 
 #hint {
   position: absolute;

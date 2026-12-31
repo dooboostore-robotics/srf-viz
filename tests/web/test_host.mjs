@@ -75,8 +75,7 @@ try {
   await page.evaluate('srfViz.host.view("probe").activate()');
   assert.equal(await page.evaluate('probe.active()'), true, 'the view that is shown has the class active');
 
-  // two Apps, as if they had sent something
-  await page.evaluate('for (const app of ["probe_a#1111", "probe_b#2222"]) srfViz.withApp(app, () => {}); probe.events.length = 0; srfViz.host.setReference("probe_b#2222")');
+  await page.evaluate('probe.events.length = 0; srfViz.host.setReference("probe_b#2222")');
   assert.deepEqual(await page.evaluate('probe.events'), [['app-reference', 'probe_b#2222'], ['app-targets', null]]);
 
   assert.deepEqual(page.troubles, [], 'errors in the console');  // the script policy too

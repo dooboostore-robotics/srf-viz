@@ -1,13 +1,13 @@
 // Shapes on the 2D view, seen from above. Where the view looks is the business of its owner (screen)
-import { latest } from '../utils/state.ts';
-import { frameTransform, transformPoint, yawOf } from '../utils/transforms.ts';
+import type { DrawingService } from '../services/DrawingService.ts';
+import { transformPoint, yawOf } from '../utils/geometry.ts';
 import type { GridImage, OccupancyGrid } from './GridImage.ts';
 
 interface Spot { x: number; y: number }
 interface Screen { toScreen(x: number, y: number): Spot; toWorld(x: number, y: number): Spot; /** pixels a metre */ scale(): number }
 
 export class Painter2d {
-  constructor(private readonly context: CanvasRenderingContext2D, private readonly screen: Screen) {}
+  constructor(private readonly context: CanvasRenderingContext2D, private readonly screen: Screen, private readonly drawing: DrawingService) {}
 
   floor(): void {
     const { context } = this;
@@ -46,9 +46,9 @@ export class Painter2d {
 
   grid(message: string | OccupancyGrid, builder: GridImage, alpha: number): void {
     const { context } = this;
-    const grid = typeof message === 'string' ? latest(8, message) : message;
+    const grid = typeof message === 'string' ? this.drawing.state().last(8, message) : message;
     if (!grid) return;
-    const transform = frameTransform(grid.header.frame);
+    const transform = this.drawing.state().frameTransform(grid.header.frame);
     if (!transform) return;
     const origin = transformPoint(transform, grid.origin.position.x, grid.origin.position.y);
     const originScreen = this.screen.toScreen(origin.x, origin.y);

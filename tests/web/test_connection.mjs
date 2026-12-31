@@ -116,7 +116,7 @@ try {
   assert.deepEqual((await evaluate(status)).slice(0, 3), ['dot on', 'dot on', true]);
   await evaluate("last().sent.length = 0; last().say({ type: 'robot', connected: false }); 0");
   assert.deepEqual((await evaluate(status)).slice(0, 3), ['dot off', 'dot on', false]);
-  assert.equal(await evaluate("srfViz.state.latest.size"), 0);
+  assert.equal(await evaluate("srfViz.drawing.state().latest.size"), 0);
   await evaluate("last().say({ type: 'robot', connected: true }); 0");
   assert.deepEqual(await evaluate(lists), [[true, []]]);
 

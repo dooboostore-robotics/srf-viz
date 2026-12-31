@@ -9,17 +9,19 @@ import { clamp } from './math.ts';
 import { jointStateBytes, KIND_NAMES, stringBytes, twistBytes, Writer } from '../messages/index.ts';
 import { installSplitters } from './splitters.ts';
 import { App } from '../models/App.ts';
+import { Urdf } from '../models/Urdf.ts';
 import { ActionService } from '../services/ActionService.ts';
 import { AppService } from '../services/AppService.ts';
 import { AddressRepository } from '../repositories/AddressRepository.ts';
 import { GatewayRepository } from '../repositories/GatewayRepository.ts';
 import { LanguageService } from '../services/LanguageService.ts';
+import { DisplayService } from '../services/DisplayService.ts';
+import { DrawingService } from '../services/DrawingService.ts';
+import { RobotModelService } from '../services/RobotModelService.ts';
 import { ServiceService } from '../services/ServiceService.ts';
 import { TargetService } from '../services/TargetService.ts';
 import { TopicService } from '../services/TopicService.ts';
-import { baseSettings, state } from './state.ts';
-import { applyTransforms, frameTransform, frameTransform3d, lookup, robotHeight, robotPose, transformPoint, yawOf } from './transforms.ts';
-import { armPoints, isArmLink, urdfArmOrigin, urdfBoxes, urdfJointAxes, urdfLinkFrames, urdfMeshItems, urdfPosedLinks, urdfPrimitives, urdfTransforms, urdfVisuals, urdfWorkspace } from './urdf.ts';
+import { transformPoint, yawOf } from './geometry.ts';
 
 const $ = (id) => document.getElementById(id);
 
@@ -40,10 +42,11 @@ const languageService = simpleApplication.sim(LanguageService.SYMBOL);
 const topicService = simpleApplication.sim(TopicService.SYMBOL);
 const serviceService = simpleApplication.sim(ServiceService.SYMBOL);
 const actionService = simpleApplication.sim(ActionService.SYMBOL);
+const drawingService = simpleApplication.sim(DrawingService.SYMBOL);
+const displayService = simpleApplication.sim(DisplayService.SYMBOL);
+const robotModelService = simpleApplication.sim(RobotModelService.SYMBOL);
 const kept = (name) => addressRepository.values(name);
 const keep = (params) => addressRepository.keep(params);
-const displayDefaults = new Map([['grid', true]]);  // 표시 → 처음 값 (기본과 다른 것만 주소에)
-state.settings.grid = addressRepository.isOn('displays', 'grid', true);
 let activeControlTab = null, firstControlTab = null;
 let urlStateReady = false;  // 플러그인을 다 부르고 주소가 말한 탭을 연 뒤
 function scheduleUrlState() {
@@ -51,12 +54,11 @@ function scheduleUrlState() {
   keep({
     view: activeView ? [activeView] : [],
     tab: !activeControlTab || activeControlTab === firstControlTab ? [] : [activeControlTab],
-    displays: addressRepository.switched('displays', [...displayDefaults].map(([key, standard]) => ({ key, on: state.settings[key], standard }))),
   });
 }
 
 function topic(topicName) {
-  return state.latest.get(topicName);
+  return drawingService.state().latest.get(topicName);
 }
 
 // 기준 ★ 이 있으면 그 App 에게만. 대상이 이미 붙은 것 (Teleop 탭) 은 그대로
@@ -83,11 +85,6 @@ function receivingText(topicName, origin = '') {
   if (!now) return '';
   return now.from === 'robot' ? t('srf-viz.viewer.from_the_robot', `${now.percent} %`) : t('srf-viz.viewer.to_the_screen', `${now.percent} %`);
 }
-function forgetLatest({ name: topicName, origin }) {
-  if (sharedLatest.get(topicName)) sharedLatest.delete(topicName);
-  if (origin) appService.get(origin)?.latest.delete(topicName);
-}
-
 function onTopic(topicName, callback, options = {}) {
   if (currentPluginEntry) {
     const source = currentPluginEntry.title || currentPluginEntry.name || 'plugin';
@@ -112,18 +109,6 @@ function onTopic(topicName, callback, options = {}) {
   return topicService.on(topicName, callback, options);
 }
 
-// ---- 보는 로봇 (멀티 로봇): 코어 상태 (latest · tf) 와 기본 구독은 그 로봇 것만 ----
-const sharedTf = state.tf;          // 로봇 구분 없이 모든 tf (로봇 한 대 · 꼬리표 없는 것)
-const sharedLatest = state.latest;  // 로봇 구분 없이 토픽마다 마지막 값
-// 그 로봇의 값 · tf 로 fn 을 부른다 (플러그인 표시는 host.latest · lookup 으로 읽으므로 그대로 그 로봇 것을 그린다)
-function withApp(app, fn) {
-  if (!app) return fn();
-  const saved = [state.latest, state.tf, state.drawing];
-  state.latest = app.latest;
-  state.tf = app.tf;
-  state.drawing = app;
-  try { return fn(); } finally { [state.latest, state.tf, state.drawing] = saved; }
-}
 // 2D · 3D 뷰마다 그릴 로봇 (화면 안 체크박스): 뷰 id → 꼬리표 Set. 없으면 (null) 모두. 로봇 뷰는 처음에 그 로봇만
 const viewAppSelection = new Map();
 // 여러 로봇 뷰에서 끈 로봇 (hide.<뷰 id> = 이름들) 은 새로고침 · 다시 연결 뒤에도 꺼 둔다. 새로 붙은 로봇은 켜진 채
@@ -176,7 +161,7 @@ function renderViewApps() {
   const targets = new Set(targetService.origins());
   const list = appService.all().filter((app) => targets.has(app.origin)).sort((a, b) => a.origin.localeCompare(b.origin));  // 대상만
   const extras = new Map(scene && viewAppExtra ? list.map((app) => [app.origin, viewAppExtra(app.origin) || null]) : []);
-  const signature = activeView + '#' + kind + '#' + targetService.reference() + '#' + targetService.origins().join(',') + '#' + list.map((app) => `${app.origin}:${appService.label(app.origin)}:${!selection || selection.has(app.origin)}:${app.live()}:${extras.get(app.origin)?.note}:${extras.get(app.origin)?.tone}:${displayList.map((item) => `${app.settings[item.key] !== false}${baseSettings[item.key] ? 1 : 0}`).join('')}`).join('|');
+  const signature = activeView + '#' + kind + '#' + targetService.reference() + '#' + targetService.origins().join(',') + '#' + list.map((app) => `${app.origin}:${appService.label(app.origin)}:${!selection || selection.has(app.origin)}:${app.live()}:${extras.get(app.origin)?.note}:${extras.get(app.origin)?.tone}:${displayService.all().map((item) => `${app.settings[item.key] !== false}${displayService.isOn(item.key) ? 1 : 0}`).join('')}`).join('|');
   if (signature === viewAppsSignature) return;
   viewAppsSignature = signature;
   box.replaceChildren();
@@ -227,7 +212,7 @@ function renderViewApps() {
   });
   { const th = document.createElement('th'); say(th, t('srf-viz.viewer.all')); th.className = 'view-app-all-label'; allRow.append(th); }
   for (const column of columns) {
-    const globallyOff = column.keys.every((key) => !baseSettings[key]);
+    const globallyOff = column.keys.every((key) => !displayService.isOn(key));
     allCheck(!globallyOff && list.every((app) => column.keys.some((key) => app.settings[key] !== false)), t('srf-viz.viewer.show_or_hide_for_all', column.label), (on) => {
       if (on && globallyOff) for (const key of column.keys) applyViewSetting(key, true);
       for (const app of list) {
@@ -270,7 +255,7 @@ function renderViewApps() {
       const cell = row.insertCell();
       const box = document.createElement('input');
       box.type = 'checkbox';
-      const globallyOff = column.keys.every((key) => !baseSettings[key]);
+      const globallyOff = column.keys.every((key) => !displayService.isOn(key));
       box.checked = column.keys.some((key) => app.settings[key] !== false) && !globallyOff;
       box.classList.toggle('globally-off', globallyOff);  // 위 도구 줄에서 꺼져 있다 — 체크하면 그것도 켠다
       say(box, globallyOff ? t('srf-viz.viewer.off_in_the_tool_bar', column.keys.join(', ')) : t((tr) => `${appService.label(app.origin)}: ${tr(column.label)} (${column.keys.join(', ')})`), 'title');
@@ -289,7 +274,7 @@ function renderViewApps() {
 }
 // 로봇 표의 열: 있는 표시만 (플러그인이 더한 것). 한 칸이 여러 표시를 같이 켜고 끈다
 function viewAppColumns() {
-  const have = new Set(displayList.map((item) => item.key));
+  const have = new Set(displayService.all().map((item) => item.key));
   const columns = [
     { label: 'TF', keys: ['tf', 'axes'] },
     { label: t('srf-viz.common.scan'), keys: ['scan'] },
@@ -304,13 +289,8 @@ function viewAppColumns() {
 }
 setInterval(renderViewApps, 500);
 targetService.references.subscribe((origin) => {
-  const app = origin ? appService.of(origin) : null;
-  state.latest = app ? app.latest : sharedLatest;
-  state.tf = app ? app.tf : sharedTf;
-  state.appConnected = !app || app.latest.size > 0;
   renderAppPanels();
   renderViewApps();
-  updateAppStatus();
   window.dispatchEvent(new CustomEvent('app-reference', { detail: origin }));
   topicService.referenceChanged();  // 지도 · 경로처럼 마지막 값을 들고 그리는 플러그인이 새 로봇 것을 받게 다시 준다
 });
@@ -527,14 +507,13 @@ function addRouteLine(parent, all, note = '') {
 }
 
 // ---- 왼쪽 App 토픽: 헤더에서 고른 App (대상) 마다 보이기 · 표시 켜고 끄기 · 그 App 이 내는 토픽 (Hz) ----
-const displayList = [];  // addDisplay 가 모은다: { key, label, color, topics }
 let appPanelsBuilt = '';
 function renderAppPanels() {
   const holder = document.getElementById('app-panels');
   if (!holder) return;
   const shown = targetService.origins().map((origin) => appService.get(origin));
   holder.closest('section').hidden = !shown.length;
-  const signature = shown.map((app) => app.origin).join('|') + '#' + displayList.length + '#' + targetService.reference();
+  const signature = shown.map((app) => app.origin).join('|') + '#' + displayService.all().length + '#' + targetService.reference();
   if (signature !== appPanelsBuilt) {
     appPanelsBuilt = signature;
     const folded = new Set([...holder.querySelectorAll('details:not([open])')].map((item) => item.dataset.app));
@@ -559,7 +538,7 @@ function renderAppPanels() {
       summary.append(visible, dot, name);
       const displaysBox = document.createElement('div');
       displaysBox.className = 'displays app-displays';
-      for (const { key, label, topics } of displayList) {
+      for (const { key, label, topics } of displayService.all()) {
         if (topics?.length) continue;  // 토픽이 있는 표시는 창의 도구 줄 · App 표에서
         const row = document.createElement('label');
         const box = document.createElement('input');
@@ -579,7 +558,7 @@ function renderAppPanels() {
   // 내는 App 이 없는 토픽 (viz 플러그인이 받으려고 걸어 둔 것): 주인은 그것을 구독한 viz 자신 — viz App 아래에 "받기만" 으로 둔다
   const published = new Set();
   for (const app of appService.all()) {
-    for (const name of app.stats.keys()) published.add(name);
+    for (const name of app.state.stats.keys()) published.add(name);
     for (const name of app.publishes || []) published.add(name);
   }
   const waiting = [...topicCatalog.keys()].filter((name) => !published.has(name));
@@ -592,10 +571,10 @@ function renderAppPanels() {
     // 이 App 에서 받은 토픽: 구독 체크 (게이트웨이가 토픽 이름 단위로 켜고 끈다 — 모든 App 의 같은 이름이 같이) · 이 App 에서의 Hz · 종류. 누르면 자세히
     // 이 App 이 내는 토픽 (srf/apps 의 publishes — 아직 메시지가 안 온 것도) + 실제로 받은 토픽. viz 가 받을 줄 모르는 (등록 안 된) 토픽은 흐리게 · 토글 없이
     const mine = app.origin === appService.self() ? waiting : [];  // viz 자신: 구독만 하고 아무도 안 내는 토픽도 그 주인으로
-    const names = [...new Set([...(app.publishes || []), ...app.stats.keys(), ...mine])].sort((a, b) => a.localeCompare(b));
+    const names = [...new Set([...(app.publishes || []), ...app.state.stats.keys(), ...mine])].sort((a, b) => a.localeCompare(b));
     const rows = names.map((topicName) => {
-      const onlySubscribed = mine.includes(topicName) && !app.stats.has(topicName) && !(app.publishes || new Set()).has(topicName);
-      const stats = app.stats.get(topicName) || {};
+      const onlySubscribed = mine.includes(topicName) && !app.state.stats.has(topicName) && !(app.publishes || new Set()).has(topicName);
+      const stats = app.state.stats.get(topicName) || {};
       const known = topicCatalog.has(topicName);
       const info = topicCatalog.get(topicName) || { name: topicName, subscribed: false };
       const subscribed = known && info.subscribed !== false && !(info.muted || []).includes(app.name);  // App 단위 구독
@@ -651,7 +630,7 @@ function renderAppPanels() {
   //   예: DepthProcessorNode 가 없는 로봇의 camera/depth/image_rect_raw/process, 2D 라이다 로봇의 costmap_voxels. 없으면 섹션을 숨긴다
   const seen = new Set();
   for (const app of appService.all()) {
-    for (const name of app.stats.keys()) seen.add(name);
+    for (const name of app.state.stats.keys()) seen.add(name);
     for (const name of app.publishes || []) seen.add(name);  // App 정보 (srf/apps/<id>) 가 알려 준 내는 토픽
   }
   if (appService.self() && appService.get(appService.self())) for (const name of waiting) seen.add(name);  // 내는 App 없는 토픽은 viz App 아래 (받기만)
@@ -753,16 +732,15 @@ function activateView(id) {
 // 도구 줄 (탭 줄 바로 아래, components/ViewTools.ts) 은 지금 뷰의 버튼 묶음만 보인다: 'scene' = 코어 2D · 3D 화면 토글 (Grid + addOverlay 의 tool) —
 //   addView({ tools: true }) 인 뷰 (2D · 3D · 로봇 뷰 · MoveIt), addView({ tools: [{ label, key }] }) 는 그 뷰만의 묶음 (열쇠 = 뷰 id)
 const viewTools = $('view-tools');
-viewTools.page = { isOn: (key) => Boolean(state.settings[key]), toggle: (key) => applyViewSetting(key, !state.settings[key]) };
+viewTools.page = { isOn: (key) => displayService.isOn(key), toggle: (key) => applyViewSetting(key, !displayService.isOn(key)) };
 viewTools.add('scene', 'grid', t('srf-viz.common.grid'));  // 나머지 (Visual · Collision · Axes · Scan …) 는 플러그인이 addOverlay 의 tool 로 더한다
 
 function applyViewSetting(key, value) {
-  state.settings[key] = value;
-  scheduleUrlState();
+  displayService.set(key, value);
   viewTools.sync();
   if (!value) return;
   // 켰는데 그 토픽의 구독이 꺼져 있으면 아무것도 안 보인다: 구독도 켠다
-  for (const name of displayList.find((item) => item.key === key)?.topics ?? []) {
+  for (const name of displayService.all().find((item) => item.key === key)?.topics ?? []) {
     const info = topicCatalog.get(name);
     if (info?.subscribed === false) setTopicSubscribed(name, true).catch(() => {});
     for (const app of info?.muted ?? []) rpc('topic/subscribe', { name, app }).then(refreshTopics).catch(() => {});
@@ -778,8 +756,8 @@ const topicWindow = $('topic-window');
 topicWindow.page = {
   topic: (name) => topicCatalog.get(name),
   kindName: (kind) => KIND_NAMES[kind] ?? kind,
-  stats: (name) => state.stats.get(name),
-  message: (name) => state.latest.get(name),
+  stats: (name) => appService.everyone.stats.get(name),
+  message: topic,
   detail: (name) => rpc('topic/detail', { name }, 30000),  // 답하지 않는 App 이 있으면 그 시간 제한만큼 걸린다
   subscribe: setTopicSubscribed,
   toast: (text, ok) => toast(text, 4000, ok),
@@ -789,7 +767,7 @@ topicWindow.page = {
 const topicList = $('topics');
 topicList.page = {
   meta: topicMetaText,
-  rate(name) { const hz = state.stats.get(name)?.hz; return receivingText(name) || (hz ? hz.toFixed(1) : '-'); },
+  rate(name) { const hz = appService.everyone.stats.get(name)?.hz; return receivingText(name) || (hz ? hz.toFixed(1) : '-'); },
   open: (name) => topicWindow.open(name),
   subscribe: setTopicSubscribed,
   toast,
@@ -864,10 +842,9 @@ const host = {
   //   mode '3d' = 3D 화면의 점 크기 줄에 (3D 그림의 설정, 로봇이 없어도 보인다)
   addSceneControl(element, mode) { if (mode === '3d') controls3d.prepend(element); else document.getElementById('view-map')?.append(element); renderViewApps(); },
   addOverlay(overlay) {
-    if (overlay.key && !(overlay.key in state.settings)) {
-      displayDefaults.set(overlay.key, overlay.visible !== false);
-      state.settings[overlay.key] = addressRepository.isOn('displays', overlay.key, overlay.visible !== false);
-      addDisplay(overlay.key, overlay.label || overlay.key, overlay.color, overlay.topics);
+    if (overlay.key && !displayService.has(overlay.key)) {
+      displayService.add({ key: overlay.key, label: overlay.label || overlay.key, topics: overlay.topics }, overlay.visible !== false);
+      renderAppPanels();
     }
     if (overlay.key && overlay.tool) viewTools.add('scene', overlay.key, overlay.tool);  // 3D·Map 위쪽 토글 버튼
     overlays.push(overlay);
@@ -956,20 +933,15 @@ const host = {
   // 표시들이 준 bounds() 를 모두 담게 2D 뷰를 맞춘다 (지도 load 직후 등)
   fitMap: fitView,
   toast,
-  robotPose,
-  lookup,
+  robotPose: () => drawingService.state().robotPose(),
+  lookup: (target, source) => drawingService.state().tf.lookup(target, source),
   // frame → 고정 frame (map, 없으면 odom) 에서의 {x, y, yaw}. 2D 표시가 메시지 frame 을 옮길 때 쓴다
-  frameTransform,
-  frameTransform3d,
+  frameTransform: (frame) => drawingService.state().frameTransform(frame),
+  frameTransform3d: (frame) => drawingService.state().frameTransform3d(frame),
   transformPoint,
   yawOf,
   mat4Apply,
-  // 프레임 이름: TF 는 자식 이름으로 들어 있어, 부모로만 나오는 뿌리 (map — SLAM · 위치 추정이 map → odom 을 낼 때) 도 넣는다
-  tfFrames() {
-    const frames = new Set(state.tf.keys());
-    for (const entry of state.tf.values()) frames.add(entry.parent);
-    return [...frames];
-  },
+  tfFrames: () => drawingService.state().tf.frames(),
   // 그리기 도우미 (표시의 draw2d · draw3d 안에서 부른다)
   draw: {
     arrow2d: (...shape) => painter2d.arrow(...shape),
@@ -980,30 +952,30 @@ const host = {
     mesh3d: (...shape) => painter3d.mesh(...shape),  // urdfVisuals · urdfMeshItems 를 base 변환에 ({color: [r, g, b], alpha})
     // 3D 화면의 표시 몇 개 (addOverlay 의 key) 를 자기 캔버스 · 카메라를 가진 탭에도: 켜고 끄기 · 모양은 3D 화면과 같다. frame = 그 카메라가 재는 자리 (평평하게 놓인 base_link …)
     layers3d(ctx, keys, { camera, width, height }, frame) {
-      const at = frameTransform(frame);
+      const at = drawingService.state().frameTransform(frame);
       if (!at) return;
       const c = Math.cos(at.yaw), s = Math.sin(at.yaw);
       const info = { width, height, camera: { ...camera, yaw: camera.yaw + at.yaw, tx: at.x + c * camera.tx - s * camera.ty, ty: at.y + s * camera.tx + c * camera.ty, tz: (at.z || 0) + (camera.tz || 0) } };
-      info.app = state.drawing?.origin ?? targetService.reference();
+      info.app = drawingService.app()?.origin ?? targetService.reference();
       info.drawPoints = (points) => drawPoints(ctx, points, { ...info, pointScale });
-      for (const overlay of sortedOverlays('order3d')) if (keys.includes(overlay.key) && state.settings[overlay.key]) overlay.draw3d?.(ctx, info);
+      for (const overlay of sortedOverlays('order3d')) if (keys.includes(overlay.key) && displayService.settings[overlay.key]) overlay.draw3d?.(ctx, info);
     },
   },
-  armPoints,
-  urdfJointAxes,
-  urdfBoxes,
-  urdfPrimitives,
-  urdfLinkFrames,
-  // base_link 기준 링크 4x4 변환 (행 우선). 관절 상태가 반영된다. 없으면 null
-  urdfLinkTransform(name) { const transforms = urdfTransforms(); return transforms ? transforms.get(name) || null : null; },
-  urdfMeshItems,
-  urdfTransforms,
-  urdfVisuals,
-  urdfPosedLinks,
-  urdfArmOrigin,
-  urdfWorkspace,
-  isArmLink,
-  settings: state.settings,
+  // 로봇의 모양 (RobotModelService)
+  armPoints: () => robotModelService.armPoints(),
+  urdfJointAxes: () => robotModelService.jointAxes(),
+  urdfBoxes: (filter) => robotModelService.boxes(filter),
+  urdfPrimitives: (...which) => robotModelService.primitives(...which),
+  urdfLinkFrames: () => robotModelService.linkFrames(),
+  urdfLinkTransform: (name) => robotModelService.transforms()?.get(name) ?? null,
+  urdfMeshItems: (...which) => robotModelService.meshItems(...which),
+  urdfTransforms: (positions) => robotModelService.transforms(positions),
+  urdfVisuals: (transforms) => robotModelService.visuals(transforms),
+  urdfPosedLinks: (...path) => robotModelService.posedLinks(...path),
+  urdfArmOrigin: () => robotModelService.armOrigin(),
+  urdfWorkspace: (...reach) => robotModelService.workspace(...reach),
+  isArmLink: Urdf.isArmLink,
+  settings: displayService.settings,
   // 가운데 화면 탭. 로봇 여럿이면 화면 안 (왼쪽 아래) 에 로봇 상자가 저절로 붙는다 —
   //   apps: 'scene' (2D · 3D: 체크 = 그리기 · 이름 = 대상) · 'target' (기본: 이름 = 이 화면이 보일 로봇 · 명령 대상) ·
   //   'none' (로봇 목록 자체를 보이는 탭: Robots · Apps)
@@ -1081,7 +1053,7 @@ const host = {
     renderAppPanels();
   },
   // 표시의 draw2d · draw3d 안: 지금 그리는 로봇 { origin, name, id } (로봇 구분 없는 데이터면 null) — 플러그인이 로봇마다 쌓는 값 (지나온 길 …) 의 열쇠
-  drawingApp: () => state.drawing && { origin: state.drawing.origin, name: state.drawing.name, id: state.drawing.id },
+  drawingApp() { const app = drawingService.app(); return app && { origin: app.origin, name: app.name, id: app.id }; },
   // ---- 다른 플러그인 · 화면 찾기 ----
   //   plugin(name): plugins.json 의 name 으로 { name, title, module (그 플러그인이 export 한 것), api (init 이 돌려준 값),
   //   panel (오른쪽 패널 칸 — 더 붙일 수 있다), tab, activate() }. 아직 안 불렀거나 없으면 null
@@ -1150,12 +1122,6 @@ if (kept('follow')[0] === '0' && $('follow')) $('follow').checked = false;
 // 3D 점 크기 배수 (3D 화면의 슬라이더, 주소의 dots). shortcut: WebGL 이 없을 때의 CPU 그리기는 안 따른다
 let pointScale = clamp(addressRepository.numbers('dots')[0] ?? 1, 0.25, 4);
 
-// 켜고 끄기는 각 창의 도구 줄 (addOverlay 의 tool) 과 창 안의 App 표에서
-function addDisplay(key, label, color, topics = []) {
-  displayList.push({ key, label, color, topics });
-  renderAppPanels();
-}
-
 function updateTopicRow(topicName, kind) {
   if (!topicCatalog.has(topicName)) {
     topicCatalog.set(topicName, { name: topicName, kind, source: 'live', subscribed: true, qos: 'default' });
@@ -1165,65 +1131,15 @@ function updateTopicRow(topicName, kind) {
   topicWindow.arrived(topicName);
 }
 
-function handleFrame(frame) {
-  const focused = targetService.fromReference(frame.origin);
-  if (focused) {
-    state.appConnected = true;
-    updateAppStatus();
-  }
-  sharedLatest.set(frame.topic, frame.value);
-  const app = frame.origin ? appService.of(frame.origin) : null;
-  app?.receive(frame.topic, frame.value);
-  let stats = state.stats.get(frame.topic);
-  if (!stats) {
-    stats = { count: 0, last: performance.now(), hz: 0, kind: frame.kind, countAtTick: 0 };
-    state.stats.set(frame.topic, stats);
-  }
-  stats.count += 1;
-  stats.kind = frame.kind;
-  if (frame.kind === 3 && frame.value) {
-    applyTransforms(frame.value.transforms, sharedTf);
-    if (app) applyTransforms(frame.value.transforms, app.tf);  // 로봇마다 따로 (로봇마다 odom → base_link 가 있다)
-  }
-  if (frame.kind === 8) frame.value._canvas = null;
-  updateTopicRow(frame.topic, frame.kind);
-}
-
-setInterval(() => {
-  const now = performance.now();
-  for (const [topicName, stats] of state.stats) {
-    const elapsed = (now - stats.last) / 1000;
-    if (elapsed >= 0.5) {
-      stats.hz = (stats.count - stats.countAtTick) / elapsed;
-      stats.countAtTick = stats.count;
-      stats.last = now;
-      updateTopicRow(topicName, stats.kind);
-    }
-  }
-  if (now - appStatsTick >= 1000) {  // 로봇마다 토픽 Hz (왼쪽 Robots)
-    const elapsed = (now - appStatsTick) / 1000;
-    appStatsTick = now;
-    for (const app of appService.all()) app.countHz(elapsed);
-  }
-}, 500);
-let appStatsTick = performance.now();
-
-function clearAppData() {
-  sharedLatest.clear();
-  topicService.clear();
-  state.stats.clear();
-  sharedTf.clear();
-  appService.clear();
-  const app = targetService.reference() ? appService.of(targetService.reference()) : null;
-  state.latest = app ? app.latest : sharedLatest;
-  state.tf = app ? app.tf : sharedTf;
+appService.counted.subscribe(() => { for (const [topicName, { kind }] of appService.everyone.stats) updateTopicRow(topicName, kind); });
+appService.cleared.subscribe(() => {
   renderAppPanels();
   topicList.show(topicCatalog.values());
   window.dispatchEvent(new CustomEvent('app-offline'));
-}
+});
 
 function updateAppStatus() {
-  const connected = state.appConnected;
+  const connected = targetService.isConnected();
   $('app-dot').className = `dot ${connected ? 'on' : 'off'}`;
   say($('app-text'), connected ? t('srf-viz.viewer.robot_connected') : t('srf-viz.viewer.robot_not_connected'));
   const overlay = $('offline-overlay');
@@ -1244,19 +1160,9 @@ gatewayRepository.opened.subscribe(() => {
   connectedBefore = true;
   setTimeout(refreshTopics, 0);
 });
-gatewayRepository.closed.subscribe(() => {
-  state.appConnected = false;
-  clearAppData();
-  updateWsStatus();
-  updateAppStatus();
-});
-appService.robot.subscribe((connected) => {
-  if (!connected) clearAppData();
-  state.appConnected = connected;
-  updateAppStatus();
-});
-topicService.messages.subscribe(handleFrame);
-topicService.changes.subscribe(forgetLatest);
+gatewayRepository.closed.subscribe(updateWsStatus);
+targetService.connections.subscribe(updateAppStatus);
+topicService.messages.subscribe(({ topic: topicName, kind }) => updateTopicRow(topicName, kind));
 topicService.receivings.subscribe((topicName) => updateTopicRow(topicName, 0));
 
 // canvas/view composition: 플러그인(내장 뷰 포함)이 addView로 탭을 만든다.
@@ -1478,7 +1384,7 @@ canvas.addEventListener('wheel', (event) => {
 function fitView() {
   let box = null;
   for (const overlay of overlays) {
-    if (overlay.key && !state.settings[overlay.key]) continue;
+    if (overlay.key && !displayService.settings[overlay.key]) continue;
     let b = null;
     try { b = overlay.bounds?.(); } catch (error) { console.error('bounds', error); }
     if (!b || ![b.minX, b.minY, b.maxX, b.maxY].every(Number.isFinite)) continue;
@@ -1497,7 +1403,7 @@ function fitView() {
 }
 $('fit').addEventListener('click', fitView);
 
-const painter2d = new Painter2d(context, { toScreen: worldToScreen, toWorld: screenToWorld, scale: () => view.scale });
+const painter2d = new Painter2d(context, { toScreen: worldToScreen, toWorld: screenToWorld, scale: () => view.scale }, drawingService);
 
 let size3d = null;  // draw3d 동안만: 점마다 DOM 크기를 읽지 않게 (mesh 는 프레임마다 수천 점)
 function project3d(x, y, z) {
@@ -1523,7 +1429,7 @@ function project3d(x, y, z) {
   };
 }
 
-const painter3d = new Painter3d(context3d, camera3d, project3d, () => size3d ?? { width: canvas3d.clientWidth, height: canvas3d.clientHeight });
+const painter3d = new Painter3d(context3d, camera3d, project3d, () => size3d ?? { width: canvas3d.clientWidth, height: canvas3d.clientHeight }, drawingService);
 
 // project3d 의 역: 화면의 한 점이 높이 z 인 수평면과 만나는 곳 · (x, y) 수직선 위에서 그 화면 높이에 오는 z
 function pointer3d(event) {
@@ -1552,6 +1458,7 @@ function pointer3d(event) {
 
 // 2D · 3D 왼쪽 위: 로봇 (base_link, 없으면 base_footprint) 의 map 자리 — 드론은 높이 z 가 여기서만 숫자로 보인다
 // 따라갈 · 숫자로 보일 로봇: 보는 로봇, 없으면 그리는 첫 로봇
+const followedState = () => followedApp()?.state ?? drawingService.state();
 function followedApp() {
   if (targetService.reference()) return appService.of(targetService.reference());
   return drawnApps()[0] || null;
@@ -1559,17 +1466,17 @@ function followedApp() {
 // 로봇 여럿을 같이 그릴 때 로봇 위에 이름표 (같은 이름이면 id 도)
 let placedTags = [];  // 이번 그림에 놓은 이름표 (겹치면 위로 올린다)
 function drawAppTag(ctx, project) {
-  const pose = robotPose();
-  if (!pose || !state.drawing) return;
-  const projected = project(pose.x, pose.y, robotHeight() + 0.45);
+  const app = drawingService.app(), pose = app?.state.robotPose();
+  if (!pose) return;
+  const projected = project(pose.x, pose.y, app.state.robotHeight() + 0.45);
   if (!projected) return;
   const at = { x: projected.x, y: projected.y };
   while (placedTags.some((tag) => Math.abs(tag.x - at.x) < 90 && Math.abs(tag.y - at.y) < 14)) at.y -= 15;
   placedTags.push(at);
   // 기준 ★ = 초록 "★ 이름", 다른 대상 = 굵게 + 테두리 상자, 대상 아님 = 흐리게
-  const reference = state.drawing.origin === targetService.reference();
-  const targeted = reference || targetService.origins().includes(state.drawing.origin);
-  const text = (reference ? '★ ' : '') + appService.label(state.drawing.origin);
+  const reference = app.origin === targetService.reference();
+  const targeted = reference || targetService.origins().includes(app.origin);
+  const text = (reference ? '★ ' : '') + appService.label(app.origin);
   ctx.font = targeted ? '700 12px system-ui' : '500 12px system-ui';
   if (targeted) {
     const width = ctx.measureText(text).width;
@@ -1586,8 +1493,8 @@ function drawAppTag(ctx, project) {
 
 let mapCursor = null;  // 2D 지도 위 마우스 자리 (world)
 function drawAppReadout(ctx, cursor = null) {
-  const inMap = lookup('map', 'base_link');  // map → odom 이 없으면 (SLAM idle) odom 자리로, 그렇다고 적는다
-  const pose = inMap || lookup('odom', 'base_link') || robotPose();
+  const state = drawingService.state(), inMap = state.tf.lookup('map', 'base_link');  // map → odom 이 없으면 (SLAM idle) odom 자리로, 그렇다고 적는다
+  const pose = inMap || state.tf.lookup('odom', 'base_link') || state.robotPose();
   const parts = [];
   if (pose) parts.push(`${targetService.reference() ? `★ ${appService.label(targetService.reference())}` : tr('srf-viz.common.robot_2')}${inMap ? '' : ' (odom)'}  x ${pose.x.toFixed(2)}  y ${pose.y.toFixed(2)}  z ${(pose.z || 0).toFixed(2)} m  yaw ${(pose.yaw * 180 / Math.PI).toFixed(0)}°`);
   if (cursor) parts.push(tr('srf-viz.viewer.cursor', cursor.x.toFixed(2), cursor.y.toFixed(2)));
@@ -1611,11 +1518,11 @@ function draw3d() {
 function draw3dScene(width, height) {
   context3d.clearRect(0, 0, width, height);
   if ($('follow').checked) {
-    const pose = withApp(followedApp(), robotPose);
+    const pose = followedState().robotPose();
     if (pose) {
       camera3d.tx += (pose.x - camera3d.tx) * 0.05;
       camera3d.ty += (pose.y - camera3d.ty) * 0.05;
-      const height = withApp(followedApp(), robotHeight), step = (height - (followedHeight ?? height)) * 0.05;
+      const height = followedState().robotHeight(), step = (height - (followedHeight ?? height)) * 0.05;
       followedHeight = (followedHeight ?? height) + step;
       raise3d(step);
     }
@@ -1623,19 +1530,19 @@ function draw3dScene(width, height) {
   painter3d.floor();
   // 표시 (플러그인): order3d (없으면 order) 순서로
   const info = { project3d, camera: camera3d, width, height };
-  info.drawPoints = (points) => drawPoints(context3d, points, { ...info, app: state.drawing?.origin, pointScale });
+  info.drawPoints = (points) => drawPoints(context3d, points, { ...info, app: drawingService.app()?.origin, pointScale });
   placedTags = [];
   // 표시마다 모든 로봇 (그 로봇의 값 · tf 로): 지도를 모두 깐 뒤 로봇 모양을 올린다 — 로봇마다 다 그리면 뒤 로봇의 지도가 앞 로봇을 가린다
   const drawn3d = drawnApps();
   for (const overlay of sortedOverlays('order3d')) {
     if (overlay.once) { try { overlay.draw3d?.(context3d, info); } catch (error) { console.error('overlay3d', error); } continue; }
-    for (const app of overlayApps(overlay, drawn3d)) withApp(app, () => {
-      if (overlay.key && !state.settings[overlay.key]) return;
+    for (const app of overlayApps(overlay, drawn3d)) drawingService.withApp(app, () => {
+      if (overlay.key && !displayService.settings[overlay.key]) return;
       try { overlay.draw3d?.(context3d, { ...info, app: app?.origin }); } catch (error) { console.error('overlay3d', error); }
     });
   }
-  if (appService.size() > 1) for (const app of drawnApps()) withApp(app, () => drawAppTag(context3d, (x, y, z) => project3d(x, y, z)));  // 이름표는 맨 위에 (뒤 로봇의 지도가 가리지 않게)
-  withApp(followedApp(), () => drawAppReadout(context3d));
+  if (appService.size() > 1) for (const app of drawnApps()) drawingService.withApp(app, () => drawAppTag(context3d, (x, y, z) => project3d(x, y, z)));  // 이름표는 맨 위에 (뒤 로봇의 지도가 가리지 않게)
+  drawingService.withApp(followedApp(), () => drawAppReadout(context3d));
 }
 
 // 그리는 순서: 작은 order 먼저 (지도 10 · costmap 20 · 경로 30 · scan 40 · TF 45 · … · 로봇 80). 같으면 더한 순서
@@ -1766,7 +1673,7 @@ function render() {
     requestAnimationFrame(render);
     return;
   }
-  if (!state.appConnected) {
+  if (!targetService.isConnected()) {
     if (viewMode() === '3d') {
       const width = canvas3d.clientWidth;
       const height = canvas3d.clientHeight;
@@ -1778,7 +1685,7 @@ function render() {
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       context.clearRect(0, 0, width, height);
-      if (state.settings.grid) painter2d.floor();
+      if (displayService.isOn('grid')) painter2d.floor();
     }
     requestAnimationFrame(render);
     return;
@@ -1800,13 +1707,13 @@ function render() {
   mapSize = { width, height };
   context.clearRect(0, 0, width, height);
   if ($('follow').checked && !activeTool) {  // a goal keeps the direction that was drawn
-    const pose = withApp(followedApp(), robotPose);
+    const pose = followedState().robotPose();
     if (pose) {
       view.cx += (pose.x - view.cx) * 0.15;
       view.cy += (pose.y - view.cy) * 0.15;
     }
   }
-  if (state.settings.grid) painter2d.floor();
+  if (displayService.isOn('grid')) painter2d.floor();
   // 표시 (플러그인): order 순서로 — 지도를 먼저 깔고 costmap · 경로 · 로봇을 위에 (반대면 불투명한 지도가 가린다)
   const info = { worldToScreen, screenToWorld, scale: view.scale, view, width, height };
   placedTags = [];
@@ -1814,13 +1721,13 @@ function render() {
   const drawn2d = drawnApps();
   for (const overlay of sortedOverlays('order')) {
     if (overlay.once) { try { overlay.draw2d?.(context, info); } catch (error) { console.error('overlay', error); } continue; }
-    for (const app of overlayApps(overlay, drawn2d)) withApp(app, () => {
-      if (overlay.key && !state.settings[overlay.key]) return;
+    for (const app of overlayApps(overlay, drawn2d)) drawingService.withApp(app, () => {
+      if (overlay.key && !displayService.settings[overlay.key]) return;
       try { overlay.draw2d?.(context, info); } catch (error) { console.error('overlay', error); }
     });
   }
-  if (appService.size() > 1) for (const app of drawnApps()) withApp(app, () => drawAppTag(context, (x, y) => worldToScreen(x, y)));  // 이름표는 맨 위에
-  withApp(followedApp(), () => drawAppReadout(context, mapCursor));
+  if (appService.size() > 1) for (const app of drawnApps()) drawingService.withApp(app, () => drawAppTag(context, (x, y) => worldToScreen(x, y)));  // 이름표는 맨 위에
+  drawingService.withApp(followedApp(), () => drawAppReadout(context, mapCursor));
   } catch (error) {
     console.error('render', error);
   }
@@ -1995,4 +1902,4 @@ loadPlugins();
   $('follow').addEventListener('change', remember);
   window.addEventListener('keyup', (event) => { if (event.key === 'PageUp' || event.key === 'PageDown') remember(); });
 }
-if (new URLSearchParams(location.search).has('debug')) window.srfViz = { state, apps: appService, host, withApp, robotPose };  // 개발용: ?debug 일 때만 콘솔에서 코어 상태를 본다
+if (new URLSearchParams(location.search).has('debug')) window.srfViz = { apps: appService, drawing: drawingService, host };  // 개발용: ?debug 일 때만 콘솔에서 코어 상태를 본다

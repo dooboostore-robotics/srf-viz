@@ -1,7 +1,8 @@
 // Shapes on the 3D view with lines and faces of a 2D context (the meshes go to WebGL when there is one). Where the camera is, is the business of its owner (project)
-import { latest } from '../utils/state.ts';
-import { frameTransform, yawOf, type Flat } from '../utils/transforms.ts';
-import { isArmLink, type Primitive } from '../utils/urdf.ts';
+import { Urdf } from '../models/Urdf.ts';
+import type { DrawingService } from '../services/DrawingService.ts';
+import type { RobotModelService } from '../services/RobotModelService.ts';
+import { yawOf, type Flat } from '../utils/geometry.ts';
 import type { GridImage, OccupancyGrid } from './GridImage.ts';
 import { mat4Apply, type Matrix4 } from './mat4.ts';
 import { drawParts, type Part } from './mesh3d.ts';
@@ -12,7 +13,7 @@ const seen = (point: Projected | null): point is Projected => point !== null;
 
 export class Painter3d {
   constructor(private readonly context: CanvasRenderingContext2D, private readonly camera: Camera, private readonly project: (x: number, y: number, z: number) => Projected | null,
-    private readonly size: () => { width: number; height: number }) {}
+    private readonly size: () => { width: number; height: number }, private readonly drawing: DrawingService) {}
 
   floor(): void {
     const { context } = this;
@@ -81,7 +82,7 @@ export class Painter3d {
                      transform.y + s * point[0] + c * point[1], (transform.z || 0) + point[2]);
   }
 
-  primitive(primitive: Primitive, transform: Flat): void {
+  primitive(primitive: RobotModelService.Primitive, transform: Flat): void {
     const { context } = this;
     const c = Math.cos(transform.yaw);
     const s = Math.sin(transform.yaw);
@@ -98,7 +99,7 @@ export class Painter3d {
         context.lineTo(projected[b].x, projected[b].y);
       }
       context.stroke();
-      context.fillStyle = isArmLink(primitive.name)
+      context.fillStyle = Urdf.isArmLink(primitive.name)
         ? 'rgba(150, 165, 185, 1.0)' : 'rgba(190, 170, 110, 1.0)';  // 3D는 불투명
       // 8개 코너를 그대로 채우면 자기교차 다각형이 된다. 위쪽 면(1,3,7,5)만 채운다.
       context.beginPath();
@@ -257,9 +258,9 @@ export class Painter3d {
 
   grid(message: string | OccupancyGrid, builder: GridImage, alpha: number): void {
     const { context } = this;
-    const grid = typeof message === 'string' ? latest(8, message) : message;
+    const grid = typeof message === 'string' ? this.drawing.state().last(8, message) : message;
     if (!grid || !grid.width || !grid.height || !grid.resolution) return;
-    const frame = frameTransform(grid.header.frame);
+    const frame = this.drawing.state().frameTransform(grid.header.frame);
     if (!frame) return;
     const image = builder(grid);
     if (!image) return;

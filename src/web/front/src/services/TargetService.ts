@@ -35,6 +35,9 @@ export interface TargetService {
   readonly changes: Observable<void>;
   /** 사람이 대상에서 뺐다 (꼬리표들): 움직이고 있으면 세워야 한다 */
   readonly drops: Observable<string[]>;
+  /** 기준 ★ 의 것이 오고 있나 (기준이 없으면 아무 App 의 것) */
+  isConnected(): boolean;
+  readonly connections: Observable<boolean>;
 }
 
 export default (container: symbol): ConstructorType<TargetService> => {
@@ -47,12 +50,20 @@ export default (container: symbol): ConstructorType<TargetService> => {
     private readonly applied = new Set<string>();  // 적혀 있던 것을 이미 적용한 이름 (붙을 때 한 번)
     private choosing = false;                      // 저절로 고르는 중
     private told = '';
+    private connected = false;
     readonly references = new Subject<string>();
     readonly changes = new Subject<void>();
     readonly drops = new Subject<string[]>();
+    readonly connections = new Subject<boolean>();
 
     constructor(@Inject({ symbol: AppService.SYMBOL }) private readonly apps: AppService, @Inject({ symbol: AddressRepository.SYMBOL }) private readonly address: AddressRepository) {
       apps.replaced.subscribe(({ old, fresh }) => { if (this.star === old.origin) this.byItself(() => this.setReference(fresh.origin)); });
+      apps.received.subscribe((origin) => { if (this.fromReference(origin)) this.connect(true); });
+      apps.robot.subscribe((connected) => this.connect(connected));
+      apps.cleared.subscribe(() => {
+        if (this.star) this.apps.of(this.star);  // 떨어져 있는 동안에도 목록에 둔다
+        this.connect(false);
+      });
     }
 
     start() {
@@ -70,7 +81,9 @@ export default (container: symbol): ConstructorType<TargetService> => {
       const origin = this.apps.resolve(key);
       if (origin === this.star) return;
       this.star = origin;
-      if (origin) this.names.add(this.apps.of(origin).name);
+      const app = origin ? this.apps.of(origin) : null;
+      if (app) this.names.add(app.name);
+      this.connect(!app || app.state.latest.size > 0);
       this.references.next(origin);
       this.changed();
     }
@@ -98,6 +111,14 @@ export default (container: symbol): ConstructorType<TargetService> => {
       this.changed();
     }
     none() { this.keepOnly(this.star); }
+
+    isConnected() { return this.connected; }
+
+    private connect(connected: boolean) {
+      if (connected === this.connected) return;
+      this.connected = connected;
+      this.connections.next(connected);
+    }
 
     private keepOnly(origin: string) {
       const dropped = this.origins().filter((other) => other !== origin);

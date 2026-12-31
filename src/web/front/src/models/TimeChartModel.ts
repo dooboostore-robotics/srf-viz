@@ -2,12 +2,11 @@
 // 다른 쪽도 고친다.
 // 칸: { title, unit, lines: [{ name, color }], gap = 0.5 (s: 이보다 떨어진 값은 잇지 않는다), minRange = 1 (세로 폭의 최소), floor (아래 끝을 고정),
 //   wrap (한 바퀴: 각도 360), digits = 2, optional (값이 한 번도 안 온 칸은 자리를 차지하지 않는다) }
-import type { Said } from './i18n.ts';
+import { AXIS_COLORS } from '../draw/axis_colors.ts';
+import type { Said } from '../utils/i18n.ts';
 
 const KEEP = 60, STALE = 3;  // s
 
-// 세 축은 어디서나 같은 색: x 빨강 · y 초록 · z 파랑 (ROS). 초록을 밝게 해서 적록 색각에도 갈린다
-export const AXIS_COLORS = ['#ff5c5c', '#8be8b4', '#4d94ff'];
 export interface Line { name: Said; /** 없으면 차례대로 축의 색 */ color?: string }
 
 function niceStep(raw: number) {
@@ -39,11 +38,11 @@ export interface CellView {
 }
 
 export class TimeChartModel {
-  cells: CellRules[] = [];
-  samples: Samples[] = [];
+  readonly cells: CellRules[] = [];
+  private samples: Samples[] = [];
   span = 30;
-  offset: number | null = null;
-  pushedAt = 0;
+  private offset: number | null = null;
+  private pushedAt = 0;
   frozen: { samples: Samples[]; end: number } | null = null;
   addCell(cell: CellOptions): number {
     this.cells.push({ gap: 0.5, minRange: 1, digits: 2, wrap: 0, optional: false, ...cell, lines: cell.lines.map((line, i) => ({ color: AXIS_COLORS[i] ?? '#cdd6e4', ...line })) });
@@ -69,7 +68,7 @@ export class TimeChartModel {
       for (const line of samples.values) line.splice(0, old);
     }
   }
-  clearSamples() {
+  private clearSamples() {
     for (const samples of this.samples) { samples.stamps = []; samples.values = samples.values.map(() => []); samples.seen = false; }
     this.offset = null;
   }
@@ -83,7 +82,7 @@ export class TimeChartModel {
     const end = this.frozen ? this.frozen.end : wall + (this.offset ?? 0);
     return this.cells.map((cell, i) => this.viewOf(cell, samples[i], end, columns, cursor));
   }
-  viewOf(cell: CellRules, { stamps, values: lines, seen }: Samples, end: number, columns: number, cursor: number | null): CellView {
+  private viewOf(cell: CellRules, { stamps, values: lines, seen }: Samples, end: number, columns: number, cursor: number | null): CellView {
     const { span } = this;
     const begin = end - span, width = span / Math.max(columns, 1);
     const first = lowerBound(stamps, begin);

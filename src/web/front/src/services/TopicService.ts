@@ -31,8 +31,6 @@ export interface TopicService {
   receiving(name: string, origin?: string): TopicService.Receiving | null;
   /** 온 메시지마다, 그 토픽을 듣는 곳보다 먼저 */
   readonly messages: Observable<GatewayRepository.Frame>;
-  /** 듣지 않는 사이 바뀌었거나 보내다 그만두었다: 들고 있던 값은 옛 것이다 */
-  readonly changes: Observable<{ name: string; origin: string }>;
   /** 이 토픽의 receiving() 이 바뀌었다 */
   readonly receivings: Observable<string>;
   /** 늦게 들어도 App 마다 마지막 값을 하나씩 바로 받는다. 돌려주는 것: 그만 듣기 */
@@ -41,9 +39,6 @@ export interface TopicService {
   arrived(name: string, origin: string, value: unknown): void;
   /** 기준 ★ 이 바뀌었다: 기준 것만 듣는 곳에 새 기준의 마지막 값을 다시 준다 */
   referenceChanged(): void;
-  forget(name: string, origin: string): void;
-  forgetApp(origin: string): void;
-  clear(): void;
 }
 
 export default (container: symbol): ConstructorType<TopicService> => {
@@ -56,7 +51,6 @@ export default (container: symbol): ConstructorType<TopicService> => {
     private incoming: Arriving[] = [];  // 로봇 → 게이트웨이에서 오는 중인 것
     private robotWasAway = false;
     readonly messages = new Subject<GatewayRepository.Frame>();
-    readonly changes = new Subject<{ name: string; origin: string }>();
     readonly receivings = new Subject<string>();
 
     constructor(@Inject({ symbol: GatewayRepository.SYMBOL }) private readonly gateway: GatewayRepository, @Inject({ symbol: AppService.SYMBOL }) private readonly apps: AppService, @Inject({ symbol: TargetService.SYMBOL }) private readonly targets: TargetService) {
@@ -66,7 +60,8 @@ export default (container: symbol): ConstructorType<TopicService> => {
       gateway.texts.subscribe((notice) => this.takeNotice(notice));
       gateway.arrivals.subscribe((name) => this.receivings.next(name));
       apps.robot.subscribe((connected) => this.robotChanged(connected));
-      apps.replaced.subscribe(({ old }) => this.forgetApp(old.origin));
+      apps.replaced.subscribe(({ old }) => { for (const byOrigin of this.last.values()) byOrigin.delete(old.origin); });
+      apps.cleared.subscribe(() => this.last.clear());
       targets.changes.subscribe(() => { this.picked = [...new Set(targets.origins().map(App.nameOf))]; this.tellPicked(); });
     }
 
@@ -118,13 +113,10 @@ export default (container: symbol): ConstructorType<TopicService> => {
       }
     }
 
-    forget(name: string, origin: string) { this.last.get(name)?.delete(origin); }
-    forgetApp(origin: string) { for (const byOrigin of this.last.values()) byOrigin.delete(origin); }
-    clear() { this.last.clear(); }
-
     private takeFrame(frame: GatewayRepository.Frame) {
       if (frame.type !== 1) return;
       frame.origin ||= this.apps.self();
+      this.apps.receive(frame);
       this.messages.next(frame);
       this.arrived(frame.topic, frame.origin, frame.value);
     }
@@ -134,10 +126,10 @@ export default (container: symbol): ConstructorType<TopicService> => {
         const before = this.incoming;
         this.incoming = items;
         for (const item of [...before, ...items]) this.receivings.next(item.topic);
-      } else if (type === 'changed') {
+      } else if (type === 'changed') {  // 듣지 않는 사이 바뀌었거나 보내다 그만두었다: 들고 있던 값은 옛 것이다
         this.gateway.dropArriving(topic);
-        this.forget(topic, origin);
-        this.changes.next({ name: topic, origin });
+        this.last.get(topic)?.delete(origin);
+        this.apps.forget(topic, origin);
       }
     }
 

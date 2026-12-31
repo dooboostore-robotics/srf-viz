@@ -1,4 +1,4 @@
-// <srf-time-chart>: lines over time, several cells on one time axis (the numbers: utils/time_chart.ts, Qt: qt/time_chart.hpp, the same look). In a plugin:
+// <srf-time-chart>: lines over time, several cells on one time axis (the numbers: models/TimeChartModel.ts, Qt: qt/time_chart.hpp, the same look). In a plugin:
 //   const chart = document.createElement('srf-time-chart');
 //   parent.append(chart);                               // in a parent that is a flex column or row it takes the room that is left
 //   toolbar.append(chart.controls);                     // 10, 30, 60 seconds and pause
@@ -7,7 +7,7 @@
 //   chart.notice('why there is nothing'); chart.clear();   // in the middle ('' = nothing), another App was chosen
 // Nothing is drawn while it is not seen. The mouse or ← → read the values at a point, also while it is paused.
 import { createElement, elementDefine, eventKeydown, eventPointerleave, eventPointermove, innerHtml, innerText, onConnectedAfter, onConnectedBody, query, replaceChildren, resizeObserver, setInterval, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
-import { type CellOptions, TimeChartModel } from '../utils/time_chart.ts';
+import { type CellOptions, TimeChartModel } from '../models/TimeChartModel.ts';
 import { LANG_CHANGED } from '../VizAppBody.ts';
 import { say, t, tr, type Said } from '../utils/i18n.ts';
 

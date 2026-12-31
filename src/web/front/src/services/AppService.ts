@@ -2,6 +2,7 @@
 import { Inject, Sim } from '@dooboostore/simple-boot';
 import { Subject, type ConstructorType, type Observable } from '@dooboostore/core';
 import { App } from '../models/App.ts';
+import { AppState } from '../models/AppState.ts';
 import { AddressRepository } from '../repositories/AddressRepository.ts';
 import { GatewayRepository } from '../repositories/GatewayRepository.ts';
 import { ServiceService } from './ServiceService.ts';
@@ -11,7 +12,7 @@ export namespace AppService {
 }
 
 export interface AppService {
-  /** 한 번, 화면이 켜질 때: 다시 켠 App 의 옛 것을 잊기 시작한다 */
+  /** 한 번, 화면이 켜질 때: Hz 를 세고, 다시 켠 App 의 옛 것을 잊기 시작한다 */
   start(): void;
   /** 이 viz 자신의 App 꼬리표 "이름#id" (아직 모르면 ''). viz 가 낸 것 (출처 없는 메시지) 도 이 App 의 것으로 본다 */
   self(): string;
@@ -21,6 +22,11 @@ export interface AppService {
   /** 처음 보는 꼬리표면 만든다 */
   of(origin: string): App;
   size(): number;
+  /** 모든 App 의 것을 합친 것: 토픽마다 마지막에 온 것 */
+  readonly everyone: AppState;
+  receive(frame: GatewayRepository.Frame): void;
+  /** 들고 있던 값이 옛 것이 되었다 */
+  forget(topic: string, origin: string): void;
   /** 이름만 받았으면 그 이름의 첫 App 의 꼬리표 */
   resolve(key: string): string;
   /** 이름의 지금 꼬리표 (다시 켠 App 은 살아 있는 새 것). 없으면 '' */
@@ -29,8 +35,13 @@ export interface AppService {
   label(origin: string): string;
   /** 이 App 에서 끈 표시를 주소에 남긴다 */
   saveDisplays(app: App): void;
-  clear(): void;
   readonly added: Observable<App>;
+  /** 이 App (꼬리표) 이 보냈다 */
+  readonly received: Observable<string>;
+  /** Hz 를 다시 세었다 */
+  readonly counted: Observable<void>;
+  /** 게이트웨이나 로봇이 떨어져 App 을 모두 잊었다 */
+  readonly cleared: Observable<void>;
   /** 다시 켠 App: 같은 이름의 새 App (id 다름) 이 살아 있어 끊긴 옛 것을 잊었다 */
   readonly replaced: Observable<{ old: App; fresh: App }>;
   /** 로봇이 붙었다 (true) · 떨어졌다 */
@@ -42,7 +53,11 @@ export default (container: symbol): ConstructorType<AppService> => {
   class AppServiceImpl implements AppService {
     private tag = '';
     private readonly apps = new Map<string, App>();
+    readonly everyone = new AppState();
     readonly added = new Subject<App>();
+    readonly received = new Subject<string>();
+    readonly counted = new Subject<void>();
+    readonly cleared = new Subject<void>();
     readonly replaced = new Subject<{ old: App; fresh: App }>();
     readonly robot = new Subject<boolean>();
 
@@ -50,10 +65,25 @@ export default (container: symbol): ConstructorType<AppService> => {
       gateway.opened.subscribe(() => {
         services.call<{ name?: string; id?: string }>('viz/self', {}, { app: '' }).then(({ name, id }) => { if (name && id) this.tag = `${name}#${id}`; }).catch(() => {});
       });
-      gateway.texts.subscribe((message) => { if (message.type === 'robot') this.robot.next(Boolean((message as { connected?: boolean }).connected)); });
+      gateway.closed.subscribe(() => this.clear());
+      gateway.texts.subscribe((message) => {
+        if (message.type !== 'robot') return;
+        const connected = Boolean((message as { connected?: boolean }).connected);
+        if (!connected) this.clear();
+        this.robot.next(connected);
+      });
     }
 
-    start() { setInterval(() => this.forgetRestarted(), 1000); }
+    start() {
+      setInterval(() => {
+        this.everyone.countHz();
+        this.counted.next();
+      }, 500);
+      setInterval(() => {
+        for (const app of this.apps.values()) app.state.countHz();
+        this.forgetRestarted();
+      }, 1000);
+    }
 
     self() { return this.tag; }
     all() { return [...this.apps.values()].sort((a, b) => a.origin.localeCompare(b.origin)); }
@@ -67,6 +97,16 @@ export default (container: symbol): ConstructorType<AppService> => {
       return app;
     }
     size() { return this.apps.size; }
+
+    receive({ topic, kind, value, origin }: GatewayRepository.Frame) {
+      this.everyone.receive(topic, kind, value);
+      if (origin) this.of(origin).receive(topic, kind, value);
+      this.received.next(origin);
+    }
+    forget(topic: string, origin: string) {
+      this.everyone.forget(topic);
+      this.apps.get(origin)?.state.forget(topic);
+    }
 
     resolve(key: string) { return !key || this.apps.has(key) ? key : [...this.apps.values()].find((app) => app.name === key)?.origin ?? key; }
     originOf(name: string) {
@@ -82,7 +122,12 @@ export default (container: symbol): ConstructorType<AppService> => {
     }
 
     saveDisplays(app: App) { this.address.keep({ ['off.' + app.name]: app.off() }); }
-    clear() { this.apps.clear(); }
+
+    private clear() {
+      this.everyone.clear();
+      this.apps.clear();
+      this.cleared.next();
+    }
 
     private forgetRestarted() {
       for (const app of [...this.apps.values()]) {

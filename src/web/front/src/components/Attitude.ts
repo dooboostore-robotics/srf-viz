@@ -6,7 +6,7 @@
 //   phone.set({ x, y, z, w });   phone.set(null);   // null = no orientation
 import { elementDefine, onConnectedBody, query, resizeObserver, setInterval, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import type { Quaternion } from '../messages/index.ts';
-import { AXIS_COLORS } from '../utils/time_chart.ts';
+import { AXIS_COLORS } from '../draw/axis_colors.ts';
 import { LANG_CHANGED } from '../VizAppBody.ts';
 import { tr } from '../utils/i18n.ts';
 
