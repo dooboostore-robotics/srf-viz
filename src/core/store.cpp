@@ -2,21 +2,28 @@
 
 namespace srf_viz::core {
 
+const Rate* SlotBase::rate_of(const std::string& app) const {
+  if (app.empty()) return &rate_;
+  const auto found = rates_.find(app);
+  return found == rates_.end() ? nullptr : &found->second;
+}
+
 double SlotBase::hz(const std::string& app) const {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (app.empty()) return rate_.hz();
-  const auto found = rates_.find(app);
-  return found == rates_.end() ? 0.0 : found->second.hz();
+  const auto* rate = rate_of(app);
+  return rate == nullptr ? 0.0 : rate->hz();
 }
 
-std::optional<double> SlotBase::age() const {
+std::optional<double> SlotBase::age(const std::string& app) const {
   std::lock_guard<std::mutex> lock(mutex_);
-  return rate_.age();
+  const auto* rate = rate_of(app);
+  return rate == nullptr ? std::nullopt : rate->age();
 }
 
-std::uint64_t SlotBase::count() const {
+std::uint64_t SlotBase::count(const std::string& app) const {
   std::lock_guard<std::mutex> lock(mutex_);
-  return rate_.count();
+  const auto* rate = rate_of(app);
+  return rate == nullptr ? 0 : rate->count();
 }
 
 void SlotBase::received(const std::string& origin) {
@@ -34,7 +41,7 @@ void SlotBase::bumped() {
   dispatcher_.post([this, guard = lifetime_.guard()] {
     if (!guard.alive()) return;
     notify_pending_ = false;
-    changed.emit();
+    changed.fire();
   });
 }
 
@@ -47,11 +54,15 @@ Store::Store(srf_engine::Context& context, Dispatcher& dispatcher, Robots& apps,
 
 Store::~Store() { node_.shutdown(); }
 
-std::vector<const SlotBase*> Store::slots() const {
+std::vector<const SlotBase*> Store::all() const {
   std::vector<const SlotBase*> out;
   out.reserve(slots_.size());
   for (const auto& [name, slot] : slots_) out.push_back(slot.get());
   return out;
+}
+
+void Store::clear() {
+  for (const auto& [name, slot] : slots_) slot->clear();
 }
 
 const SlotBase* Store::find(const std::string& name) const {

@@ -15,26 +15,24 @@
 #include "srf_engine/node.hpp"
 #include "srf_engine/qos.hpp"
 #include "srf_tf/buffer.hpp"
-#include "srf_tf/tf_topics.hpp"
 #include "srf_viz/core/connection.hpp"
+#include "srf_viz/core/drive_channel.hpp"
 #include "srf_viz/core/models/topics/app_topics.hpp"
 #include "srf_viz/core/rate.hpp"
 #include "srf_viz/core/reception.hpp"
+#include "srf_viz/core/robots.hpp"
+#include "srf_viz/core/store.hpp"
 #include "srf_viz/qt/app_scope.hpp"
 #include "srf_viz/qt/floor_map.hpp"
 
-namespace srf_viz::core {
-class DriveChannel;
-class Robots;  // core/robots.hpp (core 의 emit 이 Qt 의 것과 부딪힌다)
-}  // namespace srf_viz::core
-
 namespace srf_viz::qt {
 
+class AppFrames;
 class QtDispatcher;
-class RobotModel;  // qt/robot_model.hpp (Qt 를 끌어오지 않게 — core 의 emit 과 부딪힌다)
+class RobotModel;  // qt/robot_model.hpp
 
-// viz가 구독하는 최신 값과 토픽 통계. 구독 콜백(시뮬레이션/실행 스레드)과 화면(Qt 스레드)이
-// 락 안에서 shared_ptr만 맞바꾸므로 그리는 쪽은 복사 없이 읽는다.
+// Qt 화면이 읽는 것이 모이는 곳: 최신 값 = core::Store · 붙은 App 과 대상 = core::Robots · 주행 = core::DriveChannel · TF = AppFrames. 여기 남은 것은 토픽 표 · 로그 · 진단.
+// 값은 shared_ptr 이라 그리는 쪽은 복사 없이 읽는다
 class VizModel {
  public:
   struct TopicRow {
@@ -60,8 +58,8 @@ class VizModel {
   VizModel(const VizModel&) = delete;
   VizModel& operator=(const VizModel&) = delete;
 
-  [[nodiscard]] srf_engine::Node& node() { return node_; }
-  [[nodiscard]] core::Reception& reception() { return reception_; }  // 플러그인: 대상이 아닌 App 에게서도 받을 토픽 (from_all)
+  [[nodiscard]] srf_engine::Node& node() { return store_.node(); }
+  [[nodiscard]] core::Reception& reception() { return store_.reception(); }  // 플러그인: 대상이 아닌 App 에게서도 받을 토픽 (from_all)
   // URDF package:// 메시를 푸는 표 (viz App 의 Context::Options::packages)
   [[nodiscard]] const std::map<std::string, std::string>& packages() const { return context_.packages(); }
   [[nodiscard]] const srf_tf::Buffer& tf_buffer() const;
@@ -96,7 +94,7 @@ class VizModel {
   [[nodiscard]] double app_rtt(const std::string& name) const;
   // 마지막으로 받은 뒤 초 (받은 적 없으면 음수)
   [[nodiscard]] double app_age(const std::string& name) const;
-  // 기준 ★. 화면 스레드가 내는 발행 · 서비스 호출이 가는 그 App: 저절로 바뀐 ★ 은 화면 스레드가 받아 적을 때 값 · TF · 명령에 함께 미친다
+  // 기준 ★. 값 · TF · 화면이 내는 명령이 모두 이것 하나를 본다: 저절로 바뀐 ★ 은 화면 스레드가 받아 적을 때 셋에 함께 미친다 (어느 스레드든)
   [[nodiscard]] std::string focus_robot() const;
   // 사람이 보기나 패널을 눌렀다 (core::Robots::commanded). 화면 스레드
   void commanded();
@@ -111,7 +109,7 @@ class VizModel {
   [[nodiscard]] std::vector<AppRow> robot_rows() const;
   // 보이는 꼴 "이름#id" (core::app_label — 보낸 App 의 id 를 메시지에서 안다. 모르면 이름만)
   [[nodiscard]] std::string app_label(const std::string& name) const;
-  // The Apps to draw: the chosen ones that sent something, the reference last (it lies on top). {""} without any. Draw each inside an AppScope
+  // The Apps to draw: the chosen ones, the reference last (it lies on top). {""} without any. Draw each inside an AppScope
   [[nodiscard]] std::vector<std::string> drawn_apps() const;
   [[nodiscard]] std::string drawn_app() const;  // that of the AppScope, else the reference
   // The map on the floor of the views. nullopt = every App draws its own. Screen thread only
@@ -121,35 +119,43 @@ class VizModel {
   void clear_app_data();
   // 구독 콜백 안에서: 이 메시지를 보는 로봇이 보냈는가 (보는 로봇이 없으면 늘 true) — 장치 패널 (OpenCR · LDS · RealSense) 이 거른다
   [[nodiscard]] bool from_focus() const;
-  [[nodiscard]] std::string fixed_frame() const { return fixed_frame_; }
+  [[nodiscard]] std::string fixed_frame() const;
 
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::LaserScan> scan() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::Imu> imu() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::Odometry> odom() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::Odometry> filtered() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::OccupancyGrid> map() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::OccupancyGrid> global_costmap() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::OccupancyGrid> local_costmap() const;
+  // The last value of a topic, of the App of the AppScope or else of the reference ★ (nullptr: it sent none). The first call subscribes, so a plugin that needs
+  //   it at once asks in setup() already. Screen thread only
+  template <class T>
+  [[nodiscard]] std::shared_ptr<const T> latest(const std::string& topic, srf_engine::QoS qos = srf_engine::QOS_DEFAULT) const {
+    const auto& slot = store_.topic<T>(topic, qos);
+    const std::string app = drawn_app();
+    return app.empty() ? slot.latest() : slot.latest_from(app);
+  }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::LaserScan> scan() const { return latest<srf_engine::msgs::LaserScan>("scan", srf_engine::QOS_SENSOR_DATA); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::Imu> imu() const { return latest<srf_engine::msgs::Imu>("imu", srf_engine::QOS_SENSOR_DATA); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::Odometry> odom() const { return latest<srf_engine::msgs::Odometry>("odom", srf_engine::QOS_SENSOR_DATA); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::Odometry> filtered() const { return latest<srf_engine::msgs::Odometry>("odometry/filtered", srf_engine::QOS_SENSOR_DATA); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::OccupancyGrid> map() const { return latest<srf_engine::msgs::OccupancyGrid>("map", srf_engine::QOS_LATCHED); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::OccupancyGrid> global_costmap() const { return latest<srf_engine::msgs::OccupancyGrid>("global_costmap/costmap", srf_engine::QOS_LATCHED); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::OccupancyGrid> local_costmap() const { return latest<srf_engine::msgs::OccupancyGrid>("local_costmap/costmap", srf_engine::QOS_LATCHED); }
   // 높이 층 costmap (voxel_layer 가 있을 때만 온다): 비용 있는 칸마다 색 점
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::PointCloud2> global_costmap_voxels() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::PointCloud2> local_costmap_voxels() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::Path> plan() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::Path> local_plan() const;
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::PointCloud2> global_costmap_voxels() const { return latest<srf_engine::msgs::PointCloud2>("global_costmap/costmap_voxels", srf_engine::QOS_LATCHED); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::PointCloud2> local_costmap_voxels() const { return latest<srf_engine::msgs::PointCloud2>("local_costmap/costmap_voxels", srf_engine::QOS_LATCHED); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::Path> plan() const { return latest<srf_engine::msgs::Path>("plan", srf_engine::QOS_LATCHED); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::Path> local_plan() const { return latest<srf_engine::msgs::Path>("local_plan", srf_engine::QOS_SENSOR_DATA); }
   [[nodiscard]] std::shared_ptr<const srf_engine::msgs::DiagnosticArray> diagnostics() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> robot_description() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> map_list() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> map_status() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> goal_status() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> collision_status() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> arm_status() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> rl_nav_status() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> moveit_status() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> moveit_state() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::PoseStamped> moveit_target_pose() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::Path> moveit_arm() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::Path> moveit_path() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::JointState> joint_states() const;
-  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> slam_status() const;
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> robot_description() const { return latest<srf_engine::msgs::String>(srf_engine::ROBOT_DESCRIPTION_TOPIC_NAME, srf_engine::QOS_LATCHED); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> map_list() const { return latest<srf_engine::msgs::String>("map_list", srf_engine::QOS_LATCHED); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> map_status() const { return latest<srf_engine::msgs::String>("map_status", srf_engine::QOS_LATCHED); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> goal_status() const { return latest<srf_engine::msgs::String>("goal_status", srf_engine::QOS_LATCHED); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> collision_status() const { return latest<srf_engine::msgs::String>("collision_status", srf_engine::QOS_LATCHED); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> arm_status() const { return latest<srf_engine::msgs::String>("arm_status", srf_engine::QOS_DEFAULT); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> rl_nav_status() const { return latest<srf_engine::msgs::String>("rl_nav_status", srf_engine::QOS_DEFAULT); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> moveit_status() const { return latest<srf_engine::msgs::String>("moveit_status", srf_engine::QOS_DEFAULT); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> moveit_state() const { return latest<srf_engine::msgs::String>("moveit_state", srf_engine::QOS_DEFAULT); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::PoseStamped> moveit_target_pose() const { return latest<srf_engine::msgs::PoseStamped>("moveit_target_pose", srf_engine::QOS_DEFAULT); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::Path> moveit_arm() const { return latest<srf_engine::msgs::Path>("moveit_arm", srf_engine::QOS_DEFAULT); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::Path> moveit_path() const { return latest<srf_engine::msgs::Path>("moveit_path", srf_engine::QOS_DEFAULT); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::JointState> joint_states() const { return latest<srf_engine::msgs::JointState>("joint_states", srf_engine::QOS_DEFAULT); }
+  [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> slam_status() const { return latest<srf_engine::msgs::String>("slam_status", srf_engine::QOS_LATCHED); }
   [[nodiscard]] std::vector<srf_engine::msgs::Log> logs() const;
 
   [[nodiscard]] std::vector<TopicRow> topic_rows() const;
@@ -181,58 +187,18 @@ class VizModel {
   bool trigger(const std::string& service, std::string& message);
 
  private:
+  // Of the topics that are not in the Store: only counted, or put together here (diagnostics, rosout)
   struct Stat {
     std::string type;
-    std::uint64_t count = 0;
-    double first = 0.0;
-    double last = 0.0;
     bool latched = false;
+    core::Rate all{};
     std::map<std::string, core::Rate> apps{};  // 보낸 App 마다
   };
   void count_message(const std::string& topic);  // mutex_ 안에서
 
-  template <class T>
-  void subscribe_latest(const std::string& topic, std::shared_ptr<const T>& target, srf_engine::QoS qos) {
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      stats_[topic] = Stat{std::string(srf_engine::msgs::message_type_name<T>()), 0, 0.0, 0.0, qos.latched()};
-    }
-    // 보는 로봇을 바꾸면 그 로봇이 낸 마지막 값으로 되살린다 (latched 지도 · 경로가 다음 발행까지 비지 않게)
-    restorers_.push_back([topic, &target](const OriginData* data) {
-      target = nullptr;
-      if (data == nullptr) return;
-      if (const auto found = data->latest.find(topic); found != data->latest.end()) {
-        target = std::static_pointer_cast<const T>(found->second);
-      }
-    });
-    node_.subscribe<T>(
-        topic,
-        [this, topic, &target](const T& message) {
-          auto value = std::make_shared<const T>(message);
-          const auto origin = srf_engine::net::message_origin();
-          const bool focused = from_focus();
-          const double now = monotonic_now();
-          std::lock_guard<std::mutex> lock(mutex_);
-          if (origin.remote()) {
-            origins_[origin.name].latest[topic] = value;
-            if (!reception_.muted(topic)) stats_[topic].apps[origin.name].tick();
-          }
-          if (!focused || reception_.muted(topic)) {
-            return;
-          }
-          target = std::move(value);
-          auto& stat = stats_[topic];
-          ++stat.count;
-          if (stat.count == 1) {
-            stat.first = now;
-          }
-          stat.last = now;
-        },
-        qos);
-  }
-
+  void heard(TopicRow& row, const std::string& app) const;  // count · hz · recent: what came from the App ("" = from anyone)
+  [[nodiscard]] bool counted(const std::string& topic) const;
   std::shared_ptr<srf_engine::detail::SubscriptionBase> count_only(const std::string& topic, const std::string& type);  // 풀 수 없는 형식이면 nullptr
-  void show_robot(const std::string& name);  // 기준을 바꾸고 그 로봇의 마지막 값으로 채운다
   void follow_plugins();  // counters_ 를 플러그인의 구독에 맞춘다
   void subscribe_stats_only(const std::string& topic, const std::string& type, srf_engine::QoS qos);
   void store_log(const srf_engine::msgs::Log& log);
@@ -240,76 +206,26 @@ class VizModel {
   void store_diagnostics(const srf_engine::msgs::DiagnosticArray& message);
   [[nodiscard]] static double monotonic_now();
 
-  void store_tf(const srf_engine::msgs::TFMessage& message, bool is_static);
-  void mark_seen();         // 보낸 App 이 방금 들렸다. mutex_ 밖에서
-  void follow_robots();     // 대상 · 기준이 바뀌었다: 받을 App · 보일 값. 화면 스레드
-  void reset_app_values();  // mutex_ 안에서
-
-  struct OriginData {
-    std::map<std::string, std::shared_ptr<const void>> latest;  // 토픽 → 마지막 메시지
-    std::map<std::string, srf_engine::msgs::TransformStamped> tf;  // child → 마지막 변환
-    std::map<std::string, srf_engine::msgs::TransformStamped> tf_static;
-    std::shared_ptr<srf_tf::Buffer> buffer = std::make_shared<srf_tf::Buffer>();
-  };
-  [[nodiscard]] bool of_another_app() const;  // inside mutex_: an AppScope of an App that is not the reference
-  template <class T>
-  [[nodiscard]] std::shared_ptr<const T> value(const std::string& topic, const std::shared_ptr<const T>& of_reference) const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!of_another_app()) return of_reference;
-    const auto app = origins_.find(*AppScope::app());
-    if (app == origins_.end()) return nullptr;
-    const auto found = app->second.latest.find(topic);
-    return found == app->second.latest.end() ? nullptr : std::static_pointer_cast<const T>(found->second);
-  }
-  std::map<std::string, OriginData> origins_;  // mutex_: 보낸 App 이름 → 그 로봇 값
-  std::vector<std::function<void(const OriginData*)>> restorers_;  // 생성자에서만 채운다, mutex_ 안에서 부른다
+  void follow_robots();     // 대상 · 기준이 바뀌었다: 받을 App · 화면 스레드가 낸 것이 갈 App. 화면 스레드
 
   srf_engine::Context& context_;
-  srf_engine::Node node_;
   std::unique_ptr<QtDispatcher> dispatcher_;
-  std::unique_ptr<core::Robots> robots_;  // 붙은 App · 대상 · 기준의 규칙은 모두 여기 (터미널과 같은 것)
-  std::unique_ptr<core::DriveChannel> drive_;
+  core::Robots robots_;         // 붙은 App · 대상 · 기준의 규칙은 모두 여기 (터미널과 같은 것)
+  mutable core::Store store_;   // latest() 의 첫 부름이 구독한다
+  core::DriveChannel drive_;
+  std::unique_ptr<AppFrames> frames_;
   core::Connection robots_changed_;
-  core::Reception reception_{context_, node_.name()};  // 대상의 것만 받는다. mutex_ 를 쥔 채로 바꾸지 않는다
-  srf_tf::Buffer buffer_;
-  const srf_tf::Buffer no_tf_;            // of an App that sent none
-  std::string shown_;                        // mutex_ · 아래 값 · buffer_ 의 주인: 기준 ★ (Robots::focus) 을 follow_robots 가 따라간다
   std::map<std::string, double> rtt_;        // mutex_
   mutable std::mutex mutex_;
+  std::string reference_;  // mutex_ · follow_robots 가 적는다
   std::map<std::string, Stat> stats_;
-  std::shared_ptr<const srf_engine::msgs::LaserScan> scan_;
-  std::shared_ptr<const srf_engine::msgs::Imu> imu_;
-  std::shared_ptr<const srf_engine::msgs::Odometry> odom_;
-  std::shared_ptr<const srf_engine::msgs::Odometry> filtered_;
-  std::shared_ptr<const srf_engine::msgs::OccupancyGrid> map_;
-  std::shared_ptr<const srf_engine::msgs::OccupancyGrid> global_costmap_;
-  std::shared_ptr<const srf_engine::msgs::OccupancyGrid> local_costmap_;
-  std::shared_ptr<const srf_engine::msgs::PointCloud2> global_costmap_voxels_;
-  std::shared_ptr<const srf_engine::msgs::PointCloud2> local_costmap_voxels_;
-  std::shared_ptr<const srf_engine::msgs::Path> plan_;
-  std::shared_ptr<const srf_engine::msgs::Path> local_plan_;
   std::shared_ptr<const srf_engine::msgs::DiagnosticArray> diagnostics_;
-  std::shared_ptr<const srf_engine::msgs::String> robot_description_;
-  std::shared_ptr<const srf_engine::msgs::String> map_list_;
-  std::shared_ptr<const srf_engine::msgs::String> map_status_;
-  std::shared_ptr<const srf_engine::msgs::String> goal_status_;
-  std::shared_ptr<const srf_engine::msgs::String> collision_status_;
-  std::shared_ptr<const srf_engine::msgs::String> arm_status_;
-  std::shared_ptr<const srf_engine::msgs::String> rl_nav_status_;
-  std::shared_ptr<const srf_engine::msgs::String> moveit_status_;
-  std::shared_ptr<const srf_engine::msgs::String> moveit_state_;
-  std::shared_ptr<const srf_engine::msgs::PoseStamped> moveit_target_pose_;
-  std::shared_ptr<const srf_engine::msgs::Path> moveit_arm_;
-  std::shared_ptr<const srf_engine::msgs::Path> moveit_path_;
-  std::shared_ptr<const srf_engine::msgs::JointState> joint_states_;
-  std::shared_ptr<const srf_engine::msgs::String> slam_status_;
   std::deque<srf_engine::msgs::Log> logs_;
   std::map<std::string, std::shared_ptr<srf_engine::detail::SubscriptionBase>> extra_subscriptions_;  // 켠 원격 토픽 (화면 스레드)
   std::map<std::string, std::shared_ptr<srf_engine::detail::SubscriptionBase>> counters_;  // 플러그인이 스스로 구독한 토픽: 주기 · 수만 센다 (화면 스레드)
   std::map<std::string, std::string> remote_topics_;
   double remote_requested_ = -1e9;
   core::AppTopics app_topics_{context_};  // 고른 App 이 내는 토픽
-  std::string fixed_frame_ = "map";
   std::optional<FloorMap> floor_map_;
   std::unique_ptr<RobotModel> robot_model_;
 };

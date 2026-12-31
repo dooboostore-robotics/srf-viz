@@ -33,6 +33,8 @@ DialogModel::Outcome MultiSelectDialogModel::on_key(const Key& key) {
   if (options_.empty()) return Outcome::Continue;
   if (key == "up" || key == "down") {
     index_ = (index_ + (key == "up" ? options_.size() - 1 : 1)) % options_.size();
+  } else if (key == "home" || key == "end") {
+    index_ = key == "home" ? 0 : options_.size() - 1;
   } else if (key == "space") {
     checked_[index_] = !checked_[index_];
   } else if (key == "a") {

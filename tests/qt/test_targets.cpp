@@ -28,12 +28,10 @@ namespace {
 using srf_engine::msgs::Twist;
 using Names = std::vector<std::string>;
 
-constexpr int kPort = 9647;
-
 // An App with a robot: what it was told last
 class Robot {
  public:
-  explicit Robot(const std::string& name) : context_(options(name)), node_(context_, "base") {
+  Robot(const std::string& name, srf_engine::Context& viewer) : context_(options(name, viewer.peer_network()->port())), node_(context_, "base") {
     node_.subscribe<Twist>("cmd_vel_teleop", [this](const Twist& twist) { speed = twist.linear.x, ++commands; });
     node_.subscribe<srf_engine::msgs::String>("goal", [this](const srf_engine::msgs::String&) { ++goals; });
   }
@@ -43,11 +41,11 @@ class Robot {
   std::atomic<int> commands{0}, goals{0};
 
  private:
-  static srf_engine::Context::Options options(const std::string& name) {
+  static srf_engine::Context::Options options(const std::string& name, std::uint16_t port) {
     srf_engine::Context::Options out;
     out.name = out.network.name = name;
     out.network.announce = false, out.network.security = false;
-    out.network.add_server("127.0.0.1", kPort);
+    out.network.add_server("127.0.0.1", port);
     return out;
   }
   srf_engine::Context context_;
@@ -57,7 +55,7 @@ class Robot {
 srf_engine::Context::Options viewer() {
   srf_engine::Context::Options out;
   out.name = out.network.name = "viz";
-  out.network.host = "127.0.0.1", out.network.port = kPort, out.network.announce = false, out.network.security = false;
+  out.network.host = "127.0.0.1", out.network.announce = false, out.network.security = false;
   return out;
 }
 
@@ -94,7 +92,7 @@ TEST(targets_get_the_commands_and_one_left_out_is_stopped) {
   Screen screen;
   auto& model = screen.model;
   model.publish_cmd_vel(0.1, 0.0);  // nobody is there
-  Robot a("a");
+  Robot a("a", screen.context);
   CHECK(until([&] { return model.robots().size() == 1; }) && screen.reachable(a, "a"));
   model.publish_cmd_vel(0.1, 0.0);  // it is there, but the window did not look yet
   rest(200);
@@ -102,7 +100,7 @@ TEST(targets_get_the_commands_and_one_left_out_is_stopped) {
   CHECK(screen.attached(1) && model.targets() == Names{"a"} && model.focus_robot() == "a");  // the first one by itself
   CHECK(screen.drives(a, 0.2));
 
-  Robot b("b");
+  Robot b("b", screen.context);
   CHECK(screen.attached(2) && screen.reachable(b, "b") && model.targets() == Names{"a"});
   CHECK(screen.drives(a, 0.3) && b.commands == 0);
 
@@ -130,14 +128,14 @@ TEST(targets_get_the_commands_and_one_left_out_is_stopped) {
 TEST(targets_stay_as_they_were_when_an_app_comes_back) {
   Screen screen;
   auto& model = screen.model;
-  auto a = std::make_unique<Robot>("a"), b = std::make_unique<Robot>("b");
+  auto a = std::make_unique<Robot>("a", screen.context), b = std::make_unique<Robot>("b", screen.context);
   CHECK(screen.attached(2) && model.targets().size() == 1);
   model.set_focus_robot("b"), model.set_targeted("a", false);
   CHECK(screen.drives(*b, 0.2));
 
   a.reset();  // not chosen: it does not become a target by coming back
   CHECK(screen.attached(1));
-  a = std::make_unique<Robot>("a");
+  a = std::make_unique<Robot>("a", screen.context);
   CHECK(screen.attached(2) && screen.reachable(*a, "a"));
   CHECK(model.targets() == Names{"b"} && screen.drives(*b, 0.3) && a->commands == 0);
 
@@ -147,7 +145,7 @@ TEST(targets_stay_as_they_were_when_an_app_comes_back) {
   model.publish_cmd_vel(0.4, 0.0);
   rest(200);
   CHECK(a->commands == 0);
-  b = std::make_unique<Robot>("b");
+  b = std::make_unique<Robot>("b", screen.context);
   CHECK(screen.attached(2) && model.targets() == Names{"b"} && model.focus_robot() == "b" && screen.drives(*b, 0.5) && a->commands == 0);
 }
 
@@ -155,11 +153,11 @@ TEST(targets_of_the_last_time_come_back_with_their_apps) {
   Screen screen;
   auto& model = screen.model;
   model.prefer_targets({"b", "c"}, "c");
-  Robot a("a");
+  Robot a("a", screen.context);
   CHECK(screen.attached(1) && model.targets() == Names{"a"} && screen.reachable(a, "a"));  // none of them is there
-  Robot b("b");
+  Robot b("b", screen.context);
   CHECK(screen.attached(2) && model.targets() == Names{"b"} && model.focus_robot() == "b");  // nobody chose a: it goes
-  Robot c("c");
+  Robot c("c", screen.context);
   CHECK(screen.attached(3) && model.targets() == Names({"b", "c"}) && model.focus_robot() == "c");
   CHECK(screen.drives(c, 0.3) && screen.drives(b, 0.4) && a.commands == 0);  // and was not held up: nobody drove it from here
 }
@@ -168,9 +166,9 @@ TEST(targets_an_app_that_was_driven_stays) {
   Screen screen;
   auto& model = screen.model;
   model.prefer_targets({"b"}, "b");
-  Robot a("a");
+  Robot a("a", screen.context);
   CHECK(screen.attached(1) && screen.drives(a, 0.2));
-  Robot b("b");
+  Robot b("b", screen.context);
   CHECK(screen.attached(2) && screen.reachable(b, "b"));
   CHECK(model.targets() == Names{"a"} && model.focus_robot() == "a" && screen.drives(a, 0.3) && b.commands == 0);
 }
@@ -187,7 +185,6 @@ void press(QWidget& widget) {
 
 // Sent somewhere by a panel, then the App of the last time comes: the cancel must still reach the one that moves
 TEST(targets_one_that_got_a_goal_stays_and_gets_the_cancel) {
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   int argc = 1;
   char name[] = "srf_viz_qt_tests";
   char* argv[] = {name};
@@ -210,14 +207,14 @@ TEST(targets_one_that_got_a_goal_stays_and_gets_the_cancel) {
         model.node().publish("goal", srf_engine::msgs::String{""});
       }
     };
-    auto a = std::make_unique<Robot>("a");
+    auto a = std::make_unique<Robot>("a", context);
     CHECK(attached(1) && model.targets() == Names{"a"});
     CHECK(until([&] { return cancel(), a->goals > 0; }));  // the way to it is open
     rest(100);
     const int before = a->goals;
     press(where == "panel" ? *static_cast<QWidget*>(go) : where == "map" ? static_cast<QWidget&>(window.map_view()) : *window.menuWidget());
     CHECK(where != "panel" || until([&] { return a->goals > before; }));
-    auto b = std::make_unique<Robot>("b");
+    auto b = std::make_unique<Robot>("b", context);
     CHECK(attached(2));
     CHECK(model.targets() == Names{where == "header" ? "b" : "a"});  // nobody used a: it goes
     const int sent = a->goals;
@@ -228,7 +225,7 @@ TEST(targets_one_that_got_a_goal_stays_and_gets_the_cancel) {
 
 TEST(targets_one_left_out_by_hand_is_stopped_even_when_never_driven) {
   Screen screen;
-  Robot a("a"), b("b");
+  Robot a("a", screen.context), b("b", screen.context);
   CHECK(screen.attached(2) && screen.reachable(a, "a") && screen.reachable(b, "b"));
   screen.model.select_all_targets(), screen.model.set_targeted("a", false);
   CHECK(until([&] { return a.speed == 0.0; }) && a.commands == 1);
@@ -240,7 +237,7 @@ TEST(targets_one_that_leaves_while_it_is_driven_is_stopped) {
   srf_viz::core::Robots robots(context, dispatcher);
   srf_engine::Node node(context, "screen");
   srf_viz::core::DriveChannel drive(node, robots);
-  Robot a("a");
+  Robot a("a", context);
   robots.prefer({"b"}, "b");
   robots.seen("a"), dispatcher.drain();
   robots.seen("b");  // heard, but the screen does not know yet: the command still goes to a
@@ -256,9 +253,9 @@ TEST(targets_of_the_last_time_do_not_join_what_was_chosen_by_hand) {
   Screen screen;
   auto& model = screen.model;
   model.prefer_targets({"c"}, "c");
-  Robot a("a");
+  Robot a("a", screen.context);
   CHECK(screen.attached(1));
   model.set_focus_robot("a");
-  Robot c("c");
+  Robot c("c", screen.context);
   CHECK(screen.attached(2) && model.focus_robot() == "a" && !model.targeted("c"));
 }

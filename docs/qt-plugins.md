@@ -57,6 +57,10 @@ With `VizOptions::builtin_views = false` (a viewer of several Apps, as `builtin_
 
 `host.model().robot_model()` (`qt/robot_model.hpp`) is the robot as every Qt view draws it: `visuals(lookup)` · `collisions(lookup)` give the parts of the links for which `lookup(link)` returns a transform, with their triangles and colour (the URDF material, else a colour by link name). `posed_links(chain)` moves the arm links to another pose, `draw_from_above` paints the parts on a 2D view and `draw_note` writes the meshes that can't be read in one line at the bottom. Call it on the screen thread only.
 
+## Last values
+
+`host.model().latest<T>(topic, qos)` is the last message of a topic, of the reference ★, or inside an `AppScope(app)` of that App; `nullptr` when it sent none. The first call subscribes, so call it once in `initialize()` when the value is needed at once. Screen thread only. `scan()`, `map()`, `plan()` … are the same for the topics the viewer itself draws.
+
 ## Point clouds in 3D
 
 What covers the scene (points, boxes, faces) is painted on the CPU into one picture with a depth buffer: a `srf_viz::qt::SceneCanvas` (`qt/scene_canvas.hpp`) that a plugin paints from `SceneView::add_underlay` (above the floor map, below ways and robots). It keeps the picture while neither the eye nor the data changes (`refresh()` when the data did), and gives the drawing function `moving` while the eye moves: that draws roughly for speed and returns `true`, and is called again once the eye stands still. `frame_to_clip(model, map_to_clip, app, frame)` places a frame of any App in it.

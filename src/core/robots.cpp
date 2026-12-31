@@ -8,6 +8,14 @@
 
 namespace srf_viz::core {
 
+namespace {
+std::string hex(std::uint64_t id) {
+  char text[17];
+  std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(id));
+  return text;
+}
+}  // namespace
+
 Robots::Robots(srf_engine::Context& context, Dispatcher& dispatcher) : context_(context), dispatcher_(dispatcher) {}
 
 std::vector<std::string> Robots::names() const {
@@ -25,8 +33,14 @@ void Robots::seen(const std::string& name) {
     join(name);
   }
   dispatcher_.post([this, guard = lifetime_.guard()] {
-    if (guard.alive()) changed.emit();
+    if (guard.alive()) changed.fire();
   });
+}
+
+void Robots::seen(const srf_engine::net::MessageOrigin& from) {
+  if (!from.remote()) return;
+  seen(from.name);
+  identify(from.name, hex(from.id));
 }
 
 void Robots::join(const std::string& name) {
@@ -51,7 +65,7 @@ void Robots::receives(const std::string& name, bool any) {
     if (!leave_silent_targets()) return;
   }
   dispatcher_.post([this, guard = lifetime_.guard()] {
-    if (guard.alive()) changed.emit();
+    if (guard.alive()) changed.fire();
   });
 }
 
@@ -86,9 +100,7 @@ void Robots::refresh() {
     for (const auto& peer : network->peers()) {
       if (peer.name.empty()) continue;
       now.insert(peer.name);
-      char id[17];
-      std::snprintf(id, sizeof(id), "%016llx", static_cast<unsigned long long>(peer.id));
-      identify(peer.name, id);
+      identify(peer.name, hex(peer.id));
     }
   }
   if (now == peers_) return;
@@ -263,6 +275,6 @@ std::string Robots::targets_text() const {
   return out;
 }
 
-void Robots::notify() { changed.emit(); }
+void Robots::notify() { changed.fire(); }
 
 }  // namespace srf_viz::core

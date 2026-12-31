@@ -1,5 +1,5 @@
 #pragma once
-// 목록에서 하나 고르는 창의 모델: ↑↓ (돌아 감) · 숫자 바로 고르기 · Enter 확인 · Esc/← 취소. 줄 글 "1) 항목".
+// 목록에서 하나 고르는 창의 모델: ↑↓ (돌아 감) · Home/End · 숫자 바로 고르기 · Enter 확인 · Esc/← 취소. 줄 글 "1) 항목".
 #include <cstddef>
 #include <functional>
 #include <optional>

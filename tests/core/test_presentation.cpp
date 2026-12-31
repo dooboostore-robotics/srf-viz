@@ -89,7 +89,10 @@ TEST(presentation_select_wraps_digits_and_mouse) {
   CHECK(d.index() == 1 && d.row_text(1) == "2) b");
   press(d, "9");
   CHECK(d.index() == 1);
-  d.select(0);
+  press(d, "end");
+  CHECK(d.index() == 2);
+  press(d, "home");
+  CHECK(d.index() == 0);
   CHECK(press(d, "enter") == Outcome::Close && got == std::optional<std::size_t>(0));
   SelectDialogModel empty("빈", {}, 0, [&](auto v) { got = v; });
   CHECK(press(empty, "enter") == Outcome::Continue);
@@ -104,7 +107,7 @@ TEST(presentation_multi_select_toggle_all) {
   CHECK(d.row_text(2) == "[x] pz");
   press(d, "a");  // 다 끄기
   CHECK(d.row_text(0) == "[ ] pak");
-  d.move_to(2);
+  press(d, "end");
   press(d, "space");
   CHECK(press(d, "enter") == Outcome::Close && got && *got == std::vector<std::size_t>({2}));
 }

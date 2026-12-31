@@ -60,8 +60,8 @@ void TopicsModel::watch(const std::string& name) {
   if (entry == nullptr) return;
   unwatch();
   probe_ = TopicProbe::open(store_.context(), store_.dispatcher(), store_.robots(), entry->name, entry->type, store_.reception().node());
-  probe_changed_ = probe_->changed.connect([this] { changed.emit(); });
-  changed.emit();
+  probe_changed_ = probe_->changed.connect([this] { changed.fire(); });
+  changed.fire();
 }
 
 void TopicsModel::unwatch() {
@@ -70,7 +70,7 @@ void TopicsModel::unwatch() {
   probe_->stop();
   std::erase_if(trails_, [this](const auto& entry) { return entry.first.first == probe_->name() && !entry.first.second.empty(); });
   probe_.reset();
-  changed.emit();
+  changed.fire();
 }
 
 }  // namespace srf_viz::core

@@ -32,6 +32,7 @@ class Robots {
   [[nodiscard]] std::vector<std::string> names() const;
   // 메시지를 보낸 App 을 알린다 (어느 스레드든). 처음 보는 App 이면 changed
   void seen(const std::string& name);
+  void seen(const srf_engine::net::MessageOrigin& from);  // 이름과 id 를 함께
   // 그 이름의 App id (srf/apps · peer hello). 다시 켠 App 은 새 id 로 바뀐다 (어느 스레드든)
   void identify(const std::string& name, const std::string& id);
   // 그 App 이 받는 것 (구독 · 서비스) 이 있나 (srf/apps). 없으면 (중계만 하는 router) 저절로 대상이 되지 않고 모두 선택에도 안 든다 (어느 스레드든)

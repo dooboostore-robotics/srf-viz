@@ -20,7 +20,7 @@ namespace msgs = srf_engine::msgs;
 TEST(tui_e_stop_key_state_and_reset) {
   srf_engine::Context::Options robot_options;
   robot_options.name = robot_options.network.name = "pak";
-  robot_options.network.host = "127.0.0.1", robot_options.network.port = 9631, robot_options.network.announce = false, robot_options.network.security = false;
+  robot_options.network.host = "127.0.0.1", robot_options.network.announce = false, robot_options.network.security = false;
   srf_engine::Context robot_context(robot_options);
   srf_engine::Node robot(robot_context, "robot");
   std::atomic<bool> on{false}, paused{false};
@@ -41,7 +41,7 @@ TEST(tui_e_stop_key_state_and_reset) {
   srf_engine::Context::Options options;
   options.name = options.network.name = "viz";
   options.network.announce = false, options.network.security = false;
-  options.network.add_server("127.0.0.1", 9631);
+  options.network.add_server("127.0.0.1", robot_context.peer_network()->port());
   srf_engine::Context context(options);
   tui::App app(context, {.title = "t"});
   tui::TuiDriver drive(app, 130, 34);

@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "srf_engine/context.hpp"
+#include "srf_engine/net/origin_state.hpp"
 #include "srf_viz/core/models/topics/topic_choice.hpp"
 
 namespace srf_viz::core {
@@ -20,6 +21,7 @@ void AppTopics::tick(const std::vector<std::string>& apps, Clock::time_point now
 
 void AppTopics::ask(const std::string& app) {
   Topics found;
+  srf_engine::net::detail::call_stop() = &closing_;  // 이 스레드는 worker_ 의 것이다
   const auto told = app_infos(context_, app);
   for (const auto& info : told.infos)
     for (const auto& endpoint : info["endpoints"].as_array())

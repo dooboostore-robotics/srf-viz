@@ -39,20 +39,20 @@ TEST(signal_disconnects_with_connection) {
   int sum = 0;
   {
     Connection c = signal.connect([&](int v) { sum += v; });
-    signal.emit(2);
+    signal.fire(2);
   }
-  signal.emit(5);
+  signal.fire(5);
   CHECK(sum == 2);
   CHECK(signal.size() == 0);
 }
 
-TEST(signal_disconnect_during_emit_skips_later_slot) {
+TEST(signal_disconnect_during_fire_skips_later_slot) {
   Signal<> signal;
   Connection second;
   int calls = 0;
   Connection first = signal.connect([&] { second.disconnect(); });
   second = signal.connect([&] { ++calls; });
-  signal.emit();
+  signal.fire();
   CHECK(calls == 0);
 }
 
@@ -152,7 +152,34 @@ TEST(store_shares_one_slot_per_topic_and_notifies_once) {
   dispatcher.drain();
   CHECK(a.latest() && a.latest()->data == "hi 4");
   CHECK(notified >= 1 && notified <= 5);  // 몰아서 (화면 한 바퀴에 한 번)
-  CHECK(store.slots().size() == 1);
+  CHECK(store.all().size() == 1);
+  CHECK(a.count("robot") == 0 && !a.age("robot") && !a.latched() && store.topic<srf_engine::msgs::String>("note", srf_engine::QOS_LATCHED).latched());
+  store.clear();  // the values, not the subscription
+  CHECK(!a.latest());
+  talker.publish("chatter", srf_engine::msgs::String{"again"});
+  CHECK(pump_until(dispatcher, [&] { return a.latest() != nullptr; }));
+}
+
+TEST(store_waits_for_a_callback_that_runs_before_it_goes) {
+  srf_engine::Context context;
+  QueueDispatcher dispatcher;
+  Robots apps(context, dispatcher);
+  std::atomic<bool> running{false}, done{false};
+  Connection slow;
+  std::thread sender;
+  srf_engine::Node talker(context, "talker", {{"node_diagnostics_period", 0.0}});
+  {
+    Store store(context, dispatcher, apps);
+    slow = store.topic<srf_engine::msgs::String>("chatter").tap([&](const auto&, const auto&) {
+      running = true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(150));
+      done = true;
+    });
+    sender = std::thread([&] { talker.publish("chatter", srf_engine::msgs::String{"hi"}); });
+    CHECK(pump_until(dispatcher, [&] { return running.load(); }) && !done);
+  }
+  CHECK(done);  // the Robots and the Dispatcher that it uses go next
+  sender.join();
 }
 
 TEST(bus_commands_keep_the_robot_that_got_them) {

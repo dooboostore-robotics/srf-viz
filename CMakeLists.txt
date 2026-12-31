@@ -170,6 +170,7 @@ if(SRF_BUILD_VIZ)
 
     add_library(srf_viz_qt STATIC
       src/qt/qt_dispatcher.cpp
+      src/qt/app_frames.cpp
       src/qt/viz_model.cpp
       src/qt/viz_window.cpp
       src/qt/window/command_watch.cpp

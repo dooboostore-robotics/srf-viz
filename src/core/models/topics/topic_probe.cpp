@@ -16,14 +16,12 @@ std::shared_ptr<TopicProbe> TopicProbe::open(srf_engine::Context& context, Dispa
   const auto* codec = srf_engine::net::find_topic_type(std::string_view(type));
   std::shared_ptr<TopicProbe> probe(new TopicProbe(std::move(name), std::move(type), dispatcher, apps, codec));
   if (codec == nullptr || codec->subscribe == nullptr) return probe;
-  // 콜백은 약한 참조로: 도는 중인 콜백이 probe 를 붙들어, 끊긴 뒤에도 지워진 것을 만지지 않는다
-  std::weak_ptr<TopicProbe> weak = probe;
   try {
     probe->subscription_ = codec->subscribe(
         context.topics(), probe->name(),
-        [weak](const void* message) {
+        [live = probe.get()](const void* message) {  // 소멸자가 도는 콜백을 기다린다
           const auto from = srf_engine::net::message_origin();
-          if (const auto live = weak.lock()) live->accept(from.name, from.node, message);
+          live->accept(from.name, from.node, message);
         },
         srf_engine::QOS_DEFAULT, node);
   } catch (const std::exception& e) {
@@ -35,7 +33,7 @@ std::shared_ptr<TopicProbe> TopicProbe::open(srf_engine::Context& context, Dispa
 TopicProbe::~TopicProbe() { stop(); }
 
 void TopicProbe::stop() {
-  if (subscription_) subscription_->cancel();
+  if (subscription_) subscription_->cancel_and_wait();
 }
 
 bool TopicProbe::has_json() const { return codec_ != nullptr && codec_->to_json != nullptr; }

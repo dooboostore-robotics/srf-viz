@@ -23,7 +23,7 @@ namespace msgs = srf_engine::msgs;
 
 namespace {
 
-srf_engine::Context::Options options(const std::string& name, std::uint16_t port) {
+srf_engine::Context::Options options(const std::string& name, std::uint16_t port = 0) {
   srf_engine::Context::Options o;
   o.name = o.network.name = name, o.network.host = "127.0.0.1", o.network.port = port, o.network.announce = false, o.network.security = false;
   return o;
@@ -34,9 +34,10 @@ struct Robot {
   srf_engine::Node node;
   std::atomic<bool> on{false}, hold{false}, answers{true}, commanded{false};
   std::atomic<int> presses{0};
-  Robot(const std::string& name, std::uint16_t port, bool with_e_stop = true) : context(options(name, port)), node(context, "e_stop") {
+  explicit Robot(const std::string& name, bool with_e_stop = true, std::uint16_t port = 0) : context(options(name, port)), node(context, "e_stop") {
     if (with_e_stop) add_e_stop();
   }
+  std::uint16_t port() const { return context.peer_network()->port(); }
   std::string press_name() const { return context.name() + "-" + std::to_string(presses); }
   void add_e_stop() {
     node.create_service<msgs::String, msgs::TriggerResponse>("hardware/e_stop_trigger", [this](const msgs::String& level) {
@@ -91,13 +92,14 @@ void reset(EStopModel& model, const std::string& name, const Robot& robot) {
 }  // namespace
 
 TEST(e_stop_model_asks_the_chosen_robots_and_tells_the_truth) {
-  auto pak = std::make_unique<Robot>("pak", 9611);
-  Robot pa23("pa23", 9612), drone("drone", 9613, false), other_viewer("viz2", 9615, false);
+  auto pak = std::make_unique<Robot>("pak");
+  const std::uint16_t place = pak->port();
+  Robot pa23("pa23"), drone("drone", false), other_viewer("viz2", false);
   drone.node.subscribe<msgs::Twist>("cmd_vel", [](const msgs::Twist&) {});
   drone.node.publish("odom", msgs::Odometry{});
   other_viewer.node.subscribe<msgs::Twist>("cmd_vel", [](const msgs::Twist&) {});  // looks at what drives a robot, is none
-  auto viewer = options("viz", 9614);
-  for (const int port : {9611, 9612, 9613, 9615}) viewer.network.add_server("127.0.0.1", static_cast<std::uint16_t>(port));
+  auto viewer = options("viz");
+  for (const auto port : {place, pa23.port(), drone.port(), other_viewer.port()}) viewer.network.add_server("127.0.0.1", port);
   srf_engine::Context viz(viewer);
   EStopModel model(viz);
   // A recording that is played publishes the topic too, but it is not a robot
@@ -137,7 +139,7 @@ TEST(e_stop_model_asks_the_chosen_robots_and_tells_the_truth) {
   CHECK(wait_for([&] { return row(model, "pak").text.rfind("unknown (last: on, ", 0) == 0; }));
   CHECK(row(model, "pak").alarm && !row(model, "pak").on);
   (void)model.rows(EStopModel::Clock::now() + 11s);  // the press on all is over: it would stop the new one, as it should
-  pak = std::make_unique<Robot>("pak", 9611);  // the power is back: one row, and it says what the robot says now
+  pak = std::make_unique<Robot>("pak", true, place);  // the power is back: one row, and it says what the robot says now
   CHECK(wait_for([&] { return row(model, "pak").text == "off"; }));
   std::this_thread::sleep_for(500ms);
   CHECK(row(model, "pak").text == "off" && !pak->on);
@@ -147,9 +149,9 @@ TEST(e_stop_model_asks_the_chosen_robots_and_tells_the_truth) {
 
 // Two robots with one name: a press is for one app. Where a list has one line per name (Qt, terminal), that line is for both
 TEST(e_stop_model_two_robots_with_one_name) {
-  Robot one("pak", 9651), two("pak", 9652);
-  auto viewer = options("viz", 9653);
-  for (const int port : {9651, 9652}) viewer.network.add_server("127.0.0.1", static_cast<std::uint16_t>(port));
+  Robot one("pak"), two("pak");
+  auto viewer = options("viz");
+  for (const auto port : {one.port(), two.port()}) viewer.network.add_server("127.0.0.1", port);
   srf_engine::Context viz(viewer);
   EStopModel model(viz);
   const std::string tag_one = srf_engine::net::app_tag("pak", one.context.id()), tag_two = srf_engine::net::app_tag("pak", two.context.id());
@@ -172,9 +174,9 @@ TEST(e_stop_model_two_robots_with_one_name) {
 
 // E-PAUSE is the same stop with another number: its own button is lit, and it does not take the place of an E-STOP
 TEST(e_stop_model_e_pause_keeps_the_torque) {
-  Robot pak("pak", 9636);
+  Robot pak("pak");
   auto viewer = options("viz", 0);
-  viewer.network.add_server("127.0.0.1", 9636);
+  viewer.network.add_server("127.0.0.1", pak.port());
   srf_engine::Context viz(viewer);
   EStopModel model(viz);
   using EStop = EStopModel::EStop;
@@ -190,9 +192,9 @@ TEST(e_stop_model_e_pause_keeps_the_torque) {
 
 // Pressed E-STOP, then E-PAUSE, while the app starts again: it gets both, so it ends without torque
 TEST(e_stop_model_e_pause_does_not_replace_a_waiting_e_stop) {
-  Robot pak("pak", 9638, false);
+  Robot pak("pak", false);
   auto viewer = options("viz", 0);
-  viewer.network.add_server("127.0.0.1", 9638);
+  viewer.network.add_server("127.0.0.1", pak.port());
   srf_engine::Context viz(viewer);
   EStopModel model(viz);
   CHECK(wait_for([&] { return viz.peer_network()->peers().size() == 1; }));
@@ -205,15 +207,16 @@ TEST(e_stop_model_e_pause_does_not_replace_a_waiting_e_stop) {
 TEST(e_stop_model_press_right_after_a_restart_is_not_lost) {
   for (const bool all : {false, true})
   for (const auto pause : {0ms, 100ms, 300ms, 1000ms}) {
-    auto pak = std::make_unique<Robot>("pak", 9654);
-    auto viewer = options("viz", 9655);
-    viewer.network.add_server("127.0.0.1", 9654);
+    auto pak = std::make_unique<Robot>("pak");
+    const std::uint16_t place = pak->port();
+    auto viewer = options("viz");
+    viewer.network.add_server("127.0.0.1", place);
     srf_engine::Context viz(viewer);
     EStopModel model(viz);
     CHECK(wait_for([&] { return row(model, "pak").text == "off"; }));
     const std::uint64_t old = pak->context.id();  // the line that the person still sees
     pak.reset();
-    pak = std::make_unique<Robot>("pak", 9654);
+    pak = std::make_unique<Robot>("pak", true, place);
     std::this_thread::sleep_for(pause);
     if (all) model.press_all();
     else CHECK(model.press(old));
@@ -229,11 +232,11 @@ TEST(e_stop_model_press_right_after_a_restart_is_not_lost) {
 
 // Pressed while the app of the robot is still starting: it stops as soon as it can
 TEST(e_stop_model_press_waits_for_a_robot_that_is_starting) {
-  Robot pak("pak", 9656, false);
+  Robot pak("pak", false);
   pak.node.subscribe<msgs::Twist>("cmd_vel", [](const msgs::Twist&) {});
   pak.node.publish("odom", msgs::Odometry{});
-  auto viewer = options("viz", 9657);
-  viewer.network.add_server("127.0.0.1", 9656);
+  auto viewer = options("viz");
+  viewer.network.add_server("127.0.0.1", pak.port());
   srf_engine::Context viz(viewer);
   EStopModel model(viz);
   CHECK(wait_for([&] { return viz.peer_network()->peers().size() == 1; }));
@@ -245,9 +248,9 @@ TEST(e_stop_model_press_waits_for_a_robot_that_is_starting) {
 
 // The same, but the app takes longer than the screen says "not stopped": nothing stops it later out of the blue
 TEST(e_stop_model_forgets_an_old_press) {
-  Robot pak("pak", 9658, false);
-  auto viewer = options("viz", 9659);
-  viewer.network.add_server("127.0.0.1", 9658);
+  Robot pak("pak", false);
+  auto viewer = options("viz");
+  viewer.network.add_server("127.0.0.1", pak.port());
   srf_engine::Context viz(viewer);
   EStopModel model(viz);
   CHECK(wait_for([&] { return viz.peer_network()->peers().size() == 1; }));
@@ -261,16 +264,16 @@ TEST(e_stop_model_forgets_an_old_press) {
 
 // A robot that this viewer only hears of through another one: it has an E-STOP, so the screen must not say that it has none
 TEST(e_stop_model_names_a_robot_out_of_reach) {
-  Robot pak("pak", 9662);
-  auto beyond = options("pa23", 9663);
-  beyond.network.add_server("127.0.0.1", 9662);
+  Robot pak("pak");
+  auto beyond = options("pa23");
+  beyond.network.add_server("127.0.0.1", pak.port());
   srf_engine::Context pa23(beyond);
   srf_engine::Node node(pa23, "e_stop");
   node.create_service<msgs::String, msgs::TriggerResponse>("hardware/e_stop_trigger", [](const msgs::String&) { return msgs::TriggerResponse{true, ""}; });
   node.subscribe<msgs::Twist>("cmd_vel", [](const msgs::Twist&) {});
   node.publish("odom", msgs::Odometry{});
-  auto viewer = options("viz", 9664);
-  viewer.network.add_server("127.0.0.1", 9662);
+  auto viewer = options("viz");
+  viewer.network.add_server("127.0.0.1", pak.port());
   srf_engine::Context viz(viewer);
   EStopModel model(viz);
   CHECK(wait_for([&] { return row(model, "pak").text == "off"; }));
@@ -290,13 +293,13 @@ TEST(e_stop_model_names_a_robot_out_of_reach) {
 // The window closes: the question to an app that does not answer is dropped, a press that just went out is not
 TEST(e_stop_model_closes_at_once_and_keeps_the_press) {
   std::atomic<bool> busy{false}, release{false};
-  Robot pak("pak", 9665), stuck("stuck", 9666, false);
+  Robot pak("pak"), stuck("stuck", false);
   auto slow = stuck.context.services().create_service<msgs::Empty, msgs::Empty>("slow", [&](const msgs::Empty&) {  // the other requests to this app wait behind it
     for (busy = true; !release;) std::this_thread::sleep_for(5ms);
     return msgs::Empty{};
   });
-  auto viewer = options("viz", 9667);
-  for (const int port : {9665, 9666}) viewer.network.add_server("127.0.0.1", static_cast<std::uint16_t>(port));
+  auto viewer = options("viz");
+  for (const auto port : {pak.port(), stuck.port()}) viewer.network.add_server("127.0.0.1", port);
   srf_engine::Context viz(viewer);
   CHECK(wait_for([&] { return viz.services().owners("slow").size() == 1; }));
   std::thread caller([&] { try { (void)viz.services().call<msgs::Empty, msgs::Empty>("slow", {}); } catch (const std::exception&) {} });
@@ -316,9 +319,10 @@ TEST(e_stop_model_closes_at_once_and_keeps_the_press) {
 
 // Pressed, reset, and the app is started again within the 10 s: the old press is over
 TEST(e_stop_model_press_ends_with_the_reset) {
-  auto pak = std::make_unique<Robot>("pak", 9660);
-  auto viewer = options("viz", 9661);
-  viewer.network.add_server("127.0.0.1", 9660);
+  auto pak = std::make_unique<Robot>("pak");
+  const std::uint16_t place = pak->port();
+  auto viewer = options("viz");
+  viewer.network.add_server("127.0.0.1", place);
   srf_engine::Context viz(viewer);
   EStopModel model(viz);
   CHECK(wait_for([&] { return row(model, "pak").text == "off"; }));
@@ -328,7 +332,7 @@ TEST(e_stop_model_press_ends_with_the_reset) {
   CHECK(wait_for([&] { return row(model, "pak").text == "off"; }));
   const std::uint64_t old = pak->context.id();
   pak.reset();
-  pak = std::make_unique<Robot>("pak", 9660);
+  pak = std::make_unique<Robot>("pak", true, place);
   CHECK(wait_for([&] { const auto now = row(model, "pak"); return now.id != 0 && now.id != old && now.text == "off"; }));
   std::this_thread::sleep_for(300ms);
   CHECK(pak->presses == 0);
@@ -345,9 +349,9 @@ TEST(e_stop_model_goes_while_states_come) {
 
 // What the robot answers to a refused reset is shown in the language of the screen
 TEST(e_stop_model_translates_the_answer_of_the_robot) {
-  Robot pak("pak", 9617);
-  auto viewer = options("viz", 9618);
-  viewer.network.add_server("127.0.0.1", 9617);
+  Robot pak("pak");
+  auto viewer = options("viz");
+  viewer.network.add_server("127.0.0.1", pak.port());
   srf_engine::Context viz(viewer);
   EStopModel model(viz);
   CHECK(wait_for([&] { return row(model, "pak").text == "off"; }));
@@ -371,14 +375,14 @@ TEST(e_stop_model_translates_the_answer_of_the_robot) {
 
 // One robot that takes long does not hold up the others
 TEST(e_stop_model_does_not_wait_for_a_slow_robot) {
-  Robot one("one", 9621), two("two", 9622);
-  srf_engine::Context stuck(options("a_stuck", 9623));
+  Robot one("one"), two("two");
+  srf_engine::Context stuck(options("a_stuck"));
   auto blocked = stuck.services().create_service<msgs::String, msgs::TriggerResponse>("hardware/e_stop_trigger", [](const msgs::String&) {
     std::this_thread::sleep_for(1500ms);
     return msgs::TriggerResponse{true, ""};
   });
-  auto viewer = options("viz", 9624);
-  for (const int port : {9621, 9622, 9623}) viewer.network.add_server("127.0.0.1", static_cast<std::uint16_t>(port));
+  auto viewer = options("viz");
+  for (const auto port : {one.port(), two.port(), stuck.peer_network()->port()}) viewer.network.add_server("127.0.0.1", port);
   srf_engine::Context viz(viewer);
   EStopModel model(viz);
   CHECK(wait_for([&] { return robots(model) == 3; }));

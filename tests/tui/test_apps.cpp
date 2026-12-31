@@ -135,7 +135,7 @@ TEST(tui_apps_asks_an_app_to_connect_here) {
   CHECK(came);
   drive.press("a");
   CHECK(wait_shows(drive, "Which App is asked to connect to this viewer?"));
-  drive.press("end").press("enter");
+  drive.press("end").press("enter");  // the last line: other Apps on this network can be above it
   CHECK(wait_shows(drive, "192.168.0.20:9000"));
   drive.type("127.0.0.1:1").press("enter");
   CHECK(wait_shows(drive, "127.0.0.1:1: "));

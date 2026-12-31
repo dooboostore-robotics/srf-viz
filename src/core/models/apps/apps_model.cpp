@@ -38,7 +38,7 @@ void AppsModel::collect() {
     const std::string id = card->id;  // 대입은 오른쪽이 먼저 — 옮기기 전에 열쇠를 떼어 둔다
     apps_[id] = Heard{std::move(*card), now};
   }
-  changed.emit();
+  changed.fire();
 }
 
 std::vector<AppCard> AppsModel::cards(Clock::time_point now) {

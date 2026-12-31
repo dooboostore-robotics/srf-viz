@@ -25,6 +25,8 @@ DialogModel::Outcome SelectDialogModel::on_key(const Key& key) {
   if (options_.empty()) return Outcome::Continue;
   if (key == "up" || key == "down") {
     index_ = (index_ + (key == "up" ? options_.size() - 1 : 1)) % options_.size();
+  } else if (key == "home" || key == "end") {
+    index_ = key == "home" ? 0 : options_.size() - 1;
   } else if (key.is_digit()) {
     const auto n = static_cast<std::size_t>(key.name()[0] - '0');
     if (n >= 1 && n <= options_.size()) index_ = n - 1;

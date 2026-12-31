@@ -24,9 +24,11 @@ class SlotBase {
 
   [[nodiscard]] const std::string& name() const { return name_; }
   [[nodiscard]] const std::string& type() const { return type_; }
-  [[nodiscard]] double hz(const std::string& app = {}) const;  // app = 그 App 이 보낸 것만 ("" = 모두)
-  [[nodiscard]] std::optional<double> age() const;  // 마지막 수신부터 [s]
-  [[nodiscard]] std::uint64_t count() const;
+  [[nodiscard]] bool latched() const { return latched_; }
+  // app = 그 App 이 보낸 것만 ("" = 모두)
+  [[nodiscard]] double hz(const std::string& app = {}) const;
+  [[nodiscard]] std::optional<double> age(const std::string& app = {}) const;  // 마지막 수신부터 [s]
+  [[nodiscard]] std::uint64_t count(const std::string& app = {}) const;
   // 새 값이 올 때마다 오른다. 그리기 캐시가 바뀜을 알아챌 때 쓴다
   [[nodiscard]] std::uint64_t version() const { return version_.load(); }
   // 지금까지 값을 보낸 로봇 이름 ("" = 이 App 안)
@@ -37,8 +39,8 @@ class SlotBase {
   Signal<> changed;
 
  protected:
-  SlotBase(std::string name, std::string type, Dispatcher& dispatcher, Robots& apps)
-      : apps_(apps), name_(std::move(name)), type_(std::move(type)), dispatcher_(dispatcher) {}
+  SlotBase(std::string name, std::string type, Dispatcher& dispatcher, Robots& apps, bool latched = false)
+      : apps_(apps), name_(std::move(name)), type_(std::move(type)), latched_(latched), dispatcher_(dispatcher) {}
   // 값을 넣은 뒤 부른다 (구독 스레드)
   void received(const std::string& origin);
   void bumped();
@@ -47,8 +49,11 @@ class SlotBase {
   mutable std::mutex mutex_;
 
  private:
+  [[nodiscard]] const Rate* rate_of(const std::string& app) const;  // mutex_ 를 잡고 부른다. 그 App 이 보낸 적 없으면 nullptr
+
   std::string name_;
   std::string type_;
+  bool latched_;
   Dispatcher& dispatcher_;
   Rate rate_;                          // mutex_
   std::map<std::string, Rate> rates_;  // mutex_ · 보낸 App 마다

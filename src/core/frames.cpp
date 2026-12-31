@@ -23,10 +23,8 @@ Frames::Frames(Store& store, Robots& apps) : apps_(apps), last_focus_(apps.shown
       if (const auto state = weak.lock()) accept(*state, r, m, is_static);
     };
   };
-  dynamic_ = node.subscribe<srf_engine::msgs::TFMessage>(srf_tf::TF_TOPIC_NAME, handler(false), srf_engine::QOS_TF,
-                                                        srf_engine::CallbackGroup::Reentrant);
-  static_ = node.subscribe<srf_engine::msgs::TFMessage>(srf_tf::TF_STATIC_TOPIC_NAME, handler(true), srf_engine::QOS_TF_STATIC,
-                                                       srf_engine::CallbackGroup::Reentrant);
+  dynamic_ = node.subscribe<srf_engine::msgs::TFMessage>(srf_tf::TF_TOPIC_NAME, handler(false), srf_engine::QOS_TF);
+  static_ = node.subscribe<srf_engine::msgs::TFMessage>(srf_tf::TF_STATIC_TOPIC_NAME, handler(true), srf_engine::QOS_TF_STATIC);
   // 로봇마다 odom → base_link 가 있다: 보는 로봇이 바뀌면 섞이지 않게 비운다
   focus_changed_ = apps_.changed.connect([this] {
     const std::string focus = apps_.shown();  // 모두 보기면 첫 로봇

@@ -25,12 +25,12 @@ class Signal {
     entries_->push_back(entry);
     std::weak_ptr<Entries> weak = entries_;
     return Connection([weak, entry] {
-      entry->alive = false;  // emit 도중에 끊겨도 그 뒤로는 부르지 않는다
+      entry->alive = false;  // fire 도중에 끊겨도 그 뒤로는 부르지 않는다
       if (auto entries = weak.lock()) std::erase(*entries, entry);
     });
   }
 
-  void emit(Args... args) const {
+  void fire(Args... args) const {
     const Entries snapshot = *entries_;  // 슬롯이 connect/disconnect 해도 안전하게
     for (const auto& entry : snapshot) {
       if (entry->alive) entry->slot(args...);

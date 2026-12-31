@@ -26,7 +26,7 @@ flowchart LR
 | core | `include/srf_viz/core`, `src/core` | 화면과 상관없는 것: 저장소, 명령, 지도 계산, 메뉴와 창의 규칙, 모델, 3D와 그래프 계산 |
 | 웹 게이트웨이 | `src/web`: `VizWeb`, `ContextLink`, `HttpServer`, `WebRpc` | 페이지를 내주고, 토픽을 WebSocket 프레임으로(거꾸로도), JSON RPC를 서비스 호출로 바꾼다. 그리지는 않는다 |
 | 웹 페이지 | `src/web/front/src` | 로봇마다 값을 갖고, 2D · 3D를 그리고, 플러그인에 `host` API를 준다 |
-| Qt 뷰어 | `src/qt`: `Viz`, `VizWindow`, `VizModel`, `MapView2D`, `SceneView`; `src/qt/window`: `VizWindow`가 짜 맞추는 조각 (`SidePanes`, `ViewTabs`, `SceneViews`, `ControlPanel`, …); `src/qt/scene`과 `src/qt/map`: 3D 장면과 2D 지도. `SceneView`와 `MapView2D`가 그리는 층(`layers/`)과 마우스 도구(`tools/`)의 차례를 정한다; `src/qt/drawing`: 둘이 같이 쓰는 것 | `VizModel`이 구독해서 마지막 값을 갖고, 화면들이 그것을 그린다 |
+| Qt 뷰어 | `src/qt`: `Viz`, `VizWindow`, `VizModel`, `MapView2D`, `SceneView`; `src/qt/window`: `VizWindow`가 짜 맞추는 조각 (`SidePanes`, `ViewTabs`, `SceneViews`, `ControlPanel`, …); `src/qt/scene`과 `src/qt/map`: 3D 장면과 2D 지도. `SceneView`와 `MapView2D`가 그리는 층(`layers/`)과 마우스 도구(`tools/`)의 차례를 정한다; `src/qt/drawing`: 둘이 같이 쓰는 것 | `VizModel`이 core의 store, App들, App마다의 TF(`AppFrames`)를 갖고, 화면들이 거기서 읽어 그린다 |
 | 터미널 뷰어 | `src/tui`: `App`, `Window`, `Page` | core의 저장소와 모델이 가진 것을 FTXUI로 그린다 |
 | 패널 | `src/{qt,web,tui}/plugins/<name>`, `src/web/front/src/plugins/<name>.ts` | srf-viz에 딸려 오는 패널 |
 
@@ -35,7 +35,7 @@ flowchart LR
 | 뷰어 | `srf_viz::core`에서 쓰는 것 |
 |---|---|
 | 터미널 | 거의 전부: `Store`, `Bus`, `Robots`, `map/`, `presentation/`, `models/` |
-| Qt | 터미널과 같이 `Robots` (붙은 App, 대상, 기준 ★)와 `DriveChannel` (주행 명령은 대상에게, 빠진 것은 세운다). 그 밖에 몇 가지: `block_mesh`, `fill_choice`, `point_boxes`, `time_chart`, `worker`, `models/topics`, `models/apps/{app_card,app_clock}`. srf-map의 3D 지도 패널은 `splats`와 `hole_fill`도. 마지막 값은 자기 것인 `VizModel`이 갖는다 |
+| Qt | 터미널과 같이 `Store` (마지막 값), `Robots` (붙은 App, 대상, 기준 ★)와 `DriveChannel` (주행 명령은 대상에게, 빠진 것은 세운다). 그 밖에 몇 가지: `block_mesh`, `fill_choice`, `point_boxes`, `time_chart`, `worker`, `models/topics`, `models/apps/{app_card,app_clock}`. srf-map의 3D 지도 패널은 `splats`와 `hole_fill`도. |
 | 웹 게이트웨이 | `models/topics` (토픽의 자세한 정보와 카운터) |
 | 웹 페이지 | C++은 없다. 같은 계산이 JavaScript로 한 번 더 있다: `point_boxes.js`, `hole_fill.js`, `mesh3d.js`, `splats3d.js`, `plugins/fill_choice.js`, 그래프(`models/TimeChartModel.ts`) |
 
@@ -100,7 +100,7 @@ sequenceDiagram
     end
 ```
 
-- **느린 브라우저**가 다른 브라우저를 늦추지 않는다: 저마다 메시지 256개짜리 큐가 있다. 차면 큰 메시지부터, 그다음 오래된 것부터 버린다. latched와 `keep_all` 토픽, RPC 답은 남긴다.
+- **느린 브라우저**가 다른 브라우저를 늦추지 않는다: 저마다 메시지 256개짜리 큐가 있다. 차면 큰 메시지부터, 그다음 오래된 것부터 버린다. latched와 `keep_all` 토픽은 더 오래 남긴다. RPC 답과 액션의 끝은 버리지 않는다(액션의 진행은 버릴 수 있다): 그것이 4096개 쌓이도록 받지 않는 브라우저는 끊고, 화면은 다시 붙는다.
 - **늦게 붙은 브라우저**는 모든 latched 토픽의 마지막 값을 바로 받는다.
 - **게이트웨이가 사라지면** 페이지가 1초마다 다시 시도한다.
 

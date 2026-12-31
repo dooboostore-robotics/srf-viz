@@ -162,11 +162,11 @@ struct WebRpc::Impl {
   std::set<std::string> slow_methods, stops, queries;
   struct Task {
     srf_engine::Json id;
-    std::string method;
+    std::string method, what;
     srf_engine::Json params;
     std::string app;  // 브라우저가 고른 로봇 (App 이름). 처리기가 부르는 서비스 · 액션 · 발행이 그 App 에게만 간다
     std::string lang;  // 그 브라우저의 언어: 답에 든 글을 그 언어로
-    Reply reply;
+    Reply reply, feedback;
     Send send;
     Turn turn = Turn::InOrder;
     Still still;
@@ -210,10 +210,10 @@ struct WebRpc::Impl {
   // 받아들였는지 답하고, 끝나면 알린다: {"goal": 부르기의 번호, "ok", "result" 나 "error"}. 진행은 {"goal", "feedback"}
   void run_goal(const Task& task, const GoalHandler& handler) {
     const Reply reply = task.reply ? task.reply : [](std::string) {};
-    Goal goal = handler(task.params, [reply, id = task.id](const srf_engine::Json& feedback) {
+    Goal goal = handler(task.params, [tell = task.feedback ? task.feedback : reply, id = task.id](const srf_engine::Json& feedback) {
       srf_engine::Json message = srf_engine::Json::object();
       message["goal"] = id, message["feedback"] = feedback;
-      reply(message.dump());
+      tell(message.dump());
     });
     srf_engine::Json response = srf_engine::Json::object();
     response["id"] = task.id, response["ok"] = true, response["result"] = std::move(goal.answer);
@@ -376,6 +376,8 @@ void WebRpc::refuse(const srf_engine::Json& id, const std::string& why, const Re
   reply(response.dump());
 }
 
+std::string WebRpc::what(const srf_engine::Json& request) { return request["method"].as_string() + '\0' + request["app"].as_string() + '\0' + request["params"].dump(); }
+
 std::optional<srf_engine::Json> WebRpc::read(const std::string& text, const Reply& reply) {
   auto request = text.size() > 1024u * 1024u ? std::nullopt : srf_engine::Json::parse(text);
   if (request && request->is_object()) return request;
@@ -387,20 +389,23 @@ void WebRpc::handle(const std::string& text, Reply reply, Send send) {
   if (const auto request = read(text, reply)) handle(*request, std::move(reply), std::move(send));
 }
 
-void WebRpc::handle(const srf_engine::Json& request, Reply reply, Send send, Still still) {
+void WebRpc::handle(const srf_engine::Json& request, Reply reply, Send send, Still still, Reply feedback) {
   Impl::Task task;
   task.id = request["id"];
   task.method = request["method"].as_string();
   task.params = request["params"];
   task.app = request["app"].as_string();
   task.lang = request["lang"].as_string();
-  task.reply = std::move(reply);
+  task.reply = std::move(reply), task.feedback = std::move(feedback);
   task.send = std::move(send);
   if (task.method.empty()) return refuse(task.id, "no method", task.reply);
   task.turn = turn_of(task.method);
   task.still = std::move(still);
+  const auto stops = [](const Impl::Task& one) { return one.turn == Turn::Stop || one.turn == Turn::EStop; };
+  if (stops(task)) task.what = what(request);
   if (task.turn == Turn::EStop) ++impl_->e_stops;  // 줄에 서기 전에: 이미 줄에 선 것은 이제 하지 않는다
   std::optional<Impl::Task> dropped;
+  const char* why = "srf-viz.web_page.too_many_waiting";
   {
     std::lock_guard<std::mutex> lock(impl_->queue_mutex);
     bool slow = false;
@@ -411,12 +416,14 @@ void WebRpc::handle(const srf_engine::Json& request, Reply reply, Send send, Sti
     auto& queue = task.method.starts_with("e_stop/") ? impl_->e_stop_queue : slow ? impl_->slow_queue : impl_->queue;
     queue.push_back(std::move(task));
     if (queue.size() > 256) {  // 가장 오래된 것을 버린다. 멈춤은 버리지 않는다
-      const auto oldest = std::find_if(queue.begin(), queue.end(), [](const Impl::Task& one) { return one.turn != Turn::Stop && one.turn != Turn::EStop; });
-      if (oldest != queue.end()) dropped = std::move(*oldest), queue.erase(oldest);
+      auto drop = std::find_if_not(queue.begin(), queue.end(), stops);
+      // 멈춤뿐이면 그 사이에 움직이는 것이 없다: 앞에 선 같은 멈춤이 이것까지 한다. 저마다 다른 멈춤은 모두 선다
+      if (drop == queue.end() && std::any_of(queue.begin(), queue.end() - 1, [&](const Impl::Task& one) { return one.what == queue.back().what; })) --drop, why = "srf-viz.web_page.the_same_stop_waits";
+      if (drop != queue.end()) dropped = std::move(*drop), queue.erase(drop);
     }
   }
   impl_->queue_cv.notify_all();  // 줄이 셋이다
-  if (dropped) dropped->refuse("srf-viz.web_page.too_many_waiting");
+  if (dropped) dropped->refuse(why);
 }
 
 void register_default_web_rpc(WebRpc& rpc, srf_engine::Context& context) {

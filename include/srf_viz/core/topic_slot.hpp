@@ -25,8 +25,8 @@ namespace srf_viz::core {
 template <class T>
 class TopicSlot final : public SlotBase {
  public:
-  TopicSlot(std::string name, Dispatcher& dispatcher, Robots& apps)
-      : SlotBase(std::move(name), std::string(srf_engine::msgs::message_type_name<T>()), dispatcher, apps) {}
+  TopicSlot(std::string name, Dispatcher& dispatcher, Robots& apps, bool latched = false)
+      : SlotBase(std::move(name), std::string(srf_engine::msgs::message_type_name<T>()), dispatcher, apps, latched) {}
 
   // 기준 ★ 로봇의 값 (안 냈으면 없음). 기준이 없으면 (로봇 없음) 가장 최근에 온 값
   [[nodiscard]] std::shared_ptr<const T> latest() const {

@@ -143,31 +143,37 @@ TEST(model_muted_core_topic_drops_messages) {
   node.shutdown();
 }
 
+namespace {
+// a path and the TF of a robot, as if it came from that App (receiving_origin)
+void send_as(srf_engine::Node& node, std::uint64_t from, double x) {
+  const srf_engine::net::detail::PublishTargetScope all{srf_engine::net::AppFilter{}};
+  srf_engine::net::detail::receiving_origin() = from;
+  srf_engine::msgs::Path plan;
+  plan.header.frame_id = "map";
+  plan.poses.resize(1);
+  plan.poses[0].pose.position.x = x;
+  node.publish("plan", plan, srf_engine::QOS_LATCHED);
+  srf_engine::msgs::TFMessage tf;
+  for (const auto& [parent, child, tx] : {std::tuple{"map", "odom", 1.0}, {"odom", "base_footprint", x}}) {
+    srf_engine::msgs::TransformStamped stamped;
+    stamped.header.frame_id = parent;
+    stamped.child_frame_id = child;
+    stamped.transform.translation.x = tx;
+    stamped.transform.rotation.w = 1.0;
+    tf.transforms.push_back(stamped);
+  }
+  node.publish("tf", tf, srf_engine::QOS_TF);
+  srf_engine::net::detail::receiving_origin() = 0;
+}
+}  // namespace
+
 TEST(model_keeps_last_values_per_app_and_restores_on_focus) {
   srf_engine::Context context;
   srf_viz::qt::VizModel model(context);
   srf_engine::Node node(context, "pub");
   srf_engine::net::detail::remember_app(101, "a");
   srf_engine::net::detail::remember_app(102, "b");
-  const auto send = [&](std::uint64_t from, double x) {  // 그 로봇이 피어로 보낸 것처럼 (receiving_origin)
-    srf_engine::net::detail::receiving_origin() = from;
-    srf_engine::msgs::Path plan;
-    plan.header.frame_id = "map";
-    plan.poses.resize(1);
-    plan.poses[0].pose.position.x = x;
-    node.publish("plan", plan, srf_engine::QOS_LATCHED);
-    srf_engine::msgs::TFMessage tf;
-    for (const auto& [parent, child, tx] : {std::tuple{"map", "odom", 1.0}, {"odom", "base_footprint", x}}) {
-      srf_engine::msgs::TransformStamped stamped;
-      stamped.header.frame_id = parent;
-      stamped.child_frame_id = child;
-      stamped.transform.translation.x = tx;
-      stamped.transform.rotation.w = 1.0;
-      tf.transforms.push_back(stamped);
-    }
-    node.publish("tf", tf, srf_engine::QOS_TF);
-    srf_engine::net::detail::receiving_origin() = 0;
-  };
+  const auto send = [&](std::uint64_t from, double x) { send_as(node, from, x); };
   model.set_focus_robot("a");
   model.set_targeted("b", true);  // 그리는 것은 헤더 대상 (★ a + b)
   send(101, 2.0);
@@ -185,6 +191,20 @@ TEST(model_keeps_last_values_per_app_and_restores_on_focus) {
     CHECK(!model.plan() && !model.tf_buffer().can_transform("map", "base_footprint"));
   }
   CHECK(model.drawn_app() == "b" && body() == 6.0);
+
+  const auto noted = [&] { return model.latest<srf_engine::msgs::String>("note_of_a_plugin"); };  // a topic that the viewer itself does not know
+  CHECK(!noted());
+  srf_engine::net::detail::receiving_origin() = 101;
+  node.publish("note_of_a_plugin", srf_engine::msgs::String{"of a"});
+  srf_engine::net::detail::receiving_origin() = 0;
+  CHECK(wait_for([&] { const srf_viz::qt::AppScope scope("a"); return noted() != nullptr; }) && !noted());
+  const auto rows = model.topic_rows();  // the rates are those of the reference
+  CHECK(std::any_of(rows.begin(), rows.end(), [](const auto& row) { return row.topic == "plan" && row.count == 1 && row.latched && row.core; }));
+
+  model.clear_app_data();  // the connection is gone: nothing of before is drawn, and what comes next is
+  CHECK(!model.plan() && !model.tf_buffer().can_transform("map", "base_footprint"));
+  send(102, 7.0);
+  CHECK(wait_for([&] { return model.plan() && model.tf_buffer().can_transform("map", "base_footprint"); }) && body() == 8.0);
   node.shutdown();
 }
 
@@ -219,6 +239,33 @@ TEST(model_reference_is_the_app_that_the_screen_sends_to) {
   srf_engine::net::detail::publish_target() = {};
 }
 
+// ★ changes by itself on another thread: values, TF and what the screen sends change together, when the screen hears of it
+TEST(model_takes_a_new_reference_for_everything_at_once) {
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  srf_engine::net::detail::publish_target() = {};
+  srf_engine::Context context;
+  srf_viz::qt::VizModel model(context);
+  srf_engine::Node node(context, "pub");
+  const auto x = [&] { return !model.plan() ? std::pair(0.0, 0.0) : std::pair(model.plan()->poses[0].pose.position.x, model.tf_buffer().lookup_transform("map", "base_footprint").transform.translation.x); };
+  model.prefer_targets({"b"}, "b");
+  introduce(node, 101, "a");
+  CHECK(wait_for([&] { return model.ensure_targets(), model.focus_robot() == "a"; }));
+  send_as(node, 101, 2.0);
+  CHECK(wait_for([&] { return model.plan() && model.tf_buffer().can_transform("map", "base_footprint"); }));
+  introduce(node, 102, "b");
+  CHECK(wait_for([&] { return model.targets() == std::vector<std::string>{"b"}; }));
+  CHECK(model.focus_robot() == "a" && x() == std::pair(2.0, 3.0) && sent_to() == "a");
+  CHECK(wait_for([&] { QCoreApplication::processEvents(); return model.focus_robot() == "b"; }));
+  CHECK(sent_to() == "b");
+  send_as(node, 102, 5.0);
+  CHECK(wait_for([&] { return model.plan() && model.tf_buffer().can_transform("map", "base_footprint") && x() == std::pair(5.0, 6.0); }));
+  node.shutdown();
+  srf_engine::net::detail::publish_target() = {};
+}
+
 // 받는 것 (구독 · 서비스) 이 없는 App (중계만 하는 router) 은 이름순으로 앞이어도 저절로 대상이 되지 않고, 모두 선택에도 안 든다
 TEST(model_does_not_target_an_app_that_receives_nothing) {
   srf_engine::Context context;
@@ -236,7 +283,6 @@ TEST(model_does_not_target_an_app_that_receives_nothing) {
 
 // 고른 대상과 기준 ★ 을 이름으로 기억했다가 다시 켤 때 그 이름을 고른다
 TEST(target_memory_keeps_the_choice_for_the_next_start) {
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   const auto kept = [](const char* key) { return QSettings("srf", "viz").value(key).toStringList(); };
   for (const char* key : {"targets", "target_reference"}) QSettings("srf", "viz").remove(key);
   const auto start = [&](const std::function<void(srf_viz::qt::VizModel&, srf_viz::qt::TargetMemory&)>& use) {
@@ -313,7 +359,6 @@ TEST(model_app_label_and_apps_view_merges_restarted_app) {
 }
 
 TEST(window_view_tabs_close_and_reopen) {
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);  // 사용자 QSettings (~/.config/srf/viz.conf) 를 건드리지 않게
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   QSettings("srf", "viz").remove("closed_views");
   int argc = 1;
@@ -369,7 +414,6 @@ TEST(window_view_tabs_close_and_reopen) {
 
 // 닫은 것은 그 플러그인을 안 켠 날에도 잊지 않는다. 기본 탭은 닫아 둔 것을 열지 않고, --tab 으로 고른 것은 연다
 TEST(window_keeps_closed_views_and_opens_the_one_asked_for) {
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   int argc = 1;
   char name[] = "srf_viz_qt_tests";
@@ -405,7 +449,6 @@ TEST(window_keeps_closed_views_and_opens_the_one_asked_for) {
 }
 
 TEST(window_offline_note_fits_a_narrow_view) {
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   int argc = 1;
   char name[] = "srf_viz_qt_tests";
@@ -431,7 +474,6 @@ TEST(window_offline_note_fits_a_narrow_view) {
 
 // 패널의 첫 줄: 명령이 누구에게 가는가. 패널의 단추는 짧은 이름으로
 TEST(window_panels_say_who_gets_their_commands) {
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   int argc = 1;
   char name[] = "srf_viz_qt_tests";
@@ -494,7 +536,7 @@ TEST(window_of_the_targets_stops_a_robot_and_resets_it) {
   QApplication app(argc, argv);
   srf_engine::Context::Options at;
   at.name = at.network.name = "pak";
-  at.network.host = "127.0.0.1", at.network.port = 9641, at.network.announce = false, at.network.security = false;
+  at.network.host = "127.0.0.1", at.network.announce = false, at.network.security = false;
   srf_engine::Context robot_context(at);
   srf_engine::Node robot(robot_context, "robot");
   std::atomic<bool> on{false}, paused{false};
@@ -514,7 +556,7 @@ TEST(window_of_the_targets_stops_a_robot_and_resets_it) {
   srf_engine::Context::Options viewer;
   viewer.name = viewer.network.name = "viz";
   viewer.network.announce = false, viewer.network.security = false;
-  viewer.network.add_server("127.0.0.1", 9641);
+  viewer.network.add_server("127.0.0.1", robot_context.peer_network()->port());
   srf_engine::Context context(viewer);
   srf_viz::qt::VizWindow window(context);
   window.show();
@@ -594,7 +636,7 @@ TEST(window_of_the_targets_stops_a_robot_and_resets_it) {
   srf_engine::Context::Options beyond;
   beyond.name = beyond.network.name = "pa23";
   beyond.network.announce = false, beyond.network.security = false;
-  beyond.network.add_server("127.0.0.1", 9641);
+  beyond.network.add_server("127.0.0.1", robot_context.peer_network()->port());
   srf_engine::Context pa23(beyond);
   srf_engine::Node other(pa23, "robot");
   other.create_service<srf_engine::msgs::TriggerRequest, srf_engine::msgs::TriggerResponse>("hardware/e_stop_trigger", [](const srf_engine::msgs::TriggerRequest&) { return srf_engine::msgs::TriggerResponse{true, ""}; });
@@ -677,7 +719,7 @@ TEST(target_picker_adds_disconnects_and_removes_a_server) {
   srf_engine::Context::Options pak;
   pak.name = pak.network.name = "pak";
   pak.network.announce = false, pak.network.security = false;
-  pak.network.host = "127.0.0.1", pak.network.port = 9643;
+  pak.network.host = "127.0.0.1";
   srf_engine::Context robot(pak);
   srf_engine::Context::Options viewer;
   viewer.name = viewer.network.name = "viz";
@@ -705,7 +747,7 @@ TEST(target_picker_adds_disconnects_and_removes_a_server) {
   auto* said = form->findChild<QLabel*>("serverFormSaid");
   CHECK(until([&] { return said->text().startsWith("127.0.0.1:1: "); }) && !form->isHidden() && context.peer_network()->peers().empty());
   form->findChild<QLineEdit*>("serverName")->setText("arm");
-  form->findChild<QLineEdit*>("serverAddress")->setText(" 127.0.0.1:9643 ");
+  form->findChild<QLineEdit*>("serverAddress")->setText(QString(" 127.0.0.1:%1 ").arg(robot.peer_network()->port()));
   form->findChild<QPushButton*>("serverGo")->click();
   CHECK(until([&] { return form->isHidden() && connected(); }));
   CHECK(QApplication::focusWidget() == menu);  // not the next button
@@ -721,7 +763,6 @@ TEST(target_picker_adds_disconnects_and_removes_a_server) {
 }
 
 TEST(point_style_is_remembered_and_the_layer_draws_points_and_boxes) {
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   QSettings("srf", "viz").remove("test_cloud");
   int argc = 1;
@@ -898,7 +939,6 @@ TEST(robot_mesh_reads_collada) {
 
 // 창을 닫는 동안에도 메시지는 온다: 지워지는 플러그인에 콜백이 돌지 않고, 플러그인이 닫히며 내는 것 (텔레옵의 정지) 은 나간다
 TEST(closing_the_window_ends_callbacks_before_plugins) {
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   int argc = 1;
   char name[] = "srf_viz_qt_tests";
@@ -943,7 +983,6 @@ TEST(closing_the_window_ends_callbacks_before_plugins) {
 }
 
 TEST(topic_dialog_shows_the_newest_of_two_nodes) {  // 남아 있던 값 (latched) 둘이 한꺼번에 온다: 옛것이 남지 않는다
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   int argc = 1;
   char name[] = "srf_viz_qt_tests";
@@ -968,7 +1007,6 @@ TEST(topic_dialog_shows_the_newest_of_two_nodes) {  // 남아 있던 값 (latche
 // run_in_background: 부른 스레드의 대상 ★ 에게 부른다. 답 없는 App 을 기다리는 중에 창을 닫으면 바로 깨고, 플러그인 · 노드는 work 가 끝난 뒤에 지운다
 TEST(background_work_asks_the_reference_and_ends_before_the_window) {
   using srf_engine::msgs::String;
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   int argc = 1;
   char name[] = "srf_viz_qt_tests";
@@ -1077,7 +1115,6 @@ TEST(model_receives_only_from_the_targets_and_switches_plugin_topics) {
 }
 
 TEST(left_side_lists_the_topics_of_the_chosen_apps_and_folds) {
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   QSettings("srf", "viz").clear();
   int argc = 1;
@@ -1145,7 +1182,6 @@ TEST(left_side_lists_the_topics_of_the_chosen_apps_and_folds) {
 
 // "나에게 붙여줘": 대상 고르기의 서버 줄 → 그 App 이 이 화면으로 붙어 온다. 주소를 적으면 붙지 못한 까닭이 나온다
 TEST(target_picker_asks_an_app_to_connect_here) {
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   int argc = 1;
   char name[] = "srf_viz_qt_tests";
@@ -1191,7 +1227,6 @@ TEST(target_picker_asks_an_app_to_connect_here) {
 
 // Follow (F) is one value for 2D and 3D: ticked in both tool lines. The map keeps the robot in the middle until it is dragged
 TEST(follow_is_shared_by_2d_and_3d_and_ends_with_a_drag) {
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   int argc = 1;
   char name[] = "srf_viz_qt_tests";
@@ -1239,7 +1274,6 @@ TEST(follow_is_shared_by_2d_and_3d_and_ends_with_a_drag) {
 
 // One map on the floor for all the Apps, a box of a plugin at the bottom right of both views, and what the table of Apps shows: columns of plugins, the line under a name, a layer that was switched off
 TEST(floor_map_scene_control_and_columns_of_plugins) {
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   QSettings("srf", "viz").clear();
   int argc = 1;
@@ -1287,7 +1321,6 @@ TEST(floor_map_scene_control_and_columns_of_plugins) {
 
 // The switches above the views: the grid by the viewer, the others by the plugins that ask for them (as in the web). 2D and 3D share them and they are kept
 TEST(displays_are_switched_in_the_tool_lines) {
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   QSettings("srf", "viz").clear();
   int argc = 1;
@@ -1325,7 +1358,6 @@ TEST(displays_are_switched_in_the_tool_lines) {
 }
 
 TEST(topic_picker_lists_remembers_and_says_what_is_missing) {
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   QSettings("srf", "viz").remove("topics/test.imu");
   int argc = 1;
@@ -1381,7 +1413,6 @@ TEST(qt_tr_uses_the_table) {
 // 머리 줄의 언어 칸: 이미 떠 있는 창의 글이 그 자리에서 바뀌고 기억된다. 데이터 · 그 사이 다른 글을 쓴 칸은 그대로
 // [ · ] 로 좌 · 우 접기 (웹 · 터미널과 같은 키). 두 번 누르면 돌아온다
 TEST(window_bracket_keys_fold_the_sides) {
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);  // 사용자 QSettings (~/.config/srf/viz.conf) 를 건드리지 않게
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   int argc = 1;
   char name[] = "srf_viz_qt_tests";
@@ -1405,7 +1436,6 @@ TEST(window_bracket_keys_fold_the_sides) {
 }
 
 TEST(window_changes_the_language_on_the_spot) {
-  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
   setenv("QT_QPA_PLATFORM", "offscreen", 0);
   QSettings settings("srf", "viz");
   const QVariant before = settings.value("language");

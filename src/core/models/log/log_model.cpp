@@ -22,7 +22,7 @@ void LogModel::flush() {
     else if (entry.log.level >= LogFilter::kWarn) ++unseen_[entry.origin].warnings;
     buffer_.push(std::move(entry));
   }
-  if (!letters.empty()) changed.emit();
+  if (!letters.empty()) changed.fire();
 }
 
 std::vector<const LogEntry*> LogModel::visible() const {
@@ -46,7 +46,7 @@ LogModel::Tally LogModel::unseen_total() const {
 void LogModel::mark_seen() {
   if (unseen_.empty()) return;
   unseen_.clear();
-  changed.emit();
+  changed.fire();
 }
 
 }  // namespace srf_viz::core

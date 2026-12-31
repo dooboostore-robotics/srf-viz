@@ -261,7 +261,7 @@ Strings in binary payloads use a `u16` length; from 65535 bytes on, `0xFFFF` + `
 
 ### JSON RPC
 
-Low-rate commands (maps, parameters, actions) go as JSON RPC in text frames. The gateway turns them into **local/remote SRF service calls** on a worker thread; long ones (map copy, whole messages) have a second one, so other commands do not wait. Up to 256 wait in a line; then the oldest is refused, never a stop. The answer of a method added with `add_message_service` comes as a binary frame.
+Low-rate commands (maps, parameters, actions) go as JSON RPC in text frames. The gateway turns them into **local/remote SRF service calls** on a worker thread; long ones (map copy, whole messages) have a second one, so other commands do not wait. Up to 256 wait in a line; then the oldest is refused, never a stop. When only stops wait, one that is the same as a waiting one (method, App, values) is refused: the waiting one does it. The answer of a method added with `add_message_service` comes as a binary frame.
 
 ```jsonc
 // request (browser → gateway)

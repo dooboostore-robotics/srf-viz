@@ -68,6 +68,7 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent, const std::s
 }
 
 VizWindow::~VizWindow() {
+  delete topic_dialog_;  // it listens to a topic and reads the model: as a child it would go after it
   const detail::BackgroundClosed closed;  // 답 없는 로봇을 기다리던 호출을 깨우고 끝나기를 기다린다: 아래에서 지우는 것을 쓰고 있다
   model_.node().shutdown();  // 구독부터 끊고 도는 콜백을 기다린다: 플러그인을 먼저 지우면 그 사이 온 메시지가 지워진 플러그인에 쓴다 (나갈 때 abort)
   for (auto& plugin : plugins_) plugin->shutdown();

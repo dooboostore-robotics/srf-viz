@@ -45,7 +45,7 @@ void TopicCatalog::refresh(Clock::time_point now) {
   }
   if (next == entries_) return;
   entries_ = std::move(next);
-  changed.emit();
+  changed.fire();
 }
 
 const srf_engine::SubscriptionStats* TopicCatalog::stats(const std::string& name) const {

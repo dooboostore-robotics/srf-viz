@@ -24,6 +24,9 @@ class AppTopics {
   static constexpr std::chrono::milliseconds kRetry{300};  // 막 붙은 App: 그 App 에게 물을 길이 아직 없다
 
   explicit AppTopics(srf_engine::Context& context) : context_(context) {}
+  ~AppTopics() { closing_ = true; }  // 답 없는 App 을 기다리던 물음을 깨운다: 화면을 닫는 데 5 초 걸리지 않게
+  AppTopics(const AppTopics&) = delete;
+  AppTopics& operator=(const AppTopics&) = delete;
 
   // 화면 스레드에서 자주. 처음 고른 App 은 바로, 그 뒤로는 kPeriod 마다 묻는다
   void tick(const std::vector<std::string>& apps, Clock::time_point now = Clock::now());
@@ -44,6 +47,7 @@ class AppTopics {
   mutable std::mutex mutex_;
   std::map<std::string, Known> known_;  // mutex_ · App 이름 →
   std::atomic<std::uint64_t> version_{0};
+  std::atomic<bool> closing_{false};
   Worker worker_{1};  // 마지막에 — 먼저 사라지며 도는 일을 기다린다
 };
 

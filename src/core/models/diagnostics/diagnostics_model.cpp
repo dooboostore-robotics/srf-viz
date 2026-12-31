@@ -15,14 +15,14 @@ DiagnosticsModel::DiagnosticsModel(Store& store, Robots& apps)
       raw_changed_(raw_.slot().changed.connect([this] { collect(); })),
       aggregated_changed_(aggregated_.slot().changed.connect([this] { collect(); })),
       toplevel_changed_(toplevel_.slot().changed.connect([this] { collect(); })),
-      apps_changed_(apps.changed.connect([this] { changed.emit(); })) {}
+      apps_changed_(apps.changed.connect([this] { changed.fire(); })) {}
 
 void DiagnosticsModel::collect() {
   const auto now = Clock::now();
   for (const auto& letter : raw_.drain()) by_app_[letter.origin].add_raw(*letter.message, now);
   for (const auto& letter : aggregated_.drain()) by_app_[letter.origin].set_aggregated(*letter.message, now);
   for (const auto& letter : toplevel_.drain()) by_app_[letter.origin].set_toplevel(*letter.message, now);
-  changed.emit();
+  changed.fire();
 }
 
 bool DiagnosticsModel::shown(const std::string& app) const {

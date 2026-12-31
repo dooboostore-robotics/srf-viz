@@ -103,7 +103,7 @@ std::optional<VizModel::TopicRow> TopicDialog::row() const {
 void TopicDialog::watch(bool on) {
   if (!on) {
     if (subscription_) {
-      subscription_->cancel();
+      subscription_->cancel_and_wait();
       subscription_.reset();
     }
     return;

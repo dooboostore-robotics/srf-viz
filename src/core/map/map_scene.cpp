@@ -33,7 +33,7 @@ Layer* MapScene::layer(const std::string& id) const {
 
 void MapScene::set_tool(std::unique_ptr<MapTool> tool) {
   tool_ = tool ? std::move(tool) : std::make_unique<ViewTool>();
-  tool_changed.emit();
+  tool_changed.fire();
 }
 
 std::optional<Pose2> MapScene::anchor() const {

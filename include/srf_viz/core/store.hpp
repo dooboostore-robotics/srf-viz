@@ -38,28 +38,30 @@ class Store {
       }
       return *slot;
     }
-    auto slot = std::make_shared<TopicSlot<T>>(name, dispatcher_, apps_);
+    auto slot = std::make_shared<TopicSlot<T>>(name, dispatcher_, apps_, qos.latched());
     // 콜백은 약한 참조로: 도는 중인 콜백이 슬롯을 붙들어, Store 가 사라지는 중에도 지워진 슬롯을 만지지 않는다
     std::weak_ptr<TopicSlot<T>> weak = slot;
     Robots& apps = apps_;  // Robots 는 Store 보다 오래 산다 (App 이 먼저 만든다)
+    const Reception& reception = reception_;  // node_ 를 닫은 뒤에 사라진다
     slot->keep(node_.subscribe<T>(
         name,
-        [weak, &apps](const T& message) {
+        [weak, &apps, &reception, name](const T& message) {
           const auto live = weak.lock();
           if (!live) return;
-          const std::string origin = srf_engine::net::message_origin().name;
-          apps.seen(origin);
-          live->accept(origin, message);
+          const auto origin = srf_engine::net::message_origin();
+          apps.seen(origin.name);
+          if (!reception.muted(name, origin.name)) live->accept(origin.name, message);  // 이 App 안의 것 · 끄는 사이에 온 것
         },
-        qos, srf_engine::CallbackGroup::Reentrant));
+        qos));  // Reentrant 가 아니다: ~Store 가 도는 콜백을 기다려야 Robots · Dispatcher 가 먼저 사라지지 않는다
     TopicSlot<T>& ref = *slot;
     slots_.emplace(name, std::move(slot));
     return ref;
   }
 
   // 구독 중인 토픽들 (이름순) — 토픽 화면
-  [[nodiscard]] std::vector<const SlotBase*> slots() const;
+  [[nodiscard]] std::vector<const SlotBase*> all() const;
   [[nodiscard]] const SlotBase* find(const std::string& name) const;
+  void clear();  // 받은 값을 모두 잊는다 (구독은 그대로)
 
   [[nodiscard]] srf_engine::Context& context() { return context_; }
   [[nodiscard]] srf_engine::Node& node() { return node_; }

@@ -1,12 +1,18 @@
 // 토픽 모델 단위 시험: PrettyJson · TopicCatalog · TopicProbe (형식 없는 구독 · 로봇별) · TopicsModel (하나만 구독).
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <thread>
 
 #include "srf_engine/context.hpp"
 #include "srf_engine/msgs.hpp"
+#include "srf_engine/net/net_peer.hpp"
+#include "srf_engine/net/topic_codec.hpp"
 #include "srf_engine/node.hpp"
+#include "srf_viz/core/models/topics/app_topics.hpp"
 #include "srf_viz/core/models/topics/pretty_json.hpp"
 #include "srf_viz/core/models/topics/topic_choice.hpp"
 #include "srf_viz/core/models/topics/topic_detail.hpp"
@@ -14,6 +20,9 @@
 #include "srf_viz/core/queue_dispatcher.hpp"
 #include "srf_viz/core/store.hpp"
 #include "support/check.hpp"
+
+struct SlowText { std::string data; };  // its encoding takes a while: a callback that still runs
+SRF_MESSAGE_NAME(SlowText, "test/SlowText")
 
 using namespace srf_viz::core;
 using namespace std::chrono_literals;
@@ -148,6 +157,43 @@ TEST(topic_catalog_lists_the_topics_of_the_chosen_apps) {
 }
 
 // 고르지 않은 App 은 보내지도 않는다: 그 App 이 아는 구독 수가 0 이 된다
+TEST(app_topics_closes_while_an_app_does_not_answer) {
+  srf_engine::Context::Options door, mine;
+  door.network.name = "robot", door.network.host = "127.0.0.1", door.network.announce = false, door.network.security = false;
+  srf_engine::Context robot(door);
+  mine.network.name = "viz", mine.network.announce = false, mine.network.security = false;
+  mine.network.add_server("127.0.0.1", robot.peer_network()->port());
+  srf_engine::Context viz(mine);
+  srf_engine::Node arm(robot, "arm"), asking(viz, "asking");
+  std::atomic<bool> silent{true}, busy{false};
+  arm.create_service<srf_engine::msgs::String, srf_engine::msgs::String>("slow", [&](const srf_engine::msgs::String& in) {  // the services of an App answer one after the other
+    for (busy = true; silent;) std::this_thread::sleep_for(5ms);
+    return in;
+  });
+  const auto until = [](const std::function<bool()>& done) {
+    for (int i = 0; i < 400 && !done(); ++i) std::this_thread::sleep_for(10ms);
+    return done();
+  };
+  const auto offered = [&](const std::string& start) {
+    const auto services = viz.peer_network()->remote_services();
+    return std::any_of(services.begin(), services.end(), [&](const auto& name) { return name.starts_with(start); });
+  };
+  CHECK(until([&] { return offered("slow") && offered("srf/apps/"); }));
+  std::thread caller([&] { try { (void)asking.call_service<srf_engine::msgs::String, srf_engine::msgs::String>("slow", {}); } catch (const std::exception&) {} });
+  CHECK(until([&] { return busy.load(); }));
+  std::chrono::steady_clock::time_point begin;
+  {
+    AppTopics topics(viz);
+    topics.tick({"robot"});
+    std::this_thread::sleep_for(200ms);
+    CHECK(topics.version() == 0);  // it still waits for the answer
+    begin = std::chrono::steady_clock::now();
+  }
+  CHECK(std::chrono::steady_clock::now() - begin < 1s);
+  silent = false;
+  caller.join();
+}
+
 TEST(reception_asks_only_the_picked_apps) {
   srf_engine::Context viz(network_named("viz"));
   srf_engine::Context pak(network_named("pak", &viz)), pa23(network_named("pa23", &viz));
@@ -212,6 +258,25 @@ TEST(topic_probe_counts_per_app_and_follows_focus) {
   std::this_thread::sleep_for(30ms);
   dispatcher.drain();
   CHECK(probe->count() == 4);
+}
+
+TEST(topic_probe_waits_for_a_callback_that_runs_before_it_goes) {  // the callback tells Robots and the dispatcher, and they go next
+  static std::atomic<bool> in{false}, encoded{false};
+  srf_engine::net::register_topic_type<SlowText>(
+      250, [](srf_engine::net::RpcWriter& out, const SlowText& m) { in = true, std::this_thread::sleep_for(100ms), out.str(m.data), encoded = true; },
+      [](srf_engine::net::RpcReader& r, SlowText& m) { return m.data = r.str(), true; });
+  srf_engine::Context::Options threads;
+  threads.executor_threads = 2;  // without them the publisher runs the callback itself
+  srf_engine::Context context(threads);
+  {
+    QueueDispatcher dispatcher;
+    Robots apps(context, dispatcher);
+    auto probe = TopicProbe::open(context, dispatcher, apps, "slow", "test/SlowText");
+    context.topics().publish("slow", SlowText{"x"});
+    CHECK(pump_until(dispatcher, [&] { return in.load(); }));
+    probe.reset();
+    CHECK(encoded);
+  }
 }
 
 TEST(topic_probe_without_codec_does_not_subscribe) {

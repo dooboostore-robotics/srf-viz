@@ -57,6 +57,10 @@ SLAM, 지도, 목표, teleop, 팔 패널은 모두 플러그인이다. 키를 �
 
 `host.model().robot_model()`(`qt/robot_model.hpp`)은 모든 Qt 화면이 그리는 로봇이다: `visuals(lookup)` · `collisions(lookup)`은 `lookup(link)`가 변환을 돌려주는 link의 부품을 삼각형과 색(URDF 재질, 없으면 link 이름으로 정한 색)과 함께 준다. `posed_links(chain)`은 팔의 link를 다른 자세로 옮기고, `draw_from_above`는 2D 화면에 부품을 그리며, `draw_note`는 읽지 못한 메시를 맨 아래 한 줄로 적는다. 화면 스레드에서만 부른다.
 
+## 마지막 값
+
+`host.model().latest<T>(topic, qos)`는 그 토픽의 마지막 메시지다: 기준 ★의 것, `AppScope(app)` 안에서는 그 App의 것. 보낸 적이 없으면 `nullptr`. 처음 부를 때 구독하므로, 바로 필요한 값이면 `initialize()`에서 한 번 부른다. 화면 스레드에서만 부른다. `scan()`, `map()`, `plan()` …은 뷰어가 스스로 그리는 토픽의 같은 것이다.
+
 ## 3D의 point cloud
 
 장면을 덮는 것(점, 상자, 면)은 깊이 버퍼가 있는 그림 한 장에 CPU로 그린다: 플러그인이 `SceneView::add_underlay`에서 그리는 `srf_viz::qt::SceneCanvas`(`qt/scene_canvas.hpp`)다(바닥 지도 위, 경로와 로봇 아래). 보는 자리와 데이터가 그대로면 그림을 다시 쓰고(데이터가 바뀌면 `refresh()`), 보는 자리가 움직이는 동안은 그리는 함수에 `moving`을 준다. 그 함수가 빨리 하느라 거칠게 그렸으면 `true`를 돌려주고, 멈춘 뒤에 다시 불린다. `frame_to_clip(model, map_to_clip, app, frame)`은 어느 App의 프레임이든 그 안의 자리를 준다.

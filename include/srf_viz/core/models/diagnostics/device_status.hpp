@@ -111,7 +111,7 @@ class DeviceStatus {
           const double value = std::strtod(entry.value.c_str(), &end);
           if (end != entry.value.c_str() && *end == '\0') heard.trails[entry.key].push(value);
         }
-        updated.emit(letter.origin, status);
+        updated.fire(letter.origin, status);
       }
     }
   }

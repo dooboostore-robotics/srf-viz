@@ -29,7 +29,7 @@ bool ConnectionState::connected() const {
 ConnectionState::Flowing ConnectionState::flowing() const {
   double rate = 0.0;
   std::optional<double> age;
-  for (const auto* slot : store_.slots()) {
+  for (const auto* slot : store_.all()) {
     rate += slot->hz();
     if (const auto a = slot->age()) age = std::min(age.value_or(*a), *a);
   }
