@@ -66,9 +66,8 @@ void WebPage::call(Line line, Call call) {
   if (call.turn == WebRpc::Turn::Stop || call.turn == WebRpc::Turn::EStop) {
     for (std::size_t i = 0; i < kLines; ++i) (*stopped_)[i] = std::max((*stopped_)[i].load(), call.sent[i]);
     refuse_before_stop();
-    if (!publishing_ || call.turn == WebRpc::Turn::EStop) call.run({});
-    else if (after_publish_.size() >= kMostHeld && std::any_of(after_publish_.begin(), after_publish_.end(), [&call](const Call& one) { return one.what == call.what; })) call.refuse("srf-viz.web_page.the_same_stop_waits");
-    else after_publish_.push_back(std::move(call));
+    if (publishing_ && call.turn == WebRpc::Turn::Stop) after_publish_.push_back(std::move(call));
+    else call.run({});
   } else if (closed_) {
     return;
   } else if (call.turn == WebRpc::Turn::AtOnce) {

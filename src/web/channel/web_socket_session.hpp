@@ -42,8 +42,7 @@ class WebSocketSession {
 
   // 글 또는 바이너리 하나가 다 올 때까지. nullopt = 끝났다. 한 스레드에서만 부른다
   std::optional<Message> receive();
-  // keep: 큐가 밀려도 버리지 않는다. 그런 것이 끝없이 쌓이면 이 브라우저를 끊는다: 답이나 액션의 끝을 말없이 잃으면 화면이 영영 기다린다
-  void send_text(const std::string& text, bool keep = true);
+  void send_text(const std::string& text);  // 큐가 밀려도 먼저 버리지 않는다
   void send_binary(std::shared_ptr<const Bytes> frame, Delivery delivery);
   // key 의 기다리던 · 보내던 것을 버린다. 있었으면 true
   bool drop(const std::string& key);

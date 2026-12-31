@@ -133,29 +133,6 @@ void context_link_send_reaches_only_the_chosen_app() {
 }
 
 
-// 연결을 알리는 것이 던져도 뷰어는 살고, 다음 것을 알린다
-void context_link_status_outlives_an_error() {
-  srf_engine::Context::Options options;
-  options.network.name = "tg_viz";
-  options.network.security = false;
-  options.network.host = "127.0.0.1";
-  options.network.port = 0;
-  srf_engine::Context viz(options);
-  ContextLink link(viz);
-  std::atomic<int> away{0}, there{0};
-  link.set_status_handler([&](bool connected) {
-    ++(connected ? there : away);
-    throw std::runtime_error("no");
-  });
-  link.start();
-  for (int i = 0; i < 100 && away == 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
-  options.network.name = "tg_robot";
-  options.network.add_server("127.0.0.1", viz.peer_network()->port());
-  srf_engine::Context robot(options);
-  for (int i = 0; i < 100 && there == 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  assert(away == 1 && there == 1);
-}
-
 // 같은 이름의 로봇 둘: 꼬리표 "이름#id" 로 보내면 그 하나에게만 간다
 void context_link_send_by_id_tag_splits_same_named_apps() {
   using srf_engine::msgs::Twist;
@@ -745,7 +722,6 @@ void suite() {
     std::filesystem::remove_all(root);
   }
 
-  context_link_status_outlives_an_error();
   context_link_send_reaches_only_the_chosen_app();
   context_link_send_by_id_tag_splits_same_named_apps();
   web_rpc_app_routes_service_calls_to_that_app();

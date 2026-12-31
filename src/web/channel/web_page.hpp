@@ -9,7 +9,6 @@
 #include <functional>
 #include <memory>
 #include <mutex>
-#include <string>
 #include <vector>
 
 #include "srf_viz/web/web_rpc.hpp"
@@ -33,7 +32,6 @@ class WebPage {
     // 바로 돌아온다. still: 제 차례가 왔을 때 아직 해도 되나 (줄에 선 사이 멈춤이 앞질렀나)
     std::function<void(WebRpc::Still still)> run;
     std::function<void(const char* why)> refuse;  // why: 글의 키
-    std::string what = {};  // WebRpc::what: 멈춤만 적는다
   };
 
   WebPage() = default;

@@ -12,7 +12,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <map>
-#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -128,36 +127,36 @@ struct ContextLink::Impl {
   }
 
   void status_loop() {
-    std::optional<bool> last;
-    bool receiving = false;
-    std::string failed;  // 같은 까닭은 한 번만 적는다
-    while (!status_stop.load()) {
-      try {
-        tell_status(last, receiving);
-      } catch (const std::exception& error) {
-        if (failed != error.what()) srf_engine::system_log(srf_engine::LogLevel::Error, "viz_web", "the status was not told: %s", error.what());
-        failed = error.what();
-      }
-      std::this_thread::sleep_for(std::chrono::milliseconds(250));
-    }
-  }
-
-  // last: 마지막으로 알린 연결 (처음에는 없다). receiving: 큰 것을 받는 중이라고 알렸다
-  void tell_status(std::optional<bool>& last, bool& receiving) {
-    if (const auto* peer = context.peer_network(); last && peer != nullptr && incoming_handler) {
-      const auto incoming = peer->incoming();
-      if (!incoming.empty() || receiving) incoming_handler(incoming);
-      receiving = !incoming.empty();
-    }
-    const bool now = connected();
-    if (last == now) return;
-    last = now;
+    bool last = connected();
     StatusHandler handler;
     {
       std::lock_guard<std::mutex> lock(handler_mutex);
       handler = status_handler;
     }
-    if (handler) handler(now);
+    if (handler) {
+      handler(last);
+    }
+    bool receiving = false;
+    while (!status_stop.load()) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(250));
+      if (const auto* peer = context.peer_network(); peer != nullptr && incoming_handler) {
+        const auto incoming = peer->incoming();
+        if (!incoming.empty() || receiving) incoming_handler(incoming);
+        receiving = !incoming.empty();
+      }
+      const bool now_connected = connected();
+      if (now_connected == last) {
+        continue;
+      }
+      last = now_connected;
+      {
+        std::lock_guard<std::mutex> lock(handler_mutex);
+        handler = status_handler;
+      }
+      if (handler) {
+        handler(last);
+      }
+    }
   }
 
   bool send(const srf_engine::net::Frame& frame) {
