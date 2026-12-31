@@ -1,8 +1,10 @@
 #include "web/channel/web_socket_session.hpp"
 
 #include <algorithm>
+#include <exception>
 #include <utility>
 
+#include "srf_engine/log/log.hpp"
 #include "srf_viz/web/websocket.hpp"
 #include "web/connection/connection.hpp"
 
@@ -10,10 +12,18 @@ namespace srf_viz::web {
 
 namespace {
 constexpr std::size_t kMaxQueue = 256;
+constexpr std::size_t kMostKept = 4096;  // 버리지 않는 글: 멈춤 하나가 줄에 선 것을 한꺼번에 거절하면 잠깐 kMaxQueue 를 넘는다
 }  // namespace
 
 WebSocketSession::WebSocketSession(std::shared_ptr<Connection> connection) : connection_(std::move(connection)) {
-  writer_ = std::thread([this] { write_loop(); });
+  writer_ = std::thread([this] {
+    try {
+      write_loop();
+    } catch (const std::exception& error) {  // 이 브라우저만 끊긴다
+      srf_engine::system_log(srf_engine::LogLevel::Error, "viz_web", "a connection ended: %s", error.what());
+      hang_up();
+    }
+  });
 }
 
 WebSocketSession::~WebSocketSession() { stop(); }
@@ -37,13 +47,14 @@ std::optional<WebSocketSession::Message> WebSocketSession::receive() {
   }
 }
 
-void WebSocketSession::send_text(const std::string& text) {
-  enqueue(kText, std::make_shared<const Bytes>(text.begin(), text.end()), {.key = {}, .keep = true});
+void WebSocketSession::send_text(const std::string& text, bool keep) {
+  enqueue(kText, std::make_shared<const Bytes>(text.begin(), text.end()), {.key = {}, .keep = keep});
 }
 
 void WebSocketSession::send_binary(std::shared_ptr<const Bytes> frame, Delivery delivery) { enqueue(kBinary, std::move(frame), std::move(delivery)); }
 
 void WebSocketSession::enqueue(std::uint8_t opcode, std::shared_ptr<const Bytes> frame, Delivery delivery) {
+  bool full = false;
   {
     std::lock_guard<std::mutex> lock(queue_mutex_);
     if (!alive()) return;
@@ -73,14 +84,20 @@ void WebSocketSession::enqueue(std::uint8_t opcode, std::shared_ptr<const Bytes>
         continue;
       }
       auto victim = std::find_if(queue_.begin(), queue_.end(), droppable);
+      if (victim == queue_.end()) victim = std::find_if(queue_.begin(), queue_.end(), [](const Item& item) { return item.opcode != kText; });
       if (victim == queue_.end()) {
-        if (queue_.empty()) break;
-        victim = queue_.begin();
+        full = queue_.size() + bulk_.size() > kMostKept;
+        if (full) alive_.store(false);
+        break;
       }
       queue_.erase(victim);
     }
   }
   queue_cv_.notify_one();
+  if (full) {
+    srf_engine::system_log(srf_engine::LogLevel::Warn, "viz_web", "a browser does not take its answers: disconnected");
+    connection_->shutdown();
+  }
 }
 
 bool WebSocketSession::drop(const std::string& key) {

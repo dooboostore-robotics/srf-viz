@@ -100,7 +100,7 @@ sequenceDiagram
     end
 ```
 
-- **A slow browser** does not hold up the others: each has its own queue of 256 messages. When it is full, large and then old messages go first; latched and `keep_all` topics are kept longer. RPC answers and the end of an action are never dropped (its feedback may be): a browser that leaves 4096 of them waiting is disconnected, and its page connects again.
+- **A slow browser** does not hold up the others: each has its own queue of 256 messages. When it is full, large and then old messages go first; latched and `keep_all` topics are kept longer. The JSON answers of calls and the end of an action are never dropped (its feedback may be): a browser that leaves 4096 of them waiting is disconnected, and its page connects again.
 - **A browser that connects late** gets the last value of every latched topic at once.
 - **The gateway goes away**: the page tries again every second.
 

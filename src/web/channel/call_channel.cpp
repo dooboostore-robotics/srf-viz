@@ -28,6 +28,9 @@ void CallChannel::run(const std::shared_ptr<WebSocketSession>& session, WebPage&
   const WebRpc::Reply reply = [caller](std::string text) {
     if (const auto to = caller.lock()) to->send_text(text);
   };
+  const WebRpc::Reply feedback = [caller](std::string text) {
+    if (const auto to = caller.lock()) to->send_text(text, false);
+  };
   const WebRpc::Send send = [caller](const std::string& topic, std::vector<std::uint8_t> body) {
     if (const auto to = caller.lock()) to->send_binary(std::make_shared<const std::vector<std::uint8_t>>(std::move(body)), topic_rules::delivery(topic, true));
   };
@@ -38,15 +41,17 @@ void CallChannel::run(const std::shared_ptr<WebSocketSession>& session, WebPage&
       continue;
     }
     const auto request = std::make_shared<const srf_engine::Json>(*read);
-    page.call(line(), {.turn = rpc_.turn_of((*request)["method"].as_string()),
+    const auto turn = rpc_.turn_of((*request)["method"].as_string());
+    page.call(line(), {.turn = turn,
                        .sent = sent_before((*request)["sent"]),
-                       .run = [this, request, reply, send, calm = rpc_.until_e_stop()](const WebRpc::Still& still) {
-                         rpc_.handle(*request, reply, send, [calm, still] { return calm() && (!still || still()); });
+                       .run = [this, request, reply, feedback, send, calm = rpc_.until_e_stop()](const WebRpc::Still& still) {
+                         rpc_.handle(*request, reply, send, [calm, still] { return calm() && (!still || still()); }, feedback);
                        },
                        .refuse = [request, reply](const char* why) {
                          const i18n::InLanguage language((*request)["lang"].as_string());
                          WebRpc::refuse((*request)["id"], tr(why), reply);
-                       }});
+                       },
+                       .what = turn == WebRpc::Turn::Stop ? WebRpc::what(*request) : std::string()});
   }
 }
 

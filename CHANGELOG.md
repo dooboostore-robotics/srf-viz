@@ -85,6 +85,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Web: the end of an action, or an answer, could be lost without a word when a browser did not read for a while and 256 messages waited: the page waited for ever. Only the feedback is dropped now; a browser that leaves 4096 answers waiting is disconnected and connects again. A line in which only stops wait no longer grows without end: a stop that is the same as a waiting one is refused, as the waiting one does it. An error while sending to one browser, or while telling the status, no longer ends the viewer.
 - Qt and terminal: closing the viewer, the window of a topic or a counted topic waits for the callback of its subscription that runs (`Subscription::cancel_and_wait()` of srf-engine). It could use what was gone already. Needs srf-engine with that function.
 - Terminal: `Home` and `End` work in the windows that choose from a list.
 - Web: one wrong message of a browser (another kind of message on a topic that exists) ended the whole viewer. It is dropped with a line in the log, at most one a second, and an error in one connection ends only that connection.

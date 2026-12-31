@@ -66,8 +66,10 @@ class WebRpc {
   // 브라우저가 보낸 글. nullopt = 읽지 못했다고 답했다
   static std::optional<srf_engine::Json> read(const std::string& text, const Reply& reply);
   static void refuse(const srf_engine::Json& id, const std::string& why, const Reply& reply);
-  // 줄에 세운다. 실행은 워커 스레드에서 한다. still: 차례가 왔을 때 false 면 (InOrder 만) 하지 않고 거절한다
-  void handle(const srf_engine::Json& request, Reply reply, Send send = {}, Still still = {});
+  // 두 부르기가 같은 것인가: 무엇을 · 어느 App 에게 · 무슨 값으로
+  static std::string what(const srf_engine::Json& request);
+  // 줄에 세운다. 실행은 워커 스레드에서 한다. still: 차례가 왔을 때 false 면 (InOrder 만) 하지 않고 거절한다. feedback: 액션의 진행을 보내는 길 (없으면 reply)
+  void handle(const srf_engine::Json& request, Reply reply, Send send = {}, Still still = {}, Reply feedback = {});
   void handle(const std::string& text, Reply reply, Send send = {});
 
  private:
