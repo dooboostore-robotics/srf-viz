@@ -1,5 +1,6 @@
 import { repositoryFactories } from './repositories/index.ts';
 import { serviceFactories } from './services/index.ts';
+import { hostFactories } from './plugin/index.ts';
 import { pageFactories } from './pages/index.ts';
 import { componentFactories } from './components/index.ts';
 import { AddressRepository } from './repositories/AddressRepository.ts';
@@ -10,7 +11,7 @@ const w = window;
 
 // A module runs when the page is read, so there is no DOMContentLoaded to wait for (it may be over)
 const container = Symbol('container');
-[...repositoryFactories, ...serviceFactories].forEach((define) => define(container));
+[...repositoryFactories, ...serviceFactories, ...hostFactories].forEach((define) => define(container));
 
 await defineVizAppBody(w);
 

@@ -12,10 +12,12 @@ const TITLES = { map: '2D', '3d': '3D' };
 
 export namespace ViewService {
   export const SYMBOL = Symbol.for('ViewService');
+  /** scene 없음: 2D · 3D 의 오른쪽 아래 상자 (components/ViewMap.ts), '3d': 3D 의 점 크기 줄 (components/SceneControls.ts) */
+  export interface Control { element: HTMLElement; scene?: '3d' }
 }
 
 export interface ViewService {
-  /** 한 번: 게이트웨이가 정한 2D · 3D 를 더한다 */
+  /** 한 번: 게이트웨이가 정한 2D · 3D 를 더하고, 플러그인이 오는 동안 2D 를 본다 */
   start(): Promise<void>;
   /** 한 번, 플러그인의 화면까지 모두 있을 때: 주소가 말한 것, 없으면 열린 첫 화면을 본다. 이제부터 보는 것을 주소에 남긴다 */
   begin(): void;
@@ -36,6 +38,9 @@ export interface ViewService {
   /** 2D · 3D 의 안내 줄 끝에 붙는 글들 */
   hints(): Said[];
   addHint(text: Said): void;
+  /** 화면 위에 얹는다 */
+  addControl(element: HTMLElement, scene?: '3d'): void;
+  readonly controls: Observable<ViewService.Control>;
   /** 더하고 빼고, 열고 닫고, 이름이나 보는 것이 바뀌었다 */
   readonly changes: Observable<void>;
   /** 이 화면을 본다 (보고 있던 것을 또 골라도). null = 남은 것이 없다. 이 다음에 화면마다 visibility 로 안다 */
@@ -50,6 +55,7 @@ export default (container: symbol): ConstructorType<ViewService> => {
     private seen: View | null = null;
     private begun = false;
     readonly changes = new Subject<void>();
+    readonly controls = new Subject<ViewService.Control>();
     readonly activated = new Subject<View | null>();
 
     constructor(@Inject({ symbol: AddressRepository.SYMBOL }) private readonly address: AddressRepository, @Inject({ symbol: ViewRepository.SYMBOL }) private readonly files: ViewRepository,
@@ -58,6 +64,7 @@ export default (container: symbol): ConstructorType<ViewService> => {
     async start() {
       const builtin = await this.files.builtin();
       for (const scene of ['map', '3d'] as const) if (builtin.includes(scene)) this.add({ id: scene, title: TITLES[scene], tools: true, scene });
+      this.activate('map');
     }
 
     begin() {
@@ -121,6 +128,7 @@ export default (container: symbol): ConstructorType<ViewService> => {
       this.notes.push(text);
       this.changes.next();
     }
+    addControl(element: HTMLElement, scene?: '3d') { this.controls.next({ element, scene }); }
 
     private turn(view: View | undefined, closed: boolean) {
       if (!view || view.closed === closed) return;

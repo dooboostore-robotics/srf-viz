@@ -1,6 +1,7 @@
 import actionServiceFactory from './ActionService.ts';
 import appServiceFactory from './AppService.ts';
 import appTopicServiceFactory from './AppTopicService.ts';
+import commandServiceFactory from './CommandService.ts';
 import displayServiceFactory from './DisplayService.ts';
 import drawingServiceFactory from './DrawingService.ts';
 import drawnAppServiceFactory from './DrawnAppService.ts';
@@ -20,4 +21,4 @@ import topicDetailServiceFactory from './TopicDetailService.ts';
 import topicServiceFactory from './TopicService.ts';
 import viewServiceFactory from './ViewService.ts';
 
-export const serviceFactories: ((container: symbol) => unknown)[] = [languageServiceFactory, noticeServiceFactory, viewServiceFactory, appServiceFactory, targetServiceFactory, topicServiceFactory, serviceServiceFactory, eStopServiceFactory, actionServiceFactory, drawingServiceFactory, displayServiceFactory, followServiceFactory, drawnAppServiceFactory, overlayServiceFactory, mapSceneServiceFactory, orbitSceneServiceFactory, robotModelServiceFactory, topicCatalogServiceFactory, topicDetailServiceFactory, appTopicServiceFactory, pluginServiceFactory];
+export const serviceFactories: ((container: symbol) => unknown)[] = [languageServiceFactory, noticeServiceFactory, viewServiceFactory, appServiceFactory, targetServiceFactory, topicServiceFactory, serviceServiceFactory, commandServiceFactory, eStopServiceFactory, actionServiceFactory, drawingServiceFactory, displayServiceFactory, followServiceFactory, drawnAppServiceFactory, overlayServiceFactory, mapSceneServiceFactory, orbitSceneServiceFactory, robotModelServiceFactory, topicCatalogServiceFactory, topicDetailServiceFactory, appTopicServiceFactory, pluginServiceFactory];

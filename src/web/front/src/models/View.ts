@@ -26,7 +26,7 @@ export class View implements SrfViz.View {
   readonly visibility = new Subject<boolean>();
   private shown = false;
 
-  constructor({ id, title, apps, closable = true, open = true, tools = id === 'moveit', key = id, scene }: View.Options, private readonly views: ViewService) {
+  constructor({ id, title, apps, closable = true, open = true, tools = false, key = id, scene }: View.Options, private readonly views: ViewService) {
     this.id = id;
     this.key = key;
     this.title = title || id;

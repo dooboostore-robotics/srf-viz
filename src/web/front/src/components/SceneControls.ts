@@ -20,6 +20,7 @@ export default (w: Window) => {
       this.scene = scene;
       this.hidden = true;
       views.activated.subscribe((view) => { this.hidden = view?.scene !== '3d'; });
+      views.controls.subscribe(({ element, scene: where }) => { if (where === '3d') this.prepend(element); });
     }
 
     @onConnectedBody

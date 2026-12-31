@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Web: what a plugin gets as `host` comes from classes that get their services injected (`src/web/front/src/plugin/`, `CommandService`); `utils/viewer.js` is gone. **Breaking**: the tab of a plugin that wants the line of tools above it says so with `tools: true` (the MoveIt tab had it by its name).
 - Web: a plugin gives a `PluginDefinition` (`export default { name: (host) => … }`): its tab in the middle, its panel on the right, made when they are opened first, with `connected` and `disconnected`. HTML text given for a screen is cleaned of what would run. `srf-viz/device_status`: what one device says of itself in `diagnostics`.
 - **Breaking**, web: the names of the elements start with `srf-viz-` (`<srf-touch-pad>` → `<srf-viz-touch-pad>`, …), those of a library with its name.
 - Web: HTTPS with `--https FOLDER`, and `--make-certificate FOLDER`, which makes the certificate of this PC once. A phone installs it from `/certificate`; then its browser gives the page the camera, the microphone and the sensors. Needs OpenSSL 3 when it is built. HTTP stays the default.

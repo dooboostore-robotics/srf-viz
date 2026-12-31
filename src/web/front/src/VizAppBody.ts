@@ -3,13 +3,16 @@ import { elementDefine, SwcAppMixin, type SwcAppInterface } from '@dooboostore/s
 import { AddressRepository } from './repositories/AddressRepository.ts';
 import { GatewayRepository } from './repositories/GatewayRepository.ts';
 import { AppService } from './services/AppService.ts';
+import { CommandService } from './services/CommandService.ts';
+import { DrawingService } from './services/DrawingService.ts';
 import { EStopService } from './services/EStopService.ts';
 import { LanguageService } from './services/LanguageService.ts';
+import { NoticeService } from './services/NoticeService.ts';
 import { PluginService } from './services/PluginService.ts';
 import { TargetService } from './services/TargetService.ts';
 import { TopicCatalogService } from './services/TopicCatalogService.ts';
+import { TopicService } from './services/TopicService.ts';
 import { ViewService } from './services/ViewService.ts';
-import type { PluginHost } from './plugin/PluginHost.ts';
 import type { Lang } from './utils/i18n.ts';
 
 /** published by the app, elements hear it with @subscribeSwcAppMessageBehaviorConnectedDone(LANG_CHANGED) */
@@ -32,6 +35,7 @@ export const defineVizAppBody = async (w: Window) => {
     private address!: AddressRepository;
     private gateway!: GatewayRepository;
     private languages!: LanguageService;
+    private notices!: NoticeService;
     private plugins!: PluginService;
     private topics!: TopicCatalogService;
     private views!: ViewService;
@@ -43,15 +47,18 @@ export const defineVizAppBody = async (w: Window) => {
     // connect() is done, there is a router: the language once, elements that come later get it too
     override onSwcAppConnected(@Inject({ symbol: AddressRepository.SYMBOL }) address: AddressRepository, @Inject({ symbol: LanguageService.SYMBOL }) languages: LanguageService,
       @Inject({ symbol: GatewayRepository.SYMBOL }) gateway: GatewayRepository, @Inject({ symbol: AppService.SYMBOL }) apps: AppService, @Inject({ symbol: TargetService.SYMBOL }) targets: TargetService, @Inject({ symbol: EStopService.SYMBOL }) stops: EStopService,
+      @Inject({ symbol: CommandService.SYMBOL }) commands: CommandService, @Inject({ symbol: NoticeService.SYMBOL }) notices: NoticeService,
       @Inject({ symbol: PluginService.SYMBOL }) plugins: PluginService, @Inject({ symbol: TopicCatalogService.SYMBOL }) topics: TopicCatalogService,
       @Inject({ symbol: ViewService.SYMBOL }) views: ViewService): void {
       this.address = address;
       this.gateway = gateway;
       this.languages = languages;
+      this.notices = notices;
       this.plugins = plugins;
       this.topics = topics;
       this.views = views;
       apps.start();
+      commands.start();
       targets.start();
       stops.start();
       const chosen = address.values('lang')[0] ?? '';
@@ -62,13 +69,21 @@ export const defineVizAppBody = async (w: Window) => {
       const panels = this.querySelector('srf-viz-control-panel');
       if (this.started || !panels) return;  // told also while the texts are still on their way: this body is then the only element
       this.started = true;
-      const { host } = await import('./utils/viewer.js');
+      await this.views.start();
+      if (this.languages.problem()) this.notices.show(this.languages.problem(), 15000);
       this.plugins.loaded.then(() => this.views.begin());
-      const loading = this.plugins.start(host as unknown as PluginHost.Page, panels);
+      const loading = this.plugins.start(panels);
+      if (new URLSearchParams(w.location.search).has('debug')) this.showInConsole();
       this.gateway.connect();  // the plugins need not wait for it
       await loading;
       this.topics.watch();
       this.observeMessage(LANG_CHANGED).subscribe(() => this.topics.refresh());  // the gateway answers in the language of the page
+    }
+
+    /** ?debug: the state of the page as srfViz in the console, and for the tests */
+    private showInConsole() {
+      const service = (symbol: symbol) => this.simpleApplication!.sim(symbol);
+      Object.assign(w, { srfViz: { apps: service(AppService.SYMBOL), drawing: service(DrawingService.SYMBOL), topics: service(TopicService.SYMBOL), host: this.plugins.page } });
     }
 
     private browserLang(): Lang { return this.languages.languages().find((lang) => lang === (w.navigator.language ?? '').split('-')[0].toLowerCase()) ?? 'en'; }

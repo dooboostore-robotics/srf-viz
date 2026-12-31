@@ -4,16 +4,12 @@ import { elementDefine, onConnectedAfter, onConnectedBefore } from '@dooboostore
 import { AppService } from '../services/AppService.ts';
 import { ViewService } from '../services/ViewService.ts';
 
-export interface ViewMap extends HTMLElement {
-  add(control: HTMLElement): void;
-}
-
 export default (w: Window) => {
   const tagName = 'srf-viz-view-map';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })
-  class ViewMapImpl extends w.HTMLElement implements ViewMap {
+  class ViewMap extends w.HTMLElement {
     private apps!: AppService;
     private views!: ViewService;
 
@@ -25,12 +21,13 @@ export default (w: Window) => {
 
     @onConnectedAfter
     start() {
+      this.views.controls.subscribe(({ element, scene }) => { if (!scene) this.add(element); });
       this.views.activated.subscribe(() => this.refresh());
       this.apps.added.subscribe(() => this.refresh());
       this.apps.cleared.subscribe(() => this.refresh());
     }
 
-    add(control: HTMLElement) {
+    private add(control: HTMLElement) {
       this.append(control);
       this.refresh();
     }

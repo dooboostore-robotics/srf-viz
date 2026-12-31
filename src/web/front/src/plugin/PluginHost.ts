@@ -5,7 +5,7 @@ import { makeCollapsible } from '../utils/collapsible.ts';
 import { say } from '../utils/i18n.ts';
 
 export namespace PluginHost {
-  /** 모든 플러그인에게 같은 몫 (만드는 곳: utils/viewer.js 의 host) */
+  /** 모든 플러그인에게 같은 몫: HostPage + PluginService 가 더하는 것 */
   export type Page = Omit<SrfViz.Host, 'onTopic' | 'registerTopic' | 'addPanel'> & { controlPanel(): HTMLElement };
 }
 

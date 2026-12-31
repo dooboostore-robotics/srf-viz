@@ -41,6 +41,8 @@ export default (w: Window) => {
       return place;
     }
 
+    get body() { return this.panels; }
+
     open() {
       this.opened = true;
       w.document.body.classList.toggle('no-plugins', !this.places.size);  // no column at all: the views take its room

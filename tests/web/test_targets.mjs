@@ -27,6 +27,9 @@ const start = async (query) => {
       const text = new TextDecoder().decode(bytes);
       return text.includes('cmd_vel_teleop') && bytes.slice(-48).every((byte) => byte === 0) ? text.match(/[a-z_]+#[0-9a-f]{4}/g) ?? ['everybody'] : [];
     });
+    // the Apps of the commands to drive since the last look
+    globalThis.driven = () => { const all = socket.sent.splice(0).filter((item) => typeof item !== 'string').map((item) => new TextDecoder().decode(new Uint8Array(item.buffer ?? item))); return all.filter((text) => text.includes('drive')).map((text) => text.match(/[a-z_]+#[0-9a-f]{4}/g) ?? ['everybody']); };
+    globalThis.hear = (origin) => say(origin);
     globalThis.now = () => [host.reference(), host.targets(), new URLSearchParams(location.search).getAll('targets')];
     socket.readyState = 1; socket.onopen?.({});
     const asked = texts().find((item) => item.method === 'viz/self');
@@ -39,6 +42,10 @@ try {
   // nobody chose: the first App that is not this viewer, and nothing of it in the address
   let page = await start('');
   const now = () => page.evaluate('now()');
+  // no App at all (a robot wired straight to it): everybody. An App but no target yet: nobody, neither driven nor called
+  assert.deepEqual(await page.evaluate("[host.sendTwist('drive', 0.2, 0.1), driven()]"), [true, [['everybody']]]);
+  assert.deepEqual(await page.evaluate(`hear('aaa_viz#ff00'); [host.targets(), host.sendTwist('drive', 0.2, 0.1), host.sendTwist('drive', 0.2, 0.1, 0, 0, []), driven()]`), [[], false, false, []]);
+  assert.deepEqual(await page.evaluate("host.targets().length ? 'too late' : host.rpcTargets('many').then((all) => [all.length, all[0].origin, all[0].error instanceof Error, texts().some((item) => item.method === 'many')])"), [1, '', true, false]);
   await come(page, 'aaa_viz#ff00');
   assert.deepEqual(await now(), ['aaa_viz#ff00', ['aaa_viz#ff00'], []]);
   await come(page, ANT, BEE, FOX);
@@ -69,6 +76,18 @@ try {
   // a call without an App goes to the reference, one to the targets to each of them, never to everybody
   await page.evaluate(`host.setTarget('${ANT}', true); socket.sent.length = 0; host.rpc('one', {}, 50).catch(() => {}); host.rpcTargets('many', {}, 50); host.app.changeLang('ko'); 0`);
   assert.deepEqual(await page.evaluate("texts().filter((item) => ['one', 'many'].includes(item.method)).map((item) => [item.method, item.app])"), [['one', FOX], ['many', ANT], ['many', FOX]]);
+  // so does driving; with a list, only those of the list
+  assert.deepEqual(await page.evaluate(`driven(); [host.sendTwist('drive', 0.2, 0.1), host.sendTwist('drive', 0, 0, 0, 0, ['${BEE}']), driven()]`), [true, true, [[ANT, FOX], [BEE]]]);
+  // an arm that does not answer, and a line that is cut: said on the page
+  assert.deepEqual(await page.evaluate(`(async () => {
+    const toast = () => document.querySelector('#toast').textContent, stopping = host.stopArm(), asked = texts().find((item) => item.method === 'arm/stop');
+    socket.onmessage({ data: JSON.stringify({ id: asked.id, ok: false, error: 'no arm' }) });
+    const answer = await stopping, arm = toast().includes('arm stop: no arm');
+    socket.readyState = 3;
+    const sent = host.sendTwist('drive', 0.2, 0.1), cut = toast().includes('Not connected');
+    socket.readyState = 1;
+    return [asked.app, answer, arm, sent, cut];
+  })()`), [FOX, { success: false }, true, false, true]);
   // what is drawn, in which order and of which App: the targets, a map of one source, some only once
   await page.evaluate(`(() => {
     const drawn = globalThis.drawn = [], say = (name) => () => { drawn.push(name + ' ' + (host.drawingApp()?.name ?? '-')); };
