@@ -1,4 +1,4 @@
-// What the page sends for a command, byte for byte: driving, joints, a text, a pose, an rpc (the goals). Runs in a real Chrome on a real gateway:
+// What the page sends for a command, byte for byte: driving, joints, a text, a pose, a service (the goals). Runs in a real Chrome on a real gateway:
 // node test_publish.mjs <srf_viz_web> [folder of the page]. The bytes were taken from the page as it was before Writer changed; 65 before them: it moves the robot
 import assert from 'node:assert/strict';
 import { hasChrome, open, sleep } from './browser.mjs';
@@ -25,17 +25,17 @@ try {
     const { host } = srfViz, now = Date.now, all = {};
     const one = (name, run) => { globalThis.sent = ''; run(); all[name] = sent; };
     Date.now = () => 1700000000250;
-    one('twist', () => host.sendTwist('cmd_vel_teleop', 0.2, -1.5, 0.1, 0.3, ['pak#1', 'pa23#2']));
-    one('stop', () => host.sendTwist('cmd_vel_teleop', 0, 0, 0, 0, ['pak#1']));
-    one('joints', () => host.sendJointState('arm/joint_command\\0pak#1', ['joint1', 'gripper'], [0.5, -0.01]));
-    one('text', () => host.sendString('say\\0pak#1', '집기 A'));
+    one('twist', () => host.publishTwistToTargets('cmd_vel_teleop', 0.2, -1.5, 0.1, 0.3, ['pak#1', 'pa23#2']));
+    one('stop', () => host.publishTwistToTargets('cmd_vel_teleop', 0, 0, 0, 0, ['pak#1']));
+    one('joints', () => host.publishJointState('arm/joint_command\\0pak#1', ['joint1', 'gripper'], [0.5, -0.01]));
+    one('text', () => host.publishString('say\\0pak#1', '집기 A'));
     one('pose', () => {
       const w = new host.Writer();
       w.f64(1.5); w.str('map');
       for (const value of [1.25, -2, 0, 0, 0, 0.6, 0.8]) w.f64(value);
-      host.sendBinary('goal_pose\\0pak#1', 12, w.result());
+      host.publish('goal_pose\\0pak#1', 12, w.result());
     });
-    one('goal', () => { host.rpc('navigate_to_pose', { x: 1.25, y: -2, yaw: 0.5 }).catch(() => {}); });
+    one('goal', () => { host.callService('navigate_to_pose', { x: 1.25, y: -2, yaw: 0.5 }).catch(() => {}); });
     Date.now = now;
     return all;
   })()`);

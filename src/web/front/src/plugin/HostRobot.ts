@@ -51,7 +51,7 @@ export default function hostRobot(container: symbol) {
         urdfWorkspace: (...reach: Parameters<Model['workspace']>) => model.workspace(...reach),
 
         /** 대상 모두에게, 마지막에 꼬리표들을 주면 그들에게 */
-        sendTwist: (...twist: Parameters<CommandService['twist']>) => commands.twist(...twist),
+        publishTwistToTargets: (...twist: Parameters<CommandService['publishTwistToTargets']>) => commands.publishTwistToTargets(...twist),
         setArmTorque: (on: boolean) => this.ask('arm torque', 'arm/set_torque', { on: Boolean(on) }),
         stopArm: () => {
           this.targets.refuseWaiting();
@@ -64,7 +64,7 @@ export default function hostRobot(container: symbol) {
 
     /** 안 됐으면 알리고 { success: false } */
     private ask(what: string, method: string, params?: object, app?: string) {
-      return this.commands.call(method, params, undefined, app).catch((error: Error) => {
+      return this.commands.callService(method, params, { app }).catch((error: Error) => {
         this.notices.show(`${what}: ${error.message}`);
         return { success: false };
       });

@@ -20,7 +20,7 @@ export class AppsPlugin implements SrfViz.PluginDefinition {
 
   constructor(private readonly host: AppsHost) {
     this.controller = new AppsController(host, this.model);
-    host.onTopic('srf/apps', ({ data }) => {
+    host.subscribe('srf/apps', ({ data }) => {
       try {
         const info = JSON.parse(data);
         if (info?.id) this.model.hear(info);

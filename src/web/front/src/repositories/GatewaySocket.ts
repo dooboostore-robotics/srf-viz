@@ -19,7 +19,7 @@ export class GatewaySocket {
   }
 
   isOpen() { return this.socket.readyState === WebSocket.OPEN; }
-  sending() { return this.socket.bufferedAmount; }
+  bufferedAmount() { return this.socket.bufferedAmount; }
   send(data: string | Uint8Array<ArrayBuffer>) {
     this.socket.send(data);
     this.sent += 1;

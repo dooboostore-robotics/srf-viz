@@ -41,7 +41,7 @@ export default function hostTargets(container: symbol) {
         /** 대상이 아니면 대상에도 */
         setReference: (origin?: string) => targets.setReference(origin),
         references: topics.references,
-        rpcTargets: <Response = unknown>(method: string, params?: object, timeoutMs?: number) => commands.callTargets<Response>(method, params, timeoutMs),
+        callServiceToTargets: <Response = unknown>(name: string, request?: object, options?: CommandService.EachOptions) => commands.callServiceToTargets<Response>(name, request, options),
         noteReferenceOnly: (what: Said) => { if (targets.origins().length > 1) notices.show(t('srf-viz.viewer.only_reference', what, apps.label(targets.reference())), 4000, true); },
       };
     }

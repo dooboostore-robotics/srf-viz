@@ -89,15 +89,15 @@ struct Screen {
 // 게이트웨이 하나: slow 줄이나 보통 줄을 막아 둘 수 있고, 무엇이 돌았는지 센다
 struct Gateway {
   Gateway() {
-    const auto counts = [](std::atomic<int>& count) { return [&count](const Json&, const WebRpc::Notify&) { return ++count, Json::object(); }; };
-    const auto holds = [this](const Json&, const WebRpc::Notify&) { return holding = true, open.wait(), Json::object(); };
-    rpc.add("hold", holds);
-    rpc.add("hold_slow", holds, true);
-    rpc.add("start", counts(started));
-    rpc.add("start_slow", counts(started), true);
-    rpc.add_stop("stop", counts(stopped));
-    rpc.add_stop("e_stop/press", counts(pressed));
-    rpc.add("e_stop/state", [](const Json&, const WebRpc::Notify&) { return Json::object(); });  // 줄을 서지 않는다: 답이 오면 앞의 것이 다 왔다
+    const auto counts = [](std::atomic<int>& count) { return [&count](const Json&) { return ++count, Json::object(); }; };
+    const auto holds = [this](const Json&) { return holding = true, open.wait(), Json::object(); };
+    rpc.add_service("hold", holds);
+    rpc.add_service("hold_slow", holds, true);
+    rpc.add_service("start", counts(started));
+    rpc.add_service("start_slow", counts(started), true);
+    rpc.add_stop_service("stop", counts(stopped));
+    rpc.add_stop_service("e_stop/press", counts(pressed));
+    rpc.add_service("e_stop/state", [](const Json&) { return Json::object(); });  // 줄을 서지 않는다: 답이 오면 앞의 것이 다 왔다
     rpc.start();
     server.start();
   }
@@ -246,7 +246,7 @@ void a_throwing_publish_ends_only_its_page() {
   WebRpc rpc(context);
   std::atomic<int> stopped{0};
   std::atomic<bool> publishing{false}, go{false};
-  rpc.add_stop("stop", [&](const Json&, const WebRpc::Notify&) { return ++stopped, Json::object(); });
+  rpc.add_stop_service("stop", [&](const Json&) { return ++stopped, Json::object(); });
   rpc.start();
   HttpServer server("127.0.0.1", 0, {}, [&](const srf_engine::net::Frame&) {
     publishing = true;

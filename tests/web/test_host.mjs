@@ -116,7 +116,7 @@ try {
     const { hostA } = globalThis, info = (name) => (({ source, qos, subscribed }) => [source, qos, subscribed])(hostA.topicInfo(name));
     await hostA.registerTopic({ name: 'late', kind: 2, qos: 'latched', subscribe: false });
     const registered = info('late');
-    probe.host.onTopic('late', () => {});  // a topic that is switched off keeps its qos
+    probe.host.subscribe('late', () => {});  // a topic that is switched off keeps its qos
     for (let i = 0; i < 50 && info('late')[0] === registered[0]; ++i) await new Promise((ok) => setTimeout(ok, 100));
     const tab = (body) => body.closest('.plugin-view') === hostA.plugin('probe').panel;
     return [registered, info('late'), tab(probe.host.addPanel('late')), hostA.addPanel('late').closest('section').parentElement.id];
@@ -124,8 +124,8 @@ try {
   // heard before the page knows the topic: the name is put on it when it comes
   assert.equal(await page.evaluate(`(async () => {
     const { host } = probe;
-    host.onTopic('later', () => {});
-    await host.rpc('topic/register', { name: 'later', kind: 2, source: 'project', subscribe: false });
+    host.subscribe('later', () => {});
+    await host.callService('topic/register', { name: 'later', kind: 2, source: 'project', subscribe: false });
     await host.refreshTopics();
     for (let i = 0; i < 50 && host.topicInfo('later').source === 'project'; ++i) await new Promise((ok) => setTimeout(ok, 100));
     return host.topicInfo('later').source;

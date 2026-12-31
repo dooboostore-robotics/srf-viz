@@ -278,13 +278,6 @@ struct WebRpc::Impl {
         response["error"] = "unknown method: " + task.method;
       } else {
         try {
-          const Notify notify = [reply = task.reply](const std::string& event,
-                                                     const srf_engine::Json& params) {
-            srf_engine::Json message = srf_engine::Json::object();
-            message["event"] = event;
-            message["params"] = params;
-            reply(message.dump());
-          };
           std::optional<srf_engine::net::detail::PublishTargetScope> target;
           if (!task.app.empty()) {
             const auto app = srf_engine::net::parse_app(task.app);
@@ -304,7 +297,7 @@ struct WebRpc::Impl {
             run_goal(task, goal_handler);
             continue;
           }
-          srf_engine::Json result = handler(task.params, notify);
+          srf_engine::Json result = handler(task.params);
           response["ok"] = true;
           response["result"] = std::move(result);
         } catch (const std::exception& error) {
@@ -322,7 +315,7 @@ struct WebRpc::Impl {
 WebRpc::WebRpc(srf_engine::Context& context) : impl_(std::make_unique<Impl>(context)) {}
 WebRpc::~WebRpc() { shutdown(); }
 
-void WebRpc::add(std::string method, Handler handler, bool slow) {
+void WebRpc::add_service(std::string method, Handler handler, bool slow) {
   std::lock_guard<std::mutex> lock(impl_->methods_mutex);
   if (slow) impl_->slow_methods.insert(method);
   impl_->goal_methods.erase(method);
@@ -335,23 +328,25 @@ void WebRpc::add_action(std::string method, GoalHandler handler, bool slow) {
   impl_->goal_methods[std::move(method)] = std::move(handler);
 }
 
-void WebRpc::add_stop(std::string method, Handler handler) {
+void WebRpc::add_action_cancel(std::string method, Handler handler) { add_stop_service(std::move(method), std::move(handler)); }
+
+void WebRpc::add_stop_service(std::string method, Handler handler) {
   {
     std::lock_guard<std::mutex> lock(impl_->methods_mutex);
     impl_->stops.insert(method);
   }
-  add(std::move(method), std::move(handler));
+  add_service(std::move(method), std::move(handler));
 }
 
-void WebRpc::add_query(std::string method, Handler handler, bool slow) {
+void WebRpc::add_query_service(std::string method, Handler handler, bool slow) {
   {
     std::lock_guard<std::mutex> lock(impl_->methods_mutex);
     impl_->queries.insert(method);
   }
-  add(std::move(method), std::move(handler), slow);
+  add_service(std::move(method), std::move(handler), slow);
 }
 
-void WebRpc::add_message(std::string method, MessageHandler handler) {
+void WebRpc::add_message_service(std::string method, MessageHandler handler) {
   std::lock_guard<std::mutex> lock(impl_->methods_mutex);
   impl_->slow_methods.insert(method);
   impl_->queries.insert(method);
@@ -425,7 +420,7 @@ void WebRpc::handle(const srf_engine::Json& request, Reply reply, Send send, Sti
 }
 
 void register_default_web_rpc(WebRpc& rpc, srf_engine::Context& context) {
-  rpc.add_query("params/get", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
+  rpc.add_query_service("params/get", [&context](const srf_engine::Json& params) {
     srf_engine::msgs::rcl_interfaces::GetParametersRequest request;
     for (const auto& name : params["names"].as_array()) {
       request.names.push_back(name.as_string());
@@ -444,7 +439,7 @@ void register_default_web_rpc(WebRpc& rpc, srf_engine::Context& context) {
   }, true);
 
   // 읽기 전용 · 설명 (ROS 2 describe_parameters) — 화면이 바꿀 수 없는 칸을 잠근다
-  rpc.add_query("params/describe", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
+  rpc.add_query_service("params/describe", [&context](const srf_engine::Json& params) {
     srf_engine::msgs::rcl_interfaces::DescribeParametersRequest request;
     for (const auto& name : params["names"].as_array()) request.names.push_back(name.as_string());
     const auto response = context.services().call<srf_engine::msgs::rcl_interfaces::DescribeParametersRequest,
@@ -463,7 +458,7 @@ void register_default_web_rpc(WebRpc& rpc, srf_engine::Context& context) {
     return result;
   }, true);
 
-  rpc.add("params/set", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
+  rpc.add_service("params/set", [&context](const srf_engine::Json& params) {
     const std::string node_name = params["node"].as_string();
     const auto requested = json_object_map(params["parameters"]);
     // 현재 타입을 먼저 읽어 int/double 구분을 보존한다.
@@ -504,7 +499,7 @@ void register_default_web_rpc(WebRpc& rpc, srf_engine::Context& context) {
     return result;
   }, true);
 
-  rpc.add("controller/switch", [&context](const srf_engine::Json& params, const WebRpc::Notify&) {
+  rpc.add_service("controller/switch", [&context](const srf_engine::Json& params) {
     srf_engine::msgs::controller_manager_msgs::SwitchControllerRequest request;
     for (const auto& item : params["start"].as_array()) {
       request.start_controllers.push_back(item.as_string());
@@ -522,7 +517,7 @@ void register_default_web_rpc(WebRpc& rpc, srf_engine::Context& context) {
     return result;
   });
 
-  rpc.add("rl/reload", [&context](const srf_engine::Json&, const WebRpc::Notify&) {
+  rpc.add_service("rl/reload", [&context](const srf_engine::Json&) {
     const auto response = context.services().call<srf_engine::msgs::TriggerRequest, srf_engine::msgs::TriggerResponse>(
         "rl_nav_controller/reload", srf_engine::msgs::TriggerRequest{});
     srf_engine::Json result = srf_engine::Json::object();

@@ -192,7 +192,7 @@ void web_rpc_app_routes_service_calls_to_that_app() {
   auto sa = a.services().create_service<String, String>("rpcapp/who", [](const String&) { return String{"a"}; });
   auto sb = b.services().create_service<String, String>("rpcapp/who", [](const String&) { return String{"b"}; });
   WebRpc rpc(viz);
-  rpc.add("who", [&viz](const srf_engine::Json&, const WebRpc::Notify&) {
+  rpc.add_service("who", [&viz](const srf_engine::Json&) {
     srf_engine::Json result = srf_engine::Json::object();
     result["who"] = viz.services().call<String, String>("rpcapp/who", String{}).data;
     return result;
@@ -436,7 +436,7 @@ void a_message_in_pieces_arrives_whole() {
   srf_engine::Context context;
   WebRpc rpc(context);
   std::string got;
-  rpc.add("say", [&got](const srf_engine::Json& params, const WebRpc::Notify&) {
+  rpc.add_service("say", [&got](const srf_engine::Json& params) {
     got = params["text"].as_string();
     return srf_engine::Json::object();
   });
@@ -462,12 +462,12 @@ void a_big_answer_reaches_only_the_browser_that_asked() {
   srf_engine::Context context;
   WebRpc rpc(context);
   std::atomic<bool> go{false};
-  rpc.add_message("big", [&go](const srf_engine::Json& params) {
+  rpc.add_message_service("big", [&go](const srf_engine::Json& params) {
     while (!go) std::this_thread::sleep_for(std::chrono::milliseconds(5));
     if (params["fail"].as_bool()) throw std::runtime_error("no server");
     return WebRpc::Message{"node/mesh", static_cast<srf_engine::net::Kind>(1), std::vector<std::uint8_t>(3'000'000, 1)};
   });
-  rpc.add("quick", [&go](const srf_engine::Json&, const WebRpc::Notify&) {
+  rpc.add_service("quick", [&go](const srf_engine::Json&) {
     go = true;
     return srf_engine::Json::object();
   });
@@ -586,14 +586,14 @@ void three_sockets_of_a_page_keep_their_turn() {
   Got done;
   const auto note = [&](const std::string& what) { std::lock_guard<std::mutex> lock(mutex); done.push_back(what); };
   const auto does = [&note](const std::string& what, int ms = 0) {
-    return [&note, what, ms](const srf_engine::Json&, const WebRpc::Notify&) {
+    return [&note, what, ms](const srf_engine::Json&) {
       std::this_thread::sleep_for(std::chrono::milliseconds(ms));
       note(what);
       return srf_engine::Json::object();
     };
   };
-  rpc.add("execute", does("execute", 100));
-  rpc.add_stop("arm/stop", does("stop"));
+  rpc.add_service("execute", does("execute", 100));
+  rpc.add_stop_service("arm/stop", does("stop"));
   rpc.start();
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, [&](const srf_engine::net::Frame& frame) { note(frame.topic); }, {}, &rpc);
   start(server);

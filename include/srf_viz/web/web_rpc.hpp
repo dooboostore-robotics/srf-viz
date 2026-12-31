@@ -20,10 +20,9 @@ namespace srf_viz::web {
 
 class WebRpc {
  public:
-  // 같은 브라우저 클라이언트로 보내는 응답/이벤트.
+  // 같은 브라우저 클라이언트로 보내는 답 · 진행 · 결과.
   using Reply = std::function<void(std::string)>;
-  using Notify = std::function<void(const std::string& event, const srf_engine::Json& params)>;
-  using Handler = std::function<srf_engine::Json(const srf_engine::Json& params, const Notify& notify)>;
+  using Handler = std::function<srf_engine::Json(const srf_engine::Json& params)>;
   // 메시지 하나 (수십 MB 일 수 있다) 를 부른 브라우저에게만: 돌려주는 것은 { 어느 토픽의 것인지, 종류, 본문 }. slow 다
   struct Message {
     std::string topic;
@@ -48,11 +47,12 @@ class WebRpc {
   WebRpc(const WebRpc&) = delete;
   WebRpc& operator=(const WebRpc&) = delete;
 
-  void add(std::string method, Handler handler, bool slow = false);  // slow: 오래 걸린다 (지도 복사 …) — 다른 rpc 가 기다리지 않게 따로 도는 스레드에서
-  void add_action(std::string method, GoalHandler handler, bool slow = false);  // 목표를 보내는 것. 취소는 add_stop 으로 따로
-  void add_stop(std::string method, Handler handler);  // 멈추는 것: 화면이 먼저 보낸 것을 기다리지 않고, 그 가운데 아직 안 한 것은 하지 않는다 (web_page.hpp)
-  void add_query(std::string method, Handler handler, bool slow = false);  // 로봇을 움직이지 않는 것 (읽기, 화면이 볼 것 고르기): 멈춤이 앞질러도 거절하지 않는다
-  void add_message(std::string method, MessageHandler handler);  // 브라우저에서는 rpc() 의 답이 그 메시지다 (app.js). 이것도 query 다
+  void add_service(std::string method, Handler handler, bool slow = false);  // slow: 오래 걸린다 (지도 복사 …) — 다른 부르기가 기다리지 않게 따로 도는 스레드에서
+  void add_action(std::string method, GoalHandler handler, bool slow = false);  // 목표를 보내는 것. 취소는 add_action_cancel 로 따로
+  void add_action_cancel(std::string method, Handler handler);  // 하던 목표를 그만두게 하는 것: add_stop_service 와 같이 앞지른다
+  void add_stop_service(std::string method, Handler handler);  // 멈추는 것: 화면이 먼저 보낸 것을 기다리지 않고, 그 가운데 아직 안 한 것은 하지 않는다 (web_page.hpp)
+  void add_query_service(std::string method, Handler handler, bool slow = false);  // 로봇을 움직이지 않는 것 (읽기, 화면이 볼 것 고르기): 멈춤이 앞질러도 거절하지 않는다
+  void add_message_service(std::string method, MessageHandler handler);  // 브라우저에서는 callService() 의 답이 그 메시지다. 이것도 query 다
   void start();
   void shutdown();
 

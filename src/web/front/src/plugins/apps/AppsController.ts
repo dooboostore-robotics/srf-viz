@@ -26,7 +26,7 @@ export class AppsController implements AppsPage {
     ];
     const changes = [this.host.references.subscribe(show), this.host.targetChanges.subscribe(show)];
     this.stops = [...timers.map((timer) => () => window.clearInterval(timer)), ...changes.map((change) => () => change.unsubscribe())];
-    if (!this.selfId) this.host.rpc('apps/discover', { seconds: 0 }, undefined, '').then((reply) => this.know(reply)).catch(() => {});  // App 이 붙어 올 이 viz 의 자리
+    if (!this.selfId) this.host.callService('apps/discover', { seconds: 0 }, { app: '' }).then((reply) => this.know(reply)).catch(() => {});  // App 이 붙어 올 이 viz 의 자리
     show();
   }
   stop() { for (const stop of this.stops.splice(0)) stop(); }
@@ -37,7 +37,7 @@ export class AppsController implements AppsPage {
   async find() {
     const { host } = this;
     try {
-      const reply = await host.rpc('apps/discover', { seconds: 1.5 }, 8000, '');  // 로봇 엔진은 1 초마다 알린다
+      const reply = await host.callService('apps/discover', { seconds: 1.5 }, { timeoutMs: 8000, app: '' });  // 로봇 엔진은 1 초마다 알린다
       const others = (reply?.apps || []).filter((app) => app.name !== this.self), missing = others.filter((app) => !this.model.isHeard(app.name));
       this.view.showFound(missing);
       host.toast(t('srf-viz.apps.found_on_the_network_not', others.length, missing.length));
@@ -95,7 +95,7 @@ export class AppsController implements AppsPage {
   /** 다른 App 과 겹치는 것 (!) 을 가리려면 다른 App 들 것도 필요하다: 모두 다시 받는다 */
   private async refreshDetail(id: string) {
     const { details } = this;
-    await Promise.all([...this.model.apps.keys()].map((app) => this.host.rpc('apps/detail', { id: app }).then((detail) => details.set(app, detail)).catch(() => details.delete(app))));
+    await Promise.all([...this.model.apps.keys()].map((app) => this.host.callService('apps/detail', { id: app }).then((detail) => details.set(app, detail)).catch(() => details.delete(app))));
     if (this.selected !== id) return;
     const info = details.get(id);
     this.view.showDetail(info ? { info, others: [...details].filter(([other]) => other !== id).map(([, other]) => other) } : t('srf-viz.common.no_answer_disconnected'));

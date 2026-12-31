@@ -170,7 +170,7 @@ When several Apps connect to one gateway (tagged `name#id`), the page keeps a re
 
 **Connect to me.** The other way round: an App is asked to connect to this viewer (rpc `app/ask_to_connect`, service `app/add_server` of that App). The button is on each server this viewer knows, and **Ask another App to connect to me** does it for an App found on the network or an address: the viewer connects to it, asks, and leaves again. When the App has come, the viewer drops its own connection to it. When it cannot come, the reason is shown and the connections are as before. Without `--peer-port` the viewer opens a port that the system chooses on all network interfaces, until it stops; behind a firewall give `--peer-port` and let that port through. With `network.security: true` each side needs the other in its `network.clients`. With security off it works without keys: anyone on the network may ask such an App the same, and may connect to the open port of the viewer. It lasts until that App restarts. The address is the one this computer has on the way to the App, so it does not work through NAT. The Qt viewer has the same list in its target picker; in the terminal viewer it is in the Apps tab.
 
-**Targets and reference ★.** The header picker (a custom popup layer, not a native select) lists every connected App by name (no robot distinction): ☑ target · ★ reference · ● live / ○ gone · `name#id` · rtt · last seen, with **Select all** and **Select none** (keeps only the ★); ↑↓ · Space (check) · `*` / Enter (★) · Esc. The page picks a first target by itself: never an App that receives nothing (a router), nor this viewer itself as soon as another App is there. A target that was only picked by itself leaves again when an App of the address connects. When a person has used the views or panels already (a press, the wheel, a key; a press in the header, on the left or on a tab does not count) or drives, it stays with the ★, and the App of the address that connects is no target: a robot that was sent somewhere keeps getting the cancel and the stop. While Apps are connected there is at least one target and exactly one reference, which is always a target (clicking ★ on an unchecked row checks it). The choice is kept by App **name** in the address (`targets`). Commands to **all targets**: teleop (WASD, buttons — `host.sendTwist`), stop, navigation cancel, SLAM start/stop, map load/unload, collision toggle (`host.rpcTargets`). Commands to the **reference only**: initial pose, goal, waypoints, path preview, map save/delete/copy, device panels (`host.rpc` / `host.sendBinary` default) — with a toast "→ robot1(…) only (reference ★)" when several robots are targets (`host.noteReferenceOnly`). Each right panel starts with one line "→ ★ robot1(…) +1" instead of a per-panel App selector. The map follows the reference; its label gets ★, other targets a bold outline.
+**Targets and reference ★.** The header picker (a custom popup layer, not a native select) lists every connected App by name (no robot distinction): ☑ target · ★ reference · ● live / ○ gone · `name#id` · rtt · last seen, with **Select all** and **Select none** (keeps only the ★); ↑↓ · Space (check) · `*` / Enter (★) · Esc. The page picks a first target by itself: never an App that receives nothing (a router), nor this viewer itself as soon as another App is there. A target that was only picked by itself leaves again when an App of the address connects. When a person has used the views or panels already (a press, the wheel, a key; a press in the header, on the left or on a tab does not count) or drives, it stays with the ★, and the App of the address that connects is no target: a robot that was sent somewhere keeps getting the cancel and the stop. While Apps are connected there is at least one target and exactly one reference, which is always a target (clicking ★ on an unchecked row checks it). The choice is kept by App **name** in the address (`targets`). Commands to **all targets**: teleop (WASD, buttons — `host.publishTwistToTargets`), stop, navigation cancel, SLAM start/stop, map load/unload, collision toggle (`host.callServiceToTargets`). Commands to the **reference only**: initial pose, goal, waypoints, path preview, map save/delete/copy, device panels (`host.callService` / `host.publish` default) — with a toast "→ robot1(…) only (reference ★)" when several robots are targets (`host.noteReferenceOnly`). Each right panel starts with one line "→ ★ robot1(…) +1" instead of a per-panel App selector. The map follows the reference; its label gets ★, other targets a bold outline.
 
 ![2D map: robot table, floor map and markers](images/multi-robot-2d.png)
 
@@ -219,14 +219,14 @@ A page has three WebSockets, so that a large map or a camera on one does not hol
 | Address | Class | What goes over it |
 |---|---|---|
 | `/ws/topic` | `TopicChannel` | Topics both ways, `listen`, `apps`, the state of the robot |
-| `/ws/service` | `ServiceChannel` | JSON RPC: `host.rpc`, `ServiceService` |
+| `/ws/service` | `ServiceChannel` | JSON RPC: `host.callService`, `ServiceService` |
 | `/ws/action` | `ActionChannel` | JSON RPC of `ActionService`: goals, cancelling, their progress and result |
 
 `?page=` (32 hex digits, new at every connection) says which three belong together (`WebPage`). It is not a secret and opens nothing: each socket passes the PIN and the `Origin` check for itself. When one of the three goes, the page has left: calls that still wait are dropped, and the others are closed after at most one second. Until then what the page still sent on them is read, because a tab closes its three in any order, but only stops and topic messages that do not move the robot are done.
 
 **Order.** Every call says how many messages the page had sent on each socket before it (`"sent":[topic, service, action]`), and runs when all of those are here. Services and actions wait in one line, so an `arm/stop` (service) does not overtake the `moveit/execute` (action) before it.
 
-**Stops.** A method added with `WebRpc::add_stop` (`e_stop/press`, `arm/stop`, `moveit/cancel`, `nav/cancel`, …) does not wait for what is still on its way. What the page sent before the stop and has not been done yet is not done any more: a call is refused, also when it already stands in the line of a worker (`teleop/start` behind a slow call), and a topic message that arrives after the stop is dropped when its sender marked it as one that moves the robot (`kWebMoves`). The page marks every `Twist` that is not zero and every `JointState`; for others the sender says so, `host.sendString(topic, text, { moves: true })`. A `Twist` of zero is never marked and never dropped. `e_stop/press` is for every page: what any page had sent until then is refused too, and it does not even wait for a topic message that is just being published. A method added with `add_query` (reading, choosing what the page sees) is not refused: it does not move the robot.
+**Stops.** A method added with `WebRpc::add_stop_service` or `add_action_cancel` (`e_stop/press`, `arm/stop`, `moveit/cancel`, `nav/cancel`, …) does not wait for what is still on its way. What the page sent before the stop and has not been done yet is not done any more: a call is refused, also when it already stands in the line of a worker (`teleop/start` behind a slow call), and a topic message that arrives after the stop is dropped when its sender marked it as one that moves the robot (`kWebMoves`). The page marks every `Twist` that is not zero and every `JointState`; for others the sender says so, `host.publishString(topic, text, { moves: true })`. A `Twist` of zero is never marked and never dropped. `e_stop/press` is for every page: what any page had sent until then is refused too, and it does not even wait for a topic message that is just being published. A method added with `add_query_service` (reading, choosing what the page sees) is not refused: it does not move the robot.
 
 The frames are **binary** or **text**:
 
@@ -261,7 +261,7 @@ Strings in binary payloads use a `u16` length; from 65535 bytes on, `0xFFFF` + `
 
 ### JSON RPC
 
-Low-rate commands (maps, parameters, actions) go as JSON RPC in text frames. The gateway turns them into **local/remote SRF service calls** on a worker thread; long ones (map copy, whole messages) have a second one, so other commands do not wait. Up to 256 wait in a line; then the oldest is refused, never a stop. The answer of a method added with `add_message` comes as a binary frame.
+Low-rate commands (maps, parameters, actions) go as JSON RPC in text frames. The gateway turns them into **local/remote SRF service calls** on a worker thread; long ones (map copy, whole messages) have a second one, so other commands do not wait. Up to 256 wait in a line; then the oldest is refused, never a stop. The answer of a method added with `add_message_service` comes as a binary frame.
 
 ```jsonc
 // request (browser → gateway)
@@ -274,8 +274,6 @@ Low-rate commands (maps, parameters, actions) go as JSON RPC in text frames. The
 {"goal": 8, "feedback": {"distance_remaining": 3.2}}
 {"goal": 8, "ok": true, "result": { ... }}
 {"goal": 8, "ok": false, "error": "the goal is in a wall"}
-// event during processing (Notify)
-{"event": "progress", "params": { ... }}
 ```
 
 | method | params | SRF service / action called |
@@ -346,7 +344,7 @@ const defineBattery = (w: Window) => {
   return tagName;
 };
 
-type BatteryHost = { onTopic(name: 'battery_status', callback: (message: { data: string }) => void, options: SrfViz.TopicOptions): () => void } & SrfViz.Host;
+type BatteryHost = { subscribe(name: 'battery_status', callback: (message: { data: string }) => void, options: SrfViz.TopicOptions): () => void } & SrfViz.Host;
 
 class BatteryPlugin implements SrfViz.PluginDefinition {
   private volts = 0;
@@ -363,7 +361,7 @@ class BatteryPlugin implements SrfViz.PluginDefinition {
   };
 
   constructor(host: BatteryHost) {
-    host.onTopic('battery_status', (message) => { this.volts = JSON.parse(message.data).voltage; }, { kind: 2, qos: 'latched' });
+    host.subscribe('battery_status', (message) => { this.volts = JSON.parse(message.data).voltage; }, { kind: 2, qos: 'latched' });
   }
 }
 
@@ -397,7 +395,7 @@ export default {
     const show = () => volts && setLevel(volts, `${last.toFixed(2)} V`, last < 11 ? 'bad' : 'ok');
 
     // with kind given, the gateway registers a subscription even for topics it doesn't know yet (2 = String; assumes the robot publishes a JSON string)
-    host.onTopic('battery_status', (msg) => { last = JSON.parse(msg.data).voltage; show(); }, { kind: 2, qos: 'latched' });
+    host.subscribe('battery_status', (msg) => { last = JSON.parse(msg.data).voltage; show(); }, { kind: 2, qos: 'latched' });
 
     return {
       menu: {
@@ -432,7 +430,7 @@ Each web plugin is also a C++ class, the same shape as the Qt (`srf_viz::qt::Viz
 | `VizWebHost` | What it does |
 |---|---|
 | `add_topic(TopicSpec)` | Forward a topic to the browser (merged into `VizWebOptions::forward_topics`; same name → replaced) |
-| `rpc()` | The `WebRpc` — add handlers for this plugin's browser calls. What stops the robot goes in with `add_stop`, what only reads with `add_query`, a goal of an action with `add_action` (its handler gives the answer and a function that is asked until the goal is over) |
+| `rpc()` | The `WebRpc` — add handlers for this plugin's browser calls. A service goes in with `add_service`, what stops the robot with `add_stop_service`, what only reads with `add_query_service`, what answers with one large message with `add_message_service`, a goal of an action with `add_action`, its cancel with `add_action_cancel` (its handler gives the answer and a function that is asked until the goal is over) |
 | `add_www(folder)` | Serve a static folder. Lookup order: `overlay_root` (the app's www) → plugin folders (in the order added) → core www |
 | `context()` | The gateway's `srf_engine::Context` |
 
@@ -465,32 +463,31 @@ A plugin that only needs its JS (no topics, RPCs or folder of its own) is regist
 | `captureMapClick(cb)` | Receive left clicks on the 2D map as `cb({x, y}, event)`; `null` releases |
 | `addMapTool({active(), down(world, e), move(world, e), up(world, e), cancel()})` → dispose function | Press-drag-release on the 2D map while `active()` is true (srf-nav goal / Initialpose Estimate / waypoints). `cancel` instead of `up`: a second finger, the browser broke the press off, the view is not seen any more, or the window lost the focus — nothing may be sent then. One press at a time, also with two 2D views |
 | `add3dTool({active(), down(pointer, e) → bool, move(pointer, e), up(pointer, e), cancel()})` → dispose function | Press-drag-release on the 3D view: a tool whose `down` returns true takes the drag (otherwise orbit / pan). `pointer` = `{x, y, onPlane(z) → {x, y} \| null, heightAt(x, y) → z \| null}` (srf-nav 3D goal). `cancel` as above |
-| `onTopic(name, cb, {kind, qos, onDemand}?)` → dispose function | Receive a topic. Called once immediately if a last value exists. `onDemand`: only while this callback is there (large latched topics) |
+| `subscribe(name, cb, {kind, qos, onDemand}?)` → dispose function | Receive a topic. Called once immediately if a last value exists. `onDemand`: only while this callback is there (large latched topics) |
 | `router` | The router of SWC: this plugin's view choices in the address (above). `getSearchParams().getAll(name)`, `replaceUpsertSearchParam({ name: [values] })`, `[]` = default |
 | `latest(name)` | Last value of a topic |
-| `registerTopic({name, kind, qos, source, subscribe, onDemand})`, `subscribeTopic(name)`, `unsubscribeTopic(name)`, `refreshTopics()` | Manage gateway topics |
+| `registerTopic({name, kind, qos, source, subscribe, onDemand})`, `receiveTopic(name, on)`, `refreshTopics()` | Manage gateway topics |
 | `receivingText(name, origin?)` | `from the robot: 40%` or `to the screen: 40%` while a large message of that topic is arriving, else `''` |
-| `rpc(method, params, timeoutMs=10000, app?)` → `Promise` | JSON RPC (rejects on failure). `app` = a robot tag `name#id` to call that robot instead of the focused one |
+| `callService(name, request, { timeoutMs = 10000, app }?)` → `Promise` | Call a service (rejects on failure). `app` = a robot tag `name#id` to call that robot instead of the focused one |
 | `apps()` · `appLabel(origin)` · `setAppVisible(origin, on)` · `reference()` · `setReference(origin)` · `drawingApp()` | Connected Apps `{origin, name, id, visible, label}`, their label `name#id`, the draw toggle, the reference ★ (set it — also makes it a target), and the App an overlay is being drawn for (inside `draw2d` / `draw3d`) |
 | `targets()` · `isTarget(origin)` · `setTarget(origin, on)` · `selectAllTargets()` · `selectNoTargets()` · `targetsText()` | The header targets (tags), edit them (the last target cannot be removed; "none" keeps only ★), and the "★ robot1(…) +1" text. `targetChanges` and `references` tell of a change |
 | `window` | The window of the page. Use it instead of the global `window` and `document`: `host.window.document`, `host.window.setInterval`, `define(host.window)` |
-| `references` · `targetChanges` · `cleared` | `Observable`s of core, `subscribe(…)`: ★ changed (its tag; let go of what the old one said, after that `onTopic` gives the last values of the new one), targets or ★ changed, the connection is lost and all values are gone |
-| `rpcTargets(method, params, timeoutMs)` → `Promise<[{origin, value} \| {origin, error}]>` · `noteReferenceOnly(what)` | The same RPC to every target at once; toast that a command goes to ★ only |
+| `references` · `targetChanges` · `cleared` | `Observable`s of core, `subscribe(…)`: ★ changed (its tag; let go of what the old one said, after that `subscribe` gives the last values of the new one), targets or ★ changed, the connection is lost and all values are gone |
+| `callServiceToTargets(name, request, { timeoutMs }?)` → `Promise<[{origin, value} \| {origin, error}]>` · `noteReferenceOnly(what)` | The same service call to every target at once; toast that a command goes to ★ only |
 | `addPanel(title, {route, routeNote, allApps})` | `route: 'targets'` when the panel's commands go to every target (Teleop · SLAM · Navigation) — default `'reference'`; `routeNote` is appended to the "→ ★ …" line; `allApps: true` = no line |
 | `setAppLinks(map)` | `Map(origin → {rtt_ms})` for the picker's rtt column (the Apps plugin feeds it) |
-| `onTopic(name, cb, {allOrigins: true})` | `cb(message, origin)` for every App instead of only the reference ★ |
+| `subscribe(name, cb, {allOrigins: true})` | `cb(message, origin)` for every App instead of only the reference ★ |
 | `addSceneView({mode, title, closable, open})` | The one **2D map** (`mode: 'map'`) or **3D map** (`'3d'`) tab of a ws without built-in views; it draws the header targets with the robot table. Always has the 2D · 3D tools strip |
 | `setMapSource(source)` · `mapSource()` · `addSceneControl(element, mode)` · `setViewAppExtra(fn)` | The floor map of the multi-robot views, the bottom-right box (`mode` `'3d'` = the point-size row of the 3D view instead, shown without robots too), and a note with its tone per robot row (see above) |
 | `sendGoal(name, goal, { app, feedback, timeoutMs })` → `Promise<{accepted, goal_id, error, result}>` | A goal of an action, to the reference ★ or `app`. `feedback` is called with the progress. `result` is a promise: it resolves when the goal is done and is rejected with the reason when it failed, or was refused. When the connection is lost the `name` of the error is `Disconnected`: the robot may still be doing it. It can be left alone |
-| `cancelGoal(name, params, { app })` · `cancelTargets(name, params)` | Cancel, at one App · at every target (answers as `rpcTargets`) |
-| `onEvent(name, cb)` → dispose function | Receive events during RPC processing |
+| `cancelGoal(name, request, { app })` · `cancelGoalToTargets(name, request)` | Cancel, at one App · at every target (answers as `callServiceToTargets`) |
 | `getParameters(node, names)`, `setParameters(node, params)`, `describeParameters(node, names)` | `params/get` · `params/set` · `params/describe` |
-| `sendTwist(topic, linear, angular, lateral = 0, vertical = 0, to?)`, `sendJointState(topic, names, positions)` | Publish from the browser. `sendTwist` goes to every header target (`to` = a list of tags overrides, e.g. stop-all; `pak:base` reaches only that node, [how to write it](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#choosing-apps-and-nodes)) |
+| `publishTwistToTargets(topic, linear, angular, lateral = 0, vertical = 0, to?)`, `publishJointState(topic, names, positions)` | Publish from the browser. `publishTwistToTargets` goes to every header target (`to` = a list of tags overrides, e.g. stop-all; `pak:base` reaches only that node, [how to write it](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#choosing-apps-and-nodes)) |
 | `addHint(text)` | Adds a text to the help line at the bottom left of the 2D and 3D views (e.g. `WASD teleop`) |
 | `topicInfo(name)` | `{name, kind, qos, source, subscribed}` as the gateway knows it |
-| `sendString(topic, text, { moves }?)` | Publish a `std_msgs/String` (up to 65,535 bytes) |
-| `sendBinary(topic, kind, payload, { moves }?)`, `Writer` | Publish a binary message (`Writer` builds the payload; kind = `net_protocol` Kind) |
-| `sending()` | Bytes that have not left this browser yet, `Infinity` without a connection. A stream of large messages (a camera) leaves some out when they pile up |
+| `publishString(topic, text, { moves }?)` | Publish a `std_msgs/String` (up to 65,535 bytes) |
+| `publish(topic, kind, payload, { moves }?)`, `Writer` | Publish a binary message (`Writer` builds the payload; kind = `net_protocol` Kind) |
+| `bufferedAmount()` | Bytes that have not left this browser yet, `Infinity` without a connection. A stream of large messages (a camera) leaves some out when they pile up |
 | `plugin(name)` · `plugins()` · `requirePlugin(name, why)` · `controlPanel()` | The other plugins on the page, and the element that holds the tabs on the right |
 | `robotPose()`, `lookup(target, source)`, `frameTransform(frame)`, `frameTransform3d(frame)`, `transformPoint(t, x, y)`, `yawOf(q)`, `tfFrames()` | Poses from the TF buffer `{x, y, z, yaw}` (`frameTransform`: frame → map, or odom; `frameTransform3d`: the same with roll and pitch, `{r: 3×3, t: [x, y, z]}`) |
 | `urdfPrimitives(filter, visual)`, `urdfMeshItems(filter, visual)`, `urdfBoxes(filter)`, `urdfLinkFrames()`, `urdfLinkTransform(name)`, `urdfJointAxes()`, `urdfArmOrigin()`, `urdfWorkspace(pitch, q1)`, `armPoints()`, `isArmLink(name)`, `mat4Apply(m, p)` | URDF information |
@@ -506,7 +503,7 @@ More fields of `points`: `style: 'Boxes'` (default `'Points'`, the words of RViz
 
 A plugin tab with its own canvas and camera calls the same renderer: `import { drawPoints, decodeCloud } from '../points3d.js'`, then `drawPoints(context2d, points, {camera: {yaw, pitch, distance, tx, ty, tz}, width, height})`. `decodeCloud(message)` turns a `PointCloud2` into `[points, points marked as loaded]`.
 
-Meshes (`srf_msgs/Mesh`, kind 24: only the blocks that changed) work the same way: `import { BlockMesh, drawMesh } from '../mesh3d.js'`, `mesh.apply(message)` in the `onTopic` callback, then `drawMesh(context2d, mesh, info, { frame, live, loaded })`; `false` = no WebGL, draw the points instead and say so. After subscribing call `mesh.waitWhole()`, ask the publisher for the whole mesh (`host.rpc('map/get_mesh', { topic })`, the answer is the decoded message and reaches only this browser) and give it to `mesh.applyWhole(answer)`: messages that arrive meanwhile are kept and applied when they are newer than the answer. `apply` and `applyWhole` return `false` when a message was lost (its `seq` skipped): ask again. Subscribe with `qos: 'keep_all'` and only while the mesh is shown — without subscribers the publisher does not build it. `mesh.fill(diameter)` closes the holes that are left up to this diameter (m, `0` = as received) in a Web Worker (`src/web/front/src/draw/hole_fill.ts`) and draws them with the mesh; call it as often as you like, `mesh.holes` is the number closed (`null` while it works). The rule is the reconstruction node's: the ball around the hole is smaller than the diameter, least area, at most 1000 edges. About 7 % of the triangles it adds lie on the back of a face that is already there (measured on two maps).
+Meshes (`srf_msgs/Mesh`, kind 24: only the blocks that changed) work the same way: `import { BlockMesh, drawMesh } from '../mesh3d.js'`, `mesh.apply(message)` in the `subscribe` callback, then `drawMesh(context2d, mesh, info, { frame, live, loaded })`; `false` = no WebGL, draw the points instead and say so. After subscribing call `mesh.waitWhole()`, ask the publisher for the whole mesh (`host.callService('map/get_mesh', { topic })`, the answer is the decoded message and reaches only this browser) and give it to `mesh.applyWhole(answer)`: messages that arrive meanwhile are kept and applied when they are newer than the answer. `apply` and `applyWhole` return `false` when a message was lost (its `seq` skipped): ask again. Subscribe with `qos: 'keep_all'` and only while the mesh is shown — without subscribers the publisher does not build it. `mesh.fill(diameter)` closes the holes that are left up to this diameter (m, `0` = as received) in a Web Worker (`src/web/front/src/draw/hole_fill.ts`) and draws them with the mesh; call it as often as you like, `mesh.holes` is the number closed (`null` while it works). The rule is the reconstruction node's: the ball around the hole is smaller than the diameter, least area, at most 1000 edges. About 7 % of the triangles it adds lie on the back of a face that is already there (measured on two maps).
 
 `<srf-viz-topic-picker>` (`components/TopicPicker.ts`) is one panel row that chooses a topic (RViz's Topic field): `const picker = document.createElement('srf-viz-topic-picker'); picker.start(host, { label, type: 'sensor_msgs/Imu', kind: 5, topic: 'imu/data', key: 'iphone.imu', qos, onMessage, onChange, allOrigins, watch }); body.append(picker)`, then `picker.topic`, `available`, `choose(name)`, `ready()`. The list holds the topics of that type the reference robot publishes; any name can be typed. The choice is kept in the address (`topic.<key>`) and wins over the default `topic`; a topic nobody publishes now says so. `onMessage` always gets the chosen topic; `listening: false` with `picker.listen(true / false)` receives it only while it is needed (large topics); with `qos: 'latched'` the topic becomes `on_demand`.
 
@@ -555,7 +552,7 @@ int main(int argc, char** argv) {
   (options.config.empty() ? srf_engine::AppConfig() : srf_engine::AppConfig::load(options.config)).add_tool_network(network, false, options.security);  // security, secret_key_file, clients, servers, apps
   srf_engine::App app(nullptr, network);
   srf_viz::web::VizWeb web(std::move(options), std::move(registry), app.context());
-  web.rpc().add("battery/reset", [&](const srf_engine::Json& params, const srf_viz::web::WebRpc::Notify&) {
+  web.rpc().add_service("battery/reset", [&](const srf_engine::Json& params) {
     return srf_engine::Json::object();          // my RPC
   });
   if (!web.initialize(error)) return 1;

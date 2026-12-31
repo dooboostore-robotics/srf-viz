@@ -12,7 +12,7 @@ import { say, t, tr, type Said } from '../utils/i18n.ts';
 
 /** what an App says about itself */
 interface AppInfo { endpoints?: { publisher?: boolean; type: string; topic: string }[] }
-type TopicPickerHost = { rpc(method: 'app/info', params: { app: string }): Promise<AppInfo | null> } & SrfViz.Host;
+type TopicPickerHost = { callService(name: 'app/info', request: { app: string }): Promise<AppInfo | null> } & SrfViz.Host;
 
 export interface TopicPickerOptions {
   label: Said;
@@ -142,13 +142,13 @@ export default (w: Window) => {
       if (!onMessage) return;
       const onDemand = this.options.listening === false && qos === 'latched';
       const name = this.listening ? this.topic : '';
-      if (name) this.stop = host.onTopic(name, onMessage as Parameters<SrfViz.Host['onTopic']>[1], { allOrigins, onDemand });
+      if (name) this.stop = host.subscribe(name, onMessage as Parameters<SrfViz.Host['subscribe']>[1], { allOrigins, onDemand });
       if (onDemand && !name) return;
       this.turn = this.turn.then(async () => {
         if (onDemand) return void await host.registerTopic({ name, kind, qos, source: key, onDemand });
         if (this.added && this.added !== name) {  // only what this element switched on, others may receive the rest. Registered as off, so that it does not come back after a new connection
           await host.registerTopic({ name: this.added, kind, qos, source: key, subscribe: false });
-          await host.rpc('topic/unsubscribe', { name: this.added });
+          await host.callService('topic/unsubscribe', { name: this.added });
           this.added = '';
         }
         if (!name) return;
@@ -176,7 +176,7 @@ export default (w: Window) => {
       if (!this.options) return;
       const { viz: host, options: { type } } = this;
       const reference = host.reference(), apps = reference ? [reference] : host.apps().map((app) => app.origin);
-      const answers = (await Promise.all(apps.map((app) => host.rpc('app/info', { app }).catch(() => null)))).filter((info) => Array.isArray(info?.endpoints));
+      const answers = (await Promise.all(apps.map((app) => host.callService('app/info', { app }).catch(() => null)))).filter((info) => Array.isArray(info?.endpoints));
       if (!answers.length || reference !== host.reference()) return;
       this.found = answers.flatMap((info) => topicsOfType(info, type));
       this.available = this.found.includes(this.topic) || (answers.length < apps.length ? null : false);  // an App did not answer: do not say that it is not there

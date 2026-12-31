@@ -21,10 +21,10 @@ try {
     return [now.length === spans.length && now.every((span, i) => span === spans[i]), now.map((span) => span.lang + ':' + span.textContent), say(node, 'plain').childElementCount, node.textContent];
   })`), [true, ['en:2 & Pause', 'ko:2 & 멈춤'], 0, 'plain']);
 
-  // DeviceStatus: a status that is there already comes inside onTopic, and is told once its owner has it
+  // DeviceStatus: a status that is there already comes inside subscribe, and is told once its owner has it
   assert.deepEqual(await evaluate(`import('/plugins/device_status.js').then(async ({ DeviceStatus }) => {
     const told = [], topics = [], says = (level) => ({ header: { stamp: level }, status: [{ name: 'D', level, values: [{ key: 'k', value: 'v' + level }] }] });
-    const host = { onTopic: (_, heard) => { topics.push(heard); heard(says(1)); }, references: { subscribe() {} } };
+    const host = { subscribe: (_, heard) => { topics.push(heard); heard(says(1)); }, references: { subscribe() {} } };
     let status;
     status = new DeviceStatus(host, 'D', (_, stamp) => told.push(stamp + (status?.value('k') ?? ' too early')));
     await 0;
@@ -228,9 +228,9 @@ try {
     globalThis.fakeHost = {
       router: srfViz.host.router,
       reference: () => at, references: { subscribe: (callback) => { globalThis.look = (origin) => callback(at = origin); } }, apps: () => Object.keys(says).map((origin) => ({ origin })), topicInfo: () => undefined, toast: (text) => asked.push(['toast', text]),
-      onTopic: (name, callback) => { heard[name] = callback; return () => delete heard[name]; },
+      subscribe: (name, callback) => { heard[name] = callback; return () => delete heard[name]; },
       registerTopic: async ({ name, subscribe }) => { asked.push([subscribe === false ? 'off' : 'on', name]); },
-      rpc: async (method, params) => { if (method === 'app/info') { if (!says[params.app]) throw new Error('silent'); return says[params.app]; } asked.push([method, params.name]); },
+      callService: async (method, params) => { if (method === 'app/info') { if (!says[params.app]) throw new Error('silent'); return says[params.app]; } asked.push([method, params.name]); },
     };
     globalThis.picker = document.createElement('srf-viz-topic-picker');
     globalThis.names = () => [...picker.querySelectorAll('option')].map((one) => one.textContent);

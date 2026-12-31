@@ -1,20 +1,20 @@
 // 액션: 오래 걸리는 일을 시키고 (목표), 그동안 어디까지 왔는지 듣고 (진행), 끝을 듣고 (결과), 그만두게 한다 (취소)
 import { Inject, Sim } from '@dooboostore/simple-boot';
-import { Subject, type ConstructorType } from '@dooboostore/core';
+import type { ConstructorType } from '@dooboostore/core';
 import { GatewayRepository } from '../repositories/GatewayRepository.ts';
 import { CommandService } from './CommandService.ts';
 import { ServiceService } from './ServiceService.ts';
 import { TargetService } from './TargetService.ts';
 
 /** 목표에 딸려 오는 글. goal = 그 목표를 보낸 부르기의 번호 */
-interface Arrived extends GatewayRepository.Text { goal?: number; feedback?: unknown; ok?: boolean; result?: unknown; error?: string; params?: unknown }
+interface Arrived extends GatewayRepository.Text { goal?: number; feedback?: unknown; ok?: boolean; result?: unknown; error?: string }
 /** 보내고 아직 안 끝난 목표 */
 interface Open { feedback?(feedback: unknown): void; resolve(result: unknown): void; reject(error: Error): void }
 
 export namespace ActionService {
   export const SYMBOL = Symbol.for('ActionService');
   /** app: 받을 App "이름#id". 없으면 기준 ★. timeoutMs: 받아들였다는 답까지 */
-  export type Options = Partial<Pick<ServiceService.Options, 'timeoutMs' | 'app'>>;
+  export type Options = CommandService.Options;
   export interface GoalOptions<Feedback = unknown> extends Options {
     /** 진행 상황이 올 때마다. 받아들였다는 답보다 먼저 올 수도 있다 */
     feedback?(feedback: Feedback): void;
@@ -36,21 +36,17 @@ export interface ActionService {
   /** 하던 것을 그만두게 한다 */
   cancelGoal<Response = unknown>(name: string, request?: object, options?: ActionService.Options): Promise<Response>;
   /** 대상 모두에게 */
-  cancelTargets<Response = unknown>(name: string, request?: object): Promise<ServiceService.Answer<Response>[]>;
-  /** 게이트웨이가 부르기를 하는 동안 알리는 것 (WebRpc::Notify). 돌려주는 것: 그만 듣기 */
-  onFeedback<Feedback = unknown>(name: string, listener: (feedback: Feedback) => void): () => void;
+  cancelGoalToTargets<Response = unknown>(name: string, request?: object): Promise<ServiceService.Answer<Response>[]>;
 }
 
 export default (container: symbol): ConstructorType<ActionService> => {
   @Sim({ symbol: ActionService.SYMBOL, container })
   class ActionServiceImpl implements ActionService {
-    private readonly feedbacks = new Map<string, Subject<unknown>>();
     private readonly goals = new Map<number, Open>();
 
     constructor(@Inject({ symbol: GatewayRepository.SYMBOL }) gateway: GatewayRepository, @Inject({ symbol: ServiceService.SYMBOL }) private readonly services: ServiceService, @Inject({ symbol: TargetService.SYMBOL }) private readonly targets: TargetService,
       @Inject({ symbol: CommandService.SYMBOL }) private readonly commands: CommandService) {
       gateway.texts.subscribe((text: Arrived) => {
-        if (text.event) this.feedbacks.get(text.event)?.next(text.params ?? {});
         if (text.goal !== undefined) this.hear(text.goal, text);
       });
       gateway.closed.subscribe(() => {
@@ -78,16 +74,9 @@ export default (container: symbol): ConstructorType<ActionService> => {
       this.targets.refuseWaiting();
       return this.ask<Response>(name, request, options);
     }
-    cancelTargets<Response>(name: string, request?: object) {
+    cancelGoalToTargets<Response>(name: string, request?: object) {
       this.targets.refuseWaiting();
-      return this.commands.callTargets<Response>(name, request, undefined, 'action');
-    }
-
-    onFeedback<Feedback>(name: string, listener: (feedback: Feedback) => void) {
-      let feedbacks = this.feedbacks.get(name);
-      if (!feedbacks) this.feedbacks.set(name, (feedbacks = new Subject()));
-      const heard = feedbacks.subscribe((feedback) => listener(feedback as Feedback));
-      return () => heard.unsubscribe();
+      return this.commands.callServiceToTargets<Response>(name, request, { line: 'action' });
     }
 
     private hear(id: number, { feedback, ok, result, error }: Arrived) {

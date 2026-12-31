@@ -1,5 +1,5 @@
 type Status = SrfViz.Messages[10]['status'][number];
-type DeviceHost = { onTopic(name: 'diagnostics', callback: (message: SrfViz.Messages[10]) => void): () => void } & SrfViz.Host;
+type DeviceHost = { subscribe(name: 'diagnostics', callback: (message: SrfViz.Messages[10]) => void): () => void } & SrfViz.Host;
 
 const FRESH_MS = 3000;
 
@@ -13,12 +13,12 @@ export class DeviceStatus {
 
   constructor(host: DeviceHost, private readonly name: string, heard: (status: Status, stamp: number) => void = () => {}) {
     let made = false;
-    host.onTopic('diagnostics', ({ header, status }) => {
+    host.subscribe('diagnostics', ({ header, status }) => {
       for (const one of status || []) {
         if (one.name !== this.name) continue;
         this.last = one;
         this.at = performance.now();
-        if (made) heard(one, header.stamp); else queueMicrotask(() => heard(one, header.stamp));  // what is there already comes inside onTopic: whoever makes this has no `status` to ask yet
+        if (made) heard(one, header.stamp); else queueMicrotask(() => heard(one, header.stamp));  // what is there already comes inside subscribe: whoever makes this has no `status` to ask yet
       }
     });
     host.references.subscribe(() => { this.last = null; });

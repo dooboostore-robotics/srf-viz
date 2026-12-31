@@ -40,9 +40,9 @@ declare global {
 
     /**
      * 뷰어가 플러그인을 만드는 함수 (default 의 이름마다 하나) 에 넣어 주는 것 가운데 플러그인들이 같이 쓰는 몫 (만드는 곳: plugin/HostPage.ts, 플러그인마다 다른 것은 plugin/PluginHost.ts).
-     * 플러그인은 자기 토픽 · rpc 의 모양과 혼자 쓰는 것을 & 로 더한다. onTopic · rpc 는 앞에 적은 모양부터 맞춰 보니 자기 것을 앞에 적는다:
-     *   type AppsHost = { rpc(method: 'apps/detail', params: { id: string }): Promise<AppDetail> } & SrfViz.Host;
-     * 모양을 더하지 않은 토픽 · rpc 의 값은 unknown 이다.
+     * 플러그인은 자기 토픽 · 서비스의 모양과 혼자 쓰는 것을 & 로 더한다. subscribe · callService 는 앞에 적은 모양부터 맞춰 보니 자기 것을 앞에 적는다:
+     *   type AppsHost = { callService(name: 'apps/detail', request: { id: string }): Promise<AppDetail> } & SrfViz.Host;
+     * 모양을 더하지 않은 토픽 · 서비스의 값은 unknown 이다.
      */
     interface Host extends Coordinates, Urdf {
       /** 이 화면의 창. 전역 window · document 대신 이것을 쓴다: host.window.document, host.window.setInterval, 요소는 define(host.window) */
@@ -52,15 +52,15 @@ declare global {
       // 화면에서 고른 것은 주소에: SWC 의 라우터
       router: import('@dooboostore/core-web').Router;
       // 데이터
-      onTopic(name: string, callback: (message: unknown, origin: string) => void, options?: TopicOptions): () => void;
+      subscribe(name: string, callback: (message: unknown, origin: string) => void, options?: TopicOptions): () => void;
       registerTopic(topic: { name: string; kind?: number; qos?: string; source?: string; subscribe?: boolean; onDemand?: boolean }): Promise<unknown>;
       topicInfo(name: string): { subscribed?: boolean } | undefined;
-      rpc(method: string, params?: Record<string, unknown>, timeoutMs?: number): Promise<unknown>;
+      callService(name: string, request?: Record<string, unknown>, options?: CallOptions): Promise<unknown>;
       /** 액션의 목표를 기준 ★ 에게 (options.app 을 주면 그 App 에게). 답: 받아들였나. 끝은 답의 result 로, 진행은 options.feedback 으로 온다 */
       sendGoal<Result = unknown, Feedback = unknown>(name: string, goal?: object, options?: GoalOptions<Feedback>): Promise<Goal<Result>>;
       cancelGoal<Response = unknown>(name: string, request?: object, options?: { app?: string }): Promise<Response>;
       /** 대상 모두에게 */
-      cancelTargets<Response = unknown>(name: string, request?: object): Promise<TargetReply<Response>[]>;
+      cancelGoalToTargets<Response = unknown>(name: string, request?: object): Promise<TargetReply<Response>[]>;
       /** 토픽의 마지막 값. 표시의 draw2d · draw3d 안에서는 지금 그리는 App 의 것 (frameTransform 들도) */
       latest(name: string): unknown;
       tfFrames(): string[];
@@ -69,9 +69,9 @@ declare global {
       /** 큰 메시지가 오는 중이면 '화면으로 40 %' */
       receivingText(topic: string, origin?: string): Said;
       /** payload = Writer 로 만든 바이트, kind = 종류 번호. 기준 ★ 에게. moves: 로봇을 움직이는 것 (멈춤보다 늦게 닿으면 버린다) */
-      sendBinary(topic: string, kind: number, payload: Iterable<number>, options?: { moves?: boolean }): boolean;
+      publish(topic: string, kind: number, payload: Iterable<number>, options?: { moves?: boolean }): boolean;
       /** 아직 이 브라우저를 떠나지 못한 바이트. Infinity = 연결이 없다 */
-      sending(): number;
+      bufferedAmount(): number;
       Writer: typeof import('../messages/index.ts').Writer;
       // 화면
       /** 오른쪽 자기 탭에 패널 하나. 맨 위 한 줄은 명령이 갈 곳 (components/PanelRoute.ts) */
@@ -106,14 +106,14 @@ declare global {
       appLabel(origin: string): string;
       reference(): string;
       setReference(origin: string): void;
-      /** 기준 ★ 이 바뀌었다 (꼬리표): 옛 기준의 값을 버릴 때다. 그 뒤에 onTopic 이 새 기준의 마지막 값을 다시 준다 */
+      /** 기준 ★ 이 바뀌었다 (꼬리표): 옛 기준의 값을 버릴 때다. 그 뒤에 subscribe 가 새 기준의 마지막 값을 다시 준다 */
       references: import('@dooboostore/core').Observable<string>;
       /** 대상이나 기준이 바뀌었다 */
       targetChanges: import('@dooboostore/core').Observable<void>;
       /** 연결이 끊겨 모든 App 의 값이 비워졌다 */
       cleared: import('@dooboostore/core').Observable<void>;
-      /** 대상 모두에게 같은 rpc */
-      rpcTargets<T = unknown>(method: string, params?: object, timeoutMs?: number): Promise<TargetReply<T>[]>;
+      /** 대상 모두에게 같은 서비스 */
+      callServiceToTargets<T = unknown>(name: string, request?: object, options?: { timeoutMs?: number }): Promise<TargetReply<T>[]>;
       /** 기준 ★ 에게만 가는 명령을 보낼 때: 대상이 여럿이면 그렇다고 알린다 */
       noteReferenceOnly(what: Said): void;
     }
@@ -121,6 +121,8 @@ declare global {
     /** nav_msgs/OccupancyGrid 가운데 그리는 데 쓰는 것 */
     type Grid = Omit<Messages[8], 'header' | 'map_load_time'> & { header: { frame: string } };
 
+    /** app: 받을 App "이름#id" (없으면 기준 ★) */
+    type CallOptions = import('../services/CommandService.ts').CommandService.Options;
     type Goal<Result = unknown> = import('../services/ActionService.ts').ActionService.Goal<Result>;
     type GoalOptions<Feedback = unknown> = import('../services/ActionService.ts').ActionService.GoalOptions<Feedback>;
 
@@ -233,7 +235,7 @@ declare global {
      *   export default { battery: (host: BatteryHost) => new BatteryPlugin(host) };
      * 차례: 그 함수 (페이지가 뜰 때 한 번) → 탭과 칸이 생긴다 → placed
      *   탭이 처음 보일 때 factory → connected, 떠날 때 disconnected, 다시 보일 때 connected (factory 는 한 번뿐)
-     * 안 보여도 받아야 하는 것 (기록 · 2D · 3D 의 표시) 은 connected 가 아니라 만들 때 onTopic 으로 듣는다.
+     * 안 보여도 받아야 하는 것 (기록 · 2D · 3D 의 표시) 은 connected 가 아니라 만들 때 subscribe 로 듣는다.
      */
     interface PluginDefinition {
       /** 가운데 탭 */

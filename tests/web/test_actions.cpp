@@ -102,7 +102,7 @@ void a_slow_goal_holds_nothing_up() {
     }};
   }, true);
   rpc.add_action("again", [](const Json&, const WebRpc::Feedback&) -> WebRpc::Goal { return {accepted(false), {}}; });
-  rpc.add("again", [](const Json&, const WebRpc::Notify&) { return Json("mine"); });  // 나중에 더한 것이 갈아 끼운다
+  rpc.add_service("again", [](const Json&) { return Json("mine"); });  // 나중에 더한 것이 갈아 끼운다
   rpc.start();
   Heard page;
   send(rpc, page, 1, "merge");

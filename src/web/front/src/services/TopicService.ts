@@ -43,7 +43,7 @@ export interface TopicService {
   /** 이 토픽의 receiving() 이 바뀌었다 */
   readonly receivings: Observable<string>;
   /** 늦게 들어도 App 마다 마지막 값을 하나씩 바로 받는다. 돌려주는 것: 그만 듣기 */
-  on<Message = unknown>(name: string, listener: TopicService.Listener<Message>, options?: TopicService.Options): () => void;
+  subscribe<Message = unknown>(name: string, listener: TopicService.Listener<Message>, options?: TopicService.Options): () => void;
   /** 새 값이 왔다 */
   arrived(name: string, origin: string, value: unknown): void;
   /** 기준 ★ 이 바뀌었다 (꼬리표). 옛 기준의 값을 버릴 때다: 이것을 들은 곳이 모두 끝난 뒤, 기준 것만 듣는 곳에 새 기준의 마지막 값을 다시 준다 */
@@ -101,7 +101,7 @@ export default (container: symbol): ConstructorType<TopicService> => {
       return now.from === 'robot' ? t('srf-viz.viewer.from_the_robot', `${now.percent} %`) : t('srf-viz.viewer.to_the_screen', `${now.percent} %`);
     }
 
-    on<Message>(name: string, heard: TopicService.Listener<Message>, { allOrigins = false, onDemand = false }: TopicService.Options = {}) {
+    subscribe<Message>(name: string, heard: TopicService.Listener<Message>, { allOrigins = false, onDemand = false }: TopicService.Options = {}) {
       const listener = heard as TopicService.Listener;  // 여기부터는 모양이 다른 토픽들이 함께 있다
       let listeners = this.listeners.get(name);
       if (!listeners) this.listeners.set(name, (listeners = new Map()));

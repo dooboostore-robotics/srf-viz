@@ -13,7 +13,7 @@ export namespace GatewayRepository {
   /** 바이트로 온 메시지 하나 */
   export type Frame = ReturnType<typeof decodeFrame>;
   /** 글로 온 것 (JSON) */
-  export interface Text { id?: number; event?: string; type?: string }
+  export interface Text { id?: number; type?: string }
 }
 
 export interface GatewayRepository {
@@ -22,7 +22,7 @@ export interface GatewayRepository {
   /** 셋 다 붙어 있다 */
   isOpen(): boolean;
   /** 토픽 가운데 아직 이 브라우저를 떠나지 못한 바이트. Infinity = 연결이 없다 */
-  sending(): number;
+  bufferedAmount(): number;
   /** 아직 연결 중이면 모아 뒀다가 열리면 보낸다 (새로고침 직후의 첫 클릭). false = 못 보냈다 */
   send(data: GatewayRepository.Data, line?: Line): boolean;
   /** 모아 둔 것을 도로 뺀다: 실패했다고 한 명령이 붙은 뒤에 나가면 안 된다 */
@@ -51,7 +51,7 @@ export default (container: symbol): ConstructorType<GatewayRepository> => {
     readonly arrivals = new Subject<string>();
 
     isOpen() { return this.sockets.size === 3 && [...this.sockets.values()].every((socket) => socket.isOpen()); }
-    sending() { return this.isOpen() ? this.sockets.get('topic')!.sending() : Infinity; }
+    bufferedAmount() { return this.isOpen() ? this.sockets.get('topic')!.bufferedAmount() : Infinity; }
     arriving() { return [...this.sockets.values()].map(({ parts }) => parts.arriving()).find(Boolean) ?? null; }
     dropArriving(topic: string) { for (const { parts } of this.sockets.values()) parts.drop(topic); }
 

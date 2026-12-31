@@ -42,28 +42,28 @@ try {
   let page = await start('');
   const now = () => page.evaluate('now()');
   // no App at all (a robot wired straight to it): everybody. An App but no target yet (up to half a second): nobody is driven or told, and it is said; calls wait for the target and go in their order, and are refused when none comes
-  assert.deepEqual(await page.evaluate("[host.sendTwist('drive', 0.2, 0.1), driven()]"), [true, [['everybody']]]);
-  assert.deepEqual(await page.evaluate("socket.sent.length = 0, [host.sendString('say', 'hi'), host.sendJointState('move', ['j'], [1]), (host.rpc('one', {}, 50).catch(() => {}), texts().at(-1).method), socket.sent.splice(0).length]"), [true, true, 'one', 3]);
+  assert.deepEqual(await page.evaluate("[host.publishTwistToTargets('drive', 0.2, 0.1), driven()]"), [true, [['everybody']]]);
+  assert.deepEqual(await page.evaluate("socket.sent.length = 0, [host.publishString('say', 'hi'), host.publishJointState('move', ['j'], [1]), (host.callService('one', {}, { timeoutMs: 50 }).catch(() => {}), texts().at(-1).method), socket.sent.splice(0).length]"), [true, true, 'one', 3]);
   const window = await page.evaluate(`(async () => {
     const gone = (call) => call.then(() => 'answered', (error) => (error.message.includes('No target yet') ? 'refused' : error.message)), asked = () => texts().filter(({ method }) => method && method !== 'app/info' && !method.startsWith('e_stop/')).map((item) => [item.method, item.app]), clear = () => { socket.sent.length = 0; }, count = () => asked().length + socket.sent.filter((item) => typeof item !== 'string').length;  // not what the page asks by itself
     const out = {};
     choosing = false;
     hear('aaa_viz#ff00');
     clear();
-    out.sent = [host.targets().length, host.sendTwist('drive', 0.2, 0.1), host.sendTwist('drive', 0.2, 0.1, 0, 0, []), host.sendString('say', 'hi'), host.sendJointState('move', ['j'], [1])];
+    out.sent = [host.targets().length, host.publishTwistToTargets('drive', 0.2, 0.1), host.publishTwistToTargets('drive', 0.2, 0.1, 0, 0, []), host.publishString('say', 'hi'), host.publishJointState('move', ['j'], [1])];
     out.told = document.querySelector('#toast').textContent.includes('No target yet');
-    const never = gone(host.rpc('never', {}, 50));
-    out.many = (await host.rpcTargets('many')).map(({ origin, error }) => [origin, error instanceof Error]);
+    const never = gone(host.callService('never', {}, { timeoutMs: 50 }));
+    out.many = (await host.callServiceToTargets('many')).map(({ origin, error }) => [origin, error instanceof Error]);
     out.nobody = count();
     host.stopArm();  // a stop does not wait
-    host.sendString('say\\0${ANT}', 'hi'); host.rpc('own', {}, 50, '').catch(() => {}); host.rpc('that', {}, 50, '${ANT}').catch(() => {});  // who gets it is said: it goes
+    host.publishString('say\\0${ANT}', 'hi'); host.callService('own', {}, { timeoutMs: 50, app: '' }).catch(() => {}); host.callService('that', {}, { timeoutMs: 50, app: '${ANT}' }).catch(() => {});  // who gets it is said: it goes
     out.named = [count(), asked()];
     out.never = await never;
     clear();
-    const calls = [host.rpc('topic/unsubscribe', { name: 'a' }, 50), host.setArmTorque(true), host.rpc('goal', {}, 50)];
+    const calls = [host.callService('topic/unsubscribe', { name: 'a' }, { timeoutMs: 50 }), host.setArmTorque(true), host.callService('goal', {}, { timeoutMs: 50 })];
     calls.forEach((call) => call.catch(() => {}));
     out.waiting = count();
-    const later = host.references.subscribe(() => { host.rpc('told', {}, 50).catch(() => {}); });
+    const later = host.references.subscribe(() => { host.callService('told', {}, { timeoutMs: 50 }).catch(() => {}); });
     choosing = true;
     while (!host.reference()) await new Promise((ok) => setTimeout(ok, 20));
     later.unsubscribe();
@@ -102,17 +102,17 @@ try {
   await page.evaluate(`document.querySelector('.target-row[data-origin="${FOX}"] .target-name').click(); 0`);
   assert.deepEqual([await now(), await page.evaluate('stopped().sort()')], [[FOX, [FOX], ['fox']], ['aaa_viz#ff00', ANT, BEE]]);
   // a call without an App goes to the reference, one to the targets to each of them, never to everybody
-  await page.evaluate(`host.setTarget('${ANT}', true); socket.sent.length = 0; host.rpc('one', {}, 50).catch(() => {}); host.rpcTargets('many', {}, 50); host.app.changeLang('ko'); 0`);
+  await page.evaluate(`host.setTarget('${ANT}', true); socket.sent.length = 0; host.callService('one', {}, { timeoutMs: 50 }).catch(() => {}); host.callServiceToTargets('many', {}, { timeoutMs: 50 }); host.app.changeLang('ko'); 0`);
   assert.deepEqual(await page.evaluate("texts().filter((item) => ['one', 'many'].includes(item.method)).map((item) => [item.method, item.app])"), [['one', FOX], ['many', ANT], ['many', FOX]]);
   // so does driving; with a list, only those of the list
-  assert.deepEqual(await page.evaluate(`driven(); [host.sendTwist('drive', 0.2, 0.1), host.sendTwist('drive', 0, 0, 0, 0, ['${BEE}']), driven()]`), [true, true, [[ANT, FOX], [BEE]]]);
+  assert.deepEqual(await page.evaluate(`driven(); [host.publishTwistToTargets('drive', 0.2, 0.1), host.publishTwistToTargets('drive', 0, 0, 0, 0, ['${BEE}']), driven()]`), [true, true, [[ANT, FOX], [BEE]]]);
   // an arm that does not answer, and a line that is cut: said on the page
   assert.deepEqual(await page.evaluate(`(async () => {
     const toast = () => document.querySelector('#toast').textContent, stopping = host.stopArm(), asked = texts().find((item) => item.method === 'arm/stop');
     socket.say({ id: asked.id, ok: false, error: 'no arm' });
     const answer = await stopping, arm = toast().includes('arm stop: no arm');
     socket.lines.topic.readyState = 3;
-    const sent = host.sendTwist('drive', 0.2, 0.1), cut = toast().includes('Not connected');
+    const sent = host.publishTwistToTargets('drive', 0.2, 0.1), cut = toast().includes('Not connected');
     socket.lines.topic.readyState = 1;
     return [asked.app, answer, arm, sent, cut];
   })()`), [FOX, { success: false }, true, false, true]);
@@ -160,7 +160,7 @@ try {
   assert.deepEqual([await now(), await page.evaluate('stopped()'), await page.evaluate("host.apps().map((app) => app.origin)")], [[BEE2, [BEE2, FOX], ['bee', 'fox']], [], [ANT, BEE2, FOX]]);
   // two of one name: one of them is driven, and that one is stopped, whichever of the two is taken out
   await come(page, BEE);
-  const [[bee]] = await page.evaluate("driven(); host.sendTwist('drive', 0.2, 0.1); driven()");
+  const [[bee]] = await page.evaluate("driven(); host.publishTwistToTargets('drive', 0.2, 0.1); driven()");
   assert.ok([BEE, BEE2].includes(bee));
   await page.evaluate(`socket.sent.length = 0; host.setTarget('${bee === BEE ? BEE2 : BEE}', false); 0`);
   assert.deepEqual([(await now())[1], await page.evaluate('stopped()')], [[FOX], [bee]]);
@@ -176,8 +176,8 @@ try {
     ['Ctrl+C, and Ctrl is let go first', "for (const [type, key, ctrlKey] of [['keydown', 'Control', true], ['keydown', 'c', true], ['keyup', 'Control', false], ['keyup', 'c', false], ['keydown', 'Shift', false], ['keydown', 'Tab', false], ['keyup', 'Tab', false]]) document.body.dispatchEvent(new KeyboardEvent(type, { key, code: key, ctrlKey, bubbles: true }))", false],
     ['a key in the header', "document.querySelector('#target-button').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true }))", false],
     ['a key on the left', "document.querySelector('#left').dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, composed: true }))", false],
-    ['driven by a gamepad', "host.sendTwist('drive', 0.2, 0)", true],
-    ['a stop', "host.sendTwist('drive', 0, 0)", false],
+    ['driven by a gamepad', "host.publishTwistToTargets('drive', 0.2, 0)", true],
+    ['a stop', "host.publishTwistToTargets('drive', 0, 0)", false],
     ['the header', press('#target-button'), false],
     ['the left side', press('#left'), false],
     ['a tab', press('#view-tabs'), false],
@@ -186,7 +186,7 @@ try {
       await come(page, ANT);
     await page.evaluate(`${act}; host.sendGoal('go', {}, { timeoutMs: 50 }).catch(() => {}); 0`);
     await come(page, BEE, FOX);
-    await page.evaluate("socket.sent.length = 0; host.cancelTargets('go/cancel'); 0");
+    await page.evaluate("socket.sent.length = 0; host.cancelGoalToTargets('go/cancel'); 0");
     assert.deepEqual([await now(), await page.evaluate("[texts().filter(({ method }) => method === 'go/cancel').map(({ app }) => app), stopped()]")],
       stays ? [[ANT, [ANT], ['fox', 'bee']], [[ANT], []]] : [[FOX, [BEE, FOX], ['fox', 'bee']], [[BEE, FOX], []]], what);
     assert.deepEqual(page.troubles, []);
@@ -232,7 +232,7 @@ try {
   assert.deepEqual(await page.evaluate(`(async () => {
     choosing = false; hear('${ANT}');
     const after = {};
-    for (const [name, stop] of Object.entries({ cancelTargets: () => host.cancelTargets('go/cancel'), cancelGoal: () => { host.cancelGoal('go/cancel').catch(() => {}); }, stopArm: () => host.stopArm(), e_stop: () => document.querySelector('.target-menu-foot .stop-toggle').click() })) {
+    for (const [name, stop] of Object.entries({ cancelGoalToTargets: () => host.cancelGoalToTargets('go/cancel'), cancelGoal: () => { host.cancelGoal('go/cancel').catch(() => {}); }, stopArm: () => host.stopArm(), e_stop: () => document.querySelector('.target-menu-foot .stop-toggle').click() })) {
       if (name === 'e_stop') {
         document.querySelector('#target-button').click();
         while (!document.querySelector('.target-menu-foot .stop-toggle')) await new Promise((ok) => setTimeout(ok, 20));
@@ -243,7 +243,7 @@ try {
     }
     document.querySelector('#target-button').click();
     return after;
-  })()`), { cancelTargets: 'refused', cancelGoal: 'refused', stopArm: 'refused', e_stop: 'refused' });
+  })()`), { cancelGoalToTargets: 'refused', cancelGoal: 'refused', stopArm: 'refused', e_stop: 'refused' });
   await page.evaluate(`${press('#control-panel-panels')}; 0`);
   assert.deepEqual((await now()).slice(0, 2), [ANT, [ANT]]);
   await page.evaluate('choosing = true; 0');
@@ -252,7 +252,7 @@ try {
   await page.close();
   // a call that waits for its target does not go out after the line was cut
   page = await start('');
-  assert.equal(await page.evaluate(`choosing = false; hear('aaa_viz#ff00'); (async () => { const call = host.rpc('goal').then(() => '', (error) => error.message); socket.close(); return call; })()`), 'No target yet. Try again in a moment.');
+  assert.equal(await page.evaluate(`choosing = false; hear('aaa_viz#ff00'); (async () => { const call = host.callService('goal').then(() => '', (error) => error.message); socket.close(); return call; })()`), 'No target yet. Try again in a moment.');
   await page.close();
   console.log('targets: by itself, by hand, stopped when taken out, calls, address, started again');
 } finally { await server.stop(); }

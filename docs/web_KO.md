@@ -170,7 +170,7 @@ App 여러 개가 한 게이트웨이에 붙으면(표시는 `name#id`) 페이�
 
 **나에게 붙여줘.** 거꾸로, 다른 앱에게 이 viz로 붙어 오라고 부탁한다(rpc `app/ask_to_connect`, 그 앱의 서비스 `app/add_server`). 단추는 이 viz가 아는 서버마다 있고, **다른 앱에게 붙여 달라고 하기**는 네트워크에서 찾은 앱이나 적은 주소에 한다: 잠깐 붙어서 부탁하고 뗀다. 그 앱이 붙어 오면 이 viz가 붙어 가던 연결은 끊는다. 붙어 오지 못하면 까닭이 나오고 연결은 전대로다. `--peer-port`가 없으면 운영체제가 고른 포트를 모든 네트워크 인터페이스에 열고, viz를 끌 때까지 열려 있다. 방화벽이 있으면 `--peer-port`를 주고 그 포트를 연다. `network.security: true`면 양쪽이 서로의 `network.clients`에 있어야 한다. 보안을 끄면 열쇠 없이 된다: 같은 네트워크의 누구나 그런 앱에게 같은 부탁을 할 수 있고, viz가 연 포트에 붙을 수 있다. 그 앱을 다시 켤 때까지만이다. 주소는 그 앱으로 가는 길에서 이 컴퓨터가 가진 것이라 NAT를 넘지는 못한다. Qt 뷰어의 대상 고르기에도 같은 목록이 있고, 터미널 뷰어에서는 앱 탭에 있다.
 
-**대상과 기준 (★).** 머리 줄의 고르기(브라우저의 select가 아니라 따로 만든 창)는 붙어 있는 모든 App을 이름순으로 보여 준다(로봇을 가르지 않는다): ☑ 대상 · ★ 기준 · ● 살아 있음 / ○ 사라짐 · `name#id` · rtt · 마지막으로 본 때, 그리고 모두 선택 / 모두 해제. ↑↓ · Space (고르기) · `*` / Enter (★) · Esc. 첫 대상은 페이지가 스스로 고른다: 아무것도 받지 않는 App(router)은 고르지 않고, 다른 App이 있으면 이 뷰어 자신도 고르지 않는다. 저절로 뽑혔을 뿐인 대상은 주소에 적힌 App이 붙으면 물러난다. 사람이 보기나 패널을 이미 썼거나(누르기, 휠, 키. 머리 줄 · 왼쪽 · 탭을 누른 것은 치지 않는다) 몰고 있으면 ★과 함께 그대로 남고, 나중에 붙은 주소의 App은 대상이 되지 않는다: 어디로 보낸 로봇이 취소와 멈춤을 계속 받는다. App이 붙어 있는 동안 대상은 적어도 하나, 기준은 정확히 하나이고, 기준은 늘 대상이다(고르지 않은 줄의 ★을 누르면 함께 골라진다). 고른 것은 주소에 App **이름**으로 남는다(`targets`). **모든 대상**에 가는 명령: teleop(WASD, 버튼 — `host.sendTwist`), 멈춤, 내비게이션 취소, SLAM 시작/멈춤, 지도 불러오기/내리기, 충돌 막기 켜고 끄기(`host.rpcTargets`). **기준에만** 가는 명령: 처음 자세, 목표, 경유점, 경로 미리보기, 지도 저장/지우기/복사, 장치 패널(`host.rpc` / `host.sendBinary`의 기본) — 대상이 여럿이면 "→ robot1(…) 에게만" 알림이 뜬다(`host.noteReferenceOnly`). 오른쪽 패널은 App을 고르는 칸 대신 "→ ★ robot1(…) +1" 한 줄로 시작한다. 지도는 기준을 따라가고, 기준의 이름표에는 ★, 다른 대상에는 굵은 테두리가 붙는다.
+**대상과 기준 (★).** 머리 줄의 고르기(브라우저의 select가 아니라 따로 만든 창)는 붙어 있는 모든 App을 이름순으로 보여 준다(로봇을 가르지 않는다): ☑ 대상 · ★ 기준 · ● 살아 있음 / ○ 사라짐 · `name#id` · rtt · 마지막으로 본 때, 그리고 모두 선택 / 모두 해제. ↑↓ · Space (고르기) · `*` / Enter (★) · Esc. 첫 대상은 페이지가 스스로 고른다: 아무것도 받지 않는 App(router)은 고르지 않고, 다른 App이 있으면 이 뷰어 자신도 고르지 않는다. 저절로 뽑혔을 뿐인 대상은 주소에 적힌 App이 붙으면 물러난다. 사람이 보기나 패널을 이미 썼거나(누르기, 휠, 키. 머리 줄 · 왼쪽 · 탭을 누른 것은 치지 않는다) 몰고 있으면 ★과 함께 그대로 남고, 나중에 붙은 주소의 App은 대상이 되지 않는다: 어디로 보낸 로봇이 취소와 멈춤을 계속 받는다. App이 붙어 있는 동안 대상은 적어도 하나, 기준은 정확히 하나이고, 기준은 늘 대상이다(고르지 않은 줄의 ★을 누르면 함께 골라진다). 고른 것은 주소에 App **이름**으로 남는다(`targets`). **모든 대상**에 가는 명령: teleop(WASD, 버튼 — `host.publishTwistToTargets`), 멈춤, 내비게이션 취소, SLAM 시작/멈춤, 지도 불러오기/내리기, 충돌 막기 켜고 끄기(`host.callServiceToTargets`). **기준에만** 가는 명령: 처음 자세, 목표, 경유점, 경로 미리보기, 지도 저장/지우기/복사, 장치 패널(`host.callService` / `host.publish`의 기본) — 대상이 여럿이면 "→ robot1(…) 에게만" 알림이 뜬다(`host.noteReferenceOnly`). 오른쪽 패널은 App을 고르는 칸 대신 "→ ★ robot1(…) +1" 한 줄로 시작한다. 지도는 기준을 따라가고, 기준의 이름표에는 ★, 다른 대상에는 굵은 테두리가 붙는다.
 
 ![2D 지도: 로봇 표, 바닥 지도, 마커](images/multi-robot-2d.png)
 
@@ -219,14 +219,14 @@ App 여러 개가 한 게이트웨이에 붙으면(표시는 `name#id`) 페이�
 | 주소 | 클래스 | 오가는 것 |
 |---|---|---|
 | `/ws/topic` | `TopicChannel` | 양쪽의 토픽, `listen`, `apps`, 로봇 상태 |
-| `/ws/service` | `ServiceChannel` | JSON RPC: `host.rpc`, `ServiceService` |
+| `/ws/service` | `ServiceChannel` | JSON RPC: `host.callService`, `ServiceService` |
 | `/ws/action` | `ActionChannel` | `ActionService`의 JSON RPC: 목표, 취소, 진행, 결과 |
 
 `?page=`(16진수 32자리, 붙을 때마다 새것)는 어느 셋이 한 화면인지 말한다(`WebPage`). 비밀이 아니고 이것으로 열리는 것도 없다: 소켓마다 PIN과 `Origin` 검사를 따로 거친다. 셋 가운데 하나가 끊기면 그 화면은 떠난 것이다: 기다리던 부르기는 버리고, 나머지는 많아야 1초 뒤에 닫는다. 탭이 닫힐 때 셋은 차례 없이 끊기므로 그동안은 화면이 나머지로 보낸 것을 더 읽는다. 다만 멈춤과 로봇을 움직이지 않는 토픽 메시지만 한다.
 
 **차례.** 부르기는 저마다 그 전에 화면이 소켓마다 보낸 수를 적고(`"sent":[topic, service, action]`), 그것이 다 온 뒤에 돈다. 서비스와 액션은 한 줄에 선다: `arm/stop`(서비스)이 먼저 보낸 `moveit/execute`(액션)를 앞지르지 않는다.
 
-**멈춤.** `WebRpc::add_stop`으로 더한 것(`e_stop/press`, `arm/stop`, `moveit/cancel`, `nav/cancel` …)은 아직 오는 중인 것을 기다리지 않는다. 멈춤보다 먼저 보냈는데 아직 하지 않은 것은 하지 않는다: 부르기는 작업 스레드의 줄에 이미 섰어도(느린 부르기 뒤의 `teleop/start`) 거절하고, 멈춤 뒤에 온 토픽 메시지는 보낸 쪽이 로봇을 움직이는 것이라고 표시했으면(`kWebMoves`) 버린다. 화면은 0이 아닌 모든 `Twist`와 모든 `JointState`에 표시한다. 다른 것은 보내는 쪽이 적는다: `host.sendString(topic, text, { moves: true })`. 0인 `Twist`에는 표시가 없고, 버려지지 않는다. `e_stop/press`는 모든 화면의 것이다: 어느 화면이든 그때까지 보낸 것을 거절하고, 막 나가고 있는 토픽 메시지도 기다리지 않는다. `add_query`로 더한 것(읽기, 화면이 볼 것 고르기)은 로봇을 움직이지 않으므로 거절하지 않는다.
+**멈춤.** `WebRpc::add_stop_service`나 `add_action_cancel`로 더한 것(`e_stop/press`, `arm/stop`, `moveit/cancel`, `nav/cancel` …)은 아직 오는 중인 것을 기다리지 않는다. 멈춤보다 먼저 보냈는데 아직 하지 않은 것은 하지 않는다: 부르기는 작업 스레드의 줄에 이미 섰어도(느린 부르기 뒤의 `teleop/start`) 거절하고, 멈춤 뒤에 온 토픽 메시지는 보낸 쪽이 로봇을 움직이는 것이라고 표시했으면(`kWebMoves`) 버린다. 화면은 0이 아닌 모든 `Twist`와 모든 `JointState`에 표시한다. 다른 것은 보내는 쪽이 적는다: `host.publishString(topic, text, { moves: true })`. 0인 `Twist`에는 표시가 없고, 버려지지 않는다. `e_stop/press`는 모든 화면의 것이다: 어느 화면이든 그때까지 보낸 것을 거절하고, 막 나가고 있는 토픽 메시지도 기다리지 않는다. `add_query_service`로 더한 것(읽기, 화면이 볼 것 고르기)은 로봇을 움직이지 않으므로 거절하지 않는다.
 
 프레임은 **바이너리**이거나 **글**이다:
 
@@ -261,7 +261,7 @@ App 여러 개가 한 게이트웨이에 붙으면(표시는 `name#id`) 페이�
 
 ### JSON RPC
 
-드물게 오가는 명령(지도, 파라미터, 액션)은 글 프레임의 JSON RPC로 간다. 게이트웨이가 작업 스레드에서 **이 App이나 원격의 SRF 서비스 호출**로 바꾼다. 오래 걸리는 것(지도 복사, 메시지 통째로)에는 둘째 스레드가 있어 다른 명령이 기다리지 않는다. 한 줄에는 256개까지 서고, 넘으면 가장 오래된 것을 거절한다. 멈춤은 버리지 않는다. `add_message`로 더한 method의 답은 바이너리 프레임으로 온다.
+드물게 오가는 명령(지도, 파라미터, 액션)은 글 프레임의 JSON RPC로 간다. 게이트웨이가 작업 스레드에서 **이 App이나 원격의 SRF 서비스 호출**로 바꾼다. 오래 걸리는 것(지도 복사, 메시지 통째로)에는 둘째 스레드가 있어 다른 명령이 기다리지 않는다. 한 줄에는 256개까지 서고, 넘으면 가장 오래된 것을 거절한다. 멈춤은 버리지 않는다. `add_message_service`로 더한 method의 답은 바이너리 프레임으로 온다.
 
 ```jsonc
 // request (browser → gateway)
@@ -274,8 +274,6 @@ App 여러 개가 한 게이트웨이에 붙으면(표시는 `name#id`) 페이�
 {"goal": 8, "feedback": {"distance_remaining": 3.2}}
 {"goal": 8, "ok": true, "result": { ... }}
 {"goal": 8, "ok": false, "error": "the goal is in a wall"}
-// event during processing (Notify)
-{"event": "progress", "params": { ... }}
 ```
 
 | method | params | 부르는 SRF 서비스 / 액션 |
@@ -346,7 +344,7 @@ const defineBattery = (w: Window) => {
   return tagName;
 };
 
-type BatteryHost = { onTopic(name: 'battery_status', callback: (message: { data: string }) => void, options: SrfViz.TopicOptions): () => void } & SrfViz.Host;
+type BatteryHost = { subscribe(name: 'battery_status', callback: (message: { data: string }) => void, options: SrfViz.TopicOptions): () => void } & SrfViz.Host;
 
 class BatteryPlugin implements SrfViz.PluginDefinition {
   private volts = 0;
@@ -363,7 +361,7 @@ class BatteryPlugin implements SrfViz.PluginDefinition {
   };
 
   constructor(host: BatteryHost) {
-    host.onTopic('battery_status', (message) => { this.volts = JSON.parse(message.data).voltage; }, { kind: 2, qos: 'latched' });
+    host.subscribe('battery_status', (message) => { this.volts = JSON.parse(message.data).voltage; }, { kind: 2, qos: 'latched' });
   }
 }
 
@@ -397,7 +395,7 @@ export default {
     const show = () => volts && setLevel(volts, `${last.toFixed(2)} V`, last < 11 ? 'bad' : 'ok');
 
     // with kind given, the gateway registers a subscription even for topics it doesn't know yet (2 = String; assumes the robot publishes a JSON string)
-    host.onTopic('battery_status', (msg) => { last = JSON.parse(msg.data).voltage; show(); }, { kind: 2, qos: 'latched' });
+    host.subscribe('battery_status', (msg) => { last = JSON.parse(msg.data).voltage; show(); }, { kind: 2, qos: 'latched' });
 
     return {
       menu: {
@@ -432,7 +430,7 @@ export default {
 | `VizWebHost` | 하는 일 |
 |---|---|
 | `add_topic(TopicSpec)` | 브라우저에 토픽을 넘긴다 (`VizWebOptions::forward_topics`에 합친다. 이름이 같으면 → 바꾼다) |
-| `rpc()` | `WebRpc` — 이 플러그인의 브라우저 호출을 처리할 함수를 더한다. 로봇을 멈추는 것은 `add_stop`으로, 읽기만 하는 것은 `add_query`로, 액션의 목표는 `add_action`으로(처리하는 함수는 답과, 목표가 끝날 때까지 되물을 함수를 준다) |
+| `rpc()` | `WebRpc` — 이 플러그인의 브라우저 호출을 처리할 함수를 더한다. 서비스는 `add_service`로, 로봇을 멈추는 것은 `add_stop_service`로, 읽기만 하는 것은 `add_query_service`로, 답이 큰 메시지 하나인 것은 `add_message_service`로, 액션의 목표는 `add_action`으로, 그 취소는 `add_action_cancel`로(처리하는 함수는 답과, 목표가 끝날 때까지 되물을 함수를 준다) |
 | `add_www(folder)` | 정적 폴더를 내준다. 찾는 차례: `overlay_root`(앱의 www) → 플러그인 폴더들(더한 차례) → core의 www |
 | `context()` | 게이트웨이의 `srf_engine::Context` |
 
@@ -465,32 +463,31 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 | `captureMapClick(cb)` | 2D 지도의 왼쪽 누르기를 `cb({x, y}, event)`로 받는다. `null`이면 놓는다 |
 | `addMapTool({active(), down(world, e), move(world, e), up(world, e), cancel()})` → 없애는 함수 | `active()`가 true인 동안 2D 지도에서 누르기 - 끌기 - 놓기 (srf-nav 목표 / 초기 위치 추정 / 경유점). `up` 대신 `cancel`: 둘째 손가락이 닿았다, 브라우저가 누르기를 끊었다, 화면이 안 보이게 되었다, 창이 포커스를 잃었다 — 이때는 아무것도 보내지 않는다. 2D 화면이 둘이어도 누르기는 한 번에 하나 |
 | `add3dTool({active(), down(pointer, e) → bool, move(pointer, e), up(pointer, e), cancel()})` → 없애는 함수 | 3D 화면에서 누르기 - 끌기 - 놓기: `down`이 true를 준 도구가 끌기를 가져간다(아니면 돌리기 / 옮기기). `pointer` = `{x, y, onPlane(z) → {x, y} \| null, heightAt(x, y) → z \| null}` (srf-nav 3D 목표). `cancel`은 위와 같다 |
-| `onTopic(name, cb, {kind, qos, onDemand}?)` → 없애는 함수 | 토픽을 받는다. 마지막 값이 있으면 바로 한 번 부른다. `onDemand`: 이 콜백이 있는 동안만 (큰 latched 토픽) |
+| `subscribe(name, cb, {kind, qos, onDemand}?)` → 없애는 함수 | 토픽을 받는다. 마지막 값이 있으면 바로 한 번 부른다. `onDemand`: 이 콜백이 있는 동안만 (큰 latched 토픽) |
 | `router` | SWC의 라우터: 이 플러그인이 화면에서 고른 것을 주소에 (위 참고). `getSearchParams().getAll(이름)`, `replaceUpsertSearchParam({ 이름: [값들] })`, `[]` = 기본값 |
 | `latest(name)` | 토픽의 마지막 값 |
-| `registerTopic({name, kind, qos, source, subscribe, onDemand})`, `subscribeTopic(name)`, `unsubscribeTopic(name)`, `refreshTopics()` | 게이트웨이의 토픽 다루기 |
+| `registerTopic({name, kind, qos, source, subscribe, onDemand})`, `receiveTopic(name, on)`, `refreshTopics()` | 게이트웨이의 토픽 다루기 |
 | `receivingText(name, origin?)` | 그 토픽의 큰 메시지가 오는 동안 `로봇에서 오는 중: 40%` 또는 `화면으로 오는 중: 40%`, 아니면 `''` |
-| `rpc(method, params, timeoutMs=10000, app?)` → `Promise` | JSON RPC (실패하면 reject). `app` = 기준 로봇 대신 부를 로봇의 표시 `name#id` |
+| `callService(name, request, { timeoutMs = 10000, app }?)` → `Promise` | 서비스를 부른다 (실패하면 reject). `app` = 기준 로봇 대신 부를 로봇의 표시 `name#id` |
 | `apps()` · `appLabel(origin)` · `setAppVisible(origin, on)` · `reference()` · `setReference(origin)` · `drawingApp()` | 붙은 App들 `{origin, name, id, visible, label}`, 그 이름표 `name#id`, 그리기 스위치, 기준 ★(정하면 대상도 된다), 지금 겹쳐 그리는 App(`draw2d` / `draw3d` 안에서) |
 | `targets()` · `isTarget(origin)` · `setTarget(origin, on)` · `selectAllTargets()` · `selectNoTargets()` · `targetsText()` | 머리 줄의 대상들(표시), 고치기(마지막 대상은 뺄 수 없다. "모두 해제"는 ★만 남긴다), "★ robot1(…) +1" 글. 바뀐 것은 `targetChanges` · `references`로 듣는다 |
 | `window` | 이 화면의 창. 전역 `window` · `document` 대신 쓴다: `host.window.document`, `host.window.setInterval`, `define(host.window)` |
-| `references` · `targetChanges` · `cleared` | core의 `Observable`, `subscribe(…)`: ★이 바뀜(새 꼬리표. 옛 기준의 값을 버릴 때다. 그 뒤에 `onTopic`이 새 기준의 마지막 값을 준다), 대상이나 ★이 바뀜, 연결이 끊겨 값이 모두 비워짐 |
-| `rpcTargets(method, params, timeoutMs)` → `Promise<[{origin, value} \| {origin, error}]>` · `noteReferenceOnly(what)` | 같은 RPC를 모든 대상에 한꺼번에. 명령이 ★에만 간다는 알림 |
+| `references` · `targetChanges` · `cleared` | core의 `Observable`, `subscribe(…)`: ★이 바뀜(새 꼬리표. 옛 기준의 값을 버릴 때다. 그 뒤에 `subscribe`가 새 기준의 마지막 값을 준다), 대상이나 ★이 바뀜, 연결이 끊겨 값이 모두 비워짐 |
+| `callServiceToTargets(name, request, { timeoutMs }?)` → `Promise<[{origin, value} \| {origin, error}]>` · `noteReferenceOnly(what)` | 같은 서비스를 모든 대상에 한꺼번에. 명령이 ★에만 간다는 알림 |
 | `addPanel(title, {route, routeNote, allApps})` | 패널의 명령이 모든 대상에 가면 `route: 'targets'` (Teleop · SLAM · Navigation) — 기본 `'reference'`. `routeNote`는 "→ ★ …" 줄 뒤에 붙는다. `allApps: true` = 그 줄 없음 |
 | `setAppLinks(map)` | 대상 고르기의 rtt 칸에 쓸 `Map(origin → {rtt_ms})` (Apps 플러그인이 넣어 준다) |
-| `onTopic(name, cb, {allOrigins: true})` | 기준 ★만이 아니라 모든 App의 것을 `cb(message, origin)`으로 |
+| `subscribe(name, cb, {allOrigins: true})` | 기준 ★만이 아니라 모든 App의 것을 `cb(message, origin)`으로 |
 | `addSceneView({mode, title, closable, open})` | 내장 화면이 없는 ws의 하나뿐인 **2D 지도**(`mode: 'map'`) 또는 **3D 지도**(`'3d'`) 탭. 머리 줄의 대상들을 로봇 표와 함께 그린다. 늘 2D · 3D 도구 줄이 있다 |
 | `setMapSource(source)` · `mapSource()` · `addSceneControl(element, mode)` · `setViewAppExtra(fn)` | 로봇 여러 대 화면의 바닥 지도, 오른쪽 아래 상자(`mode` `'3d'` = 대신 3D 화면의 점 크기 줄, 로봇이 없어도 보인다), 로봇 줄마다의 메모와 색 (위 참고) |
 | `sendGoal(name, goal, { app, feedback, timeoutMs })` → `Promise<{accepted, goal_id, error, result}>` | 액션의 목표를 기준 ★이나 `app`에 보낸다. 진행은 `feedback`으로 온다. `result`는 Promise다: 끝나면 풀리고, 실패했거나 거절됐으면 까닭과 함께 거절된다. 연결이 끊기면 그 오류의 `name`이 `Disconnected`다: 로봇은 계속 하고 있을 수 있다. 안 봐도 된다 |
-| `cancelGoal(name, params, { app })` · `cancelTargets(name, params)` | 취소: App 하나에 · 모든 대상에 (답은 `rpcTargets`와 같다) |
-| `onEvent(name, cb)` → 없애는 함수 | RPC를 처리하는 동안의 이벤트를 받는다 |
+| `cancelGoal(name, request, { app })` · `cancelGoalToTargets(name, request)` | 취소: App 하나에 · 모든 대상에 (답은 `callServiceToTargets`와 같다) |
 | `getParameters(node, names)`, `setParameters(node, params)`, `describeParameters(node, names)` | `params/get` · `params/set` · `params/describe` |
-| `sendTwist(topic, linear, angular, lateral = 0, vertical = 0, to?)`, `sendJointState(topic, names, positions)` | 브라우저에서 낸다. `sendTwist`는 머리 줄의 모든 대상에 간다 (`to` = 표시 목록이면 그것을 쓴다, 예: 모두 멈춤. `pak:base`는 그 노드에게만 간다, [적는 법](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#app--노드-고르기)) |
+| `publishTwistToTargets(topic, linear, angular, lateral = 0, vertical = 0, to?)`, `publishJointState(topic, names, positions)` | 브라우저에서 낸다. `publishTwistToTargets`는 머리 줄의 모든 대상에 간다 (`to` = 표시 목록이면 그것을 쓴다, 예: 모두 멈춤. `pak:base`는 그 노드에게만 간다, [적는 법](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#app--노드-고르기)) |
 | `addHint(text)` | 2D와 3D 화면 왼쪽 아래 도움말 줄에 글을 더한다 (예: `WASD teleop`) |
 | `topicInfo(name)` | 게이트웨이가 아는 `{name, kind, qos, source, subscribed}` |
-| `sendString(topic, text, { moves }?)` | `std_msgs/String`을 낸다 (65,535바이트까지) |
-| `sendBinary(topic, kind, payload, { moves }?)`, `Writer` | 바이너리 메시지를 낸다 (`Writer`가 payload를 만든다. kind = `net_protocol`의 Kind) |
-| `sending()` | 아직 이 브라우저를 떠나지 못한 바이트, 연결이 없으면 `Infinity`. 잇달아 내는 큰 것(카메라)은 이것이 쌓이면 거른다 |
+| `publishString(topic, text, { moves }?)` | `std_msgs/String`을 낸다 (65,535바이트까지) |
+| `publish(topic, kind, payload, { moves }?)`, `Writer` | 바이너리 메시지를 낸다 (`Writer`가 payload를 만든다. kind = `net_protocol`의 Kind) |
+| `bufferedAmount()` | 아직 이 브라우저를 떠나지 못한 바이트, 연결이 없으면 `Infinity`. 잇달아 내는 큰 것(카메라)은 이것이 쌓이면 거른다 |
 | `plugin(name)` · `plugins()` · `requirePlugin(name, why)` · `controlPanel()` | 페이지의 다른 플러그인들, 오른쪽 탭들을 담은 요소 |
 | `robotPose()`, `lookup(target, source)`, `frameTransform(frame)`, `frameTransform3d(frame)`, `transformPoint(t, x, y)`, `yawOf(q)`, `tfFrames()` | TF buffer의 자세 `{x, y, z, yaw}` (`frameTransform`: 프레임 → map 또는 odom. `frameTransform3d`: roll과 pitch까지, `{r: 3×3, t: [x, y, z]}`) |
 | `urdfPrimitives(filter, visual)`, `urdfMeshItems(filter, visual)`, `urdfBoxes(filter)`, `urdfLinkFrames()`, `urdfLinkTransform(name)`, `urdfJointAxes()`, `urdfArmOrigin()`, `urdfWorkspace(pitch, q1)`, `armPoints()`, `isArmLink(name)`, `mat4Apply(m, p)` | URDF 정보 |
@@ -506,7 +503,7 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 
 자기 canvas와 카메라가 있는 플러그인 탭도 같은 그리기를 부른다: `import { drawPoints, decodeCloud } from '../points3d.js'`, 그다음 `drawPoints(context2d, points, {camera: {yaw, pitch, distance, tx, ty, tz}, width, height})`. `decodeCloud(message)`는 `PointCloud2`를 `[점, 불러온 것으로 표시된 점]`으로 바꾼다.
 
-메시(`srf_msgs/Mesh`, kind 24: 바뀐 블록만)도 같은 식이다: `import { BlockMesh, drawMesh } from '../mesh3d.js'`, `onTopic` 콜백에서 `mesh.apply(message)`, 그다음 `drawMesh(context2d, mesh, info, { frame, live, loaded })`. `false` = WebGL 없음, 대신 점을 그리고 그렇다고 알린다. 구독한 뒤 `mesh.waitWhole()`을 부르고, 내는 쪽에 메시 전체를 달라고 해서(`host.rpc('map/get_mesh', { topic })`, 답은 푼 메시지이고 이 브라우저에만 온다) `mesh.applyWhole(answer)`에 준다: 그 사이 온 메시지는 갖고 있다가 답보다 새것이면 적용한다. `apply`와 `applyWhole`은 메시지를 하나 잃었으면(`seq`가 건너뜀) `false`를 준다: 다시 달라고 한다. `qos: 'keep_all'`로, 메시를 보여 주는 동안만 구독한다 — 구독자가 없으면 내는 쪽이 만들지 않는다. `mesh.fill(diameter)`는 이 지름(m, `0` = 받은 그대로)까지의 남은 구멍을 Web Worker(`src/web/front/src/draw/hole_fill.ts`)에서 메워 메시와 함께 그린다. 몇 번이고 불러도 되고, `mesh.holes`가 메운 수다(일하는 동안 `null`). 규칙은 reconstruction 노드의 것이다: 구멍을 둘러싼 공이 지름보다 작고, 넓이가 가장 작게, 변은 많아야 1000개. 더한 삼각형의 약 7 %는 이미 있는 면의 뒷면에 놓인다(지도 둘에서 쟀다).
+메시(`srf_msgs/Mesh`, kind 24: 바뀐 블록만)도 같은 식이다: `import { BlockMesh, drawMesh } from '../mesh3d.js'`, `subscribe` 콜백에서 `mesh.apply(message)`, 그다음 `drawMesh(context2d, mesh, info, { frame, live, loaded })`. `false` = WebGL 없음, 대신 점을 그리고 그렇다고 알린다. 구독한 뒤 `mesh.waitWhole()`을 부르고, 내는 쪽에 메시 전체를 달라고 해서(`host.callService('map/get_mesh', { topic })`, 답은 푼 메시지이고 이 브라우저에만 온다) `mesh.applyWhole(answer)`에 준다: 그 사이 온 메시지는 갖고 있다가 답보다 새것이면 적용한다. `apply`와 `applyWhole`은 메시지를 하나 잃었으면(`seq`가 건너뜀) `false`를 준다: 다시 달라고 한다. `qos: 'keep_all'`로, 메시를 보여 주는 동안만 구독한다 — 구독자가 없으면 내는 쪽이 만들지 않는다. `mesh.fill(diameter)`는 이 지름(m, `0` = 받은 그대로)까지의 남은 구멍을 Web Worker(`src/web/front/src/draw/hole_fill.ts`)에서 메워 메시와 함께 그린다. 몇 번이고 불러도 되고, `mesh.holes`가 메운 수다(일하는 동안 `null`). 규칙은 reconstruction 노드의 것이다: 구멍을 둘러싼 공이 지름보다 작고, 넓이가 가장 작게, 변은 많아야 1000개. 더한 삼각형의 약 7 %는 이미 있는 면의 뒷면에 놓인다(지도 둘에서 쟀다).
 
 `<srf-viz-topic-picker>`(`components/TopicPicker.ts`)는 토픽을 고르는 패널 한 줄이다(RViz의 Topic 칸): `const picker = document.createElement('srf-viz-topic-picker'); picker.start(host, { label, type: 'sensor_msgs/Imu', kind: 5, topic: 'imu/data', key: 'iphone.imu', qos, onMessage, onChange, allOrigins, watch }); body.append(picker)`, 그 뒤 `picker.topic`, `available`, `choose(name)`, `ready()`. 목록에는 기준 로봇이 내는 그 타입의 토픽이 있고, 아무 이름이나 칠 수도 있다. 고른 것은 주소(`topic.<key>`)에 남고 기본 `topic`을 이긴다. 지금 아무도 내지 않는 토픽이면 그렇다고 나온다. `onMessage`는 늘 고른 토픽을 받는다. `listening: false`와 `picker.listen(true / false)`를 쓰면 필요한 동안만 받는다(큰 토픽). `qos: 'latched'`면 그 토픽은 `on_demand`가 된다.
 
@@ -555,7 +552,7 @@ int main(int argc, char** argv) {
   (options.config.empty() ? srf_engine::AppConfig() : srf_engine::AppConfig::load(options.config)).add_tool_network(network, false, options.security);  // security, secret_key_file, clients, servers, apps
   srf_engine::App app(nullptr, network);
   srf_viz::web::VizWeb web(std::move(options), std::move(registry), app.context());
-  web.rpc().add("battery/reset", [&](const srf_engine::Json& params, const srf_viz::web::WebRpc::Notify&) {
+  web.rpc().add_service("battery/reset", [&](const srf_engine::Json& params) {
     return srf_engine::Json::object();          // my RPC
   });
   if (!web.initialize(error)) return 1;

@@ -18,46 +18,44 @@ try {
     // a frame of text (kind 2) as the gateway writes it
     globalThis.frame = (topic, text, { type = 1, id } = {}) => { const w = new host.Writer(); w.u8(type); w.str(topic); w.u8(2); if (id !== undefined) w.u32(id); w.str(text); return w.result().buffer; };
     globalThis.part = (number, offset, total, piece) => { const all = new Uint8Array(13 + piece.length), view = new DataView(all.buffer); view.setUint8(0, 100); view.setUint32(1, number, true); view.setUint32(5, offset, true); view.setUint32(9, total, true); all.set(piece, 13); return all.buffer; };
-    srfViz.topics.on('words', (message, origin) => heard.push([message.data, origin]), { allOrigins: true });
+    srfViz.topics.subscribe('words', (message, origin) => heard.push([message.data, origin]), { allOrigins: true });
     return 0; })()`);
 
   // sent while connecting: kept, and goes out in order when it opens
   assert.deepEqual(await evaluate('Object.keys(last().lines)'), ['service', 'action']);  // the topics come last, when what they bring can be asked about
-  assert.equal(await evaluate("host.sendString('early', 'one')"), true);
-  assert.equal(await evaluate("host.rpc('gave/up', {}, 10).catch((error) => error.message)"), 'gave/up timeout');
-  await evaluate("globalThis.early = host.rpc('early/rpc', { a: 1 }).then((value) => value.b); last().open(); 0");
+  assert.equal(await evaluate("host.publishString('early', 'one')"), true);
+  assert.equal(await evaluate("host.callService('gave/up', {}, { timeoutMs: 10 }).catch((error) => error.message)"), 'gave/up timeout');
+  await evaluate("globalThis.early = host.callService('early/rpc', { a: 1 }).then((value) => value.b); last().open(); 0");
   assert.deepEqual(await evaluate("[bytes().length, bytes()[0].includes('early'), texts().filter((item) => item.type).map((item) => item.type)[0], texts().find((item) => item.method === 'early/rpc').params, texts().find((item) => item.method === 'early/rpc').lang]"), [1, true, 'listen', { a: 1 }, 'en']);
   assert.equal(await evaluate("texts().some((item) => item.method === 'gave/up')"), false);  // the page said that it failed: it must not happen later
 
-  // rpc: a result, an error, a message as the answer
+  // a service: a result, an error, a message as the answer
   await evaluate("answer('early/rpc', { ok: true, result: { b: 2 } }); 0");
   assert.equal(await evaluate('early'), 2);
-  await evaluate("globalThis.bad = host.rpc('bad').catch((error) => error.message); answer('bad', { ok: false, error: 'no such thing' }); 0");
+  await evaluate("globalThis.bad = host.callService('bad').catch((error) => error.message); answer('bad', { ok: false, error: 'no such thing' }); 0");
   assert.equal(await evaluate('bad'), 'no such thing');
-  assert.equal(await evaluate("host.rpc('slow', {}, 30).catch((error) => error.message)"), 'slow timeout');
-  await evaluate("globalThis.whole = host.rpc('whole').then((value) => value.data); last().say(frame('big', 'as a message', { type: 6, id: texts().findLast((item) => item.method === 'whole').id })); 0");
+  assert.equal(await evaluate("host.callService('slow', {}, { timeoutMs: 30 }).catch((error) => error.message)"), 'slow timeout');
+  await evaluate("globalThis.whole = host.callService('whole').then((value) => value.data); last().say(frame('big', 'as a message', { type: 6, id: texts().findLast((item) => item.method === 'whole').id })); 0");
   assert.equal(await evaluate('whole'), 'as a message');
 
   // each on its own socket, and a call says how many went out on the three before it: the gateway keeps that order
   assert.deepEqual(await evaluate(`(() => {
     const { topic, service, action } = last().lines, before = [topic, service, action].map((one) => one.sent.length), actions = document.querySelector('#app').simpleApplication.sim(Symbol.for('ActionService'));
-    host.sendString('say', 'x'); host.rpc('first').catch(() => {}); actions.sendGoal('second').catch(() => {}); host.sendString('say', 'y'); host.rpc('third').catch(() => {});
+    host.publishString('say', 'x'); host.callService('first').catch(() => {}); actions.sendGoal('second').catch(() => {}); host.publishString('say', 'y'); host.callService('third').catch(() => {});
     const calls = [service.sent.at(-2), action.sent.at(-1), service.sent.at(-1)].map((item) => JSON.parse(item));
     return calls.map(({ method, sent }) => [method, ...sent.map((count, i) => count - before[i])]);
   })()`), [['first', 1, 0, 0], ['second', 1, 1, 0], ['third', 2, 1, 1]]);
   // what moves a robot is marked, so that the gateway drops it when it comes after a stop: never a zero, nor what was not said to move
   assert.deepEqual(await evaluate(`(() => {
     const first = (run) => { run(); return last().lines.topic.sent.at(-1)[0]; };
-    return [() => host.sendTwist('t', 0.1, 0), () => host.sendTwist('t', 0, 0, 0, -0.1), () => host.sendJointState('t', ['j'], [0]), () => host.sendString('t', 'x', { moves: true }), () => host.sendTwist('t', 0, 0), () => host.sendTwist('t', -0, 0, 0, 0, ['a#1']), () => host.sendString('t', 'x'), () => host.sendBinary('t', 12, [])].map(first);
+    return [() => host.publishTwistToTargets('t', 0.1, 0), () => host.publishTwistToTargets('t', 0, 0, 0, -0.1), () => host.publishJointState('t', ['j'], [0]), () => host.publishString('t', 'x', { moves: true }), () => host.publishTwistToTargets('t', 0, 0), () => host.publishTwistToTargets('t', -0, 0, 0, 0, ['a#1']), () => host.publishString('t', 'x'), () => host.publish('t', 12, [])].map(first);
   })()`), [101, 101, 101, 101, 2, 2, 2, 2]);
 
-  // events of the server
-  await evaluate("globalThis.stop = host.onEvent('hello', (params) => heard.push(['event', params.n])); last().say({ event: 'hello', params: { n: 1 } }); stop(); last().say({ event: 'hello', params: { n: 2 } }); 0");
   // messages: whose they are, what this viewer sent itself, broken ones
   await evaluate("last().say(frame('words\\0pak#12ab34', 'hi')); answer('viz/self', { ok: true, result: { name: 'viz', id: 'ff00' } }); 0");
   await sleep(20);
   await evaluate("last().say(frame('words', 'mine')); 0");
-  assert.deepEqual(await evaluate('heard.splice(0)'), [['event', 1], ['hi', 'pak#12ab34'], ['mine', 'viz#ff00']]);
+  assert.deepEqual(await evaluate('heard.splice(0)'), [['hi', 'pak#12ab34'], ['mine', 'viz#ff00']]);
 
   // one listener that fails: the others hear, and what comes next too
   await evaluate("globalThis.gateway = document.querySelector('#app').simpleApplication.sim(Symbol.for('GatewayRepository')); globalThis.failed = []; addEventListener('error', (event) => { event.preventDefault(); failed.push(event.message); }); globalThis.broken = [gateway.frames.subscribe(() => { throw new Error('this listener'); }), gateway.frames.subscribe((frame) => heard.push(['after it', frame.topic]))]; last().say(frame('words\\0pak#12ab34', 'still')); last().say(frame('words\\0pak#12ab34', 'there')); broken.forEach((one) => one.unsubscribe()); new Promise((ok) => setTimeout(ok, 20))");
@@ -79,14 +77,14 @@ try {
 
   // topics listened to only while somebody wants them
   const lists = "texts().filter((item) => item.type === 'listen').map((item) => [item.fresh, item.topics])";
-  await evaluate("last().sent.length = 0; globalThis.offs = [1, 2].map(() => srfViz.topics.on('heavy', () => {}, { onDemand: true })); offs.forEach((off) => off()); offs[0](); 0");
+  await evaluate("last().sent.length = 0; globalThis.offs = [1, 2].map(() => srfViz.topics.subscribe('heavy', () => {}, { onDemand: true })); offs.forEach((off) => off()); offs[0](); 0");
   assert.deepEqual(await evaluate(lists), [[false, ['heavy']], [false, []]]);
   // what was held is old: a late listener does not get it
-  await evaluate("last().say({ type: 'changed', topic: 'words', origin: 'pak#12ab34' }); srfViz.topics.on('words', (message) => heard.push(['late', message.data]), { allOrigins: true })(); 0");
+  await evaluate("last().say({ type: 'changed', topic: 'words', origin: 'pak#12ab34' }); srfViz.topics.subscribe('words', (message) => heard.push(['late', message.data]), { allOrigins: true })(); 0");
   assert.deepEqual(await evaluate('heard.splice(0)'), [['late', 'mine']]);
 
   // two Apps with the same topic: who listens to the reference App gets only its values, and its last one when another becomes the reference
-  await evaluate("globalThis.offs = [srfViz.topics.on('pose', (message, origin) => heard.push(['reference', message.data, origin])), srfViz.topics.on('pose', (message, origin) => heard.push(['all', message.data, origin]), { allOrigins: true })]; host.setReference('pak#12ab34'); last().say(frame('pose\\0pak#12ab34', 'a')); last().say(frame('pose\\0pa23#56cd78', 'b')); 0");
+  await evaluate("globalThis.offs = [srfViz.topics.subscribe('pose', (message, origin) => heard.push(['reference', message.data, origin])), srfViz.topics.subscribe('pose', (message, origin) => heard.push(['all', message.data, origin]), { allOrigins: true })]; host.setReference('pak#12ab34'); last().say(frame('pose\\0pak#12ab34', 'a')); last().say(frame('pose\\0pa23#56cd78', 'b')); 0");
   assert.deepEqual(await evaluate('heard.splice(0)'), [['reference', 'a', 'pak#12ab34'], ['all', 'a', 'pak#12ab34'], ['all', 'b', 'pa23#56cd78']]);
   await evaluate("host.setReference('pa23#56cd78'); 0");
   assert.deepEqual(await evaluate("heard.splice(0).filter(([who]) => who !== 'words')"), [['reference', 'b', 'pa23#56cd78']]);
@@ -94,11 +92,11 @@ try {
   assert.deepEqual(await evaluate('heard.splice(0)'), []);
 
   // one call to every target: each gets its own, and one that fails does not take the answer of the other
-  await evaluate("host.selectAllTargets(); last().sent.length = 0; globalThis.each = host.rpcTargets('both', { a: 1 }).then((all) => all.map(({ origin, value, error }) => [origin, value?.b ?? error.message]).sort()); globalThis.calls = texts().filter((item) => item.method === 'both'); for (const { id, app } of calls) last().say(app.startsWith('pak') ? { id, ok: true, result: { b: 2 } } : { id, ok: false, error: 'no' }); 0");
+  await evaluate("host.selectAllTargets(); last().sent.length = 0; globalThis.each = host.callServiceToTargets('both', { a: 1 }).then((all) => all.map(({ origin, value, error }) => [origin, value?.b ?? error.message]).sort()); globalThis.calls = texts().filter((item) => item.method === 'both'); for (const { id, app } of calls) last().say(app.startsWith('pak') ? { id, ok: true, result: { b: 2 } } : { id, ok: false, error: 'no' }); 0");
   assert.deepEqual(await evaluate('calls.map(({ app, params }) => [app, params]).sort()'), [['pa23#56cd78', { a: 1 }], ['pak#12ab34', { a: 1 }], ['viz#ff00', { a: 1 }]]);
   assert.deepEqual(await evaluate('each'), [['pa23#56cd78', 'no'], ['pak#12ab34', 2], ['viz#ff00', 'no']]);
   // a call without an App is for the reference
-  await evaluate("host.rpc('single').catch(() => {}); 0");
+  await evaluate("host.callService('single').catch(() => {}); 0");
   assert.equal(await evaluate("texts().find((item) => item.method === 'single').app"), 'pak#12ab34');
 
   // an action of the page's own services: a goal goes to the reference, and its feedback comes until nobody wants it
@@ -135,16 +133,16 @@ try {
   assert.deepEqual(await evaluate(lists), [[true, []]]);
 
   // the server goes: waiting calls end, sending says no, and it connects again and registers the topics of the plugins again
-  await evaluate("globalThis.lost = host.rpc('lost').catch((error) => error.message); last().close(); 0");
+  await evaluate("globalThis.lost = host.callService('lost').catch((error) => error.message); last().close(); 0");
   assert.equal(await evaluate('lost'), 'websocket closed');
   assert.deepEqual(await evaluate('open'), ['Disconnected', 'websocket closed']);  // the robot may still be at it
-  assert.deepEqual(await evaluate("[host.sendString('late', 'x'), document.querySelector('#toast').textContent.includes('Not connected yet')]"), [false, true]);
-  assert.equal(await evaluate("host.rpc('late').catch((error) => error.message)"), 'websocket not connected');
+  assert.deepEqual(await evaluate("[host.publishString('late', 'x'), document.querySelector('#toast').textContent.includes('Not connected yet')]"), [false, true]);
+  assert.equal(await evaluate("host.callService('late').catch((error) => error.message)"), 'websocket not connected');
   assert.deepEqual((await evaluate(status)).slice(0, 3), ['dot off', 'dot off', false]);
   await sleep(1300);
   assert.equal(await evaluate('sockets.length'), 2);
   // what was said to a connection that never opened is not said to the next one: an old speed would drive the robot
-  await evaluate("host.sendString('stale', 'x'); last().close(); 0");
+  await evaluate("host.publishString('stale', 'x'); last().close(); 0");
   await sleep(1300);
   assert.equal(await evaluate('sockets.length'), 3);
   assert.equal(await evaluate('new Set(sockets.map(({ page }) => page)).size'), 3);
@@ -180,7 +178,7 @@ try {
   } finally {
     await kept.close();
   }
-  console.log('connection: early messages, rpc, events, parts, on demand, robot away, reconnect, three sockets, what moves, reference by hand');
+  console.log('connection: early messages, services, parts, on demand, robot away, reconnect, three sockets, what moves, reference by hand');
 } finally {
   await page.close();
   await server.stop();
