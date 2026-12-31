@@ -136,6 +136,20 @@ try {
   await page.evaluate('probe.events.length = 0; srfViz.host.setReference("probe_b#2222")');
   assert.deepEqual(await page.evaluate('probe.events'), [['app-reference', 'probe_b#2222'], ['app-targets', null]]);
 
+  // a press that the browser breaks off: the tool drops it, and hears no release of a later one
+  assert.deepEqual(await page.evaluate(`(() => {
+    const { host } = srfViz, heard = [], tell = (what) => () => { heard.push(what); };
+    let on = true;
+    host.view('map').activate();
+    const remove = host.addMapTool({ active: () => on, down: tell('down'), move() {}, up: tell('up'), cancel: tell('cancel') });
+    const canvas = [...document.querySelectorAll('.view-panel.active canvas')].find((one) => one.checkVisibility());
+    const send = (type) => canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: 400, clientY: 400 }));
+    send('pointerdown'); send('pointercancel');
+    on = false;
+    send('pointerdown'); send('pointerup');
+    remove();
+    return heard;
+  })()`), ['down', 'cancel']);
   assert.deepEqual(page.troubles, [], 'errors in the console');  // the script policy too
   // splats3d.js sorts in a Worker made from text
   assert.equal(await page.evaluate("new Promise((ok) => { const made = new Worker(URL.createObjectURL(new Blob(['postMessage(7)'], { type: 'text/javascript' }))); made.onmessage = ({ data }) => ok(data); made.onerror = () => ok('blocked'); })"), 7);

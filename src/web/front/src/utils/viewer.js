@@ -1249,6 +1249,9 @@ canvas.addEventListener('pointerup', (event) => {
 });
 canvas.addEventListener('pointercancel', (event) => {
   mapPointers.delete(event.pointerId);
+  try { activeTool?.cancel?.(); } catch (error) { console.error('map tool', error); }  // or the next press would end this one, and a goal would go
+  activeTool = null;
+  dragging = false;
   if (mapPointers.size < 2) {
     mapPinch = null;
   }

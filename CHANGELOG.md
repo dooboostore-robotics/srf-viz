@@ -73,6 +73,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Web: when the browser breaks off a press on the 2D map (a call, a gesture of the system), the map tool drops it. It stayed held, and the next press could send a goal to the place of the first.
 - The clock of an App on simulated time was written in Korean on English screens. The web page logged "getRootNode is not a function" once for each topic picker when a robot was attached.
 - Web: a value that changes while the mouse button is down (a joint value of the Manipulator panel) is clicked. `say()` made its text anew each time, and the press was lost.
 - Web, Qt, terminal: the reference App ★ chosen by hand stays when the App remembered from the last time connects later. It took the ★ back, and the next goal or command went to it.
