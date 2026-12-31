@@ -6,34 +6,34 @@ import { state } from '../utils/state.ts';
 
 export namespace ServiceService {
   export const SYMBOL = Symbol.for('ServiceService');
-  export type Params = Record<string, unknown>;
   export interface Options {
     timeoutMs?: number;
     /** 받을 App "이름#id". 없으면 기준 ★ */
     app?: string;
   }
-  export interface Answer {
+  export interface Answer<Response = unknown> {
     origin: string;
-    value?: any;  // 답의 모양은 부르는 쪽이 안다
+    value?: Response;
     error?: Error;
   }
 }
 
+/** 답의 모양 (Response) 은 부르는 쪽이 적는다: call<Paths>('nav/list_plugins'). 안 적으면 unknown. 요청의 모양은 준 값에서 나온다 */
 export interface ServiceService {
-  call(name: string, params?: ServiceService.Params, options?: ServiceService.Options): Promise<any>;
+  call<Response = unknown, Request extends object = object>(name: string, request?: Request, options?: ServiceService.Options): Promise<Response>;
   /** 여러 App 에게 차례 없이 동시에. 하나가 실패해도 나머지의 답을 준다 */
-  callEach(apps: string[], name: string, params?: ServiceService.Params, options?: Omit<ServiceService.Options, 'app'>): Promise<ServiceService.Answer[]>;
+  callEach<Response = unknown, Request extends object = object>(apps: string[], name: string, request?: Request, options?: Omit<ServiceService.Options, 'app'>): Promise<ServiceService.Answer<Response>[]>;
 }
 
 export default (container: symbol): ConstructorType<ServiceService> => {
   @Sim({ symbol: ServiceService.SYMBOL, container })
   class ServiceServiceImpl implements ServiceService {
-    call(name: string, params: ServiceService.Params = {}, { timeoutMs = 10000, app }: ServiceService.Options = {}) {
-      return rpc(name, params, timeoutMs, app ?? state.focus);
+    call<Response>(name: string, request: object = {}, { timeoutMs = 10000, app }: ServiceService.Options = {}): Promise<Response> {
+      return rpc(name, request, timeoutMs, app ?? state.focus);
     }
 
-    callEach(apps: string[], name: string, params: ServiceService.Params = {}, options: Omit<ServiceService.Options, 'app'> = {}) {
-      return Promise.all(apps.map((origin) => this.call(name, params, { ...options, app: origin || undefined })
+    callEach<Response>(apps: string[], name: string, request: object = {}, options: Omit<ServiceService.Options, 'app'> = {}): Promise<ServiceService.Answer<Response>[]> {
+      return Promise.all(apps.map((origin) => this.call<Response>(name, request, { ...options, app: origin || undefined })
         .then((value) => ({ origin, value }), (error: Error) => ({ origin, error }))));
     }
   }

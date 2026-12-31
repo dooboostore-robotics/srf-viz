@@ -6,17 +6,21 @@ import { ServiceService } from './ServiceService.ts';
 
 export namespace ActionService {
   export const SYMBOL = Symbol.for('ActionService');
-  export type Goal = ServiceService.Params;
   export type Options = ServiceService.Options;
+  export interface Accepted {
+    accepted: boolean;
+    goal_id: string;
+    error?: string;
+  }
 }
 
 export interface ActionService {
-  /** 목표를 보낸다. 답: 받아들였나 (accepted), 그 목표의 번호 (goal_id) */
-  sendGoal(name: string, goal?: ActionService.Goal, options?: ActionService.Options): Promise<any>;
+  /** 목표를 보낸다. 답: 받아들였나, 그 목표의 번호 */
+  sendGoal<Goal extends object = object>(name: string, goal?: Goal, options?: ActionService.Options): Promise<ActionService.Accepted>;
   /** 하던 것을 그만두게 한다 */
-  cancelGoal(name: string, params?: ActionService.Goal, options?: ActionService.Options): Promise<any>;
+  cancelGoal<Response = unknown, Request extends object = object>(name: string, request?: Request, options?: ActionService.Options): Promise<Response>;
   /** 진행 상황이 올 때마다. 돌려주는 것: 그만 듣기 */
-  onFeedback(name: string, listener: (feedback: any) => void): () => void;
+  onFeedback<Feedback = unknown>(name: string, listener: (feedback: Feedback) => void): () => void;
 }
 
 export default (container: symbol): ConstructorType<ActionService> => {
@@ -25,10 +29,10 @@ export default (container: symbol): ConstructorType<ActionService> => {
     constructor(@Inject({ symbol: ServiceService.SYMBOL }) private readonly services: ServiceService) {}
 
     // ROS 2 처럼 목표와 취소는 서비스, 진행은 토픽으로 오간다
-    sendGoal(name: string, goal?: ActionService.Goal, options?: ActionService.Options) { return this.services.call(name, goal, options); }
-    cancelGoal(name: string, params?: ActionService.Goal, options?: ActionService.Options) { return this.services.call(name, params, options); }
+    sendGoal(name: string, goal?: object, options?: ActionService.Options) { return this.services.call<ActionService.Accepted>(name, goal, options); }
+    cancelGoal<Response>(name: string, request?: object, options?: ActionService.Options) { return this.services.call<Response>(name, request, options); }
 
-    onFeedback(name: string, listener: (feedback: any) => void) { return onEvent(name, listener); }
+    onFeedback<Feedback>(name: string, listener: (feedback: Feedback) => void) { return onEvent(name, (feedback) => listener(feedback as Feedback)); }
   }
   return ActionServiceImpl;
 };
