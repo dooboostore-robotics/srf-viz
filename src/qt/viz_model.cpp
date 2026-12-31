@@ -578,7 +578,10 @@ void VizModel::store_tf(const srf_engine::msgs::TFMessage& message, bool is_stat
   }
 }
 
-void VizModel::set_focus_robot(const std::string& name) { robots_->set_focus(name); }
+void VizModel::set_focus_robot(const std::string& name) {
+  robots_->set_focus(name);
+  follow_robots();  // that App may be the ★ already, by itself: then nothing changed, and its news still waits in the event loop
+}
 
 void VizModel::follow_robots() {
   const auto reference = robots_->focus();
@@ -680,7 +683,15 @@ std::vector<VizModel::AppRow> VizModel::robot_rows() const {
   return rows;
 }
 
-std::string VizModel::focus_robot() const { return robots_->focus(); }
+std::string VizModel::focus_robot() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return shown_;
+}
+
+void VizModel::commanded() {
+  robots_->commanded();
+  follow_robots();  // a change of just now: what is pressed goes where the targets are
+}
 
 std::vector<std::string> VizModel::robots() const {
   std::vector<std::string> names;

@@ -75,6 +75,18 @@ TEST(tui_main_menu_lists_items_and_status) {
   CHECK(f.drive.shows("? help"));
 }
 
+TEST(tui_a_robot_that_was_used_stays_the_target) {
+  for (const bool used : {false, true}) {
+    Fixture f;
+    auto& apps = f.app.bus().robots();
+    apps.prefer({"b"}, "b");
+    apps.seen("a");
+    if (used) f.drive.press("down");
+    apps.seen("b");
+    CHECK(apps.targets() == std::vector<std::string>{used ? "a" : "b"});
+  }
+}
+
 TEST(tui_go_menu_pushes_and_esc_backs) {
   Fixture f;
   f.drive.open_tab("c");

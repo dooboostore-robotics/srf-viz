@@ -66,7 +66,10 @@ class Window {
   [[nodiscard]] const HintBar& hint_bar() const { return hint_bar_; }
 
   // 키 하나. q 로 끝내기를 고르면 quit_requested()
-  void on_key(const core::Key& key) { model_.on_key(key); }
+  void on_key(const core::Key& key) {
+    if (key_pressed_) key_pressed_();
+    model_.on_key(key);
+  }
   [[nodiscard]] bool quit_requested() const { return model_.quit_requested(); }
   void request_quit() { model_.request_quit(); }
   // 메뉴에서 고른 일이 지도에서 이어질 때 (목표 · 경유점 찍기) — 가운데를 지도로, 다음 키부터 지도가 받는다
@@ -79,6 +82,8 @@ class Window {
   void set_header(std::function<std::string()> header) { header_ = std::move(header); }
   // 화면만의 전역 키 (못 받은 키를 Window 규칙보다 먼저) — App 이 정한다 (r 따라가기)
   void set_global_key(std::function<bool(const core::Key&)> handler) { global_key_ = std::move(handler); }
+  // 어떤 키든, 그 키가 하는 일보다 먼저 — App 이 정한다
+  void set_key_pressed(std::function<void()> handler) { key_pressed_ = std::move(handler); }
 
  private:
   [[nodiscard]] ftxui::Element render_main(int width, int height);
@@ -92,6 +97,7 @@ class Window {
   SidePanel left_;
   HintBar hint_bar_;
   std::function<bool(const core::Key&)> global_key_;
+  std::function<void()> key_pressed_;
   core::WindowModel<Page, Dialog, Component> model_;  // 위 멤버들 뒤 — 그것들을 참조한다
   std::function<std::string()> header_;
 };

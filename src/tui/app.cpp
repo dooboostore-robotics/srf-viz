@@ -40,6 +40,7 @@ App::App(srf_engine::Context& context, AppOptions options)
     const std::string text = apps_.targets_text();
     return (text.empty() ? std::string() : i18n::text("srf-viz.app.targets_t", text.c_str()) + " · ") + i18n::text("srf-viz.app.language_l", code(i18n::language()));
   });
+  window_.set_key_pressed([this] { apps_.commanded(); });
   // r = 어디서나 ★ 기준 따라가기 (웹 viz 의 follow) · t = 대상 고르기 · L = 언어 고르기
   window_.set_global_key([this](const core::Key& key) {
     if (key == "t") {

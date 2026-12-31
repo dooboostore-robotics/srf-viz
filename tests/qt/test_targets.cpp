@@ -13,7 +13,15 @@
 #include "srf_viz/core/queue_dispatcher.hpp"
 #include "srf_viz/core/robots.hpp"
 #include "srf_viz/qt/viz_model.hpp"
+#include "srf_viz/qt/map_view.hpp"
+#include "srf_viz/qt/viz_window.hpp"
 #include "support/check.hpp"
+
+#include <QApplication>
+#include <QDockWidget>
+#include <QMouseEvent>
+#include <QPushButton>
+#include <QSettings>
 
 namespace {
 
@@ -165,6 +173,57 @@ TEST(targets_an_app_that_was_driven_stays) {
   Robot b("b");
   CHECK(screen.attached(2) && screen.reachable(b, "b"));
   CHECK(model.targets() == Names{"a"} && model.focus_robot() == "a" && screen.drives(a, 0.3) && b.commands == 0);
+}
+
+namespace {
+void press(QWidget& widget) {
+  const QPointF at(widget.rect().center());
+  for (const auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+    QMouseEvent event(type, at, widget.mapToGlobal(at), Qt::LeftButton, type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(&widget, &event);
+  }
+}
+}  // namespace
+
+// Sent somewhere by a panel, then the App of the last time comes: the cancel must still reach the one that moves
+TEST(targets_one_that_got_a_goal_stays_and_gets_the_cancel) {
+  setenv("XDG_CONFIG_HOME", "/tmp/srf_viz_qt_tests_config", 1);
+  int argc = 1;
+  char name[] = "srf_viz_qt_tests";
+  char* argv[] = {name};
+  QApplication app(argc, argv);
+  for (const std::string where : {"panel", "map", "header"}) {
+    for (const char* key : {"targets", "target_reference"}) QSettings("srf", "viz").setValue(key, "b");
+    srf_engine::Context context(viewer());
+    srf_viz::qt::VizWindow window(context);
+    auto& model = window.model();
+    auto* dock = new QDockWidget("Navigation");
+    auto* go = new QPushButton("go");
+    dock->setWidget(go);
+    window.add_dock(dock, Qt::RightDockWidgetArea);
+    QObject::connect(go, &QPushButton::clicked, [&] { model.node().publish("goal", srf_engine::msgs::String{""}); });
+    window.show();
+    const auto attached = [&](std::size_t count) { return until([&] { return model.ensure_targets(), model.robots().size() == count && model.robot_rows().size() == count; }); };
+    const auto cancel = [&] {
+      for (const auto& robot : model.target_filters()) {
+        const srf_engine::net::detail::PublishTargetScope scope(robot);
+        model.node().publish("goal", srf_engine::msgs::String{""});
+      }
+    };
+    auto a = std::make_unique<Robot>("a");
+    CHECK(attached(1) && model.targets() == Names{"a"});
+    CHECK(until([&] { return cancel(), a->goals > 0; }));  // the way to it is open
+    rest(100);
+    const int before = a->goals;
+    press(where == "panel" ? *static_cast<QWidget*>(go) : where == "map" ? static_cast<QWidget&>(window.map_view()) : *window.menuWidget());
+    CHECK(where != "panel" || until([&] { return a->goals > before; }));
+    auto b = std::make_unique<Robot>("b");
+    CHECK(attached(2));
+    CHECK(model.targets() == Names{where == "header" ? "b" : "a"});  // nobody used a: it goes
+    const int sent = a->goals;
+    if (where != "header") CHECK(until([&] { return cancel(), a->goals > sent; }) && b->goals == 0);
+  }
+  for (const char* key : {"targets", "target_reference"}) QSettings("srf", "viz").remove(key);
 }
 
 TEST(targets_one_left_out_by_hand_is_stopped_even_when_never_driven) {

@@ -188,23 +188,47 @@ TEST(model_keeps_last_values_per_app_and_restores_on_focus) {
   node.shutdown();
 }
 
+namespace {
+// an App says that it is there; heard on another thread than the screen's
+void introduce(srf_engine::Node& node, std::uint64_t id, const std::string& name, int receives = 3) {
+  srf_engine::net::detail::remember_app(id, name);
+  const srf_engine::net::detail::PublishTargetScope all{srf_engine::net::AppFilter{}};  // not only to the ★ of this thread
+  srf_engine::net::detail::receiving_origin() = id;
+  node.publish("srf/apps", srf_engine::msgs::String{R"({"app":")" + name + R"(","id":"00000000000000aa","receives":)" + std::to_string(receives) + "}"});
+  srf_engine::net::detail::receiving_origin() = 0;
+}
+// whom a command of the screen thread reaches: "" = everybody
+std::string sent_to() {
+  const auto entries = srf_engine::net::detail::publish_target().entries();
+  return entries.empty() ? std::string() : entries.front().name;
+}
+}  // namespace
+
+// ★ is taken by itself on another thread: a panel that sees the new ★ must also reach it, or it asks another robot, never asks again and stays empty
+TEST(model_reference_is_the_app_that_the_screen_sends_to) {
+  srf_engine::net::detail::publish_target() = {};
+  srf_engine::Context context;
+  srf_viz::qt::VizModel model(context);
+  srf_engine::Node node(context, "pub");
+  introduce(node, 101, "a");
+  CHECK(wait_for([&] { return model.targets() == std::vector<std::string>{"a"}; }));
+  CHECK(model.focus_robot() == sent_to());  // the event loop has not run
+  model.set_focus_robot("a");               // chosen by hand before that
+  CHECK(model.focus_robot() == "a" && sent_to() == "a");
+  node.shutdown();
+  srf_engine::net::detail::publish_target() = {};
+}
+
 // 받는 것 (구독 · 서비스) 이 없는 App (중계만 하는 router) 은 이름순으로 앞이어도 저절로 대상이 되지 않고, 모두 선택에도 안 든다
 TEST(model_does_not_target_an_app_that_receives_nothing) {
   srf_engine::Context context;
   srf_viz::qt::VizModel model(context);
   srf_engine::Node node(context, "pub");
-  const auto introduce = [&](std::uint64_t id, const std::string& name, int receives) {
-    srf_engine::net::detail::remember_app(id, name);
-    srf_engine::net::detail::receiving_origin() = id;
-    node.publish("tf", srf_engine::msgs::TFMessage{}, srf_engine::QOS_TF);
-    node.publish("srf/apps", srf_engine::msgs::String{R"({"app":")" + name + R"(","id":"00000000000000aa","receives":)" + std::to_string(receives) + "}"});
-    srf_engine::net::detail::receiving_origin() = 0;
-  };
-  introduce(201, "a_router", 0);
+  introduce(node, 201, "a_router", 0);
   CHECK(wait_for([&] { model.ensure_targets(); return !model.targets().empty(); }));
   CHECK(model.targets() == std::vector<std::string>{"a_router"});  // 혼자면 남긴다 (비면 명령이 모두에게 간다)
-  introduce(202, "t1", 3);
-  introduce(203, "t2", 3);
+  introduce(node, 202, "t1", 3);
+  introduce(node, 203, "t2", 3);
   CHECK(wait_for([&] { model.ensure_targets(); return model.targets() == std::vector<std::string>{"t1"} && model.focus_robot() == "t1"; }));
   CHECK(wait_for([&] { model.select_all_targets(); return model.targets() == std::vector<std::string>({"t1", "t2"}); }));
   node.shutdown();

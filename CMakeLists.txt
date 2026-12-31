@@ -172,6 +172,8 @@ if(SRF_BUILD_VIZ)
       src/qt/qt_dispatcher.cpp
       src/qt/viz_model.cpp
       src/qt/viz_window.cpp
+      src/qt/window/command_watch.cpp
+      src/qt/window/command_watch.hpp
       src/qt/window/control_panel.cpp
       src/qt/window/control_panel.hpp
       src/qt/window/follow_switch.cpp

@@ -96,7 +96,10 @@ class VizModel {
   [[nodiscard]] double app_rtt(const std::string& name) const;
   // 마지막으로 받은 뒤 초 (받은 적 없으면 음수)
   [[nodiscard]] double app_age(const std::string& name) const;
+  // 기준 ★. 화면 스레드가 내는 발행 · 서비스 호출이 가는 그 App: 저절로 바뀐 ★ 은 화면 스레드가 받아 적을 때 값 · TF · 명령에 함께 미친다
   [[nodiscard]] std::string focus_robot() const;
+  // 사람이 보기나 패널을 눌렀다 (core::Robots::commanded). 화면 스레드
+  void commanded();
   // 지금 붙어 있는 App 이름 (이름순, 같은 이름은 하나)
   [[nodiscard]] std::vector<std::string> robots() const;
   // 붙은 App 들 (구분 없음 — 대상 고르기 · Apps 탭): 붙은 App · 대상, online = 5 초 안에 무엇이든 받았다 (tf · diagnostics · rosout)

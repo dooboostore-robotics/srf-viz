@@ -155,6 +155,21 @@ TEST(store_shares_one_slot_per_topic_and_notifies_once) {
   CHECK(store.slots().size() == 1);
 }
 
+TEST(bus_commands_keep_the_robot_that_got_them) {
+  for (const bool all : {false, true}) {
+    srf_engine::Context context;
+    QueueDispatcher dispatcher;
+    Robots apps(context, dispatcher);
+    Bus bus(context, dispatcher, apps);
+    apps.prefer({"b"}, "b");
+    apps.seen("a");
+    if (all) bus.publish_targets("goal", srf_engine::msgs::String{""});
+    else bus.publish("goal", srf_engine::msgs::String{""});
+    apps.seen("b");
+    CHECK(apps.targets() == std::vector<std::string>{"a"});
+  }
+}
+
 TEST(key_printable) {
   CHECK(Key("a").printable());
   CHECK(Key("가").printable());
@@ -267,10 +282,16 @@ TEST(apps_targets_and_reference) {
   Robots driven(context, dispatcher);  // 저절로 뽑힌 App 도 한 번 몰았으면 남고, 저장한 로봇이 같이 움직이지도 않는다
   driven.prefer({"b", "c"}, "c");
   driven.seen("a");
-  driven.drove({"other"});
-  driven.drove({"a"});
+  driven.commanded();
   driven.seen("b"), driven.seen("c");
   CHECK(driven.targets() == (std::vector<std::string>{"a"}) && driven.focus() == "a");
+  Robots both(context, dispatcher);  // two saved: a command to the first keeps the reference there when the saved reference comes
+  both.prefer({"b", "c"}, "c");
+  both.commanded();  // nobody is there yet: means nothing
+  both.seen("b");
+  both.commanded();
+  both.seen("c");
+  CHECK(both.targets() == (std::vector<std::string>{"b", "c"}) && both.focus() == "b");
   // 고른 것 = 사람이 만진 것만: 저절로 뽑힌 것 · 저장한 것 · 몰기만 한 것은 아니다
   CHECK(!driven.chosen() && !later.chosen() && chosen.chosen() && kept.chosen() && apps.chosen());
 

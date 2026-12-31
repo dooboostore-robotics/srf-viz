@@ -38,7 +38,7 @@ void DriveChannel::send(const srf_engine::msgs::Twist& twist) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (names_.empty() && !robots_.alone()) return;  // an App is there and no target yet: not to all of them
   if (moves(twist)) {
-    robots_.drove(names_);
+    robots_.commanded();
     driven_.insert(names_.begin(), names_.end());
   }
   publish(twist, names_);

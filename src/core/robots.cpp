@@ -213,12 +213,13 @@ void Robots::choose() {
   chosen_ = true;
 }
 
-void Robots::drove(const std::vector<std::string>& names) {
+void Robots::commanded() {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (stand_in_.empty() || std::find(names.begin(), names.end(), stand_in_) == names.end()) return;
+  if (focus_.empty()) return;  // 아직 아무 로봇도 없다
+  wanted_focus_.clear();  // ★ 도 그대로: 옮겨 가면 취소 · 팔 멈추기가 다른 로봇에게 간다. prefer 한 다른 로봇은 붙으면 대상에 더해진다
+  if (stand_in_.empty()) return;
   stand_in_.clear();
   wanted_.clear();  // 함께 비운다: 남기면 prefer 한 로봇이 붙을 때 둘이 같이 움직인다
-  wanted_focus_.clear();
 }
 
 std::string Robots::label(const std::string& name) const {

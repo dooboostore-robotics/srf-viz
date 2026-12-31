@@ -19,6 +19,7 @@
 #include "target_menu/target_menu.hpp"
 #include "toast.hpp"
 #include "viz_header.hpp"
+#include "window/command_watch.hpp"
 #include "window/control_panel.hpp"
 #include "window/offline_note.hpp"
 #include "window/scene_views.hpp"
@@ -48,6 +49,7 @@ VizWindow::VizWindow(srf_engine::Context& context, QWidget* parent, const std::s
   panels_ = new ControlPanel(panes_);
   panes_->arrange(left, tabs_, panels_);
   setCentralWidget(panes_);
+  new CommandWatch(model_, *tabs_, *panels_, this);
 
   header_ = new VizHeader(this);
   header_->show_folded(panes_->left_folded(), panes_->right_folded());

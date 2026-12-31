@@ -70,6 +70,7 @@ class Bus {
   };
   template <class Req, class Res>
   Task<std::vector<TargetReply<Res>>> call_targets(const std::string& service, Req request) {
+    apps_.commanded();
     auto filters = apps_.target_filters();
     srf_engine::Context& context = context_;
     return run([&context, service, request = std::move(request), filters] {
@@ -117,6 +118,7 @@ class Bus {
  private:
   template <class T>
   void publish_filtered(const std::string& topic, const T& message, srf_engine::QoS qos, const srf_engine::net::AppFilter& to) {
+    apps_.commanded();
     if (to.any()) {
       node_.publish(topic, message, qos);
     } else {
