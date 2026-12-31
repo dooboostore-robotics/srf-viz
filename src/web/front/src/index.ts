@@ -1,10 +1,9 @@
-import type { SwcAppInterface } from '@dooboostore/simple-web-component';
 import { repositoryFactories } from './repositories/index.ts';
 import { serviceFactories } from './services/index.ts';
 import { pageFactories } from './pages/index.ts';
 import { componentFactories } from './components/index.ts';
 import { LanguageService } from './services/LanguageService.ts';
-import defineVizAppBody from './VizAppBody.ts';
+import defineVizAppBody, { type VizAppBody } from './VizAppBody.ts';
 
 const w = window;
 
@@ -14,7 +13,7 @@ const container = Symbol('container');
 
 await defineVizAppBody(w);
 
-const appElement = w.document.querySelector('#app') as SwcAppInterface;
+const appElement = w.document.querySelector('#app') as VizAppBody;
 if (typeof appElement.connect === 'function') {
   await appElement.connect({
     routeType: 'path',
@@ -25,7 +24,7 @@ if (typeof appElement.connect === 'function') {
       await simpleApplication.sim<LanguageService>(LanguageService.SYMBOL)!.load();
       [...pageFactories, ...componentFactories].forEach((define) => define(w));
     },
-    onChildrenConnectedDone: () => { void import('./utils/viewer.js'); },  // runs once: it needs every element of the page
+    onChildrenConnectedDone: () => { void appElement.start(); },
   });
 } else {
   console.error('[Root] Failed to initialize SWC App: appElement.connect is not a function.');

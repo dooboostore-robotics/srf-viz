@@ -1300,7 +1300,6 @@ appService.onRobot((connected) => {
 topicService.onMessage(handleFrame);
 topicService.onChanged(forgetLatest);
 topicService.onReceiving((topicName) => updateTopicRow(topicName, 0));
-gatewayRepository.connect();
 
 // canvas/view composition: 플러그인(내장 뷰 포함)이 addView로 탭을 만든다.
 // 코어가 만들 뷰: 게이트웨이가 알려 준다 (기본 2D · 3D). 없는 뷰는 탭도 그리기도 없다 — 플러그인이 자기 뷰를 만든다 (멀티 로봇 등)
