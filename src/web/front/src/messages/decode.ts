@@ -1,8 +1,6 @@
-// 게이트웨이와 주고받는 바이트 ↔ 메시지 (C++ 의 net_protocol · wire 와 같은 차례, 작은 끝부터)
+// 종류마다 읽는 법. 메시지의 모양 (Messages) 은 여기서 나온다
 import { decodeMesh } from '../draw/mesh3d.ts';
-
-const textDecoder = new TextDecoder();
-const textEncoder = new TextEncoder();
+import { Reader } from './Reader.ts';
 
 export const KIND_NAMES: Record<number, string> = {
   1: 'Twist', 2: 'String', 3: 'TF', 4: 'Scan', 5: 'Imu', 6: 'Odom',
@@ -14,98 +12,6 @@ export const RPC_MESSAGE = 6;  // rpc 의 답이 메시지 하나 (메시 전체
 export interface Point { x: number; y: number; z: number }
 export interface Quaternion extends Point { w: number }
 export interface Pose { position: Point; orientation: Quaternion }
-
-export class Reader {
-  view: DataView;
-  offset: number;
-  constructor(buffer: ArrayBuffer, offset = 0) {
-    this.view = new DataView(buffer);
-    this.offset = offset;
-  }
-  u8() { const value = this.view.getUint8(this.offset); this.offset += 1; return value; }
-  u16() { const value = this.view.getUint16(this.offset, true); this.offset += 2; return value; }
-  u32() { const value = this.view.getUint32(this.offset, true); this.offset += 4; return value; }
-  f32() { const value = this.view.getFloat32(this.offset, true); this.offset += 4; return value; }
-  f64() { const value = this.view.getFloat64(this.offset, true); this.offset += 8; return value; }
-  bool() { return this.u8() !== 0; }
-  str() {
-    let length = this.u16();
-    if (length === 0xffff) length = this.u32();  // 65535 바이트부터: 길이 u32 가 뒤따른다 (rpc_codec.hpp)
-    return textDecoder.decode(this.bytes(length));
-  }
-  bytes(length: number) {
-    const value = new Uint8Array(this.view.buffer as ArrayBuffer, this.view.byteOffset + this.offset, length);
-    this.offset += length;
-    return value;
-  }
-  doubles(count: number) { return this.list(count, () => this.f64()); }
-  /** count 개를 차례로 읽는다. 없으면 앞에 적힌 개수 (u32) */
-  list<T>(count: number, read: () => T): T[] {
-    const items: T[] = [];
-    for (let index = 0; index < count; ++index) items.push(read());
-    return items;
-  }
-  remaining() { return this.view.byteLength - this.offset; }
-}
-
-export class Writer {
-  private view = new DataView(new ArrayBuffer(256));  // 카메라 그림도 지나간다: 두 배씩 늘린다
-  private length = 0;
-  /** 다음 size 바이트의 자리 */
-  private room(size: number) {
-    const at = this.length;
-    this.length += size;
-    if (this.length > this.view.byteLength) {
-      const grown = new Uint8Array(Math.max(this.length, 2 * this.view.byteLength));
-      grown.set(new Uint8Array(this.view.buffer));
-      this.view = new DataView(grown.buffer);
-    }
-    return at;
-  }
-  u8(value: number) { const at = this.room(1); this.view.setUint8(at, value); }
-  u16(value: number) { const at = this.room(2); this.view.setUint16(at, value, true); }
-  u32(value: number) { const at = this.room(4); this.view.setUint32(at, value, true); }
-  f32(value: number) { const at = this.room(4); this.view.setFloat32(at, value, true); }
-  f64(value: number) { const at = this.room(8); this.view.setFloat64(at, value, true); }
-  str(value: string) {
-    const bytes = textEncoder.encode(value);
-    if (bytes.length < 0xffff) this.u16(bytes.length);
-    else { this.u16(0xffff); this.u32(bytes.length); }
-    this.bytes(bytes);
-  }
-  bytes(value: Iterable<number>) {
-    const bytes = value instanceof Uint8Array ? value : Uint8Array.from(value), at = this.room(bytes.length);
-    new Uint8Array(this.view.buffer).set(bytes, at);
-  }
-  result() { return new Uint8Array(this.view.buffer as ArrayBuffer, 0, this.length).slice(); }
-}
-
-export function twistBytes({ x, y, z }: Point, turn: number) {
-  const writer = new Writer();
-  for (const value of [x, y, z, 0, 0, turn]) writer.f64(value);
-  return writer.result();
-}
-export function jointStateBytes(names: readonly string[], positions: readonly number[]) {
-  const writer = new Writer();
-  writer.f64(Date.now() / 1000);
-  writer.str('');
-  writer.u32(names.length);
-  for (const name of names) writer.str(name);
-  writer.u32(positions.length);
-  for (const position of positions) writer.f64(position);
-  writer.u32(0);  // velocities
-  writer.u32(0);  // efforts
-  return writer.result();
-}
-export function stringBytes(text: string) {
-  const writer = new Writer();
-  writer.str(text);
-  return writer.result();
-}
-
-export function yawOf({ x, y, z, w }: Quaternion) {
-  return Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z));
-}
 
 // 객체에 적은 차례대로 읽는다: 칸의 차례를 바꾸면 안 된다
 const header = (r: Reader) => ({ stamp: r.f64(), frame: r.str() });

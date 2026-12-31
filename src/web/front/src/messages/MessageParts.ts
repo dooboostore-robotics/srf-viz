@@ -1,5 +1,5 @@
 // 조각으로 오는 큰 메시지를 하나로 붙인다. 작은 토픽이 조각 사이에 온다 (형식: srf_viz/web/websocket.hpp)
-import { Reader } from './messages.ts';
+import { Reader } from './Reader.ts';
 
 const PART = 100;  // 조각의 첫 바이트
 

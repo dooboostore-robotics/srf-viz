@@ -1,10 +1,14 @@
 // 좌표: TF 나무에서 프레임 사이의 변환. 지금 그리는 App 의 tf · 마지막 값으로 본다 (state.ts)
-import { type Messages, yawOf } from './messages.ts';
+import type { Messages, Quaternion } from '../messages/index.ts';
 import { latest, type Link, state } from './state.ts';
 
 /** 바닥에서 본 자리: 기울기 (roll · pitch) 는 보지 않는다 */
 export interface Flat { x: number; y: number; z?: number; yaw: number }
 export interface Transform extends Flat { z: number }
+
+export function yawOf({ x, y, z, w }: Quaternion) {
+  return Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z));
+}
 
 export function applyTransforms(transforms: Messages[3]['transforms'], into: Map<string, Link>) {
   for (const transform of transforms) {

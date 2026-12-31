@@ -1,5 +1,5 @@
 // 화면이 들고 있는 값: 토픽의 마지막 메시지, tf, 표시 켜고 끄기. 그리는 동안에는 지금 그리는 App 의 것이다 (viewer 의 withRobot)
-import type { Messages, Quaternion } from './messages.ts';
+import type { Messages, Quaternion } from '../messages/index.ts';
 
 /** 부모 프레임에서 본 이 프레임. z: 높이, q: 회전 전체 */
 export interface Link { parent: string; x: number; y: number; z: number; yaw: number; q: Quaternion }

@@ -32,10 +32,10 @@ declare global {
     /** 화면에 적는 글: 그대로 적을 글 또는 t() 가 준 여러 언어의 글 (utils/i18n.ts) */
     type Said = import('../utils/i18n.ts').Said;
     /** 종류 번호 (net_protocol 의 Kind) → 메시지의 모양: SrfViz.Messages[4] = LaserScan */
-    type Messages = import('../utils/messages.ts').Messages;
+    type Messages = import('../messages/index.ts').Messages;
 
-    type Coordinates = Pick<typeof import('../utils/transforms.ts'), 'frameTransform' | 'frameTransform3d' | 'lookup' | 'robotPose' | 'transformPoint'>
-      & Pick<typeof import('../utils/messages.ts'), 'yawOf'> & Pick<typeof import('../draw/mat4.ts'), 'mat4Apply'>;
+    type Coordinates = Pick<typeof import('../utils/transforms.ts'), 'frameTransform' | 'frameTransform3d' | 'lookup' | 'robotPose' | 'transformPoint' | 'yawOf'>
+      & Pick<typeof import('../draw/mat4.ts'), 'mat4Apply'>;
     type Urdf = Pick<typeof import('../utils/urdf.ts'), 'armPoints' | 'isArmLink' | 'urdfJointAxes' | 'urdfLinkFrames' | 'urdfMeshItems' | 'urdfPrimitives' | 'urdfTransforms' | 'urdfVisuals'>;
 
     /**
@@ -65,7 +65,7 @@ declare global {
       sendBinary(topic: string, kind: number, payload: Iterable<number>): boolean;
       /** 아직 이 브라우저를 떠나지 못한 바이트. Infinity = 연결이 없다 */
       sending(): number;
-      Writer: typeof import('../utils/messages.ts').Writer;
+      Writer: typeof import('../messages/index.ts').Writer;
       // 화면
       addPanel(title: Said, options?: PanelOptions): HTMLElement;
       addView(options: ViewOptions): View;

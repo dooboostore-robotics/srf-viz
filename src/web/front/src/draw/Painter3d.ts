@@ -1,7 +1,6 @@
 // Shapes on the 3D view with lines and faces of a 2D context (the meshes go to WebGL when there is one). Where the camera is, is the business of its owner (project)
 import { latest } from '../utils/state.ts';
-import { yawOf } from '../utils/messages.ts';
-import { frameTransform, type Flat } from '../utils/transforms.ts';
+import { frameTransform, yawOf, type Flat } from '../utils/transforms.ts';
 import { isArmLink, type Primitive } from '../utils/urdf.ts';
 import type { GridImage, OccupancyGrid } from './GridImage.ts';
 import { mat4Apply, type Matrix4 } from './mat4.ts';

@@ -1,7 +1,7 @@
 // 서비스 부르기: 이름과 값을 보내고 답을 받는다. App 하나에게, 또는 여러 App 에게 한꺼번에
 import { Inject, Sim } from '@dooboostore/simple-boot';
 import type { ConstructorType } from '@dooboostore/core';
-import { RPC_MESSAGE } from '../utils/messages.ts';
+import { RPC_MESSAGE } from '../messages/index.ts';
 import { GatewayRepository } from '../repositories/GatewayRepository.ts';
 
 /** 부르고 답을 기다리는 것. data: 보낸 글 */

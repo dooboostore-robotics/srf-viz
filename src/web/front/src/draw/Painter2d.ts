@@ -1,7 +1,6 @@
 // Shapes on the 2D view, seen from above. Where the view looks is the business of its owner (screen)
 import { latest } from '../utils/state.ts';
-import { yawOf } from '../utils/messages.ts';
-import { frameTransform, transformPoint } from '../utils/transforms.ts';
+import { frameTransform, transformPoint, yawOf } from '../utils/transforms.ts';
 import type { GridImage, OccupancyGrid } from './GridImage.ts';
 
 interface Spot { x: number; y: number }

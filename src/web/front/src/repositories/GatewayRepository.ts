@@ -2,8 +2,7 @@
 import { Sim } from '@dooboostore/simple-boot';
 import type { ConstructorType } from '@dooboostore/core';
 import { Listeners } from '../utils/Listeners.ts';
-import { MessageParts, type Arriving } from '../utils/MessageParts.ts';
-import { decodeFrame } from '../utils/messages.ts';
+import { decodeFrame, MessageParts, type Arriving } from '../messages/index.ts';
 
 const OUTBOX = 100;  // 연결 중에 모아 두는 수
 

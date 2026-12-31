@@ -3,7 +3,7 @@ import { mat4Apply, mat4Identity, mat4Multiply, mat4RotAxis, mat4Rpy, mat4Transl
 import { clamp } from './math.ts';
 import { meshParser, type MeshPart, rootLink, shapeTriangles, type Triangles, visualColor } from '../draw/urdf_mesh.ts';
 import { say, t, type Said, type Tr } from './i18n.ts';
-import type { Messages } from './messages.ts';
+import type { Messages } from '../messages/index.ts';
 import { latest } from './state.ts';
 
 type Vector = [number, number, number];

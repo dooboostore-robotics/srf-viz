@@ -2,8 +2,7 @@
 import { Inject, Sim } from '@dooboostore/simple-boot';
 import type { ConstructorType } from '@dooboostore/core';
 import { Listeners } from '../utils/Listeners.ts';
-import type { Arriving } from '../utils/MessageParts.ts';
-import { Writer } from '../utils/messages.ts';
+import { Writer, type Arriving } from '../messages/index.ts';
 import { App } from '../models/App.ts';
 import { AppService } from './AppService.ts';
 import { TargetService } from './TargetService.ts';
