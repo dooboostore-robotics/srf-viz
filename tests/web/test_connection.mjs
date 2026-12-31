@@ -93,6 +93,13 @@ try {
   await evaluate("host.rpc('single').catch(() => {}); 0");
   assert.equal(await evaluate("texts().find((item) => item.method === 'single').app"), 'pak#12ab34');
 
+  // an action of the page's own services: a goal goes to the reference, and its feedback comes until nobody wants it
+  await evaluate("globalThis.actions = document.querySelector('#app').simpleApplication.sim(Symbol.for('ActionService')); globalThis.goal = actions.sendGoal('lift', { up: 1 }).then((said) => said.goal_id); answer('lift', { ok: true, result: { accepted: true, goal_id: 'g1' } }); globalThis.stop = actions.onFeedback('lift/feedback', ({ part }) => heard.push(part)); last().say({ event: 'lift/feedback', params: { part: 0.5 } }); stop(); last().say({ event: 'lift/feedback', params: { part: 0.9 } }); 0");
+  assert.equal(await evaluate('goal'), 'g1');
+  assert.deepEqual(await evaluate("[heard.splice(0), (({ app, params }) => [app, params])(texts().findLast((item) => item.method === 'lift'))]"), [[0.5], ['pak#12ab34', { up: 1 }]]);
+  await evaluate("actions.cancelGoal('lift/cancel', { goal_id: 'g1' }).catch(() => {}); 0");
+  assert.deepEqual(await evaluate("texts().findLast((item) => item.method === 'lift/cancel').params"), { goal_id: 'g1' });
+
   // the robot goes and comes back: nothing old stays, everything is asked for again
   await evaluate("last().say({ type: 'robot', connected: true }); 0");
   const status = "[document.querySelector('#app-dot').className, document.querySelector('#ws-dot').className, document.querySelector('#offline-overlay').hidden, srfViz.apps.size]";

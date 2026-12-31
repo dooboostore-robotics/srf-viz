@@ -5,6 +5,7 @@ import { throttleTime } from '@dooboostore/core';
 import * as gateway from './gateway.ts';
 import { languageProblem, say, t, tr } from './i18n.ts';
 import { KIND_NAMES, Writer, yawOf } from './messages.ts';
+import { ActionService } from '../services/ActionService.ts';
 import { ServiceService } from '../services/ServiceService.ts';
 import { TopicService } from '../services/TopicService.ts';
 import { baseSettings, isFocused, state } from './state.ts';
@@ -25,6 +26,7 @@ let currentPluginEntry = null;
 const { router, simpleApplication } = document.querySelector('#app');
 const topicService = simpleApplication.sim(TopicService.SYMBOL);
 const serviceService = simpleApplication.sim(ServiceService.SYMBOL);
+const actionService = simpleApplication.sim(ActionService.SYMBOL);
 const kept = (name) => router.getSearchParams().getAll(name).filter(Boolean);
 const keep = (params) => {  // { 이름: 값들 }, [] = 기본값. 그대로면 쓰지 않는다 (브라우저는 주소를 너무 자주 바꾸는 것을 막는다)
   if (Object.entries(params).some(([name, values]) => values.join('\n') !== kept(name).join('\n'))) router.replaceUpsertSearchParam(params);
@@ -1067,7 +1069,7 @@ const host = {
   refreshTopics,
   latest: topic,
   rpc,
-  onEvent: gateway.onEvent,
+  onEvent: (name, callback) => actionService.onFeedback(name, callback),
   async setParameters(node, parameters) {
     return rpc('params/set', { node, parameters });
   },
