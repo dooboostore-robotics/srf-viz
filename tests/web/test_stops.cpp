@@ -23,6 +23,7 @@
 #include "srf_viz/web/web_rpc.hpp"
 #include "srf_viz/web/websocket.hpp"
 #include "support/web_client.hpp"
+#include "web/channel/topic_channel.hpp"
 #include "web/channel/web_socket_session.hpp"
 #include "web/connection/connection.hpp"
 #include "web/test_page.hpp"
@@ -336,6 +337,34 @@ void an_end_outlives_the_feedback() {
   assert(answers == 2);
 }
 
+// 화면이 읽지 않는 사이 "받는 중" 이 넘쳐도, 그 앞의 tf_static 과 끝났다는 글은 남는다
+void news_does_not_push_out_what_must_stay() {
+  Gateway gateway;
+  gateway.server.topics().set_text_on_connect([] { return std::string("hello"); });
+  Line page(gateway.server.port(), "topic", new_page(), 4096);
+  assert(page.client.take(7).substr(2) == "hello");  // 이제 듣는다
+  const std::string news = R"({"type":"incoming","text":")" + std::string(60000, 'x') + "\"}";
+  const auto body = srf_engine::net::encode_body({srf_engine::net::kFrameTopic, "tf_static", srf_engine::net::Kind::String, {1, 0, 'x'}});
+  for (int i = 0; i < 300; ++i) gateway.server.topics().broadcast_text(news, false);
+  gateway.server.topics().broadcast_binary(body);
+  for (int i = 0; i < 400; ++i) gateway.server.topics().broadcast_text(news, false);
+  gateway.server.topics().broadcast_text(R"({"type":"incoming","items":[]})");
+  bool tf = false, end = false;
+  while (!end) {
+    const std::string head = page.client.take(2);
+    assert(!head.empty());
+    std::size_t size = static_cast<std::uint8_t>(head[1]);
+    if (size == 126) {
+      const std::string more = page.client.take(2);
+      size = static_cast<std::uint8_t>(more[0]) << 8 | static_cast<std::uint8_t>(more[1]);
+    }
+    const std::string said = page.client.take(size);
+    tf = tf || said.find("tf_static") != std::string::npos;
+    end = said.find("items") != std::string::npos;
+  }
+  assert(tf);
+}
+
 // 보내기가 마음대로 안 되는 연결
 struct Hard : Connection {
   explicit Hard(std::function<bool()> sends) : Connection(std::make_shared<Socket>(::socket(AF_INET, SOCK_STREAM, 0))), sends_(std::move(sends)) {}
@@ -373,6 +402,7 @@ void web_stop_tests() {
   a_line_of_stops_ends();
   stops_behind_a_blocked_publish_end();
   an_end_outlives_the_feedback();
+  news_does_not_push_out_what_must_stay();
   a_page_that_takes_no_answers_is_disconnected();
   a_throwing_send_ends_only_its_page();
   a_start_in_the_line_does_not_run_after_a_stop();

@@ -142,22 +142,22 @@ struct ContextLink::Impl {
     }
   }
 
-  // last: 마지막으로 알린 연결 (처음에는 없다). receiving: 큰 것을 받는 중이라고 알렸다
+  // last: 마지막으로 알린 연결 (처음에는 없다). 처리기가 던지면 그대로라 다음에 다시 알린다. receiving: 큰 것을 받는 중이라고 알렸다
   void tell_status(std::optional<bool>& last, bool& receiving) {
-    if (const auto* peer = context.peer_network(); last && peer != nullptr && incoming_handler) {
+    if (const bool now = connected(); last != now) {
+      StatusHandler handler;
+      {
+        std::lock_guard<std::mutex> lock(handler_mutex);
+        handler = status_handler;
+      }
+      if (handler) handler(now);
+      last = now;
+    }
+    if (const auto* peer = context.peer_network(); peer != nullptr && incoming_handler) {
       const auto incoming = peer->incoming();
       if (!incoming.empty() || receiving) incoming_handler(incoming);
       receiving = !incoming.empty();
     }
-    const bool now = connected();
-    if (last == now) return;
-    last = now;
-    StatusHandler handler;
-    {
-      std::lock_guard<std::mutex> lock(handler_mutex);
-      handler = status_handler;
-    }
-    if (handler) handler(now);
   }
 
   bool send(const srf_engine::net::Frame& frame) {

@@ -35,7 +35,7 @@ class TopicChannel final : public WebChannel {
   void run(const std::shared_ptr<WebSocketSession>& session, WebPage& page) override;
 
   void broadcast_binary(std::vector<std::uint8_t> body);
-  void broadcast_text(const std::string& text);
+  void broadcast_text(const std::string& text, bool keep = true);  // keep: WebSocketSession::send_text
   // 로봇 연결이 끊기면 늦게 붙는 브라우저에 옛 프레임을 보내지 않도록 캐시를 비운다.
   void clear_cache();
   // 래치(TransientLocal) 토픽: 마지막 프레임을 보관했다가 늦게 붙은 브라우저에 준다 (지도·지도 마커 …).

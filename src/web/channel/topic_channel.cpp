@@ -216,13 +216,13 @@ void TopicChannel::broadcast_binary(std::vector<std::uint8_t> body) {
   }
 }
 
-void TopicChannel::broadcast_text(const std::string& text) {
+void TopicChannel::broadcast_text(const std::string& text, bool keep) {
   std::vector<std::shared_ptr<Subscriber>> subscribers;
   {
     std::lock_guard<std::mutex> lock(subscribers_mutex_);
     subscribers = subscribers_;
   }
-  for (const auto& subscriber : subscribers) subscriber->session->send_text(text);
+  for (const auto& subscriber : subscribers) subscriber->session->send_text(text, keep);
 }
 
 void TopicChannel::set_latched(const std::string& topic, bool latched) {

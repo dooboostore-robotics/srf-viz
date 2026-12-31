@@ -161,7 +161,7 @@ bool VizWeb::initialize(std::string& error) {
       items.push(std::move(item));
     }
     message["items"] = std::move(items);
-    server_->topics().broadcast_text(message.dump());
+    server_->topics().broadcast_text(message.dump(), incoming.empty());  // 곧 새 것이 온다: 읽지 않는 화면에 쌓여 지도 · tf_static 을 밀어내지 않게. 끝났다는 것 (빈 목록) 은 남긴다
   });
   // 늦게 붙은 브라우저도 현재 로봇 연결 상태를 바로 받는다.
   server_->topics().set_text_on_connect([this] {

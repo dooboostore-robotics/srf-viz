@@ -133,7 +133,7 @@ void context_link_send_reaches_only_the_chosen_app() {
 }
 
 
-// 연결을 알리는 것이 던져도 뷰어는 살고, 다음 것을 알린다
+// 연결을 알리는 것이 던져도 뷰어는 살고, 그것을 다시 알린다
 void context_link_status_outlives_an_error() {
   srf_engine::Context::Options options;
   options.network.name = "tg_viz";
@@ -144,16 +144,16 @@ void context_link_status_outlives_an_error() {
   ContextLink link(viz);
   std::atomic<int> away{0}, there{0};
   link.set_status_handler([&](bool connected) {
-    ++(connected ? there : away);
-    throw std::runtime_error("no");
+    if (++(connected ? there : away) == 1) throw std::runtime_error("no");
   });
   link.start();
-  for (int i = 0; i < 100 && away == 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  for (int i = 0; i < 100 && away < 2; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
   options.network.name = "tg_robot";
   options.network.add_server("127.0.0.1", viz.peer_network()->port());
   srf_engine::Context robot(options);
-  for (int i = 0; i < 100 && there == 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  assert(away == 1 && there == 1);
+  for (int i = 0; i < 100 && there < 2; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  std::this_thread::sleep_for(std::chrono::milliseconds(600));
+  assert(away == 2 && there == 2);  // 알린 뒤에는 되풀이하지 않는다
 }
 
 // 같은 이름의 로봇 둘: 꼬리표 "이름#id" 로 보내면 그 하나에게만 간다
