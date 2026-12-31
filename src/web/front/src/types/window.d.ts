@@ -56,6 +56,11 @@ declare global {
       registerTopic(topic: { name: string; kind?: number; qos?: string; source?: string; subscribe?: boolean; onDemand?: boolean }): Promise<unknown>;
       topicInfo(name: string): { subscribed?: boolean } | undefined;
       rpc(method: string, params?: Record<string, unknown>, timeoutMs?: number): Promise<unknown>;
+      /** 액션의 목표를 기준 ★ 에게 (options.app 을 주면 그 App 에게). 답: 받아들였나. 끝은 답의 result 로, 진행은 options.feedback 으로 온다 */
+      sendGoal<Result = unknown, Feedback = unknown>(name: string, goal?: object, options?: GoalOptions<Feedback>): Promise<Goal<Result>>;
+      cancelGoal<Response = unknown>(name: string, request?: object, options?: { app?: string }): Promise<Response>;
+      /** 대상 모두에게 */
+      cancelTargets<Response = unknown>(name: string, request?: object): Promise<TargetReply<Response>[]>;
       /** 토픽의 마지막 값. 표시의 draw2d · draw3d 안에서는 지금 그리는 App 의 것 (frameTransform 들도) */
       latest(name: string): unknown;
       tfFrames(): string[];
@@ -115,6 +120,9 @@ declare global {
 
     /** nav_msgs/OccupancyGrid 가운데 그리는 데 쓰는 것 */
     type Grid = Omit<Messages[8], 'header' | 'map_load_time'> & { header: { frame: string } };
+
+    type Goal<Result = unknown> = import('../services/ActionService.ts').ActionService.Goal<Result>;
+    type GoalOptions<Feedback = unknown> = import('../services/ActionService.ts').ActionService.GoalOptions<Feedback>;
 
     interface ParameterResult { successful: boolean; reason?: string }
     /** 그 App 의 답, 못 받았으면 error */

@@ -268,16 +268,16 @@ TEST(apps_targets_and_reference) {
   Robots chosen(context, dispatcher);
   chosen.prefer({"c"}, "c");
   chosen.seen("a");
-  chosen.set_focus("a");  // 고르면 저장한 ★ 은 끝: 나중에 붙어도 다음 명령이 그 로봇으로 가지 않는다
+  chosen.set_focus("a");  // 고르면 저장한 것은 끝: 나중에 붙어도 다음 명령이 그 로봇으로 가지 않는다
   chosen.seen("c");
-  CHECK(chosen.focus() == "a" && chosen.targeted("c"));
+  CHECK(chosen.focus() == "a" && !chosen.targeted("c"));
 
   Robots kept(context, dispatcher);  // 사람이 그대로 두기로 한 것은 물러나지 않는다
   kept.prefer({"c"}, "");
   kept.seen("a");
   kept.select_none();
   kept.seen("c");
-  CHECK(kept.targets() == (std::vector<std::string>{"a", "c"}) && kept.focus() == "a");
+  CHECK(kept.targets() == (std::vector<std::string>{"a"}) && kept.focus() == "a");
 
   Robots driven(context, dispatcher);  // 저절로 뽑힌 App 도 한 번 몰았으면 남고, 저장한 로봇이 같이 움직이지도 않는다
   driven.prefer({"b", "c"}, "c");
@@ -292,6 +292,12 @@ TEST(apps_targets_and_reference) {
   both.commanded();
   both.seen("c");
   CHECK(both.targets() == (std::vector<std::string>{"b", "c"}) && both.focus() == "b");
+  Robots one(context, dispatcher);  // "모두 해제": 저장한 둘 가운데 아직 안 붙은 것도 나중에 끼지 않는다
+  one.prefer({"b", "c"}, "c");
+  one.seen("b");
+  one.select_none();
+  one.seen("c");
+  CHECK(one.targets() == (std::vector<std::string>{"b"}) && one.focus() == "b");
   // 고른 것 = 사람이 만진 것만: 저절로 뽑힌 것 · 저장한 것 · 몰기만 한 것은 아니다
   CHECK(!driven.chosen() && !later.chosen() && chosen.chosen() && kept.chosen() && apps.chosen());
 

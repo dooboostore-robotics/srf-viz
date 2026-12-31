@@ -235,8 +235,9 @@ void a_wrong_message_does_not_end_the_server() {
   one.topic->publish("order", false);
   one.topic->publish(std::string("order") + '\0' + "/tg(", true);
   one.service->call(1, "e_stop/press", "3,0,0");
+  assert(one.service->answered(1));
   one.service->call(2, "topic/list", "3,1,0");  // 셋을 다 읽은 뒤에 돈다
-  assert(one.service->answered(1) && one.service->done(2) && heard == 0);
+  assert(one.service->done(2) && heard == 0);
 }
 
 // 발행이 던져도 기다리던 멈춤은 돌고, 그 화면만 끊긴다

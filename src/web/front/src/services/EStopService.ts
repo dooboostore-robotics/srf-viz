@@ -5,6 +5,7 @@ import { Subject, type ConstructorType, type Observable } from '@dooboostore/cor
 import { t, type Said } from '../utils/i18n.ts';
 import { NoticeService } from './NoticeService.ts';
 import { ServiceService } from './ServiceService.ts';
+import { TargetService } from './TargetService.ts';
 
 export namespace EStopService {
   export const SYMBOL = Symbol.for('EStopService');
@@ -44,7 +45,8 @@ export default (container: symbol): ConstructorType<EStopService> => {
     private unanswered = false;
     readonly changes = new Subject<void>();
 
-    constructor(@Inject({ symbol: ServiceService.SYMBOL }) private readonly services: ServiceService, @Inject({ symbol: NoticeService.SYMBOL }) private readonly notices: NoticeService) {}
+    constructor(@Inject({ symbol: ServiceService.SYMBOL }) private readonly services: ServiceService, @Inject({ symbol: NoticeService.SYMBOL }) private readonly notices: NoticeService,
+      @Inject({ symbol: TargetService.SYMBOL }) private readonly targets: TargetService) {}
 
     start() {
       setInterval(() => {
@@ -60,6 +62,7 @@ export default (container: symbol): ConstructorType<EStopService> => {
     tooltip(kind: EStopService.Kind) { return kind === 'e_stop' ? this.state.tooltip : this.state.pause_tooltip; }
 
     press(kind: EStopService.Kind, whom: { id: string } | { all: true }) {
+      this.targets.refuseWaiting();
       this.ask('e_stop/press', { ...whom, level: EStopService.LEVEL[kind] }, (why) => this.refusal(kind, why));
     }
     notSent(kind: EStopService.Kind, why: Said) { this.notices.show(this.refusal(kind, why), NOT_SENT_MS); }

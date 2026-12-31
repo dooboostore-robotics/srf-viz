@@ -34,7 +34,12 @@ export default function hostTopics(container: symbol) {
         subscribeTopic: (name: string) => catalog.subscribe(name, true),
         unsubscribeTopic: (name: string) => catalog.subscribe(name, false),
         refreshTopics: () => catalog.refresh(),
-        /** 액션의 진행 */
+        /** 액션의 목표: 기준 ★ 에게, options.app 을 주면 그 App 에게. 진행은 options.feedback, 끝은 돌려주는 것의 result */
+        sendGoal: <Result = unknown, Feedback = unknown>(name: string, goal?: object, options?: ActionService.GoalOptions<Feedback>) => actions.sendGoal<Result, Feedback>(name, goal, options),
+        cancelGoal: <Response = unknown>(name: string, request?: object, options?: ActionService.Options) => actions.cancelGoal<Response>(name, request, options),
+        /** 대상 모두에게 */
+        cancelTargets: <Response = unknown>(name: string, request?: object) => actions.cancelTargets<Response>(name, request),
+        /** 게이트웨이가 부르기를 하는 동안 알리는 것 (Notify) */
         onEvent: (name: string, callback: (feedback: unknown) => void) => actions.onFeedback(name, callback),
         sendBinary: (name: string, kind: number, payload: Iterable<number>, options?: TopicService.PublishOptions) => commands.send(name, kind, payload, options),
         sendString: (name: string, text: string, options?: TopicService.PublishOptions) => commands.text(name, text, options),

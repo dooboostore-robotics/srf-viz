@@ -53,7 +53,10 @@ export default function hostRobot(container: symbol) {
         /** 대상 모두에게, 마지막에 꼬리표들을 주면 그들에게 */
         sendTwist: (...twist: Parameters<CommandService['twist']>) => commands.twist(...twist),
         setArmTorque: (on: boolean) => this.ask('arm torque', 'arm/set_torque', { on: Boolean(on) }),
-        stopArm: () => this.ask('arm stop', 'arm/stop', undefined, this.targets.reference()),  // 기준이 정해지기를 기다리지 않는다
+        stopArm: () => {
+          this.targets.refuseWaiting();
+          return this.ask('arm stop', 'arm/stop', undefined, this.targets.reference());  // 기준이 정해지기를 기다리지 않는다
+        },
         resetArm: (target: unknown) => this.ask('arm reset', 'arm/reset', { target }),
         beep: (frequency: number, duration: number) => this.ask('buzzer', 'buzzer', { frequency: Number(frequency), duration: Number(duration) }),
       };

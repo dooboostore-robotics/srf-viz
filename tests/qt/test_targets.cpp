@@ -252,7 +252,7 @@ TEST(targets_one_that_leaves_while_it_is_driven_is_stopped) {
   node.shutdown();
 }
 
-TEST(targets_of_the_last_time_do_not_take_the_reference_from_the_hand) {
+TEST(targets_of_the_last_time_do_not_join_what_was_chosen_by_hand) {
   Screen screen;
   auto& model = screen.model;
   model.prefer_targets({"c"}, "c");
@@ -260,5 +260,5 @@ TEST(targets_of_the_last_time_do_not_take_the_reference_from_the_hand) {
   CHECK(screen.attached(1));
   model.set_focus_robot("a");
   Robot c("c");
-  CHECK(screen.attached(2) && model.focus_robot() == "a" && model.targeted("c"));
+  CHECK(screen.attached(2) && model.focus_robot() == "a" && !model.targeted("c"));
 }

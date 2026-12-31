@@ -170,7 +170,7 @@ When several Apps connect to one gateway (tagged `name#id`), the page keeps a re
 
 **Connect to me.** The other way round: an App is asked to connect to this viewer (rpc `app/ask_to_connect`, service `app/add_server` of that App). The button is on each server this viewer knows, and **Ask another App to connect to me** does it for an App found on the network or an address: the viewer connects to it, asks, and leaves again. When the App has come, the viewer drops its own connection to it. When it cannot come, the reason is shown and the connections are as before. Without `--peer-port` the viewer opens a port that the system chooses on all network interfaces, until it stops; behind a firewall give `--peer-port` and let that port through. With `network.security: true` each side needs the other in its `network.clients`. With security off it works without keys: anyone on the network may ask such an App the same, and may connect to the open port of the viewer. It lasts until that App restarts. The address is the one this computer has on the way to the App, so it does not work through NAT. The Qt viewer has the same list in its target picker; in the terminal viewer it is in the Apps tab.
 
-**Targets and reference ★.** The header picker (a custom popup layer, not a native select) lists every connected App by name (no robot distinction): ☑ target · ★ reference · ● live / ○ gone · `name#id` · rtt · last seen, with **Select all** and **Select none** (keeps only the ★); ↑↓ · Space (check) · `*` / Enter (★) · Esc. The page picks a first target by itself: never an App that receives nothing (a router), nor this viewer itself as soon as another App is there. While Apps are connected there is at least one target and exactly one reference, which is always a target (clicking ★ on an unchecked row checks it). The choice is kept by App **name** in the address (`targets`). Commands to **all targets**: teleop (WASD, buttons — `host.sendTwist`), stop, navigation cancel, SLAM start/stop, map load/unload, collision toggle (`host.rpcTargets`). Commands to the **reference only**: initial pose, goal, waypoints, path preview, map save/delete/copy, device panels (`host.rpc` / `host.sendBinary` default) — with a toast "→ robot1(…) only (reference ★)" when several robots are targets (`host.noteReferenceOnly`). Each right panel starts with one line "→ ★ robot1(…) +1" instead of a per-panel App selector. The map follows the reference; its label gets ★, other targets a bold outline.
+**Targets and reference ★.** The header picker (a custom popup layer, not a native select) lists every connected App by name (no robot distinction): ☑ target · ★ reference · ● live / ○ gone · `name#id` · rtt · last seen, with **Select all** and **Select none** (keeps only the ★); ↑↓ · Space (check) · `*` / Enter (★) · Esc. The page picks a first target by itself: never an App that receives nothing (a router), nor this viewer itself as soon as another App is there. A target that was only picked by itself leaves again when an App of the address connects. When a person has used the views or panels already (a press, the wheel, a key; a press in the header, on the left or on a tab does not count) or drives, it stays with the ★, and the App of the address that connects is no target: a robot that was sent somewhere keeps getting the cancel and the stop. While Apps are connected there is at least one target and exactly one reference, which is always a target (clicking ★ on an unchecked row checks it). The choice is kept by App **name** in the address (`targets`). Commands to **all targets**: teleop (WASD, buttons — `host.sendTwist`), stop, navigation cancel, SLAM start/stop, map load/unload, collision toggle (`host.rpcTargets`). Commands to the **reference only**: initial pose, goal, waypoints, path preview, map save/delete/copy, device panels (`host.rpc` / `host.sendBinary` default) — with a toast "→ robot1(…) only (reference ★)" when several robots are targets (`host.noteReferenceOnly`). Each right panel starts with one line "→ ★ robot1(…) +1" instead of a per-panel App selector. The map follows the reference; its label gets ★, other targets a bold outline.
 
 ![2D map: robot table, floor map and markers](images/multi-robot-2d.png)
 
@@ -220,7 +220,7 @@ A page has three WebSockets, so that a large map or a camera on one does not hol
 |---|---|---|
 | `/ws/topic` | `TopicChannel` | Topics both ways, `listen`, `apps`, the state of the robot |
 | `/ws/service` | `ServiceChannel` | JSON RPC: `host.rpc`, `ServiceService` |
-| `/ws/action` | `ActionChannel` | JSON RPC of `ActionService`: goals, cancelling, their progress |
+| `/ws/action` | `ActionChannel` | JSON RPC of `ActionService`: goals, cancelling, their progress and result |
 
 `?page=` (32 hex digits, new at every connection) says which three belong together (`WebPage`). It is not a secret and opens nothing: each socket passes the PIN and the `Origin` check for itself. When one of the three goes, the page has left: calls that still wait are dropped, and the others are closed after at most one second. Until then what the page still sent on them is read, because a tab closes its three in any order, but only stops and topic messages that do not move the robot are done.
 
@@ -269,6 +269,11 @@ Low-rate commands (maps, parameters, actions) go as JSON RPC in text frames. The
 // response
 {"id": 7, "ok": true,  "result": { ... }}
 {"id": 7, "ok": false, "error": "unknown method: foo"}
+// a goal (a method added with add_action): the answer says if it was accepted, then its progress and its end come with the id of the request
+{"id": 8, "ok": true, "result": {"accepted": true, "goal_id": "…"}}
+{"goal": 8, "feedback": {"distance_remaining": 3.2}}
+{"goal": 8, "ok": true, "result": { ... }}
+{"goal": 8, "ok": false, "error": "the goal is in a wall"}
 // event during processing (Notify)
 {"event": "progress", "params": { ... }}
 ```
@@ -427,7 +432,7 @@ Each web plugin is also a C++ class, the same shape as the Qt (`srf_viz::qt::Viz
 | `VizWebHost` | What it does |
 |---|---|
 | `add_topic(TopicSpec)` | Forward a topic to the browser (merged into `VizWebOptions::forward_topics`; same name → replaced) |
-| `rpc()` | The `WebRpc` — add handlers for this plugin's browser calls. What stops the robot goes in with `add_stop`, what only reads with `add_query` |
+| `rpc()` | The `WebRpc` — add handlers for this plugin's browser calls. What stops the robot goes in with `add_stop`, what only reads with `add_query`, a goal of an action with `add_action` (its handler gives the answer and a function that is asked until the goal is over) |
 | `add_www(folder)` | Serve a static folder. Lookup order: `overlay_root` (the app's www) → plugin folders (in the order added) → core www |
 | `context()` | The gateway's `srf_engine::Context` |
 
@@ -476,6 +481,8 @@ A plugin that only needs its JS (no topics, RPCs or folder of its own) is regist
 | `onTopic(name, cb, {allOrigins: true})` | `cb(message, origin)` for every App instead of only the reference ★ |
 | `addSceneView({mode, title, closable, open})` | The one **2D map** (`mode: 'map'`) or **3D map** (`'3d'`) tab of a ws without built-in views; it draws the header targets with the robot table. Always has the 2D · 3D tools strip |
 | `setMapSource(source)` · `mapSource()` · `addSceneControl(element, mode)` · `setViewAppExtra(fn)` | The floor map of the multi-robot views, the bottom-right box (`mode` `'3d'` = the point-size row of the 3D view instead, shown without robots too), and a note with its tone per robot row (see above) |
+| `sendGoal(name, goal, { app, feedback, timeoutMs })` → `Promise<{accepted, goal_id, error, result}>` | A goal of an action, to the reference ★ or `app`. `feedback` is called with the progress. `result` is a promise: it resolves when the goal is done and is rejected with the reason when it failed, or was refused. When the connection is lost the `name` of the error is `Disconnected`: the robot may still be doing it. It can be left alone |
+| `cancelGoal(name, params, { app })` · `cancelTargets(name, params)` | Cancel, at one App · at every target (answers as `rpcTargets`) |
 | `onEvent(name, cb)` → dispose function | Receive events during RPC processing |
 | `getParameters(node, names)`, `setParameters(node, params)`, `describeParameters(node, names)` | `params/get` · `params/set` · `params/describe` |
 | `sendTwist(topic, linear, angular, lateral = 0, vertical = 0, to?)`, `sendJointState(topic, names, positions)` | Publish from the browser. `sendTwist` goes to every header target (`to` = a list of tags overrides, e.g. stop-all; `pak:base` reaches only that node, [how to write it](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#choosing-apps-and-nodes)) |

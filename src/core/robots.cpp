@@ -177,6 +177,7 @@ void Robots::select_none() {
   {
     std::lock_guard<std::mutex> lock(mutex_);
     choose();
+    wanted_.clear(), wanted_focus_.clear();  // 기준만
     if (targets_.size() <= 1) return;
     targets_.clear();
     if (!focus_.empty()) targets_.insert(focus_);
@@ -209,6 +210,7 @@ bool Robots::chosen() const {
 }
 
 void Robots::choose() {
+  if (!stand_in_.empty()) wanted_.clear(), wanted_focus_.clear();  // prefer 한 것이 없는 자리에서 고른 것이 그것을 대신한다: 나중에 붙어 같이 움직이지 않게
   stand_in_.clear();
   chosen_ = true;
 }

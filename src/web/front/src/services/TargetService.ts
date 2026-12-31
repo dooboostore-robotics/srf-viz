@@ -24,6 +24,11 @@ export interface TargetService {
   chosen(): boolean;
   /** 보낼 곳이 정해져 있으면 바로 (같은 자리에서), 아니면 정해질 때 부른 차례대로 send 를 부른다. 끝내 안 정해지거나 그 사이 연결이 끊기면 보내지 않고 거절한다 */
   whenChosen<Response>(send: () => Promise<Response>): Promise<Response>;
+  /** 기다리던 것 (whenChosen) 을 모두 거절한다: 취소나 멈춤이 먼저 나가고 목표가 그 뒤에 나가지 않게 */
+  refuseWaiting(): void;
+  /** 사람이 화면으로 로봇을 부리고 있다: 저절로 뽑힌 App 이 이제 물러나지 않고, 주소에 적혀 있던 것은 끝난다. 목표를 받은 로봇이 대상에서 빠지면 취소 · 정지가 다른 로봇에게 간다.
+   *  명령마다 부르지 않는다 (새 플러그인이 빠뜨린다): 보기 · 패널을 누를 때 (ViewerPage) 와 움직이는 것을 낼 때 (CommandService.send) */
+  commanded(): void;
   /** 기준 ★ 이 없거나, 이 App 안에서 냈거나, 기준 ★ 이 낸 것 */
   fromReference(origin: string): boolean;
   /** 대상들의 꼬리표 */
@@ -57,6 +62,7 @@ export default (container: symbol): ConstructorType<TargetService> => {
     private star = '';
     private saved: string[] = [];                  // 주소에 적혀 있던 대상
     private savedReference = '';                   // 그 가운데 기준. 사람이 고르면 비운다: 나중에 붙어도 바꾸지 않는다
+    private standIn = '';                          // 아무도 고르지 않았는데 대상이 된 App 의 이름. '' = 없다 · 사람이 골랐다 · 부렸다
     private readonly applied = new Set<string>();  // 적혀 있던 것을 이미 적용한 이름 (붙을 때 한 번)
     private choosing = false;                      // 저절로 고르는 중
     private told = '';
@@ -75,13 +81,12 @@ export default (container: symbol): ConstructorType<TargetService> => {
       apps.cleared.subscribe(() => {
         if (this.star) this.apps.of(this.star);  // 떨어져 있는 동안에도 목록에 둔다
         this.connect(false);
-        for (const call of [...this.waiting]) call.refuse();  // 끊기기 전의 명령이 다시 붙은 뒤에 나가면 안 된다
+        this.refuseWaiting();  // 끊기기 전의 명령이 다시 붙은 뒤에 나가면 안 된다
       });
     }
 
     start() {
-      this.saved = this.address.values('targets');
-      this.savedReference = this.saved[0] ?? '';
+      this.readSaved();
       setInterval(() => this.byItself(() => this.choose()), 500);
     }
 
@@ -108,13 +113,26 @@ export default (container: symbol): ConstructorType<TargetService> => {
         this.waiting.add(call);
       });
     }
+    refuseWaiting() { for (const call of [...this.waiting]) call.refuse(); }
+    commanded() {
+      if (!this.star) this.byItself(() => this.choose());  // 고르기를 기다리지 않는다: 지금 누른 것이 갈 App
+      if (this.passedOver(this.apps.get(this.star))) return;  // 아직 부릴 로봇이 없다
+      this.savedReference = '';  // ★ 도 그대로: 옮겨 가면 취소 · 팔 멈추기가 다른 로봇에게 간다
+      this.picked();
+    }
     fromReference(origin: string) { return !this.star || !origin || origin === this.star; }
     origins() { return [...new Set([...this.names].map((name) => this.apps.originOf(name)).filter(Boolean))].sort(); }
 
     setReference(key = '') {
-      if (!this.choosing) this.savedReference = '';
+      if (!this.choosing) {
+        this.picked();
+        this.savedReference = '';
+      }
       const origin = this.apps.resolve(key);
-      if (origin === this.star) return;
+      if (origin === this.star) {
+        if (origin) this.changed();  // 그대로여도 고른 것이다: 주소에
+        return;
+      }
       this.star = origin;
       const app = origin ? this.apps.of(origin) : null;
       if (app) this.names.add(app.name);
@@ -126,6 +144,7 @@ export default (container: symbol): ConstructorType<TargetService> => {
 
     set(origin: string, on: boolean) {
       const name = App.nameOf(origin);
+      this.picked();
       if (on) this.names.add(name);
       else {
         if (!this.names.has(name)) return;
@@ -143,6 +162,7 @@ export default (container: symbol): ConstructorType<TargetService> => {
       this.keepOnly(origin);
     }
     all() {
+      this.picked();
       for (const app of this.apps.all()) if (!app.silent) this.names.add(app.name);
       this.changed();
     }
@@ -160,7 +180,19 @@ export default (container: symbol): ConstructorType<TargetService> => {
       this.connections.next(connected);
     }
 
+    /** 사람이 골랐거나 부렸다. 저절로 뽑힌 App 이 있던 자리면 적혀 있던 것은 끝난다: 남기면 나중에 붙어 같이 움직인다 */
+    private picked() {
+      if (this.standIn) this.forgetSaved();
+      this.standIn = '';
+    }
+    private forgetSaved() {
+      this.saved = [];
+      this.savedReference = '';
+    }
+
     private keepOnly(origin: string) {
+      this.standIn = '';
+      this.forgetSaved();
       const dropped = this.origins().filter((other) => other !== origin);
       this.names.clear();
       if (origin) this.names.add(App.nameOf(origin));
@@ -170,12 +202,18 @@ export default (container: symbol): ConstructorType<TargetService> => {
 
     private changed() {
       if (!this.apps.size()) return;
+      const reference = App.nameOf(this.star);
+      if (!this.choosing) this.address.keep({ targets: [reference, ...[...this.names].filter((name) => name !== reference)].filter(Boolean) });
       const now = this.origins().join(',') + '#' + this.star;
       if (now === this.told) return;
       this.told = now;
-      const reference = App.nameOf(this.star);
-      if (!this.choosing) this.address.keep({ targets: [reference, ...[...this.names].filter((name) => name !== reference)].filter(Boolean) });
       this.changes.next();
+    }
+
+    private readSaved() {
+      this.saved = this.address.values('targets');
+      this.savedReference = this.saved[0] ?? '';
+      this.applied.clear();
     }
 
     private byItself(act: () => void) {
@@ -184,20 +222,32 @@ export default (container: symbol): ConstructorType<TargetService> => {
     }
 
     /** App 이 붙고 떨어질 때: 적혀 있던 것 적용 · 대상 하나 이상 · 기준은 대상 안 · 다시 켠 App 은 새 꼬리표로 */
-    private choose() {
+    private choose(again = false): void {
       const list = this.apps.all();
       if (!list.length) return;
       let reference = '';
       for (const app of list) {
         if (this.applied.has(app.name)) continue;
         this.applied.add(app.name);
-        if (this.saved.includes(app.name)) this.names.add(app.name);
+        if (this.saved.includes(app.name)) {
+          this.names.delete(this.standIn);  // 고르지 않은 로봇이 명령을 같이 받지 않게
+          this.standIn = '';
+          this.names.add(app.name);
+        }
         if (this.savedReference === app.name) reference = app.origin;
       }
       if (this.origins().every((origin) => this.passedOver(this.apps.get(origin)))) {
-        const next = list.find((app) => !this.passedOver(app));
+        const next = list.find((app) => !this.passedOver(app)), moves = next && !again && this.origins().length;
         if (next) this.names.clear();
-        if (next || !this.origins().length) this.names.add((next ?? this.apps.get(this.star) ?? list[0]).name);
+        if (moves) {  // 부린 것은 그 App 이었다: 적혀 있던 것이 다시 산다
+          this.readSaved();
+          return this.choose(true);
+        }
+        if (next || !this.origins().length) {
+          const { name } = next ?? this.apps.get(this.star) ?? list[0];
+          this.names.add(name);
+          this.standIn = this.saved.includes(name) ? '' : name;
+        }
       }
       const current = this.apps.get(this.star);
       if (reference) this.setReference(reference);

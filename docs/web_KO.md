@@ -170,7 +170,7 @@ App 여러 개가 한 게이트웨이에 붙으면(표시는 `name#id`) 페이�
 
 **나에게 붙여줘.** 거꾸로, 다른 앱에게 이 viz로 붙어 오라고 부탁한다(rpc `app/ask_to_connect`, 그 앱의 서비스 `app/add_server`). 단추는 이 viz가 아는 서버마다 있고, **다른 앱에게 붙여 달라고 하기**는 네트워크에서 찾은 앱이나 적은 주소에 한다: 잠깐 붙어서 부탁하고 뗀다. 그 앱이 붙어 오면 이 viz가 붙어 가던 연결은 끊는다. 붙어 오지 못하면 까닭이 나오고 연결은 전대로다. `--peer-port`가 없으면 운영체제가 고른 포트를 모든 네트워크 인터페이스에 열고, viz를 끌 때까지 열려 있다. 방화벽이 있으면 `--peer-port`를 주고 그 포트를 연다. `network.security: true`면 양쪽이 서로의 `network.clients`에 있어야 한다. 보안을 끄면 열쇠 없이 된다: 같은 네트워크의 누구나 그런 앱에게 같은 부탁을 할 수 있고, viz가 연 포트에 붙을 수 있다. 그 앱을 다시 켤 때까지만이다. 주소는 그 앱으로 가는 길에서 이 컴퓨터가 가진 것이라 NAT를 넘지는 못한다. Qt 뷰어의 대상 고르기에도 같은 목록이 있고, 터미널 뷰어에서는 앱 탭에 있다.
 
-**대상과 기준 (★).** 머리 줄의 고르기(브라우저의 select가 아니라 따로 만든 창)는 붙어 있는 모든 App을 이름순으로 보여 준다(로봇을 가르지 않는다): ☑ 대상 · ★ 기준 · ● 살아 있음 / ○ 사라짐 · `name#id` · rtt · 마지막으로 본 때, 그리고 모두 선택 / 모두 해제. ↑↓ · Space (고르기) · `*` / Enter (★) · Esc. 첫 대상은 페이지가 스스로 고른다: 아무것도 받지 않는 App(router)은 고르지 않고, 다른 App이 있으면 이 뷰어 자신도 고르지 않는다. App이 붙어 있는 동안 대상은 적어도 하나, 기준은 정확히 하나이고, 기준은 늘 대상이다(고르지 않은 줄의 ★을 누르면 함께 골라진다). 고른 것은 주소에 App **이름**으로 남는다(`targets`). **모든 대상**에 가는 명령: teleop(WASD, 버튼 — `host.sendTwist`), 멈춤, 내비게이션 취소, SLAM 시작/멈춤, 지도 불러오기/내리기, 충돌 막기 켜고 끄기(`host.rpcTargets`). **기준에만** 가는 명령: 처음 자세, 목표, 경유점, 경로 미리보기, 지도 저장/지우기/복사, 장치 패널(`host.rpc` / `host.sendBinary`의 기본) — 대상이 여럿이면 "→ robot1(…) 에게만" 알림이 뜬다(`host.noteReferenceOnly`). 오른쪽 패널은 App을 고르는 칸 대신 "→ ★ robot1(…) +1" 한 줄로 시작한다. 지도는 기준을 따라가고, 기준의 이름표에는 ★, 다른 대상에는 굵은 테두리가 붙는다.
+**대상과 기준 (★).** 머리 줄의 고르기(브라우저의 select가 아니라 따로 만든 창)는 붙어 있는 모든 App을 이름순으로 보여 준다(로봇을 가르지 않는다): ☑ 대상 · ★ 기준 · ● 살아 있음 / ○ 사라짐 · `name#id` · rtt · 마지막으로 본 때, 그리고 모두 선택 / 모두 해제. ↑↓ · Space (고르기) · `*` / Enter (★) · Esc. 첫 대상은 페이지가 스스로 고른다: 아무것도 받지 않는 App(router)은 고르지 않고, 다른 App이 있으면 이 뷰어 자신도 고르지 않는다. 저절로 뽑혔을 뿐인 대상은 주소에 적힌 App이 붙으면 물러난다. 사람이 보기나 패널을 이미 썼거나(누르기, 휠, 키. 머리 줄 · 왼쪽 · 탭을 누른 것은 치지 않는다) 몰고 있으면 ★과 함께 그대로 남고, 나중에 붙은 주소의 App은 대상이 되지 않는다: 어디로 보낸 로봇이 취소와 멈춤을 계속 받는다. App이 붙어 있는 동안 대상은 적어도 하나, 기준은 정확히 하나이고, 기준은 늘 대상이다(고르지 않은 줄의 ★을 누르면 함께 골라진다). 고른 것은 주소에 App **이름**으로 남는다(`targets`). **모든 대상**에 가는 명령: teleop(WASD, 버튼 — `host.sendTwist`), 멈춤, 내비게이션 취소, SLAM 시작/멈춤, 지도 불러오기/내리기, 충돌 막기 켜고 끄기(`host.rpcTargets`). **기준에만** 가는 명령: 처음 자세, 목표, 경유점, 경로 미리보기, 지도 저장/지우기/복사, 장치 패널(`host.rpc` / `host.sendBinary`의 기본) — 대상이 여럿이면 "→ robot1(…) 에게만" 알림이 뜬다(`host.noteReferenceOnly`). 오른쪽 패널은 App을 고르는 칸 대신 "→ ★ robot1(…) +1" 한 줄로 시작한다. 지도는 기준을 따라가고, 기준의 이름표에는 ★, 다른 대상에는 굵은 테두리가 붙는다.
 
 ![2D 지도: 로봇 표, 바닥 지도, 마커](images/multi-robot-2d.png)
 
@@ -220,7 +220,7 @@ App 여러 개가 한 게이트웨이에 붙으면(표시는 `name#id`) 페이�
 |---|---|---|
 | `/ws/topic` | `TopicChannel` | 양쪽의 토픽, `listen`, `apps`, 로봇 상태 |
 | `/ws/service` | `ServiceChannel` | JSON RPC: `host.rpc`, `ServiceService` |
-| `/ws/action` | `ActionChannel` | `ActionService`의 JSON RPC: 목표, 취소, 진행 |
+| `/ws/action` | `ActionChannel` | `ActionService`의 JSON RPC: 목표, 취소, 진행, 결과 |
 
 `?page=`(16진수 32자리, 붙을 때마다 새것)는 어느 셋이 한 화면인지 말한다(`WebPage`). 비밀이 아니고 이것으로 열리는 것도 없다: 소켓마다 PIN과 `Origin` 검사를 따로 거친다. 셋 가운데 하나가 끊기면 그 화면은 떠난 것이다: 기다리던 부르기는 버리고, 나머지는 많아야 1초 뒤에 닫는다. 탭이 닫힐 때 셋은 차례 없이 끊기므로 그동안은 화면이 나머지로 보낸 것을 더 읽는다. 다만 멈춤과 로봇을 움직이지 않는 토픽 메시지만 한다.
 
@@ -269,6 +269,11 @@ App 여러 개가 한 게이트웨이에 붙으면(표시는 `name#id`) 페이�
 // response
 {"id": 7, "ok": true,  "result": { ... }}
 {"id": 7, "ok": false, "error": "unknown method: foo"}
+// 목표 (add_action으로 더한 method): 답은 받아들였는지, 그 뒤에 진행과 끝이 요청의 id로 온다
+{"id": 8, "ok": true, "result": {"accepted": true, "goal_id": "…"}}
+{"goal": 8, "feedback": {"distance_remaining": 3.2}}
+{"goal": 8, "ok": true, "result": { ... }}
+{"goal": 8, "ok": false, "error": "the goal is in a wall"}
 // event during processing (Notify)
 {"event": "progress", "params": { ... }}
 ```
@@ -427,7 +432,7 @@ export default {
 | `VizWebHost` | 하는 일 |
 |---|---|
 | `add_topic(TopicSpec)` | 브라우저에 토픽을 넘긴다 (`VizWebOptions::forward_topics`에 합친다. 이름이 같으면 → 바꾼다) |
-| `rpc()` | `WebRpc` — 이 플러그인의 브라우저 호출을 처리할 함수를 더한다. 로봇을 멈추는 것은 `add_stop`으로, 읽기만 하는 것은 `add_query`로 |
+| `rpc()` | `WebRpc` — 이 플러그인의 브라우저 호출을 처리할 함수를 더한다. 로봇을 멈추는 것은 `add_stop`으로, 읽기만 하는 것은 `add_query`로, 액션의 목표는 `add_action`으로(처리하는 함수는 답과, 목표가 끝날 때까지 되물을 함수를 준다) |
 | `add_www(folder)` | 정적 폴더를 내준다. 찾는 차례: `overlay_root`(앱의 www) → 플러그인 폴더들(더한 차례) → core의 www |
 | `context()` | 게이트웨이의 `srf_engine::Context` |
 
@@ -476,6 +481,8 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 | `onTopic(name, cb, {allOrigins: true})` | 기준 ★만이 아니라 모든 App의 것을 `cb(message, origin)`으로 |
 | `addSceneView({mode, title, closable, open})` | 내장 화면이 없는 ws의 하나뿐인 **2D 지도**(`mode: 'map'`) 또는 **3D 지도**(`'3d'`) 탭. 머리 줄의 대상들을 로봇 표와 함께 그린다. 늘 2D · 3D 도구 줄이 있다 |
 | `setMapSource(source)` · `mapSource()` · `addSceneControl(element, mode)` · `setViewAppExtra(fn)` | 로봇 여러 대 화면의 바닥 지도, 오른쪽 아래 상자(`mode` `'3d'` = 대신 3D 화면의 점 크기 줄, 로봇이 없어도 보인다), 로봇 줄마다의 메모와 색 (위 참고) |
+| `sendGoal(name, goal, { app, feedback, timeoutMs })` → `Promise<{accepted, goal_id, error, result}>` | 액션의 목표를 기준 ★이나 `app`에 보낸다. 진행은 `feedback`으로 온다. `result`는 Promise다: 끝나면 풀리고, 실패했거나 거절됐으면 까닭과 함께 거절된다. 연결이 끊기면 그 오류의 `name`이 `Disconnected`다: 로봇은 계속 하고 있을 수 있다. 안 봐도 된다 |
+| `cancelGoal(name, params, { app })` · `cancelTargets(name, params)` | 취소: App 하나에 · 모든 대상에 (답은 `rpcTargets`와 같다) |
 | `onEvent(name, cb)` → 없애는 함수 | RPC를 처리하는 동안의 이벤트를 받는다 |
 | `getParameters(node, names)`, `setParameters(node, params)`, `describeParameters(node, names)` | `params/get` · `params/set` · `params/describe` |
 | `sendTwist(topic, linear, angular, lateral = 0, vertical = 0, to?)`, `sendJointState(topic, names, positions)` | 브라우저에서 낸다. `sendTwist`는 머리 줄의 모든 대상에 간다 (`to` = 표시 목록이면 그것을 쓴다, 예: 모두 멈춤. `pak:base`는 그 노드에게만 간다, [적는 법](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#app--노드-고르기)) |

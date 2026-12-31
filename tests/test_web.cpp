@@ -31,6 +31,7 @@
 #include "srf_viz/web/viz_web_plugins.hpp"
 #include "support/web_client.hpp"
 #include "web/test_page.hpp"
+#include "web/test_actions.hpp"
 #include "web/test_stops.hpp"
 #include "web/test_tls.hpp"
 #include "web/channel/topic_channel.hpp"
@@ -731,6 +732,7 @@ void suite() {
 int main() {
   web_page_tests();
   web_stop_tests();
+  web_action_tests();
   suite();
   VizWebOptions broken;
   broken.port = 0;

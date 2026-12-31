@@ -31,6 +31,14 @@ class WebRpc {
     std::vector<std::uint8_t> payload;
   };
   using MessageHandler = std::function<Message(const srf_engine::Json& params)>;
+  // 액션의 목표 하나. 브라우저 (ActionService.sendGoal) 는 부르기의 답으로 answer 를, 그 뒤에 feedback 과 result 를 받는다
+  struct Goal {
+    srf_engine::Json answer;  // {accepted, goal_id, error}
+    // 끝났으면 그 결과, 아직이면 nullopt, 안 됐으면 까닭을 던진다. answer 가 나간 뒤에 부르기 시작한다 (slow 는 끝날 때까지 돌아도 된다). 비었으면 받아들여지지 않았다
+    std::function<std::optional<srf_engine::Json>()> result;
+  };
+  using Feedback = std::function<void(const srf_engine::Json& feedback)>;
+  using GoalHandler = std::function<Goal(const srf_engine::Json& params, const Feedback& feedback)>;
   // 그 답을 보내는 길: 토픽 ("토픽\0이름#id") · 프레임 [u8 kFrameRpcResponse][토픽][u8 종류][u32 rpc 번호][본문]
   using Send = std::function<void(const std::string& topic, std::vector<std::uint8_t> body)>;
 
@@ -41,6 +49,7 @@ class WebRpc {
   WebRpc& operator=(const WebRpc&) = delete;
 
   void add(std::string method, Handler handler, bool slow = false);  // slow: 오래 걸린다 (지도 복사 …) — 다른 rpc 가 기다리지 않게 따로 도는 스레드에서
+  void add_action(std::string method, GoalHandler handler, bool slow = false);  // 목표를 보내는 것. 취소는 add_stop 으로 따로
   void add_stop(std::string method, Handler handler);  // 멈추는 것: 화면이 먼저 보낸 것을 기다리지 않고, 그 가운데 아직 안 한 것은 하지 않는다 (web_page.hpp)
   void add_query(std::string method, Handler handler, bool slow = false);  // 로봇을 움직이지 않는 것 (읽기, 화면이 볼 것 고르기): 멈춤이 앞질러도 거절하지 않는다
   void add_message(std::string method, MessageHandler handler);  // 브라우저에서는 rpc() 의 답이 그 메시지다 (app.js). 이것도 query 다

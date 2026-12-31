@@ -102,10 +102,18 @@ try {
   assert.equal(await evaluate("texts().find((item) => item.method === 'single').app"), 'pak#12ab34');
 
   // an action of the page's own services: a goal goes to the reference, and its feedback comes until nobody wants it
-  await evaluate("globalThis.actions = document.querySelector('#app').simpleApplication.sim(Symbol.for('ActionService')); globalThis.goal = actions.sendGoal('lift', { up: 1 }).then((said) => said.goal_id); answer('lift', { ok: true, result: { accepted: true, goal_id: 'g1' } }); globalThis.stop = actions.onFeedback('lift/feedback', ({ part }) => heard.push(part)); last().say({ event: 'lift/feedback', params: { part: 0.5 } }); stop(); last().say({ event: 'lift/feedback', params: { part: 0.9 } }); 0");
-  assert.equal(await evaluate('goal'), 'g1');
-  assert.deepEqual(await evaluate("[heard.splice(0), (({ app, params }) => [app, params])(texts().findLast((item) => item.method === 'lift'))]"), [[0.5], ['pak#12ab34', { up: 1 }]]);
-  await evaluate("actions.cancelGoal('lift/cancel', { goal_id: 'g1' }).catch(() => {}); 0");
+  await evaluate("globalThis.lift = async (answer) => { const sent = host.sendGoal('lift', { up: 1 }, { feedback: ({ part }) => heard.push(part) }), { id } = texts().findLast((item) => item.method === 'lift'); last().say({ goal: id, feedback: { part: 0.1 } }); last().say({ id, ok: true, result: answer }); return { id, goal: await sent }; }; 0");
+  assert.deepEqual(await evaluate(`(async () => {
+    const one = await lift({ accepted: true, goal_id: 'g1' }), two = await lift({ accepted: true, goal_id: 'g2' });
+    last().say({ goal: one.id, feedback: { part: 0.5 } });
+    last().say({ goal: two.id, ok: false, error: 'too heavy' });
+    last().say({ goal: two.id, feedback: { part: 0.9 } });  // it is over: nobody hears it
+    last().say({ goal: one.id, ok: true, result: { height: 2 } });
+    const refused = (await lift({ accepted: false, error: 'busy' })).goal, why = (goal) => goal.result.then(() => '', (error) => error.message);
+    const { app, params } = texts().findLast((item) => item.method === 'lift');
+    return [one.goal.goal_id, await one.goal.result, await why(two.goal), refused.accepted, await why(refused), heard.splice(0), app, params, last().lines.action.sent.filter((item) => JSON.parse(item).method === 'lift').length];
+  })()`), ['g1', { height: 2 }, 'too heavy', false, 'busy', [0.1, 0.1, 0.5, 0.1], 'pak#12ab34', { up: 1 }, 3]);
+  await evaluate("host.cancelGoal('lift/cancel', { goal_id: 'g1' }).catch(() => {}); globalThis.open = lift({ accepted: true, goal_id: 'g3' }).then(({ goal }) => goal.result).catch((error) => [error.name, error.message]); 0");
   assert.deepEqual(await evaluate("texts().findLast((item) => item.method === 'lift/cancel').params"), { goal_id: 'g1' });
 
   // the E-STOP asks the gateway itself, not the reference, and at once
@@ -129,6 +137,7 @@ try {
   // the server goes: waiting calls end, sending says no, and it connects again and registers the topics of the plugins again
   await evaluate("globalThis.lost = host.rpc('lost').catch((error) => error.message); last().close(); 0");
   assert.equal(await evaluate('lost'), 'websocket closed');
+  assert.deepEqual(await evaluate('open'), ['Disconnected', 'websocket closed']);  // the robot may still be at it
   assert.deepEqual(await evaluate("[host.sendString('late', 'x'), document.querySelector('#toast').textContent.includes('Not connected yet')]"), [false, true]);
   assert.equal(await evaluate("host.rpc('late').catch((error) => error.message)"), 'websocket not connected');
   assert.deepEqual((await evaluate(status)).slice(0, 3), ['dot off', 'dot off', false]);
@@ -151,7 +160,7 @@ try {
   }
   assert.deepEqual(page.troubles, []);
 
-  // the reference chosen by hand stays when the one kept in the address connects later
+  // the reference chosen by hand stays when the one kept in the address connects later, and that one is no target beside it
   const kept = await open(server.url + '?lang=en&debug&targets=robot_b', { before: FAKE_SOCKETS });
   try {
     for (let i = 0; i < 80 && !await kept.evaluate('Boolean(globalThis.srfViz)'); ++i) await sleep(100);
@@ -159,7 +168,7 @@ try {
     await sleep(1200);
     await kept.evaluate("srfViz.host.setReference('robot_c#cc'); from('robot_b#bb'); 0");
     await sleep(1200);
-    assert.deepEqual(await kept.evaluate('[srfViz.host.reference(), srfViz.host.targets().length]'), ['robot_c#cc', 3]);
+    assert.deepEqual(await kept.evaluate('[srfViz.host.reference(), srfViz.host.targets().length]'), ['robot_c#cc', 2]);
     // the topics on the left: of the chosen Apps only, one more chosen adds its own
     const listed = "[...document.querySelectorAll('#app-panels .app-panel')].map((panel) => [panel.dataset.app, panel.open, panel.querySelectorAll('.app-topic').length])";
     await kept.evaluate("document.querySelector('#target-button').click(); 0");

@@ -45,7 +45,7 @@ try {
   assert.deepEqual(await page.evaluate("[host.sendTwist('drive', 0.2, 0.1), driven()]"), [true, [['everybody']]]);
   assert.deepEqual(await page.evaluate("socket.sent.length = 0, [host.sendString('say', 'hi'), host.sendJointState('move', ['j'], [1]), (host.rpc('one', {}, 50).catch(() => {}), texts().at(-1).method), socket.sent.splice(0).length]"), [true, true, 'one', 3]);
   const window = await page.evaluate(`(async () => {
-    const gone = (call) => call.then(() => 'answered', (error) => (error.message.includes('No target yet') ? 'refused' : error.message)), asked = () => texts().filter(({ method }) => method && method !== 'app/info' && !method.startsWith('e_stop/')).map((item) => [item.method, item.app]), clear = () => { socket.sent.length = 0; };
+    const gone = (call) => call.then(() => 'answered', (error) => (error.message.includes('No target yet') ? 'refused' : error.message)), asked = () => texts().filter(({ method }) => method && method !== 'app/info' && !method.startsWith('e_stop/')).map((item) => [item.method, item.app]), clear = () => { socket.sent.length = 0; }, count = () => asked().length + socket.sent.filter((item) => typeof item !== 'string').length;  // not what the page asks by itself
     const out = {};
     choosing = false;
     hear('aaa_viz#ff00');
@@ -54,15 +54,15 @@ try {
     out.told = document.querySelector('#toast').textContent.includes('No target yet');
     const never = gone(host.rpc('never', {}, 50));
     out.many = (await host.rpcTargets('many')).map(({ origin, error }) => [origin, error instanceof Error]);
-    out.nobody = socket.sent.length;
+    out.nobody = count();
     host.stopArm();  // a stop does not wait
     host.sendString('say\\0${ANT}', 'hi'); host.rpc('own', {}, 50, '').catch(() => {}); host.rpc('that', {}, 50, '${ANT}').catch(() => {});  // who gets it is said: it goes
-    out.named = [socket.sent.length, asked()];
+    out.named = [count(), asked()];
     out.never = await never;
     clear();
     const calls = [host.rpc('topic/unsubscribe', { name: 'a' }, 50), host.setArmTorque(true), host.rpc('goal', {}, 50)];
     calls.forEach((call) => call.catch(() => {}));
-    out.waiting = socket.sent.length;
+    out.waiting = count();
     const later = host.references.subscribe(() => { host.rpc('told', {}, 50).catch(() => {}); });
     choosing = true;
     while (!host.reference()) await new Promise((ok) => setTimeout(ok, 20));
@@ -149,22 +149,106 @@ try {
   assert.deepEqual(page.troubles, []);
   await page.close();
 
-  // from the address: both when they come, the first is the reference. Started again (another id) it stays what it was, nobody is stopped
+  // from the address: both when they come, the first is the reference, and the one that stood in for them leaves, without a stop. Started again (another id) it stays what it was, nobody is stopped
   page = await start('&targets=bee&targets=fox');
   await come(page, ANT);
   assert.deepEqual(await now(), [ANT, [ANT], ['bee', 'fox']]);
   await come(page, BEE, FOX);
-  assert.deepEqual(await now(), [BEE, [ANT, BEE, FOX], ['bee', 'fox']]);
+  assert.deepEqual(await now(), [BEE, [BEE, FOX], ['bee', 'fox']]);
   await page.evaluate(`alive.delete('${BEE}'); alive.add('${BEE2}'); 0`);
   await sleep(7000);
-  assert.deepEqual([await now(), await page.evaluate('stopped()'), await page.evaluate("host.apps().map((app) => app.origin)")], [[BEE2, [ANT, BEE2, FOX], ['bee', 'fox']], [], [ANT, BEE2, FOX]]);
+  assert.deepEqual([await now(), await page.evaluate('stopped()'), await page.evaluate("host.apps().map((app) => app.origin)")], [[BEE2, [BEE2, FOX], ['bee', 'fox']], [], [ANT, BEE2, FOX]]);
   // two of one name: one of them is driven, and that one is stopped, whichever of the two is taken out
   await come(page, BEE);
-  const [[, bee]] = await page.evaluate("driven(); host.sendTwist('drive', 0.2, 0.1); driven()");
+  const [[bee]] = await page.evaluate("driven(); host.sendTwist('drive', 0.2, 0.1); driven()");
   assert.ok([BEE, BEE2].includes(bee));
   await page.evaluate(`socket.sent.length = 0; host.setTarget('${bee === BEE ? BEE2 : BEE}', false); 0`);
-  assert.deepEqual([(await now())[1], await page.evaluate('stopped()')], [[ANT, FOX], [bee]]);
+  assert.deepEqual([(await now())[1], await page.evaluate('stopped()')], [[FOX], [bee]]);
   assert.deepEqual(page.troubles, []);
+  await page.close();
+  // a person has used it: the one that stood in stays, alone, and the cancel reaches it. A press in the header, on the left or on a tab is no use of it
+  const press = (where) => `document.querySelector('${where}').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }))`;
+  for (const [what, act, stays] of [
+    ['a panel', press('#control-panel-panels'), true],
+    ['the view', "document.querySelector('#view-panels').dispatchEvent(new WheelEvent('wheel', { bubbles: true }))", true],
+    ['a window of a panel', "document.body.append(Object.assign(document.createElement('dialog'), { id: 'mine' })); " + press('#mine'), true],
+    ['a key', "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', bubbles: true }))", true],
+    ['Ctrl+C, and Ctrl is let go first', "for (const [type, key, ctrlKey] of [['keydown', 'Control', true], ['keydown', 'c', true], ['keyup', 'Control', false], ['keyup', 'c', false], ['keydown', 'Shift', false], ['keydown', 'Tab', false], ['keyup', 'Tab', false]]) document.body.dispatchEvent(new KeyboardEvent(type, { key, code: key, ctrlKey, bubbles: true }))", false],
+    ['a key in the header', "document.querySelector('#target-button').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true }))", false],
+    ['a key on the left', "document.querySelector('#left').dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, composed: true }))", false],
+    ['driven by a gamepad', "host.sendTwist('drive', 0.2, 0)", true],
+    ['a stop', "host.sendTwist('drive', 0, 0)", false],
+    ['the header', press('#target-button'), false],
+    ['the left side', press('#left'), false],
+    ['a tab', press('#view-tabs'), false],
+  ]) {
+    page = await start('&targets=fox&targets=bee');
+      await come(page, ANT);
+    await page.evaluate(`${act}; host.sendGoal('go', {}, { timeoutMs: 50 }).catch(() => {}); 0`);
+    await come(page, BEE, FOX);
+    await page.evaluate("socket.sent.length = 0; host.cancelTargets('go/cancel'); 0");
+    assert.deepEqual([await now(), await page.evaluate("[texts().filter(({ method }) => method === 'go/cancel').map(({ app }) => app), stopped()]")],
+      stays ? [[ANT, [ANT], ['fox', 'bee']], [[ANT], []]] : [[FOX, [BEE, FOX], ['fox', 'bee']], [[BEE, FOX], []]], what);
+    assert.deepEqual(page.troubles, []);
+    await page.close();
+  }
+  // the one that was used turns out to receive nothing (a router): the one of the address is the target again
+  page = await start('&targets=fox');
+  await come(page, ANT);
+  await page.evaluate(`${press('#control-panel-panels')}; 0`);
+  await come(page, FOX, BEE);
+  assert.deepEqual((await now()).slice(0, 2), [ANT, [ANT]]);
+  await page.evaluate(`for (const { id, method, params } of texts()) if (method === 'app/info' && params.app === '${ANT}') socket.say({ id, ok: true, result: { receives: 0 } }); 0`);
+  await sleep(700);
+  assert.deepEqual(await now(), [FOX, [FOX], ['fox']]);
+  await page.close();
+  // chosen by hand while the one of the address is not there: that one does not come back beside it, and it is gone from the address
+  const row = (origin) => `(async () => { document.querySelector('#target-button').click(); const name = '.target-row[data-origin="${origin}"] .target-name'; while (!document.querySelector(name)) await new Promise(requestAnimationFrame); document.querySelector(name).click(); })()`;
+  for (const [what, act, targets, chosen] of [
+    ['its row', row(ANT), [ANT], ['ant']],
+    ['none', 'host.selectNoTargets()', [ANT], ['ant']],
+    ['the reference', `host.setReference('${ANT}')`, [ANT], ['ant']],
+    ['one more', `host.setTarget('${FOX}', true)`, [ANT, FOX], ['ant', 'fox']],
+    ['all', 'host.selectAllTargets()', [ANT, FOX], ['ant', 'fox']],
+  ]) {
+    page = await start('&targets=bee');
+    await come(page, ANT, FOX);
+    await page.evaluate(`(async () => { await (${act}); return 0; })()`);
+    await come(page, BEE);
+    assert.deepEqual(await now(), [ANT, targets, chosen], what);
+    await page.close();
+  }
+  // of two in the address the first one came later: the reference does not move away from the one that is used. Pressed before a target is chosen: chosen at once. Only this viewer is there: nothing to use yet
+  page = await start('&targets=fox&targets=bee');
+  await come(page, VIZ);
+  await page.evaluate(`${press('#control-panel-panels')}; 0`);
+  await come(page, BEE);
+  await page.evaluate(`${press('#control-panel-panels')}; 0`);
+  await come(page, FOX);
+  assert.deepEqual(await now(), [BEE, [BEE, FOX], ['fox', 'bee']]);
+  await page.close();
+  page = await start('&targets=bee');
+  // a cancel or a stop goes out before a target is chosen: what waits for the target does not follow it
+  assert.deepEqual(await page.evaluate(`(async () => {
+    choosing = false; hear('${ANT}');
+    const after = {};
+    for (const [name, stop] of Object.entries({ cancelTargets: () => host.cancelTargets('go/cancel'), cancelGoal: () => { host.cancelGoal('go/cancel').catch(() => {}); }, stopArm: () => host.stopArm(), e_stop: () => document.querySelector('.target-menu-foot .stop-toggle').click() })) {
+      if (name === 'e_stop') {
+        document.querySelector('#target-button').click();
+        while (!document.querySelector('.target-menu-foot .stop-toggle')) await new Promise((ok) => setTimeout(ok, 20));
+      }
+      const goal = host.sendGoal('go').then(() => 'sent', () => 'refused');
+      stop();
+      after[name] = await Promise.race([goal, new Promise((ok) => setTimeout(ok, 300, 'waits'))]);
+    }
+    document.querySelector('#target-button').click();
+    return after;
+  })()`), { cancelTargets: 'refused', cancelGoal: 'refused', stopArm: 'refused', e_stop: 'refused' });
+  await page.evaluate(`${press('#control-panel-panels')}; 0`);
+  assert.deepEqual((await now()).slice(0, 2), [ANT, [ANT]]);
+  await page.evaluate('choosing = true; 0');
+  await come(page, BEE);
+  assert.deepEqual((await now()).slice(0, 2), [ANT, [ANT]]);
   await page.close();
   // a call that waits for its target does not go out after the line was cut
   page = await start('');

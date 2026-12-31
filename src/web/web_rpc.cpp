@@ -22,6 +22,7 @@
 #include "srf_engine/msgs/controller_manager_msgs.hpp"
 #include "srf_engine/util/i18n/in_language.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "web/goal_watch.hpp"
 
 namespace srf_viz::web {
 
@@ -157,6 +158,7 @@ struct WebRpc::Impl {
   std::mutex methods_mutex;
   std::map<std::string, Handler> methods;
   std::map<std::string, MessageHandler> message_methods;
+  std::map<std::string, GoalHandler> goal_methods;
   std::set<std::string> slow_methods, stops, queries;
   struct Task {
     srf_engine::Json id;
@@ -179,6 +181,7 @@ struct WebRpc::Impl {
   std::deque<Task> queue, slow_queue;  // 오래 걸리는 것은 따로: 그동안 다른 명령이 기다리지 않게
   std::deque<Task> e_stop_queue;       // "e_stop/…" 은 아무것도 기다리지 않는다
   std::thread worker, slow_worker, e_stop_worker;
+  GoalWatch open_goals;
   std::atomic<bool> stopping{false};
   bool started = false;
 
@@ -201,6 +204,36 @@ struct WebRpc::Impl {
     queue_cv.notify_all();
     for (auto* thread : {&worker, &slow_worker, &e_stop_worker})
       if (thread->joinable()) thread->join();
+    open_goals.stop();
+  }
+
+  // 받아들였는지 답하고, 끝나면 알린다: {"goal": 부르기의 번호, "ok", "result" 나 "error"}. 진행은 {"goal", "feedback"}
+  void run_goal(const Task& task, const GoalHandler& handler) {
+    const Reply reply = task.reply ? task.reply : [](std::string) {};
+    Goal goal = handler(task.params, [reply, id = task.id](const srf_engine::Json& feedback) {
+      srf_engine::Json message = srf_engine::Json::object();
+      message["goal"] = id, message["feedback"] = feedback;
+      reply(message.dump());
+    });
+    srf_engine::Json response = srf_engine::Json::object();
+    response["id"] = task.id, response["ok"] = true, response["result"] = std::move(goal.answer);
+    reply(response.dump());
+    if (!goal.result) return;
+    const GoalWatch::Check check = [reply, id = task.id, lang = task.lang, result = std::move(goal.result)] {
+      const i18n::InLanguage language(lang);
+      srf_engine::Json end = srf_engine::Json::object();
+      end["goal"] = id;
+      try {
+        auto one = result();
+        if (!one) return false;
+        end["ok"] = true, end["result"] = std::move(*one);
+      } catch (const std::exception& error) {
+        end["ok"] = false, end["error"] = srf_viz::i18n::local_message(error);
+      }
+      reply(end.dump());
+      return true;
+    };
+    if (!check()) open_goals.add(check);
   }
 
   void loop(std::deque<Task>& queue) {
@@ -227,9 +260,11 @@ struct WebRpc::Impl {
       }
       Handler handler;
       MessageHandler message_handler;
+      GoalHandler goal_handler;
       {
         std::lock_guard<std::mutex> lock(methods_mutex);
         if (const auto big = message_methods.find(task.method); big != message_methods.end()) message_handler = big->second;
+        if (const auto goal = goal_methods.find(task.method); goal != goal_methods.end()) goal_handler = goal->second;
         const auto found = methods.find(task.method);
         if (found != methods.end()) {
           handler = found->second;
@@ -238,7 +273,7 @@ struct WebRpc::Impl {
       const i18n::InLanguage language(task.lang);
       srf_engine::Json response = srf_engine::Json::object();
       response["id"] = task.id;
-      if (!handler && !message_handler) {
+      if (!handler && !message_handler && !goal_handler) {
         response["ok"] = false;
         response["error"] = "unknown method: " + task.method;
       } else {
@@ -265,6 +300,10 @@ struct WebRpc::Impl {
             if (task.send) task.send(message.topic, srf_engine::net::encode_body({srf_engine::net::kFrameRpcResponse, message.topic, message.kind, std::move(message.payload)}));
             continue;
           }
+          if (goal_handler) {
+            run_goal(task, goal_handler);
+            continue;
+          }
           srf_engine::Json result = handler(task.params, notify);
           response["ok"] = true;
           response["result"] = std::move(result);
@@ -286,7 +325,14 @@ WebRpc::~WebRpc() { shutdown(); }
 void WebRpc::add(std::string method, Handler handler, bool slow) {
   std::lock_guard<std::mutex> lock(impl_->methods_mutex);
   if (slow) impl_->slow_methods.insert(method);
+  impl_->goal_methods.erase(method);
   impl_->methods[std::move(method)] = std::move(handler);
+}
+
+void WebRpc::add_action(std::string method, GoalHandler handler, bool slow) {
+  std::lock_guard<std::mutex> lock(impl_->methods_mutex);
+  if (slow) impl_->slow_methods.insert(method);
+  impl_->goal_methods[std::move(method)] = std::move(handler);
 }
 
 void WebRpc::add_stop(std::string method, Handler handler) {

@@ -4,6 +4,7 @@
 import { Inject, Sim } from '@dooboostore/simple-boot';
 import type { ConstructorType } from '@dooboostore/core';
 import { jointStateBytes, stringBytes, twistBytes } from '../messages/index.ts';
+import type { Line } from '../repositories/GatewaySocket.ts';
 import { t, tr } from '../utils/i18n.ts';
 import { AppService } from './AppService.ts';
 import { NoticeService } from './NoticeService.ts';
@@ -27,7 +28,7 @@ export interface CommandService {
   /** 기준 ★ 에게, app 을 주면 그 App 에게 ('' = 게이트웨이 자신). 기준이 아직 없으면 정해질 때까지 기다렸다 보낸다 (TargetService.whenChosen) */
   call<Response = unknown>(name: string, request?: object, timeoutMs?: number, app?: string): Promise<Response>;
   /** 대상 모두에게 차례 없이 동시에. App 이 하나도 없으면 꼬리표 '' 하나 (모두) */
-  callTargets<Response = unknown>(name: string, request?: object, timeoutMs?: number): Promise<ServiceService.Answer<Response>[]>;
+  callTargets<Response = unknown>(name: string, request?: object, timeoutMs?: number, line?: Line): Promise<ServiceService.Answer<Response>[]>;
 }
 
 export default (container: symbol): ConstructorType<CommandService> => {
@@ -43,6 +44,7 @@ export default (container: symbol): ConstructorType<CommandService> => {
         this.notices.show(t('srf-viz.viewer.no_target_yet_try_again'));
         return false;
       }
+      if (options?.moves) this.targets.commanded();  // 게임패드처럼 화면을 누르지 않고 모는 것도
       const sent = this.topics.publish(name, kind, payload, options);
       if (!sent) this.notices.show(t('srf-viz.viewer.not_connected_yet_try_again'));
       return sent;
@@ -61,10 +63,10 @@ export default (container: symbol): ConstructorType<CommandService> => {
       return app === undefined ? this.targets.whenChosen(send) : send();
     }
 
-    async callTargets<Response>(name: string, request?: object, timeoutMs?: number): Promise<ServiceService.Answer<Response>[]> {
+    async callTargets<Response>(name: string, request?: object, timeoutMs?: number, line?: Line): Promise<ServiceService.Answer<Response>[]> {
       const list = this.targets.origins();
       if (!list.length && this.apps.size()) return [{ origin: '', error: new Error(tr('srf-viz.viewer.no_target_yet_try_again')) }];
-      return this.services.callEach<Response>(list.length ? list : [''], name, request ?? {}, { timeoutMs });
+      return this.services.callEach<Response>(list.length ? list : [''], name, request ?? {}, { timeoutMs, line });
     }
   }
   return CommandServiceImpl;

@@ -18,6 +18,8 @@ export namespace ServiceService {
     app: string;
     /** 어느 소켓으로 (기본: service). ActionService 는 action */
     line?: Line;
+    /** 이 부르기의 번호, 나가기 전에: 목표의 진행과 결과가 이 번호로 온다 */
+    numbered?(id: number): void;
   }
   export interface Answer<Response = unknown> {
     origin: string;
@@ -45,8 +47,9 @@ export default (container: symbol): ConstructorType<ServiceService> => {
       gateway.closed.subscribe(() => { for (const id of [...this.pendings.keys()]) this.settle(id, undefined, 'websocket closed'); });
     }
 
-    call<Response>(name: string, request: object, { timeoutMs = 10000, app, line = 'service' }: ServiceService.Options): Promise<Response> {
+    call<Response>(name: string, request: object, { timeoutMs = 10000, app, line = 'service', numbered }: ServiceService.Options): Promise<Response> {
       const id = ++this.sequence;
+      numbered?.(id);
       const call = { id, method: name, params: request, lang: document.documentElement.lang, app: app || undefined };
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => this.settle(id, undefined, `${name} timeout`), timeoutMs);
