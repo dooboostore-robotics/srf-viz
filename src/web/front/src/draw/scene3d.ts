@@ -3,7 +3,9 @@ import { drawParts, type Part } from './mesh3d.ts';
 import { clearCanvas } from '../utils/canvas.ts';
 import { project } from '../utils/geometry.ts';
 import { clamp } from '../utils/math.ts';
+import type { RobotModelService } from '../services/RobotModelService.ts';
 import type { Point } from './pose.ts';
+import { ShapePainter } from './ShapePainter.ts';
 
 export type Projected = { x: number; y: number; depth: number };
 export type Camera = { yaw: number; pitch: number; distance: number; tx: number; ty: number; tz: number };
@@ -11,6 +13,7 @@ export type Camera = { yaw: number; pitch: number; distance: number; tx: number;
 export class Scene3d {
   readonly canvas = document.createElement('canvas');
   readonly context = this.canvas.getContext('2d')!;
+  private readonly shapes = new ShapePainter(this.context, (point) => this.project(point));
 
   constructor(readonly camera: Camera) {
     Object.assign(this.canvas.style, { width: '100%', height: '100%', display: 'block', touchAction: 'none' });
@@ -90,6 +93,9 @@ export class Scene3d {
   }
 
   parts(items: Part[], look?: { color: number[]; alpha: number }) {
-    drawParts(this.context, items, { camera: this.camera, width: this.canvas.clientWidth, height: this.canvas.clientHeight }, look);
+    if (!drawParts(this.context, items, { camera: this.camera, width: this.canvas.clientWidth, height: this.canvas.clientHeight }, look)) this.shapes.parts(items, look);
   }
+
+  /** a collision shape, seen through */
+  primitive(shape: RobotModelService.Primitive) { this.shapes.primitive(shape, 'rgba(160, 175, 195, 0.12)'); }
 }

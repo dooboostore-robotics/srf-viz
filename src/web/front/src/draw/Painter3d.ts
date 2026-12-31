@@ -5,15 +5,22 @@ import type { DrawingService } from '../services/DrawingService.ts';
 import type { RobotModelService } from '../services/RobotModelService.ts';
 import { yawOf, type Flat } from '../utils/geometry.ts';
 import type { GridImage, OccupancyGrid } from './GridImage.ts';
-import { mat4Apply, type Matrix4 } from './mat4.ts';
 import { drawParts, type Part } from './mesh3d.ts';
-import type { Projected } from './scene3d.ts';
+import type { Point } from './pose.ts';
+import { ShapePainter } from './ShapePainter.ts';
 
 interface Spot { x: number; y: number }
-const seen = (point: Projected | null): point is Projected => point !== null;
+const standing = ({ x, y, z = 0, yaw }: Flat) => {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  return (point: Point) => [x + c * point[0] - s * point[1], y + s * point[0] + c * point[1], z + point[2]];
+};
 
 export class Painter3d {
-  constructor(private readonly context: CanvasRenderingContext2D, private readonly camera: OrbitCamera, private readonly drawing: DrawingService) {}
+  private readonly shapes: ShapePainter;
+
+  constructor(private readonly context: CanvasRenderingContext2D, private readonly camera: OrbitCamera, private readonly drawing: DrawingService) {
+    this.shapes = new ShapePainter(context, ([x, y, z]) => camera.project(x, y, z));
+  }
 
   floor(): void {
     const { context } = this;
@@ -77,141 +84,14 @@ export class Painter3d {
     }
   }
 
-  private at(point: readonly number[], transform: Flat, c: number, s: number) {
-    return this.camera.project(transform.x + c * point[0] - s * point[1],
-                     transform.y + s * point[0] + c * point[1], (transform.z || 0) + point[2]);
-  }
-
   primitive(primitive: RobotModelService.Primitive, transform: Flat): void {
-    const { context } = this;
-    const c = Math.cos(transform.yaw);
-    const s = Math.sin(transform.yaw);
-    if (primitive.type === 'box') {
-      const edges = [[0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3], [2, 6], [3, 7],
-                     [4, 5], [4, 6], [5, 7], [6, 7]];
-      const projected = primitive.corners.map((corner) => this.at(corner, transform, c, s));
-      if (!projected.every(seen)) return;
-      context.strokeStyle = '#b8c2d2';
-      context.lineWidth = 1;
-      context.beginPath();
-      for (const [a, b] of edges) {
-        context.moveTo(projected[a].x, projected[a].y);
-        context.lineTo(projected[b].x, projected[b].y);
-      }
-      context.stroke();
-      context.fillStyle = Urdf.isArmLink(primitive.name)
-        ? 'rgba(150, 165, 185, 1.0)' : 'rgba(190, 170, 110, 1.0)';  // 3D는 불투명
-      // 8개 코너를 그대로 채우면 자기교차 다각형이 된다. 위쪽 면(1,3,7,5)만 채운다.
-      context.beginPath();
-      context.moveTo(projected[1].x, projected[1].y);
-      for (const index of [3, 7, 5]) {
-        context.lineTo(projected[index].x, projected[index].y);
-      }
-      context.closePath();
-      context.fill();
-    } else if (primitive.type === 'cylinder') {
-      const segments = 14;
-      const top: (Projected | null)[] = [];
-      const bottom: (Projected | null)[] = [];
-      for (let i = 0; i < segments; ++i) {
-        const angle = (i / segments) * Math.PI * 2;
-        const x = Math.cos(angle) * primitive.radius;
-        const y = Math.sin(angle) * primitive.radius;
-        top.push(this.at(mat4Apply(primitive.transform, [x, y, primitive.length / 2]), transform, c, s));
-        bottom.push(this.at(mat4Apply(primitive.transform, [x, y, -primitive.length / 2]), transform, c, s));
-      }
-      if (!top.every(seen) || !bottom.every(seen)) return;
-      context.strokeStyle = '#b8c2d2';
-      context.lineWidth = 1;
-      context.beginPath();
-      for (let i = 0; i < segments; ++i) {
-        const next = (i + 1) % segments;
-        context.moveTo(top[i].x, top[i].y); context.lineTo(top[next].x, top[next].y);
-        context.moveTo(bottom[i].x, bottom[i].y); context.lineTo(bottom[next].x, bottom[next].y);
-        context.moveTo(top[i].x, top[i].y); context.lineTo(bottom[i].x, bottom[i].y);
-      }
-      context.stroke();
-      context.fillStyle = 'rgba(190, 170, 110, 1.0)';  // 3D는 불투명
-      context.beginPath();
-      context.moveTo(top[0].x, top[0].y);
-      for (const point of top.slice(1)) context.lineTo(point.x, point.y);
-      context.closePath();
-      context.fill();
-    } else if (primitive.type === 'sphere') {
-      const center = this.at(primitive.center, transform, c, s);
-      if (!center) return;
-      const edge = this.at(
-          [primitive.center[0] + primitive.radius, primitive.center[1], primitive.center[2]], transform, c, s);
-      const radius = edge ? Math.hypot(edge.x - center.x, edge.y - center.y) : 2;
-      context.strokeStyle = '#b8c2d2';
-      context.beginPath();
-      context.arc(center.x, center.y, Math.max(1, radius), 0, Math.PI * 2);
-      context.stroke();
-    }
+    const arm = primitive.type === 'box' && Urdf.isArmLink(primitive.name);
+    this.shapes.primitive(primitive, arm ? 'rgba(150, 165, 185, 1.0)' : 'rgba(190, 170, 110, 1.0)', standing(transform));  // 3D는 불투명
   }
 
   mesh(items: Part[], transform: Flat, options: { color?: readonly number[] | null; alpha?: number } = {}): void {
-    const { context } = this;
-    if (drawParts(context, items, { camera: this.camera, width: this.camera.width, height: this.camera.height }, { ...options, frame: transform })) return;
-    // WebGL 이 없다: 성긴 메시를 canvas 로
-    const c = Math.cos(transform.yaw);
-    const s = Math.sin(transform.yaw);
-    const light = [0.35, -0.45, 0.82];
-    const alpha = options.alpha ?? 1.0;  // 3D 뷰는 불투명 (겹친 부분이 비쳐 보이지 않게)
-    const faces: { depth: number; shade: number; color: readonly number[]; points: Projected[] }[] = [];
-    for (const item of items) {
-      const color = options.color || item.color || [185, 195, 210];
-      for (const triangle of item.triangles) {
-        const world: { x: number; y: number; z: number; projected: Projected }[] = [];
-        let ok = true;
-        for (const vertex of triangle) {
-          const local = mat4Apply(item.transform, vertex);
-          const x = transform.x + c * local[0] - s * local[1];
-          const y = transform.y + s * local[0] + c * local[1];
-          const z = (transform.z || 0) + local[2];
-          const projected = this.camera.project(x, y, z);
-          if (!projected) { ok = false; break; }
-          world.push({ x, y, z, projected });
-        }
-        if (!ok) continue;
-        const ux = world[1].x - world[0].x;
-        const uy = world[1].y - world[0].y;
-        const uz = world[1].z - world[0].z;
-        const vx = world[2].x - world[0].x;
-        const vy = world[2].y - world[0].y;
-        const vz = world[2].z - world[0].z;
-        const nx = uy * vz - uz * vy;
-        const ny = uz * vx - ux * vz;
-        const nz = ux * vy - uy * vx;
-        const length = Math.hypot(nx, ny, nz) || 1;
-        const dot = (nx / length) * light[0] + (ny / length) * light[1] + (nz / length) * light[2];
-        const shade = 0.5 + 0.5 * Math.min(1, Math.abs(dot));
-        const area = (world[1].projected.x - world[0].projected.x) * (world[2].projected.y - world[0].projected.y) -
-                     (world[2].projected.x - world[0].projected.x) * (world[1].projected.y - world[0].projected.y);
-        if (Math.abs(area) < 0.08) continue;
-        const depth = (world[0].projected.depth + world[1].projected.depth + world[2].projected.depth) / 3;
-        faces.push({ depth, shade, color, points: [world[0].projected, world[1].projected, world[2].projected] });
-      }
-    }
-    faces.sort((a, b) => b.depth - a.depth);
-    context.lineJoin = 'round';
-    const styles = new Map<number, string>();  // 같은 색 문자열을 면마다 다시 만들지 않는다 (색은 shade 로 몇백 가지뿐)
-    for (const face of faces) {
-      const [r, g, b] = face.color;
-      const key = Math.round(r * face.shade) * 65536 + Math.round(g * face.shade) * 256 + Math.round(b * face.shade);
-      let style = styles.get(key);
-      if (!style) {
-        style = `rgba(${Math.round(r * face.shade)},${Math.round(g * face.shade)},${Math.round(b * face.shade)},${alpha})`;
-        styles.set(key, style);
-      }
-      context.fillStyle = style;
-      context.beginPath();
-      context.moveTo(face.points[0].x, face.points[0].y);
-      context.lineTo(face.points[1].x, face.points[1].y);
-      context.lineTo(face.points[2].x, face.points[2].y);
-      context.closePath();
-      context.fill();
-    }
+    if (drawParts(this.context, items, { camera: this.camera, width: this.camera.width, height: this.camera.height }, { ...options, frame: transform })) return;
+    this.shapes.parts(items, options, standing(transform));
   }
 
   // 3D 바닥에 occupancy grid/costmap을 그린다. 타일을 두 개의 삼각형으로

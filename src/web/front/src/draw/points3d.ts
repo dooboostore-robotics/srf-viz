@@ -6,6 +6,7 @@
 //             solid: 앞의 몇 점이 불투명한가 (없으면 다) — 그 뒤 점은 반투명 안개로: 불투명한 점에 가려지지만 서로는 안 가리고 겹쳐 쌓이며, 둥글게 가장자리가 옅어진다,
 //             style: 'Points' (기본) | 'Boxes' (RViz 의 말) | 'Voxels' (칸마다 테두리도), boxSize: 상자 한 변 m (0 · 없음 = 자동), minPoints: 점이 이만큼 든 칸만 (없으면 1) }
 //   GPU 버퍼 · 상자는 배열 객체가 바뀔 때만 다시 만든다 — 새 메시지가 올 때만 새 배열을 넘긴다
+import type { Transform3d } from '../utils/geometry.ts';
 import type { Boxes } from './point_boxes.ts';
 
 // 3D 화면의 카메라 · 물체의 자리
@@ -258,7 +259,7 @@ export function drawPoints(context2d: CanvasRenderingContext2D, points: Points, 
 }
 
 // sensor_msgs/PointCloud2 (x y z [rgb]) → null (모양이 다르다) | [보통 점, 표시된 점] — 각각 drawPoints 에 넘길 { xyz, color, channels, count }.
-// 표시 = rgb 의 맨 위 바이트가 1 (재구성 노드가 불러온 지도의 점에 적는다). C++ 의 core::decode_points 와 같다. 메시지마다 한 번만 푼다
+// 표시 = rgb 의 맨 위 바이트가 1 (재구성 노드가 불러온 지도의 점에 적는다). C++ 의 core::decode_points 와 같다. 자리가 없는 점 (깊이가 없는 픽셀의 NaN) 은 뺀다. 메시지마다 한 번만 푼다
 export interface CloudMessage {
   header: { stamp: number; frame: string };
   width: number;
@@ -269,28 +270,57 @@ export interface CloudMessage {
   data: Uint8Array;
   _points?: PointSet[] | null;
 }
-export interface PointSet { xyz: Float32Array; color: Uint8Array; channels: number; count: number }
+export interface PointSet { xyz: Float32Array; color: Uint8Array; channels: number; count: number; _placed?: { pose: string; xyz: Float32Array } }
+
+/** 점의 값을 바로 읽는 배열: i 째 점의 자리 = floats[i * step + x · y · z], 색 = words[i * step + rgb] (0xSSRRGGBB, 색이 없으면 회색). null = 모양이 다르다 */
+export function cloudReader({ fields, data, width, height, point_step: bytes, is_bigendian }: CloudMessage) {
+  const field = (name: string) => fields?.find((f) => f.name === name)?.offset;
+  const fx = field('x'), fy = field('y'), fz = field('z'), frgb = field('rgb'), count = width * height, colored = frgb !== undefined;
+  if (fx === undefined || fy === undefined || fz === undefined || !bytes || is_bigendian || data.length < count * bytes) return null;
+  if (colored && [fx, fy, fz, frgb, bytes].every((at) => at % 4 === 0)) {  // 흔한 꼴: 온 바이트 그대로
+    const { buffer, byteOffset } = data.byteOffset % 4 ? data.slice(0, count * bytes) : data, length = count * bytes / 4;
+    return { count, colored, floats: new Float32Array(buffer, byteOffset, length), words: new Uint32Array(buffer, byteOffset, length), step: bytes / 4, x: fx / 4, y: fy / 4, z: fz / 4, rgb: frgb / 4 };
+  }
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength), floats = new Float32Array(count * 4), words = new Uint32Array(floats.buffer);
+  for (let i = 0, at = 0, to = 0; i < count; ++i, at += bytes, to += 4) {
+    floats[to] = view.getFloat32(at + fx, true), floats[to + 1] = view.getFloat32(at + fy, true), floats[to + 2] = view.getFloat32(at + fz, true);
+    words[to + 3] = colored ? view.getUint32(at + frgb, true) : 0xb4b4b4;
+  }
+  return { count, colored, floats, words, step: 4, x: 0, y: 1, z: 2, rgb: 3 };
+}
+
 export function decodeCloud(cloud: CloudMessage): PointSet[] | null {
   if (cloud._points !== undefined) return cloud._points;
   cloud._points = null;
-  const field = (name: string) => cloud.fields?.find((f) => f.name === name);
-  const fx = field('x'), fy = field('y'), fz = field('z'), frgb = field('rgb');
-  const count = cloud.width * cloud.height, step = cloud.point_step;
-  if (!fx || !fy || !fz || !step || cloud.is_bigendian || cloud.data.length < count * step) return null;
-  const view = new DataView(cloud.data.buffer, cloud.data.byteOffset, cloud.data.byteLength);
-  const parts = [0, 0];
-  if (frgb) for (let i = 0; i < count; ++i) ++parts[view.getUint8(i * step + frgb.offset + 3) ? 1 : 0];
-  else parts[0] = count;
-  const sets = parts.map((n) => ({ xyz: new Float32Array(n * 3), color: new Uint8Array(n * 3), channels: 3, count: 0 }));
-  for (let k = 0; k < count; ++k) {
-    const at = k * step;
-    const set = sets[frgb && view.getUint8(at + frgb.offset + 3) ? 1 : 0];
-    const { xyz, color } = set, i = set.count++ * 3;
-    xyz[i] = view.getFloat32(at + fx.offset, true);
-    xyz[i + 1] = view.getFloat32(at + fy.offset, true);
-    xyz[i + 2] = view.getFloat32(at + fz.offset, true);
-    const rgb = frgb ? view.getUint32(at + frgb.offset, true) : 0xb4b4b4;
-    color[i] = (rgb >> 16) & 255, color[i + 1] = (rgb >> 8) & 255, color[i + 2] = rgb & 255;
+  const read = cloudReader(cloud);
+  if (!read) return null;
+  const { floats, words, step } = read, end = read.count * step;
+  let marked = 0;
+  for (let at = read.rgb; at < end; at += step) if (words[at] >>> 24) ++marked;
+  const sets = [read.count - marked, marked].map((n) => ({ xyz: new Float32Array(n * 3), color: new Uint8Array(n * 3), channels: 3, count: 0 }));
+  for (let at = 0; at < end; at += step) {
+    const x = floats[at + read.x], y = floats[at + read.y], z = floats[at + read.z], rgb = words[at + read.rgb];
+    if (!Number.isFinite(x + y + z)) continue;
+    const set = sets[rgb >>> 24 ? 1 : 0], { xyz, color } = set, i = set.count++ * 3;
+    xyz[i] = x, xyz[i + 1] = y, xyz[i + 2] = z;
+    color[i] = rgb >> 16, color[i + 1] = rgb >> 8, color[i + 2] = rgb;
   }
+  for (const set of sets) if (set.count * 3 < set.xyz.length) set.xyz = set.xyz.slice(0, set.count * 3), set.color = set.color.slice(0, set.count * 3);
   return (cloud._points = sets);
+}
+
+/** 표시 (draw3d) 가 움직이는 카메라의 점 묶음을 그린다. pose = 그 프레임이 map 의 어디인가. 그것이 바뀌었을 때만 점을 다시 옮긴다 */
+export function drawCloudAt(info: { drawPoints(points: Points): unknown }, key: string, cloud: CloudMessage, pose: Transform3d): void {
+  const at = JSON.stringify(pose);
+  for (const [part, set] of (decodeCloud(cloud) ?? []).entries()) {
+    if (!set.count) continue;
+    if (set._placed?.pose !== at) set._placed = { pose: at, xyz: placed(set.xyz, pose) };
+    // shortcut: WebGL 이 없으면 (CPU 그리기) 안 그린다 — 장마다 수만 점이라 Canvas 2D 로는 느리다
+    info.drawPoints({ ...set, key: part ? key + ' marked' : key, xyz: set._placed.xyz });
+  }
+}
+function placed(xyz: Float32Array, { r, t }: Transform3d) {
+  const out = new Float32Array(xyz.length);
+  for (let i = 0; i < xyz.length; i += 3) for (let row = 0; row < 3; ++row) out[i + row] = r[row * 3] * xyz[i] + r[row * 3 + 1] * xyz[i + 1] + r[row * 3 + 2] * xyz[i + 2] + t[row];
+  return out;
 }
