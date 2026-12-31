@@ -309,6 +309,9 @@ if(SRF_BUILD_VIZ_WEB)
     src/web/plugins/diagnostics/diagnostics_web_plugin.cpp
     src/web/context_link.cpp
     src/web/http_server.cpp
+    src/web/channel/topic_channel.cpp
+    src/web/channel/topic_rules.cpp
+    src/web/channel/web_socket_session.cpp
     src/web/web_auth.cpp
     src/web/web_rpc.cpp
     src/web/websocket.cpp

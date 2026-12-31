@@ -30,6 +30,7 @@
 #include "srf_viz/web/viz_web_plugins.hpp"
 #include "support/web_client.hpp"
 #include "web/test_tls.hpp"
+#include "web/channel/topic_channel.hpp"
 #include "web/tls/tls_context.hpp"
 
 using namespace srf_viz::web;
@@ -312,7 +313,7 @@ void late_browser_gets_every_tf_static_of_an_app() {
     frame.insert(frame.end(), topic.begin(), topic.end());
     frame.push_back(3);  // TFMessage
     frame.insert(frame.end(), payload.begin(), payload.end());
-    server.broadcast_binary(frame);
+    server.topics().broadcast_binary(frame);
   }
   WebClient client(server.port(), authority());
   client.wait(2000);
@@ -391,7 +392,7 @@ void publish(HttpServer& server, const std::string& name, std::uint8_t number, s
   frame.insert(frame.end(), topic.begin(), topic.end());
   frame.push_back(21);
   frame.resize(frame.size() + size, number);
-  server.broadcast_binary(std::move(frame));
+  server.topics().broadcast_binary(std::move(frame));
 }
 
 using Got = std::vector<std::string>;
@@ -399,7 +400,7 @@ using Got = std::vector<std::string>;
 // 느린 브라우저 (받지 않는 동안 영상 · tf 가 밀린다) 도 KEEP_ALL 토픽 (불러온 지도의 면: 390 만 면 = 1.7 MB × 27 장) 은 하나도 빠짐없이 차례로 받는다
 void slow_browser_loses_no_part_with_parts() {
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
-  server.set_keep_all("map_mesh_loaded", true);
+  server.topics().set_keep_all("map_mesh_loaded", true);
   start(server);
   Browser browser(server.port());
   Got sent;
@@ -476,7 +477,7 @@ void a_big_answer_reaches_only_the_browser_that_asked() {
 
 void slow_browser_loses_no_part_of_a_keep_all_topic() {
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
-  server.set_keep_all("map_mesh_loaded", true);
+  server.topics().set_keep_all("map_mesh_loaded", true);
   start(server);
   WebClient client(server.port(), authority());
   client.wait(5000);
@@ -494,7 +495,7 @@ void slow_browser_loses_no_part_of_a_keep_all_topic() {
     frame.push_back(24);
     frame.push_back(number);
     frame.resize(frame.size() + size);
-    server.broadcast_binary(std::move(frame));
+    server.topics().broadcast_binary(std::move(frame));
   };
   constexpr int kParts = 27;
   for (int part = 0; part < kParts; ++part) {
@@ -523,8 +524,8 @@ void slow_browser_loses_no_part_of_a_keep_all_topic() {
 // 고른 동안만 듣는 토픽: 듣는 화면에게만 한 번, 이미 받은 그대로면 다시 주지 않고, 안 듣는 사이 바뀌면 바뀌었다고만
 void on_demand_topic_reaches_only_the_browsers_that_listen() {
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
-  server.set_latched("splats", true);
-  server.set_on_demand("splats");
+  server.topics().set_latched("splats", true);
+  server.topics().set_on_demand("splats");
   start(server);
   constexpr std::size_t kBig = 6'000'000;
   Browser first(server.port()), second(server.port());
@@ -551,7 +552,7 @@ void on_demand_topic_reaches_only_the_browsers_that_listen() {
   assert(first.gather() == Got{"splats2"});
   Browser old(server.port(), "/ws");  // 옛 app.js 의 탭: 조각을 모른다 → 전처럼 통째로
   assert(old.gather() == Got{"splats2"} && old.largest > kBig);
-  server.forget("splats");
+  server.topics().forget("splats");
   Browser late(server.port());
   late.listen(R"("splats")");
   assert(late.gather().empty());
@@ -563,7 +564,7 @@ void picked_apps_of_the_browsers_are_joined() {
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
   std::mutex mutex;
   Names picked{"nobody told"};
-  server.set_picked_handler([&](const Names& names) { std::lock_guard<std::mutex> lock(mutex); picked = names; });
+  server.topics().set_picked_handler([&](const Names& names) { std::lock_guard<std::mutex> lock(mutex); picked = names; });
   start(server);
   const auto told = [&](const Names& want) {
     for (int i = 0; i < 300; ++i, std::this_thread::sleep_for(std::chrono::milliseconds(10)))
@@ -588,8 +589,8 @@ void picked_apps_of_the_browsers_are_joined() {
 // 느린 화면: 큰 것의 조각 사이에 작은 토픽이 오고, 보내는 중에 바뀐 latched 는 새 것만 온전히 온다. 보내다 그만 들으면 그 뒤 다시 들을 때 처음부터
 void big_message_lets_small_topics_through() {
   HttpServer server("127.0.0.1", 0, {SRF_VIZ_WEB_ROOT}, {});
-  server.set_latched("splats", true);
-  server.set_on_demand("splats");
+  server.topics().set_latched("splats", true);
+  server.topics().set_on_demand("splats");
   start(server);
   constexpr std::size_t kBig = 20'000'000;
   Browser browser(server.port());

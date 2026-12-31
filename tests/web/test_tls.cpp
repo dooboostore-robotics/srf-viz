@@ -29,6 +29,7 @@
 #include "web/pin_notice.hpp"
 #include "web/tls/certificate.hpp"
 #include "web/tls/certificate_folder.hpp"
+#include "web/channel/topic_channel.hpp"
 #include "web/tls/tls_context.hpp"
 
 using namespace srf_viz::web;
@@ -274,7 +275,7 @@ void silent_guests_do_not_take_every_place(const std::string& folder) {
   assert(starts(phone.response(), "200"));
   assert(closed(*silent.front(), 2000) && !closed(*silent.back(), 100));
   assert(seconds_since(started) < 4.0);  // 마감 (5 초) 이 끊은 것이 아니다
-  server->broadcast_text("still here");
+  server->topics().broadcast_text("still here");
   viewer.wait(2000);
   assert(viewer.take(12).substr(2) == "still here");
 }
@@ -368,7 +369,7 @@ void a_blocked_writer_does_not_stop_the_reader(const std::string& folder) {
   auto server = serve(folder, [&got](const std::string&, HttpServer::TextReply, HttpServer::BinaryReply) { ++got; });
   WebClient client(server->port(), folder.empty() ? "" : CertificateFolder(folder).authority(), 65536);
   open_socket(client);
-  for (int i = 0; i < 40; ++i) server->broadcast_binary(topic_frame(1'000'000));
+  for (int i = 0; i < 40; ++i) server->topics().broadcast_binary(topic_frame(1'000'000));
   std::this_thread::sleep_for(std::chrono::milliseconds(200));
   for (int i = 0; i < 50; ++i) client.send(text_message(100'000));
   const auto started = Clock::now();
@@ -390,8 +391,8 @@ void big_messages_both_ways_at_once(const std::string& folder) {
   });
   WebClient client(server->port(), CertificateFolder(folder).authority());
   open_socket(client);
-  server->set_keep_all("pictures", true);
-  std::thread publisher([&] { for (std::size_t i = 0; i < kCount; ++i) server->broadcast_binary(topic_frame(kSize)); });
+  server->topics().set_keep_all("pictures", true);
+  std::thread publisher([&] { for (std::size_t i = 0; i < kCount; ++i) server->topics().broadcast_binary(topic_frame(kSize)); });
 
   // SSL 하나를 이 스레드 혼자 막힘 없이 읽고 쓴다
   SSL* const ssl = client.ssl();
@@ -448,9 +449,9 @@ void stops_at_any_moment(const std::string& folder) {
       }
     });
     std::this_thread::sleep_for(std::chrono::milliseconds(round * 5));
-    for (int i = 0; i < 10; ++i) server->broadcast_binary(topic_frame(500'000));
+    for (int i = 0; i < 10; ++i) server->topics().broadcast_binary(topic_frame(500'000));
     screens.front().reset();
-    for (int i = 0; i < 10; ++i) server->broadcast_binary(topic_frame(500'000));
+    for (int i = 0; i < 10; ++i) server->topics().broadcast_binary(topic_frame(500'000));
     const auto stopping = Clock::now();
     server.reset();
     assert(seconds_since(stopping) < 2.0);

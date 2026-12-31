@@ -31,6 +31,7 @@
 #include "srf_engine/util/json.hpp"
 #include "srf_viz/web/http_server.hpp"
 #include "srf_viz/core/i18n.hpp"
+#include "web/channel/topic_channel.hpp"
 #include "web/pin_notice.hpp"
 #include "web/tls/tls_context.hpp"
 
@@ -136,9 +137,9 @@ bool VizWeb::initialize(std::string& error) {
   }
   server_->set_packages(context_->packages());  // /package/<패키지>/… — URDF 메시 (App 이 Context::Options::packages 로 준 표)
   link_->set_frame_handler([this](const srf_engine::net::Frame& frame) {
-    server_->broadcast_binary(srf_engine::net::encode_body(frame));
+    server_->topics().broadcast_binary(srf_engine::net::encode_body(frame));
   });
-  server_->set_picked_handler([this](const std::vector<std::string>& apps) { link_->reception().pick(apps); });
+  server_->topics().set_picked_handler([this](const std::vector<std::string>& apps) { link_->reception().pick(apps); });
   link_->set_status_handler([this](bool connected) {
     app_connected_.store(connected);
     std::printf("[viz-web] robot %s: %s\n", connected ? "connected" : "disconnected",
@@ -146,10 +147,10 @@ bool VizWeb::initialize(std::string& error) {
     std::fflush(stdout);
     if (!connected) {
       // 늦게 접속한 브라우저가 끊기기 전 지도를 다시 받지 않게 한다.
-      server_->clear_cache();
+      server_->topics().clear_cache();
     }
-    server_->broadcast_text(std::string("{\"type\":\"robot\",\"connected\":") +
-                            (connected ? "true" : "false") + "}");
+    server_->topics().broadcast_text(std::string("{\"type\":\"robot\",\"connected\":") +
+                                     (connected ? "true" : "false") + "}");
   });
   link_->set_incoming_handler([this](const std::vector<srf_engine::net::IncomingMessage>& incoming) {
     srf_engine::Json message = srf_engine::Json::object();
@@ -163,10 +164,10 @@ bool VizWeb::initialize(std::string& error) {
       items.push(std::move(item));
     }
     message["items"] = std::move(items);
-    server_->broadcast_text(message.dump());
+    server_->topics().broadcast_text(message.dump());
   });
   // 늦게 붙은 브라우저도 현재 로봇 연결 상태를 바로 받는다.
-  server_->set_text_on_connect([this] {
+  server_->topics().set_text_on_connect([this] {
     return std::string("{\"type\":\"robot\",\"connected\":") +
            (app_connected_.load() ? "true" : "false") + "}";
   });
@@ -354,7 +355,7 @@ void VizWeb::register_topic_rpc() {
     const std::string source = params["source"].as_string("plugin");
     const bool subscribe = params["subscribe"].as_bool(true);
     std::string error;
-    if (params["on_demand"].as_bool(false) && server_) server_->set_on_demand(spec.name);  // 듣는다고 알린 브라우저에게만 (http_server.hpp)
+    if (params["on_demand"].as_bool(false) && server_) server_->topics().set_on_demand(spec.name);  // 듣는다고 알린 브라우저에게만 (topic_channel.hpp)
     const bool ok = register_topic(spec, source, subscribe, error);
     srf_engine::Json result = srf_engine::Json::object();
     result["ok"] = ok;
@@ -432,8 +433,8 @@ bool VizWeb::register_topic(const ContextLink::TopicSpec& spec, const std::strin
       }
       found->second.subscribed = true;
       // 래치 토픽은 이름 목록이 아니라 QoS로: 늦게 붙은 브라우저도 마지막 값을 받는다
-      server_->set_latched(spec.name, found->second.spec.qos.durability == srf_engine::Durability::TransientLocal);
-      server_->set_keep_all(spec.name, !found->second.spec.qos.depth);
+      server_->topics().set_latched(spec.name, found->second.spec.qos.durability == srf_engine::Durability::TransientLocal);
+      server_->topics().set_keep_all(spec.name, !found->second.spec.qos.depth);
     } catch (const std::exception& exception) {
       error = srf_viz::i18n::local_message(exception);
       return false;
@@ -467,7 +468,7 @@ bool VizWeb::set_topic_subscription(const std::string& name, bool subscribe,
       error = tr("srf-viz.viz_web.unsubscribing_failed");
       return false;
     }
-    if (!subscribe && server_) server_->forget(name);
+    if (!subscribe && server_) server_->topics().forget(name);
   } catch (const std::exception& exception) {
     error = srf_viz::i18n::local_message(exception);
     return false;
