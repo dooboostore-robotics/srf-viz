@@ -122,6 +122,7 @@ declare global {
     /** 그 App 의 답, 못 받았으면 error */
     interface TargetReply<T> { origin: string; value?: T; error?: Error }
 
+    /** cancel = 놓은 것이 아니다 (둘째 손가락 · 끊김 · 화면이 안 보이게 됨 · 창을 떠남): 아무것도 보내지 않는다 */
     interface MapTool {
       active(): boolean;
       down(world: { x: number; y: number }, event: PointerEvent): void;

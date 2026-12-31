@@ -1,12 +1,7 @@
 import { mat4Apply } from '../draw/mat4.ts';
-import { AppReadout } from '../draw/AppReadout.ts';
-import { AppTags } from '../draw/AppTags.ts';
-import { Painter3d } from '../draw/Painter3d.ts';
 import { drawPoints } from '../draw/points3d.ts';
-import { throttleTime } from '@dooboostore/core';
 import { say, t, tr } from './i18n.ts';
 import { makeCollapsible } from './collapsible.ts';
-import { clamp } from './math.ts';
 import { jointStateBytes, KIND_NAMES, stringBytes, twistBytes, Writer } from '../messages/index.ts';
 import { installSplitters } from './splitters.ts';
 import { App } from '../models/App.ts';
@@ -21,6 +16,7 @@ import { DrawingService } from '../services/DrawingService.ts';
 import { DrawnAppService } from '../services/DrawnAppService.ts';
 import { FollowService } from '../services/FollowService.ts';
 import { MapSceneService } from '../services/MapSceneService.ts';
+import { OrbitSceneService } from '../services/OrbitSceneService.ts';
 import { OverlayService } from '../services/OverlayService.ts';
 import { RobotModelService } from '../services/RobotModelService.ts';
 import { PluginService } from '../services/PluginService.ts';
@@ -53,6 +49,7 @@ const drawnAppService = simpleApplication.sim(DrawnAppService.SYMBOL);
 const followService = simpleApplication.sim(FollowService.SYMBOL);
 const overlayService = simpleApplication.sim(OverlayService.SYMBOL);
 const mapSceneService = simpleApplication.sim(MapSceneService.SYMBOL);
+const orbitSceneService = simpleApplication.sim(OrbitSceneService.SYMBOL);
 const robotModelService = simpleApplication.sim(RobotModelService.SYMBOL);
 const viewService = simpleApplication.sim(ViewService.SYMBOL);
 const noticeService = simpleApplication.sim(NoticeService.SYMBOL);
@@ -99,13 +96,7 @@ function renderViewApps() {
   const kind = viewService.active()?.apps ?? (mode ? 'scene' : 'target');
   box.hidden = targetService.origins().length < 1 || appService.size() < 2 || kind !== 'scene';  // 2D · 3D 만 — 대상 · 기준은 헤더가 고른다
   const mapBox = document.getElementById('view-map');
-  // 두 상자는 3D 에서 아래 줄 (controls3d) 위로: 줄이 길어지거나 좁은 화면에서 접혀도 가리지 않는다
-  const above = mode === '3d' ? `${controls3d.offsetHeight + 16}px` : '';
-  box.style.bottom = above;
-  if (mapBox) {  // 오른쪽 아래 지도 고르기 (host.addSceneControl): 2D · 3D 에서만
-    mapBox.hidden = kind !== 'scene' || !appService.size() || !mapBox.childElementCount;
-    mapBox.style.bottom = above;
-  }
+  if (mapBox) mapBox.hidden = kind !== 'scene' || !appService.size() || !mapBox.childElementCount;  // 오른쪽 아래 지도 고르기 (host.addSceneControl): 2D · 3D 에서만
   if (box.hidden) return;
   const scene = kind === 'scene';
   const hidden = drawnAppService.hidden();
@@ -643,18 +634,15 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
   // 2D · 3D 왼쪽 아래 로봇 줄마다 덧붙인다: fn(origin) → { note, tone ('base' | 'same' | 'other'), action: { label, title, run } }
   setViewAppExtra(fn) { viewAppExtra = fn; viewAppsSignature = ''; renderViewApps(); },
   //   mode '3d' = 3D 화면의 점 크기 줄에 (3D 그림의 설정, 로봇이 없어도 보인다)
-  addSceneControl(element, mode) { if (mode === '3d') controls3d.prepend(element); else document.getElementById('view-map')?.append(element); renderViewApps(); },
+  addSceneControl(element, mode) { if (mode === '3d') $('scene-controls').prepend(element); else document.getElementById('view-map')?.append(element); renderViewApps(); },
   // 지도(2D) 왼쪽 클릭을 받는다: callback({x, y} 지도 좌표, event). null이면 놓는다.
   captureMapClick(callback) { mapSceneService.click = callback; },
   // 지도(2D) 누르고 끄는 도구 (예: srf-nav 목표 · Initialpose Estimate): { active() → 지금 받을지, down(world, event), move(world, event),
   //   up(world, event), cancel() (핀치로 끊겼다) }. 반환값을 부르면 뗀다
-  addMapTool: (tool) => mapSceneService.addTool(tool),
+  addMapTool: (tool) => mapSceneService.tools.add(tool),
   // 3D 화면 누르고 끄는 도구 (예: srf-nav 의 3D 목표): { active(), down(pointer, event) → true 면 이 끌기를 가져간다 (아니면 orbit · pan),
   //   move(pointer, event), up(pointer, event), cancel() }. pointer = { x, y (화면), onPlane(z) → {x, y} | null, heightAt(x, y) → z | null }
-  add3dTool(tool) {
-    view3dTools.push(tool);
-    return () => { const index = view3dTools.indexOf(tool); if (index >= 0) view3dTools.splice(index, 1); };
-  },
+  add3dTool: (tool) => orbitSceneService.tools.add(tool),
   receivingText,  // (토픽, 꼬리표) → 큰 메시지가 오는 중이면 '화면으로 40 %'
   topicInfo(name) { return topicCatalog.get(name); },  // { name, kind, qos, source, subscribed } — 게이트웨이가 아는 그대로
   subscribeTopic: (name) => topicCatalog.subscribe(name, true),
@@ -736,10 +724,10 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
   draw: {
     arrow2d: (...shape) => mapSceneService.painter?.arrow(...shape),
     grid2d: (...shape) => mapSceneService.painter?.grid(...shape),  // OccupancyGrid → builder(grid) 캔버스를 바닥에
-    grid3d: (...shape) => painter3d.grid(...shape),
-    box3d: (...shape) => painter3d.box(...shape),
-    primitive3d: (...shape) => painter3d.primitive(...shape),  // urdfPrimitives 한 개를 base 변환 {x, y, yaw} 에
-    mesh3d: (...shape) => painter3d.mesh(...shape),  // urdfVisuals · urdfMeshItems 를 base 변환에 ({color: [r, g, b], alpha})
+    grid3d: (...shape) => orbitSceneService.painter?.grid(...shape),
+    box3d: (...shape) => orbitSceneService.painter?.box(...shape),
+    primitive3d: (...shape) => orbitSceneService.painter?.primitive(...shape),  // urdfPrimitives 한 개를 base 변환 {x, y, yaw} 에
+    mesh3d: (...shape) => orbitSceneService.painter?.mesh(...shape),  // urdfVisuals · urdfMeshItems 를 base 변환에 ({color: [r, g, b], alpha})
     // 3D 화면의 표시 몇 개 (addOverlay 의 key) 를 자기 캔버스 · 카메라를 가진 탭에도: 켜고 끄기 · 모양은 3D 화면과 같다. frame = 그 카메라가 재는 자리 (평평하게 놓인 base_link …)
     layers3d(ctx, keys, { camera, width, height }, frame) {
       const at = drawingService.state().frameTransform(frame);
@@ -747,7 +735,7 @@ export const host = {  // 플러그인마다 자기 이름으로 하는 것 (onT
       const c = Math.cos(at.yaw), s = Math.sin(at.yaw);
       const info = { width, height, camera: { ...camera, yaw: camera.yaw + at.yaw, tx: at.x + c * camera.tx - s * camera.ty, ty: at.y + s * camera.tx + c * camera.ty, tz: (at.z || 0) + (camera.tz || 0) } };
       info.app = drawingService.app()?.origin ?? targetService.reference();
-      info.drawPoints = (points) => drawPoints(ctx, points, { ...info, pointScale });
+      info.drawPoints = (points) => drawPoints(ctx, points, { ...info, pointScale: orbitSceneService.pointScale });
       for (const overlay of overlayService.sorted('order3d')) if (keys.includes(overlay.key) && displayService.settings[overlay.key]) overlay.draw3d?.(ctx, info);
     },
   },
@@ -840,9 +828,6 @@ for (const side of ['left', 'right']) {
   });
 }
 
-// 3D 점 크기 배수 (3D 화면의 슬라이더, 주소의 dots). shortcut: WebGL 이 없을 때의 CPU 그리기는 안 따른다
-let pointScale = clamp(addressRepository.numbers('dots')[0] ?? 1, 0.25, 4);
-
 function updateTopicRow(topicName, kind) {
   topicCatalog.heard(topicName, kind);
   topicList.arrived(topicName);
@@ -875,273 +860,13 @@ targetService.connections.subscribe(updateAppStatus);
 topicService.messages.subscribe(({ topic: topicName, kind }) => updateTopicRow(topicName, kind));
 topicService.receivings.subscribe((topicName) => updateTopicRow(topicName, 0));
 
-// 2D · 3D 장면은 하나씩: 그것을 그리는 화면으로 옮겨 간다 (게이트웨이가 정한 화면, 없으면 플러그인이 만든 것)
 await viewService.start();
-const canvas3d = document.createElement('canvas');
-canvas3d.id = 'scene3d';
-const context3d = canvas3d.getContext('2d');
-const controls3d = document.createElement('div');  // 3D 화면 오른쪽 아래 줄: host.addSceneControl(element, '3d') 의 것들 · 점 크기
-controls3d.style.cssText = 'position:absolute;right:8px;bottom:8px;z-index:5;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 14px;max-width:min(100% - 16px, 780px);padding:4px 9px;border-radius:6px;background:rgba(8,11,16,0.82);border:1px solid var(--line);color:var(--muted);font-size:12px';
-new ResizeObserver(() => renderViewApps()).observe(controls3d);  // 줄이 커지면 (토픽 칸을 펼침 · 좁은 화면) 지도 고르기 · App 상자를 그 위로 민다
-{  // 점 크기
-  const wrapper = document.createElement('label');
-  wrapper.style.cssText = 'display:flex;align-items:center;gap:6px';
-  const slider = Object.assign(document.createElement('input'), { type: 'range', min: '0.25', max: '4', step: '0.25', value: String(pointScale) });
-  slider.style.width = '120px';
-  const value = document.createElement('span');
-  value.textContent = pointScale + '×';
-  slider.addEventListener('input', () => {
-    pointScale = Number(slider.value);
-    value.textContent = pointScale + '×';
-  });
-  slider.addEventListener('change', () => keep({ dots: pointScale === 1 ? [] : [String(pointScale)] }));
-  wrapper.append(say(document.createElement('span'), t('srf-viz.viewer.point_size')), slider, value);
-  controls3d.append(wrapper);
-}
-
-
-const camera3d = { yaw: -0.55, pitch: 0.62, distance: 2.4, tx: 0, ty: 0, tz: 0 };  // tz: 보는 점의 높이 (PageUp/PageDown · Shift+휠)
-let followedHeight = 0;  // tz 가운데 따라가는 로봇의 높이 몫 (나머지는 손으로 올린 만큼). null: 따라가지 않던 주소로 열었다 — tz 에 이미 들어 있다
-const raise3d = (dz) => { camera3d.tz = clamp(camera3d.tz + dz, -2, 15); };
-function resizeCanvas() {
-  const ratio = window.devicePixelRatio || 1;
-  canvas3d.width = Math.max(1, Math.floor(canvas3d.clientWidth * ratio));
-  canvas3d.height = Math.max(1, Math.floor(canvas3d.clientHeight * ratio));
-  context3d.setTransform(ratio, 0, 0, ratio, 0, 0);
-}
-window.addEventListener('resize', resizeCanvas);
-resizeCanvas();
-// 사이드 패널 스플리터로 stage 폭이 바뀌면 window resize 가 오지 않는다.
-// 캔버스 백킹 스토어를 그대로 두면 CSS 가 늘려/줄여서 화면이 찌그러진다.
-if (typeof ResizeObserver !== 'undefined') {
-  const stageElement = $('stage');
-  if (stageElement) new ResizeObserver(() => resizeCanvas()).observe(stageElement);
-}
-const placeScene = (shown) => { if (shown?.scene === '3d' && canvas3d.parentNode !== shown.panel) shown.panel.append(canvas3d, controls3d); };
-viewService.all().forEach(placeScene);
 viewService.activated.subscribe((shown) => {
   if (!shown) return;
-  placeScene(shown);
   renderHint();
   renderViewApps();
-  resizeCanvas();
 });
 viewService.activate('map');
-
-const view3dTools = [];
-
-let size3d = null;  // draw3d 동안만: 점마다 DOM 크기를 읽지 않게 (mesh 는 프레임마다 수천 점)
-function project3d(x, y, z) {
-  const width = size3d ? size3d.width : canvas3d.clientWidth;
-  const height = size3d ? size3d.height : canvas3d.clientHeight;
-  if (width < 2 || height < 2) return null;
-  const dx = x - camera3d.tx;
-  const dy = y - camera3d.ty;
-  const cy = Math.cos(camera3d.yaw);
-  const sy = Math.sin(camera3d.yaw);
-  const rx = cy * dx + sy * dy;
-  const ry = -sy * dx + cy * dy;
-  const cp = Math.cos(camera3d.pitch);
-  const sp = Math.sin(camera3d.pitch);
-  const dz = z - camera3d.tz;
-  const depth = ry * sp - dz * cp + camera3d.distance;
-  if (depth <= 0.08) return null;
-  const scale = Math.min(width, height) * 0.95 / depth;
-  return {
-    x: width * 0.5 + rx * scale,
-    y: height * 0.56 - (ry * cp + dz * sp) * scale,
-    depth,
-  };
-}
-
-const painter3d = new Painter3d(context3d, camera3d, project3d, () => size3d ?? { width: canvas3d.clientWidth, height: canvas3d.clientHeight }, drawingService);
-
-// project3d 의 역: 화면의 한 점이 높이 z 인 수평면과 만나는 곳 · (x, y) 수직선 위에서 그 화면 높이에 오는 z
-function pointer3d(event) {
-  const rect = canvas3d.getBoundingClientRect();
-  const x = event.clientX - rect.left, y = event.clientY - rect.top;
-  const k = Math.min(rect.width, rect.height) * 0.95;
-  const a = (rect.height * 0.56 - y) / k, b = (x - rect.width * 0.5) / k;
-  const cy = Math.cos(camera3d.yaw), sy = Math.sin(camera3d.yaw), cp = Math.cos(camera3d.pitch), sp = Math.sin(camera3d.pitch);
-  return {
-    x, y,
-    onPlane(z) {
-      const dz = z - camera3d.tz, den = cp - a * sp;
-      if (Math.abs(den) < 1e-6) return null;
-      const ry = (a * (camera3d.distance - dz * cp) - dz * sp) / den;
-      const depth = ry * sp - dz * cp + camera3d.distance;
-      if (depth <= 0.08) return null;  // 지평선 위를 눌렀다
-      const rx = b * depth;
-      return { x: camera3d.tx + cy * rx - sy * ry, y: camera3d.ty + sy * rx + cy * ry };
-    },
-    heightAt(px, py) {
-      const ry = -sy * (px - camera3d.tx) + cy * (py - camera3d.ty), den = sp + a * cp;
-      return Math.abs(den) < 1e-6 ? null : camera3d.tz + (a * (ry * sp + camera3d.distance) - ry * cp) / den;
-    },
-  };
-}
-
-const followedState = () => drawnAppService.followed()?.state ?? drawingService.state();
-const tags3d = new AppTags(context3d, drawingService, appService, targetService, drawnAppService);
-const readout3d = new AppReadout(context3d, drawingService, appService, targetService, drawnAppService);
-
-function draw3d() {
-  const width = canvas3d.clientWidth;
-  const height = canvas3d.clientHeight;
-  if (width < 2 || height < 2) return;
-  size3d = { width, height };
-  try { draw3dScene(width, height); } finally { size3d = null; }
-}
-
-function draw3dScene(width, height) {
-  context3d.clearRect(0, 0, width, height);
-  if (followService.on()) {
-    const pose = followedState().robotPose();
-    if (pose) {
-      camera3d.tx += (pose.x - camera3d.tx) * 0.05;
-      camera3d.ty += (pose.y - camera3d.ty) * 0.05;
-      const height = followedState().robotHeight(), step = (height - (followedHeight ?? height)) * 0.05;
-      followedHeight = (followedHeight ?? height) + step;
-      raise3d(step);
-    }
-  }
-  painter3d.floor();
-  // 표시 (플러그인): order3d (없으면 order) 순서로
-  const info = { project3d, camera: camera3d, width, height };
-  info.drawPoints = (points) => drawPoints(context3d, points, { ...info, app: drawingService.app()?.origin, pointScale });
-  overlayService.draw('order3d', (overlay) => overlay.draw3d?.(context3d, { ...info, app: drawingService.app()?.origin }));
-  tags3d.draw(project3d);
-  readout3d.draw();
-}
-
-let drag3d = false;
-let drag3dMode = 'orbit';
-let drag3dLast = { x: 0, y: 0 };
-const pointers3d = new Map();
-let pinch3d = null;
-let tool3d = null;  // 이 끌기를 가져간 add3dTool 도구
-canvas3d.addEventListener('contextmenu', (event) => event.preventDefault());
-canvas3d.addEventListener('pointerdown', (event) => {
-  pointers3d.set(event.pointerId, { x: event.clientX, y: event.clientY });
-  try { canvas3d.setPointerCapture(event.pointerId); } catch (error) { /* 합성 이벤트 */ }
-  if (pointers3d.size === 2) {
-    const [a, b] = [...pointers3d.values()];
-    pinch3d = {
-      distance: Math.hypot(a.x - b.x, a.y - b.y),
-      midX: (a.x + b.x) / 2,
-      midY: (a.y + b.y) / 2,
-    };
-    drag3d = false;
-    tool3d?.cancel?.();
-    tool3d = null;
-    event.preventDefault();
-    return;
-  }
-  if (pointers3d.size > 2) {
-    return;
-  }
-  if (event.button === 0) {
-    const pointer = pointer3d(event);
-    tool3d = view3dTools.find((item) => { try { return item.active?.() && item.down(pointer, event); } catch (error) { console.error(error); return false; } }) || null;
-    if (tool3d) return;
-  }
-  drag3d = true;
-  drag3dMode = event.button === 2 || event.shiftKey ? 'pan' : 'orbit';
-  drag3dLast = { x: event.clientX, y: event.clientY };
-});
-canvas3d.addEventListener('pointermove', (event) => {
-  if (pointers3d.has(event.pointerId)) {
-    pointers3d.set(event.pointerId, { x: event.clientX, y: event.clientY });
-  }
-  if (pinch3d && pointers3d.size >= 2) {
-    const [a, b] = [...pointers3d.values()];
-    const distance = Math.hypot(a.x - b.x, a.y - b.y);
-    if (pinch3d.distance > 1 && distance > 1) {
-      camera3d.distance = clamp(camera3d.distance * (pinch3d.distance / distance), 0.15, 12);
-    }
-    pinch3d.distance = distance;
-    // 두 손가락 중점 이동 = 화면(맵) pan
-    const midX = (a.x + b.x) / 2;
-    const midY = (a.y + b.y) / 2;
-    if (Number.isFinite(pinch3d.midX) && Number.isFinite(pinch3d.midY)) {
-      const dx = midX - pinch3d.midX;
-      const dy = midY - pinch3d.midY;
-      const step = camera3d.distance * 0.0016;
-      const cy = Math.cos(camera3d.yaw);
-      const sy = Math.sin(camera3d.yaw);
-      camera3d.tx -= (cy * dx + sy * dy) * step;
-      camera3d.ty -= (sy * dx - cy * dy) * step;
-      followService.set(false);
-    }
-    pinch3d.midX = midX;
-    pinch3d.midY = midY;
-    event.preventDefault();
-    return;
-  }
-  if (tool3d) return void tool3d.move?.(pointer3d(event), event);
-  if (!drag3d) return;
-  const dx = event.clientX - drag3dLast.x;
-  const dy = event.clientY - drag3dLast.y;
-  drag3dLast = { x: event.clientX, y: event.clientY };
-  if (drag3dMode === 'pan') {
-    const step = camera3d.distance * 0.0016;
-    const cy = Math.cos(camera3d.yaw);
-    const sy = Math.sin(camera3d.yaw);
-    camera3d.tx -= (cy * dx + sy * dy) * step;
-    camera3d.ty -= (sy * dx - cy * dy) * step;
-    followService.set(false);
-  } else {
-    camera3d.yaw -= dx * 0.008;
-    camera3d.pitch = clamp(camera3d.pitch - dy * 0.008, 0.12, 1.25);
-  }
-});
-canvas3d.addEventListener('pointerup', (event) => {
-  pointers3d.delete(event.pointerId);
-  if (tool3d) { const tool = tool3d; tool3d = null; tool.up?.(pointer3d(event), event); }
-  if (pinch3d) {
-    if (pointers3d.size < 2) pinch3d = null;
-    drag3d = false;
-    return;
-  }
-  drag3d = false;
-});
-canvas3d.addEventListener('pointercancel', (event) => {
-  pointers3d.delete(event.pointerId);
-  tool3d?.cancel?.();
-  tool3d = null;
-  if (pointers3d.size < 2) pinch3d = null;
-  drag3d = false;
-});
-canvas3d.addEventListener('dblclick', () => {
-  camera3d.tx = 0;
-  camera3d.ty = 0;
-  camera3d.tz = followedHeight = 0;
-  camera3d.distance = 2.4;
-  camera3d.yaw = -0.55;
-  camera3d.pitch = 0.62;
-  followService.set(true);
-});
-canvas3d.addEventListener('wheel', (event) => {
-  event.preventDefault();
-  if (event.shiftKey) return raise3d((event.deltaY || event.deltaX) < 0 ? 0.25 : -0.25);  // Shift+휠: 보는 점 위 · 아래
-  camera3d.distance = clamp(camera3d.distance * (event.deltaY < 0 ? 0.9 : 1.1), 0.15, 12);
-}, { passive: false });
-
-function render() {
-  try {
-    if (viewMode() === '3d') {
-      if (targetService.isConnected()) draw3d();
-      else if (canvas3d.clientWidth >= 2 && canvas3d.clientHeight >= 2) {
-        context3d.clearRect(0, 0, canvas3d.clientWidth, canvas3d.clientHeight);
-        painter3d.floor();
-      }
-    }
-  } catch (error) {
-    console.error('render', error);
-  }
-  requestAnimationFrame(render);
-}
-requestAnimationFrame(render);
 
 // 모바일에서 버튼을 길게 눌러도 컨텍스트 메뉴/선택이 뜨지 않게 한다.
 document.addEventListener('contextmenu', (event) => {
@@ -1161,11 +886,6 @@ window.addEventListener('keydown', (event) => {
     return;
   }
   const key = event.key.toLowerCase();
-  if ((key === 'pageup' || key === 'pagedown') && viewMode() === '3d') {  // 3D: 보는 점을 위 · 아래로 (드론 높이를 본다)
-    event.preventDefault();
-    raise3d(key === 'pageup' ? 0.5 : -0.5);
-    return;
-  }
   if ((key === '[' || key === ']') && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {  // [ ]: 좌 · 우 메뉴 접기 · 펼치기 (Qt · 터미널과 같은 키)
     $(key === '[' ? 'toggle-left' : 'toggle-right').click();
     return;
@@ -1185,21 +905,4 @@ for (const section of document.querySelectorAll('#left > .panel')) {
   makeCollapsible(section);
 }
 
-// 3D 카메라 자리 (cam3) 와 따라가기: 손을 뗀 때 적는다. 따라가는 동안에는 보는 점을 적지 않는다 (로봇이 정한다)
-{
-  const round = (value) => +value.toFixed(3), home3d = '-0.55,0.62,2.4,0';
-  const [yaw, pitch, distance, tz, tx = 0, ty = 0] = addressRepository.numbers('cam3');
-  if (tz !== undefined) Object.assign(camera3d, { yaw, pitch: clamp(pitch, 0.12, 1.25), distance: clamp(distance, 0.15, 12), tz: clamp(tz, -2, 15), tx, ty });
-  if (tz !== undefined && !followService.on()) followedHeight = null;
-  const remember = () => {
-    const follow = followService.on(), at = (x, y) => (follow || (!round(x) && !round(y)) ? [] : [x, y]);
-    const three = [camera3d.yaw, camera3d.pitch, camera3d.distance, camera3d.tz - (follow ? followedHeight : 0), ...at(camera3d.tx, camera3d.ty)].map(round).join(',');
-    keep({ cam3: three === home3d ? [] : [three] });
-  };
-  const rememberSoon = throttleTime(remember, 400);  // 휠은 이어서 온다: 묶어서
-  window.addEventListener('pagehide', remember);  // 돌리고 바로 새로고침해도 남게
-  for (const type of ['pointerup', 'pointercancel', 'wheel', 'dblclick']) canvas3d.addEventListener(type, rememberSoon);
-  followService.changes.subscribe(remember);
-  window.addEventListener('keyup', (event) => { if (event.key === 'PageUp' || event.key === 'PageDown') remember(); });
-}
 if (new URLSearchParams(location.search).has('debug')) window.srfViz = { apps: appService, drawing: drawingService, topics: topicService, host };  // 개발용: ?debug 일 때만 콘솔에서 코어 상태를 본다

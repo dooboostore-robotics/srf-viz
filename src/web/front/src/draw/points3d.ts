@@ -1,5 +1,5 @@
 // 3D 점 묶음 (지도 · 3D 지도 표면 · 포인트 클라우드) 을 그래픽카드 (WebGL) 로 그린다. 3D 화면의 info.drawPoints 와, 자기 캔버스 · 카메라를 가진 플러그인 탭이 같이 쓴다.
-// 투영은 app.js 의 project3d 와 같고, 그린 그림을 context2d 의 그 자리 (표시 순서) 에 겹친다.
+// 투영은 utils/geometry.ts 의 project 와 같고, 그린 그림을 context2d 의 그 자리 (표시 순서) 에 겹친다.
 //   drawPoints(context2d, points, info) → false (WebGL 이 없거나 컨텍스트를 잃었다 — 부른 쪽이 Canvas 2D 로 그린다) | true | { size: 상자 한 변 m }
 //   info: { camera: { yaw, pitch, distance, tx, ty, tz }, width, height (CSS px), app (App 꼬리표 — 여럿이 같은 key 를 쓸 때), pointScale (점 크기 배수) }
 //   points: { key (플러그인마다 고유 — GPU 버퍼 자리), xyz: Float32Array (x y z …), color: Uint8Array (r g b 또는 r g b a …), channels: 3 | 4, count, frame: {x, y, z, yaw}, size: [k, min, max] — 점 한 변 = clamp(k / 깊이, min, max) px,

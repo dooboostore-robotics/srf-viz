@@ -443,8 +443,8 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 | `view(id)` · `views()` · `removeView(id)` | id로 화면 하나(열렸든 닫혔든), 전부, 하나 없애기 |
 | `addOverlay({key, label, color, visible, tool, order, order3d, bounds(), draw2d(ctx, {worldToScreen, screenToWorld, scale, view, width, height}), draw3d(ctx, {project3d, camera, width, height})})` → 없애는 함수 | 2D와 3D 지도 위에 겹쳐 그린다. `key`가 있으면 켜고 끌 수 있고 `tool`은 창 위에 버튼을 만든다(`visible: false`면 꼭 준다. 없으면 켤 곳이 없다). 그리는 함수가 없는 key는 다른 것이 `settings`로 읽는 그냥 스위치다. `order`가 작을수록 먼저 그린다(지도 10, costmap 20, plan 30, scan 40, TF 45, odom 46, 목표 50, 기본 60, 로봇 80). `bounds()` → `{minX, minY, maxX, maxY}`가 `Fit`이 맞추는 범위다 |
 | `captureMapClick(cb)` | 2D 지도의 왼쪽 누르기를 `cb({x, y}, event)`로 받는다. `null`이면 놓는다 |
-| `addMapTool({active(), down(world, e), move(world, e), up(world, e), cancel()})` → 없애는 함수 | `active()`가 true인 동안 2D 지도에서 누르기 - 끌기 - 놓기 (srf-nav 목표 / 초기 위치 추정 / 경유점) |
-| `add3dTool({active(), down(pointer, e) → bool, move(pointer, e), up(pointer, e), cancel()})` → 없애는 함수 | 3D 화면에서 누르기 - 끌기 - 놓기: `down`이 true를 준 도구가 끌기를 가져간다(아니면 돌리기 / 옮기기). `pointer` = `{x, y, onPlane(z) → {x, y} \| null, heightAt(x, y) → z \| null}` (srf-nav 3D 목표) |
+| `addMapTool({active(), down(world, e), move(world, e), up(world, e), cancel()})` → 없애는 함수 | `active()`가 true인 동안 2D 지도에서 누르기 - 끌기 - 놓기 (srf-nav 목표 / 초기 위치 추정 / 경유점). `up` 대신 `cancel`: 둘째 손가락이 닿았다, 브라우저가 누르기를 끊었다, 화면이 안 보이게 되었다, 창이 포커스를 잃었다 — 이때는 아무것도 보내지 않는다. 2D 화면이 둘이어도 누르기는 한 번에 하나 |
+| `add3dTool({active(), down(pointer, e) → bool, move(pointer, e), up(pointer, e), cancel()})` → 없애는 함수 | 3D 화면에서 누르기 - 끌기 - 놓기: `down`이 true를 준 도구가 끌기를 가져간다(아니면 돌리기 / 옮기기). `pointer` = `{x, y, onPlane(z) → {x, y} \| null, heightAt(x, y) → z \| null}` (srf-nav 3D 목표). `cancel`은 위와 같다 |
 | `onTopic(name, cb, {kind, qos, onDemand}?)` → 없애는 함수 | 토픽을 받는다. 마지막 값이 있으면 바로 한 번 부른다. `onDemand`: 이 콜백이 있는 동안만 (큰 latched 토픽) |
 | `router` | SWC의 라우터: 이 플러그인이 화면에서 고른 것을 주소에 (위 참고). `getSearchParams().getAll(이름)`, `replaceUpsertSearchParam({ 이름: [값들] })`, `[]` = 기본값 |
 | `latest(name)` | 토픽의 마지막 값 |

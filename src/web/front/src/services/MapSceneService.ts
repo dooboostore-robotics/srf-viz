@@ -3,7 +3,9 @@ import { Inject, Sim } from '@dooboostore/simple-boot';
 import type { ConstructorType } from '@dooboostore/core';
 import type { Painter2d } from '../draw/Painter2d.ts';
 import { MapCamera } from '../models/MapCamera.ts';
+import { Tools } from '../models/Tools.ts';
 import { AddressRepository } from '../repositories/AddressRepository.ts';
+import { round } from '../utils/math.ts';
 import { FollowService } from './FollowService.ts';
 import { OverlayService } from './OverlayService.ts';
 
@@ -18,10 +20,7 @@ export interface MapSceneService {
   painter: Painter2d | null;
   /** 왼쪽 누르기를 통째로 맡은 것 (표식 찍기 · 구역 그리기). 도구보다 먼저다 */
   click: MapSceneService.Click | null;
-  /** 돌려주는 것을 부르면 뗀다 */
-  addTool(tool: SrfViz.MapTool): () => void;
-  /** 지금 누르면 받을 도구 */
-  tool(): SrfViz.MapTool | undefined;
+  readonly tools: Tools<SrfViz.MapTool>;
   /** 켜 둔 표시들이 모두 보이게. 따라가기는 꺼진다. 표시가 없으면 원점을 본다 */
   fit(): void;
   /** 보는 자리를 주소에 남긴다. 따라가는 동안에는 배율만: 가운데는 로봇이 정한다 */
@@ -32,9 +31,9 @@ export default (container: symbol): ConstructorType<MapSceneService> => {
   @Sim({ symbol: MapSceneService.SYMBOL, container })
   class MapSceneServiceImpl implements MapSceneService {
     readonly camera = new MapCamera();
+    readonly tools = new Tools<SrfViz.MapTool>();
     painter: Painter2d | null = null;
     click: MapSceneService.Click | null = null;
-    private tools: SrfViz.MapTool[] = [];
 
     constructor(@Inject({ symbol: AddressRepository.SYMBOL }) private readonly address: AddressRepository, @Inject({ symbol: FollowService.SYMBOL }) private readonly following: FollowService,
       @Inject({ symbol: OverlayService.SYMBOL }) private readonly overlays: OverlayService) {
@@ -42,13 +41,6 @@ export default (container: symbol): ConstructorType<MapSceneService> => {
       if (scale !== undefined) this.camera.look(scale, cx, cy);
       following.changes.subscribe(() => this.remember());
     }
-
-    addTool(tool: SrfViz.MapTool) {
-      this.tools.push(tool);
-      return () => { this.tools = this.tools.filter((one) => one !== tool); };
-    }
-
-    tool() { return this.tools.find((tool) => { try { return tool.active?.(); } catch { return false; } }); }
 
     fit() {
       const box = this.overlays.bounds();
@@ -65,5 +57,3 @@ export default (container: symbol): ConstructorType<MapSceneService> => {
   }
   return MapSceneServiceImpl;
 };
-
-const round = (value: number) => +value.toFixed(3);

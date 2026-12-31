@@ -40,8 +40,16 @@ const viewerPageFactory = (w: Window) => {
               <srf-viz-view-tabs id="view-tabs"></srf-viz-view-tabs>
               <srf-viz-view-tools id="view-tools"></srf-viz-view-tools>
               <div id="view-body">
-                <div id="view-apps" hidden></div>
-                <div id="view-map" hidden></div>
+                <div id="view-over">
+                  <div id="view-boxes">
+                    <div id="view-apps" hidden></div>
+                    <div id="view-map" hidden></div>
+                  </div>
+                  <div id="view-foot">
+                    <div id="hint">${t('srf-viz.common.drag_pan_wheel_zoom_click')}</div>
+                    <srf-viz-scene-controls id="scene-controls"></srf-viz-scene-controls>
+                  </div>
+                </div>
                 <srf-viz-view-panels id="view-panels"></srf-viz-view-panels>
                 <srf-viz-mesh-note></srf-viz-mesh-note>
               </div>
@@ -52,7 +60,6 @@ const viewerPageFactory = (w: Window) => {
                 <div>${t('srf-viz.common.the_last_data_was_cleared')}</div>
               </div>
             </div>
-            <div id="hint">${t('srf-viz.common.drag_pan_wheel_zoom_click')}</div>
           </section>
           <aside id="right">
             <srf-viz-control-panel id="control-panel"></srf-viz-control-panel>

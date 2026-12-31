@@ -1,10 +1,11 @@
 // <srf-viz-map-scene>: the 2D view, seen from above. What is on it comes from the overlays, where it looks and who takes a press from MapSceneService
 import { Inject } from '@dooboostore/simple-boot';
 import { throttleTime } from '@dooboostore/core';
-import { elementDefine, eventWindow, onConnectedAfter, onConnectedBefore, onConnectedBody, query, requestAnimationFrame } from '@dooboostore/simple-web-component';
+import { elementDefine, eventBlurWindow, eventVisibilitychangeDocument, eventWindow, onConnectedAfter, onConnectedBefore, onConnectedBody, query, requestAnimationFrame } from '@dooboostore/simple-web-component';
 import { AppReadout } from '../draw/AppReadout.ts';
 import { AppTags } from '../draw/AppTags.ts';
 import { Painter2d } from '../draw/Painter2d.ts';
+import type { View } from '../models/View.ts';
 import { AppService } from '../services/AppService.ts';
 import { DisplayService } from '../services/DisplayService.ts';
 import { DrawingService } from '../services/DrawingService.ts';
@@ -13,6 +14,7 @@ import { FollowService } from '../services/FollowService.ts';
 import { MapSceneService } from '../services/MapSceneService.ts';
 import { OverlayService } from '../services/OverlayService.ts';
 import { TargetService } from '../services/TargetService.ts';
+import { clearCanvas } from '../utils/canvas.ts';
 import { Gestures } from '../utils/Gestures.ts';
 
 export default (w: Window) => {
@@ -21,6 +23,8 @@ export default (w: Window) => {
 
   @elementDefine(tagName, { window: w })
   class MapScene extends w.HTMLElement implements Gestures.Screen {
+    /** the view it stands in (ViewPanels) */
+    view!: View;
     private scene!: MapSceneService;
     private overlays!: OverlayService;
     private displays!: DisplayService;
@@ -34,7 +38,7 @@ export default (w: Window) => {
     private painter!: Painter2d;
     private tags!: AppTags;
     private readout!: AppReadout;
-    private gestures!: Gestures;
+    private gestures?: Gestures;
     private cursor: { x: number; y: number } | null = null;
 
     @onConnectedBefore
@@ -54,6 +58,8 @@ export default (w: Window) => {
       this.tags = new AppTags(context, drawing, apps, targets, drawn);
       this.readout = new AppReadout(context, drawing, apps, targets, drawn);
       this.gestures = new Gestures(canvas, this);
+      this.view.visibility.subscribe(() => this.letGo());
+      canvas.addEventListener('contextmenu', (event) => event.preventDefault());  // its menu would take the release of a press
       canvas.addEventListener('wheel', (event) => this.onWheel(event), { passive: false });
       const rememberSoon = throttleTime(() => scene.remember(), 400);  // a wheel comes in a row
       for (const type of ['pointerup', 'pointercancel', 'wheel', 'dblclick']) canvas.addEventListener(type, rememberSoon);
@@ -63,15 +69,20 @@ export default (w: Window) => {
     @eventWindow('pagehide')
     onLeave() { this.scene.remember(); }
 
+    /** a goal that nobody sees any more does not go */
+    @eventBlurWindow
+    @eventVisibilitychangeDocument
+    letGo() { this.gestures?.letGo(); }
+
     grab(event: PointerEvent): Gestures.Grab | 'done' | null {
-      const { click } = this.scene, tool = click ? undefined : this.scene.tool();
+      const { click, tools } = this.scene, tool = click ? undefined : tools.hold();
       if (!click && !tool) return null;
       event.preventDefault();
       try { (click ?? tool!.down.bind(tool))(this.worldOf(event), event); } catch (error) { console.error('map tool', error); }
       return tool ? {
         move: (at) => tool.move(this.worldOf(at), at),
-        up: (at) => { try { tool.up(this.worldOf(at), at); } finally { this.canvas.focus(); } },
-        cancel: () => tool.cancel(),
+        up: (at) => { try { tool.up(this.worldOf(at), at); } finally { tools.release(); this.canvas.focus(); } },
+        cancel: () => { try { tool.cancel(); } finally { tools.release(); } },
       } : 'done';
     }
 
@@ -106,10 +117,11 @@ export default (w: Window) => {
     }
 
     private draw() {
-      const { context, scene, overlays } = this, { camera } = scene;
-      if (!this.begin()) return;
+      const { context, scene, overlays } = this, { camera } = scene, size = clearCanvas(context);
+      if (!size) return;
+      Object.assign(camera, size);
       const connected = this.targets.isConnected();
-      if (connected && this.follow.on() && !this.gestures.grabbed()) {  // a goal keeps the direction that was drawn
+      if (connected && this.follow.on() && !this.gestures!.grabbed()) {  // a goal keeps the direction that was drawn
         const pose = (this.drawn.followed()?.state ?? this.drawing.state()).robotPose();
         if (pose) camera.follow(pose);
       }
@@ -121,18 +133,6 @@ export default (w: Window) => {
       overlays.draw('order', (overlay) => overlay.draw2d?.(context, info));
       this.tags.draw(worldToScreen);
       this.readout.draw(this.cursor);
-    }
-
-    /** an empty canvas as large as its place. false: it is not to be seen */
-    private begin() {
-      const { context, scene: { camera } } = this, { canvas } = context, { clientWidth: width, clientHeight: height } = canvas, ratio = w.devicePixelRatio || 1;
-      if (!width || !height) return false;
-      const across = Math.floor(width * ratio), down = Math.floor(height * ratio);
-      if (canvas.width !== across || canvas.height !== down) Object.assign(canvas, { width: across, height: down });
-      Object.assign(camera, { width, height });
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      context.clearRect(0, 0, width, height);
-      return true;
     }
   }
 

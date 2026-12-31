@@ -163,6 +163,33 @@ try {
     send('pointerdown'); send('pointerup');
     return heard;
   })()`), ['down', 'cancel', 'two', 'down', 'cancel', 'other', 'click', 'again', 'down', 'up']);
+  // a press that is held while its view goes away, or the window: the tool drops it, and the release does nothing. The next press is a press again
+  const twin = await page.evaluate("srfViz.host.addSceneView({ mode: 'map' }).id");
+  for (const [mode, add] of [['map', 'addMapTool'], ['3d', 'add3dTool']]) assert.deepEqual(await page.evaluate(`(() => {
+    const { host } = srfViz, heard = [], tell = (what) => () => { heard.push(what); return true; }, mode = '${mode}';
+    host.view(mode).activate();
+    const remove = host.${add}({ active: () => true, down: tell('down'), move: tell('move'), up: tell('up'), cancel: tell('cancel') });
+    const canvasOf = (id) => host.view(id).panel.querySelector('canvas'), canvas = canvasOf(mode);
+    const send = (type, more, to = canvas) => to.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: 400, clientY: 400, ...more }));
+    for (const away of ['probe', mode === 'map' ? '3d' : 'map']) { send('pointerdown'); host.view(away).activate(); send('pointermove'); send('pointerup'); host.view(mode).activate(); }
+    heard.push('blur');
+    send('pointerdown'); window.dispatchEvent(new Event('blur')); send('pointermove'); send('pointerup');
+    heard.push('finger');  // the release of a finger that was given up is not the one of the next finger
+    send('pointerdown'); window.dispatchEvent(new Event('blur')); send('pointerdown', { pointerId: 2 }); send('pointerup'); send('pointerup', { pointerId: 2 });
+    heard.push('hidden');
+    send('pointerdown'); document.dispatchEvent(new Event('visibilitychange')); send('pointerup');
+    heard.push('lost');  // a release that never came: the next press is a new one
+    send('pointerdown'); send('pointerdown'); send('pointerup');
+    if (mode === 'map') {
+      heard.push('two');  // a second 2D view does not get the tool while it is held
+      const second = canvasOf('${twin}');
+      send('pointerdown'); send('pointerdown', { pointerId: 2 }, second); send('pointerup', { pointerId: 2 }, second); send('pointerup');
+      send('pointerdown', {}, second); send('pointerup', {}, second);
+    }
+    remove();
+    return heard;
+  })()`), ['down', 'cancel', 'down', 'cancel', 'blur', 'down', 'cancel', 'finger', 'down', 'cancel', 'down', 'up', 'hidden', 'down', 'cancel', 'lost', 'down', 'cancel', 'down', 'up', ...(mode === 'map' ? ['two', 'down', 'up', 'down', 'up'] : [])], `held, ${mode}`);
+  await page.evaluate(`srfViz.host.removeView('${twin}'); 0`);
   assert.deepEqual(page.troubles, [], 'errors in the console');  // the script policy too
   // splats3d.js sorts in a Worker made from text
   assert.equal(await page.evaluate("new Promise((ok) => { const made = new Worker(URL.createObjectURL(new Blob(['postMessage(7)'], { type: 'text/javascript' }))); made.onmessage = ({ data }) => ok(data); made.onerror = () => ok('blocked'); })"), 7);

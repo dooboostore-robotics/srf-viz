@@ -65,7 +65,7 @@ button, select, input, label, .view-tab, .view-tool, .btn-row, .panel h2, .field
 .field .value { -webkit-user-select: text; user-select: text; }
 /* 텔레옵처럼 누르고 있는 버튼은 스크롤/확대 제스처도 막는다 */
 .btn-row button { touch-action: none; }
-srf-viz-map-scene > canvas, #scene3d { touch-action: none; }
+srf-viz-map-scene > canvas, srf-viz-orbit-scene > canvas { touch-action: none; }
 
 button.primary { background: #1f6b43; border-color: #2f8a59; }
 button.danger { background: #7a2a2a; border-color: #9c3a3a; }
@@ -368,9 +368,9 @@ aside {
 #view-panels { position: absolute; inset: 0; }
 .view-panel { position: absolute; inset: 0; display: none; min-width: 0; min-height: 0; }
 .view-panel.active { display: block; }
-srf-viz-map-scene { display: contents; }
+srf-viz-map-scene, srf-viz-orbit-scene { display: contents; }
 srf-viz-map-scene > canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
-#scene3d {
+srf-viz-orbit-scene > canvas {
   width: 100%;
   height: 100%;
   display: block;
@@ -548,14 +548,17 @@ srf-viz-mesh-note > button {
 }
 srf-viz-mesh-note > button[hidden] { display: none; }
 
-#hint {
-  position: absolute;
-  left: 10px;
-  bottom: 8px;
-  color: #5f7188;
-  font-size: 12px;
-  pointer-events: none;
-}
+/* 화면 위에 얹는 것: 위에는 두 상자, 아래 줄에는 안내 글과 3D 조절 (나란히 못 들어가면 두 줄). 빈 곳은 화면이 눌린다 */
+#view-over { position: absolute; inset: 0; z-index: 5; container-type: size; display: flex; flex-direction: column; pointer-events: none; }
+#view-boxes { position: relative; flex: 1; min-height: 0; }
+#view-boxes > *, srf-viz-scene-controls { pointer-events: auto; }
+#view-foot { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 14px; min-height: 18px; margin: 8px 8px 8px 10px; }
+#hint { color: #5f7188; font-size: 12px; }
+srf-viz-scene-controls { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; max-width: min(100%, 780px); padding: 4px 9px;
+  border-radius: 6px; background: rgba(8, 11, 16, 0.82); border: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+srf-viz-scene-controls[hidden] { display: none; }
+srf-viz-scene-controls .point-size { display: flex; align-items: center; gap: 6px; }
+srf-viz-scene-controls .point-size input { width: 120px; }
 
 .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
 .btn-row > * { flex: 1 1 0; word-break: keep-all; }
@@ -713,10 +716,10 @@ srf-viz-diagnostics { display: grid; gap: 6px; }  /* like .panel .body, in which
 .app-topic-legend span:nth-child(3) { text-align: right; }
 
 /* 2D · 3D 화면 안 로봇 체크박스 (멀티 로봇): 체크 = 이 뷰에 그린다 · 이름 = 명령 대상 */
-#view-apps { position: absolute; left: 8px; bottom: 34px; z-index: 4; display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; width: max-content; max-width: calc(100% - min(280px, 36%) - 28px);  /* 오른쪽 아래 바닥 지도 상자까지 */
-  border-radius: 6px; background: rgba(8, 11, 16, 0.82); border: 1px solid var(--line); font-size: 12px; max-height: 45%; overflow: auto; }
+#view-apps { position: absolute; left: 8px; bottom: 0; display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; width: max-content; max-width: calc(100% - min(280px, 36%) - 28px);  /* 오른쪽 아래 바닥 지도 상자까지 */
+  border-radius: 6px; background: rgba(8, 11, 16, 0.82); border: 1px solid var(--line); font-size: 12px; max-height: min(45cqh, 100%); overflow: auto; }
 #view-apps[hidden] { display: none; }
-#view-map { position: absolute; right: 8px; bottom: 34px; z-index: 4; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px;
+#view-map { position: absolute; right: 8px; bottom: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px;
   border-radius: 6px; background: rgba(8, 11, 16, 0.82); border: 1px solid var(--line); font-size: 12px; max-width: min(280px, 36%); }
 #view-map[hidden] { display: none; }
 #view-map select { max-width: 100%; }

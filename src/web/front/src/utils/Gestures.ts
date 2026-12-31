@@ -1,4 +1,4 @@
-// 그림 위를 누르고 끄는 것: 손가락 하나는 도구나 화면 끌기, 둘은 벌리고 옮기기. 무엇을 할지는 화면 (on) 이 정한다. 도구가 받던 중에 둘째 손가락이 닿거나 끊기면 도구는 취소된다 (놓기로 끝나면 목표가 나간다)
+// 그림 위를 누르고 끄는 것: 손가락 하나는 도구나 화면 끌기, 둘은 벌리고 옮기기. 무엇을 할지는 화면 (on) 이 정한다. 도구가 받던 중에 둘째 손가락이 닿거나, 끊기거나, 화면이 안 보이게 되면 (letGo) 도구는 취소된다 (놓기로 끝나면 목표가 나간다)
 export namespace Gestures {
   interface Spot { x: number; y: number }
   /** 이 누르기를 가져간 것 */
@@ -32,19 +32,29 @@ export class Gestures {
   /** 도구가 이 누르기를 받고 있다 */
   grabbed() { return this.grab !== null; }
 
+  /** 화면이 안 보이게 되었거나 창을 떠났다: 도구는 취소되고, 닿아 있던 손가락은 떼어도 아무 일이 없다 */
+  letGo() {
+    this.fingers.clear();
+    this.two = null;
+    this.drop();
+  }
+
   private down(event: PointerEvent) {
+    if (this.fingers.has(event.pointerId)) this.letGo();  // 떼는 것을 못 들었다 (메뉴가 가져갔다): 옛 누르기는 버린다
     this.fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     try { this.canvas.setPointerCapture(event.pointerId); } catch { /* 합성 이벤트 */ }
     if (this.fingers.size > 2) return;
     if (this.fingers.size === 2) {
       this.two = this.measure();
-      this.letGo();
+      this.drop();
       event.preventDefault();
       return;
     }
     const taken = event.button === 0 ? this.on.grab(event) : null;
+    if (taken === 'done') return;
     if (taken) {
-      this.grab = taken === 'done' ? null : taken;
+      this.grab = taken;
+      if (!this.fingers.has(event.pointerId)) this.drop();  // 누르자마자 다른 화면이 열렸다
       return;
     }
     this.from = event;
@@ -52,7 +62,8 @@ export class Gestures {
   }
 
   private move(event: PointerEvent) {
-    if (this.fingers.has(event.pointerId)) this.fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const known = this.fingers.has(event.pointerId);
+    if (known) this.fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (this.two && this.fingers.size >= 2) {
       const before = this.two, now = this.two = this.measure();
       this.on.pinch(before.distance > 1 && now.distance > 1 ? now.distance / before.distance : 1, now, now.x - before.x, now.y - before.y);
@@ -60,6 +71,7 @@ export class Gestures {
       return;
     }
     this.on.hover?.(event);
+    if (!known) return;
     if (this.grab) return this.tell(() => this.grab!.move(event));
     if (!this.from) return;
     const { x, y } = this.last;
@@ -68,7 +80,7 @@ export class Gestures {
   }
 
   private up(event: PointerEvent) {
-    this.fingers.delete(event.pointerId);
+    if (!this.fingers.delete(event.pointerId)) return;
     if (this.fingers.size < 2) this.two = null;
     this.from = null;
     const { grab } = this;
@@ -77,12 +89,12 @@ export class Gestures {
   }
 
   private cancel(event: PointerEvent) {
-    this.fingers.delete(event.pointerId);
+    if (!this.fingers.delete(event.pointerId)) return;
     if (this.fingers.size < 2) this.two = null;
-    this.letGo();
+    this.drop();
   }
 
-  private letGo() {
+  private drop() {
     const { grab } = this;
     this.from = this.grab = null;
     if (grab) this.tell(() => grab.cancel());

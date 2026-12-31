@@ -1,5 +1,7 @@
 // A 3D scene of a tab on a canvas of its own: the eye, the floor and the shapes of the URDF. What stands around them is drawn by the tab that owns it
 import { drawParts, type Part } from './mesh3d.ts';
+import { clearCanvas } from '../utils/canvas.ts';
+import { project } from '../utils/geometry.ts';
 import { clamp } from '../utils/math.ts';
 import type { Point } from './pose.ts';
 
@@ -26,13 +28,8 @@ export class Scene3d {
   }
 
   project(point: Point): Projected | null {
-    const { canvas, camera } = this;
-    const width = canvas.clientWidth, height = canvas.clientHeight, dx = point[0] - camera.tx, dy = point[1] - camera.ty, dz = point[2] - camera.tz;
-    const cy = Math.cos(camera.yaw), sy = Math.sin(camera.yaw), cp = Math.cos(camera.pitch), sp = Math.sin(camera.pitch), ry = cy * dy - sy * dx;
-    const depth = ry * sp - dz * cp + camera.distance;
-    if (depth <= 0.05) return null;
-    const scale = Math.min(width, height) * 0.95 / depth;  // as the 3D view and mesh3d.ts
-    return { x: width / 2 + (cy * dx + sy * dy) * scale, y: height * 0.56 - (ry * cp + dz * sp) * scale, depth };
+    const { canvas: { clientWidth, clientHeight }, camera } = this;
+    return project(camera, clientWidth, clientHeight, point[0], point[1], point[2], 0.05);
   }
 
   /** what is right, up and away on the screen, in the frame of the robot */
@@ -86,11 +83,7 @@ export class Scene3d {
 
   /** an empty canvas with the floor on it, cell: m. false: it is not to be seen */
   begin(cell = 0.25): boolean {
-    const { canvas, context } = this, width = canvas.clientWidth, height = canvas.clientHeight, ratio = window.devicePixelRatio || 1;
-    if (!width || !height) return false;
-    if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio)) [canvas.width, canvas.height] = [Math.floor(width * ratio), Math.floor(height * ratio)];
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    context.clearRect(0, 0, width, height);
+    if (!clearCanvas(this.context)) return false;
     const end = 4 * cell;
     for (let at = -end; at < end + cell / 2; at += cell) for (const [a, b] of [[[at, -end, 0], [at, end, 0]], [[-end, at, 0], [end, at, 0]]]) this.line([this.project(a), this.project(b)], '#1a2431', 1);
     return true;

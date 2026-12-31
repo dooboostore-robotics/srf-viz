@@ -150,14 +150,24 @@ try {
   }
   await evaluate("globalThis.kept = b.tab; b.setTitle('B'); for (const id of 'ac') srfViz.host.removeView(id)");  // gone, renamed (the same button)
   assert.deepEqual(await evaluate("[tabs(), b.tab === kept, a.tab.isConnected, a.panel.isConnected]"), [[['b', 'B', false, false]], true, false, false]);
-  // 2D and 3D: each drawn in the view that shows it
+  // 2D and 3D: a scene in every view that shows one
   await evaluate("srfViz.host.view('3d').activate()");
-  const scenes = "['srf-viz-map-scene', '#scene3d'].map((one) => srfViz.host.views().filter((view) => view.panel.querySelector(one)).map((view) => view.id).join())";
+  const scenes = "['srf-viz-map-scene', 'srf-viz-orbit-scene'].map((one) => srfViz.host.views().filter((view) => view.panel.querySelector(one)).map((view) => view.id).join())";
   assert.deepEqual(await evaluate(scenes), ['map', '3d']);
   await evaluate("globalThis.other = srfViz.host.addSceneView({ mode: '3d' }); other.activate()");
-  assert.deepEqual(await evaluate(scenes), ['map', '3d@*']);
-  await evaluate("other.close(); srfViz.host.view('3d').activate()");
-  assert.deepEqual(await evaluate(scenes), ['map', '3d']);
+  assert.deepEqual(await evaluate(scenes), ['map', '3d,3d@*']);
+  await evaluate("srfViz.host.view('3d').activate()");
+  // the line under a scene: the hint and the controls of 3D do not lie on each other, whatever the width
+  await evaluate("globalThis.wide = document.createElement('span'); wide.style.width = '420px'; srfViz.host.addSceneControl(wide, '3d')");
+  for (const width of [1500, 1100, 390]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(200);
+    assert.deepEqual(await evaluate("(([a, b, body]) => [a.width > 0 && b.width > 0, a.right <= b.left || a.bottom <= b.top, b.bottom <= body.bottom && b.right <= body.right])(['#hint', '#scene-controls', '#view-body'].map((one) => document.querySelector(one).getBoundingClientRect()))"), [true, true, true], `hint and controls, ${width} px`);
+  }
+  await page.send('Emulation.clearDeviceMetricsOverride');
+  await evaluate("wide.remove(); srfViz.host.view('map').activate()");
+  assert.equal(await evaluate("document.querySelector('#scene-controls').checkVisibility()"), false, 'the controls of 3D are not there in 2D');
+  await evaluate("srfViz.host.view('3d').activate()");
   // Fit is there in 3D too: the 2D view that is not seen keeps its size, it fits when it is looked at again
   await evaluate("globalThis.unfit = srfViz.host.addOverlay({ bounds: () => ({ minX: 0, minY: 0, maxX: 10, maxY: 10 }) }); document.querySelector('#fit').click(); unfit()");
   const [fitted, ...middle] = (await evaluate("new URLSearchParams(location.search).get('cam2')")).split(',').map(Number);

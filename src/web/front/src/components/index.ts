@@ -6,7 +6,9 @@ import Diagnostics from './Diagnostics.ts';
 import EStop from './EStop.ts';
 import MapScene from './MapScene.ts';
 import MeshNote from './MeshNote.ts';
+import OrbitScene from './OrbitScene.ts';
 import PanelRoute from './PanelRoute.ts';
+import SceneControls from './SceneControls.ts';
 import TimeChart from './TimeChart.ts';
 import Toast from './Toast.ts';
 import TopicList from './TopicList.ts';
@@ -17,4 +19,4 @@ import ViewPanels from './ViewPanels.ts';
 import ViewTabs from './ViewTabs.ts';
 import ViewTools from './ViewTools.ts';
 
-export const componentFactories = [AppHeader, AppServers, Attitude, ControlPanel, Diagnostics, EStop, MapScene, MeshNote, PanelRoute, TimeChart, Toast, TopicList, TopicPicker, TopicWindow, TouchPad, ViewPanels, ViewTabs, ViewTools];
+export const componentFactories = [AppHeader, AppServers, Attitude, ControlPanel, Diagnostics, EStop, MapScene, MeshNote, OrbitScene, PanelRoute, SceneControls, TimeChart, Toast, TopicList, TopicPicker, TopicWindow, TouchPad, ViewPanels, ViewTabs, ViewTools];

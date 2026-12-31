@@ -1,4 +1,5 @@
-// Shapes on the 3D view with lines and faces of a 2D context (the meshes go to WebGL when there is one). Where the camera is, is the business of its owner (project)
+// Shapes on the 3D view with lines and faces of a 2D context (the meshes go to WebGL when there is one). Where it looks from is the camera's
+import type { OrbitCamera } from '../models/OrbitCamera.ts';
 import { Urdf } from '../models/Urdf.ts';
 import type { DrawingService } from '../services/DrawingService.ts';
 import type { RobotModelService } from '../services/RobotModelService.ts';
@@ -6,24 +7,23 @@ import { yawOf, type Flat } from '../utils/geometry.ts';
 import type { GridImage, OccupancyGrid } from './GridImage.ts';
 import { mat4Apply, type Matrix4 } from './mat4.ts';
 import { drawParts, type Part } from './mesh3d.ts';
-import type { Camera, Projected } from './scene3d.ts';
+import type { Projected } from './scene3d.ts';
 
 interface Spot { x: number; y: number }
 const seen = (point: Projected | null): point is Projected => point !== null;
 
 export class Painter3d {
-  constructor(private readonly context: CanvasRenderingContext2D, private readonly camera: Camera, private readonly project: (x: number, y: number, z: number) => Projected | null,
-    private readonly size: () => { width: number; height: number }, private readonly drawing: DrawingService) {}
+  constructor(private readonly context: CanvasRenderingContext2D, private readonly camera: OrbitCamera, private readonly drawing: DrawingService) {}
 
   floor(): void {
     const { context } = this;
     context.lineWidth = 1;
     const extent = 5;
     for (let i = -extent; i <= extent; ++i) {
-      const a = this.project(i, -extent, 0);
-      const b = this.project(i, extent, 0);
-      const c = this.project(-extent, i, 0);
-      const d = this.project(extent, i, 0);
+      const a = this.camera.project(i, -extent, 0);
+      const b = this.camera.project(i, extent, 0);
+      const c = this.camera.project(-extent, i, 0);
+      const d = this.camera.project(extent, i, 0);
       context.strokeStyle = i === 0 ? '#2a3850' : '#141c27';
       if (a && b) {
         context.beginPath();
@@ -48,8 +48,8 @@ export class Painter3d {
       [-width / 2, -length / 2], [width / 2, -length / 2],
       [width / 2, length / 2], [-width / 2, length / 2],
     ];
-    const bottom = corners.map(([x, y]) => this.project(cx + c * x - s * y, cy + s * x + c * y, 0));
-    const top = corners.map(([x, y]) => this.project(cx + c * x - s * y, cy + s * x + c * y, height));
+    const bottom = corners.map(([x, y]) => this.camera.project(cx + c * x - s * y, cy + s * x + c * y, 0));
+    const top = corners.map(([x, y]) => this.camera.project(cx + c * x - s * y, cy + s * x + c * y, height));
     context.strokeStyle = color;
     context.lineWidth = 1.5;
     for (let i = 0; i < 4; ++i) {
@@ -78,7 +78,7 @@ export class Painter3d {
   }
 
   private at(point: readonly number[], transform: Flat, c: number, s: number) {
-    return this.project(transform.x + c * point[0] - s * point[1],
+    return this.camera.project(transform.x + c * point[0] - s * point[1],
                      transform.y + s * point[0] + c * point[1], (transform.z || 0) + point[2]);
   }
 
@@ -152,7 +152,7 @@ export class Painter3d {
 
   mesh(items: Part[], transform: Flat, options: { color?: readonly number[] | null; alpha?: number } = {}): void {
     const { context } = this;
-    if (drawParts(context, items, { camera: this.camera, ...this.size() }, { ...options, frame: transform })) return;
+    if (drawParts(context, items, { camera: this.camera, width: this.camera.width, height: this.camera.height }, { ...options, frame: transform })) return;
     // WebGL 이 없다: 성긴 메시를 canvas 로
     const c = Math.cos(transform.yaw);
     const s = Math.sin(transform.yaw);
@@ -169,7 +169,7 @@ export class Painter3d {
           const x = transform.x + c * local[0] - s * local[1];
           const y = transform.y + s * local[0] + c * local[1];
           const z = (transform.z || 0) + local[2];
-          const projected = this.project(x, y, z);
+          const projected = this.camera.project(x, y, z);
           if (!projected) { ok = false; break; }
           world.push({ x, y, z, projected });
         }
@@ -296,10 +296,10 @@ export class Painter3d {
         const b = world(px1, py0);
         const c = world(px0, py1);
         const d = world(px1, py1);
-        const p0 = this.project(a.x, a.y, 0.008);
-        const p1 = this.project(b.x, b.y, 0.008);
-        const p2 = this.project(c.x, c.y, 0.008);
-        const p3 = this.project(d.x, d.y, 0.008);
+        const p0 = this.camera.project(a.x, a.y, 0.008);
+        const p1 = this.camera.project(b.x, b.y, 0.008);
+        const p2 = this.camera.project(c.x, c.y, 0.008);
+        const p3 = this.camera.project(d.x, d.y, 0.008);
         if (!p0 || !p1 || !p2 || !p3) continue;
         // 카메라 바로 앞을 스치는 타일은 원근이 폭발하므로 건너뛴다.
         if (Math.min(p0.depth, p1.depth, p2.depth, p3.depth) < 0.12) continue;
