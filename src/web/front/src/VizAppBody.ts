@@ -39,7 +39,7 @@ export const defineVizAppBody = async (w: Window) => {
     override onConnected(): void {}
     override onDisconnected(): void {}
 
-    // connect() is done, there is a router: first the address, then the language once, elements that come later get it too
+    // connect() is done, there is a router: the language once, elements that come later get it too
     override onSwcAppConnected(@Inject({ symbol: AddressRepository.SYMBOL }) address: AddressRepository, @Inject({ symbol: LanguageService.SYMBOL }) languages: LanguageService,
       @Inject({ symbol: GatewayRepository.SYMBOL }) gateway: GatewayRepository, @Inject({ symbol: AppService.SYMBOL }) apps: AppService, @Inject({ symbol: TargetService.SYMBOL }) targets: TargetService,
       @Inject({ symbol: PluginService.SYMBOL }) plugins: PluginService, @Inject({ symbol: TopicCatalogService.SYMBOL }) topics: TopicCatalogService,
@@ -50,7 +50,6 @@ export const defineVizAppBody = async (w: Window) => {
       this.plugins = plugins;
       this.topics = topics;
       this.views = views;
-      address.open();
       apps.start();
       targets.start();
       const chosen = address.values('lang')[0] ?? '';

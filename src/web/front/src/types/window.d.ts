@@ -18,7 +18,6 @@ declare global {
     'srf-viz-topic-picker': import('../components/TopicPicker.ts').TopicPicker;
     'srf-viz-topic-window': import('../components/TopicWindow.ts').TopicWindow;
     'srf-viz-touch-pad': import('../components/TouchPad.ts').TouchPad;
-    'srf-viz-view-tools': import('../components/ViewTools.ts').ViewTools;
   }
 
   namespace SrfViz {
@@ -153,20 +152,26 @@ declare global {
       qos?: string;
     }
 
-    /** key · label · tool = 켜고 끄기, order · order3d = 그리는 차례 (설명: utils/viewer.js 의 addOverlay) */
+    /** 지도 위에 겹쳐 그리는 것. key · label · tool 만 주고 그리지 않으면 다른 표시가 읽는 켜고 끄기만 생긴다 (URDF 의 visual · collision) */
     interface Overlay {
+      /** 켜고 끌 수 있다. host.settings 의 이름 */
       key?: string;
+      /** 이것이 그리는 토픽: 켜면 꺼 둔 토픽도 받는다 */
       topics?: string[];
       label?: Said;
+      /** 도구 줄의 켜고 끄는 단추 이름. visible: false 면 꼭 준다 (안 그러면 켤 곳이 없다) */
       tool?: Said;
       color?: string;
+      /** 처음에 켜져 있나 (기본 true) */
       visible?: boolean;
+      /** 그리는 차례, 작은 것 먼저 (기본 60). order3d: 3D 에서 (기본 order) */
       order?: number;
       order3d?: number;
       /** 지도 표시: 고른 지도 출처의 것만 */
       mapLayer?: boolean;
       /** App 마다가 아니라 한 번만 */
       once?: boolean;
+      /** Fit 이 화면에 담을 네모 */
       bounds?(): { minX: number; minY: number; maxX: number; maxY: number } | null;
       draw2d?(context: CanvasRenderingContext2D, info: View2d): void;
       draw3d?(context: CanvasRenderingContext2D, info: View3d): void;

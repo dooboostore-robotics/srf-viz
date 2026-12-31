@@ -32,6 +32,8 @@ export interface TopicCatalogService {
   use(name: string, source: string, options: { kind?: number; qos?: string }): Promise<void>;
   /** 받기를 켜고 끈다. 끈 것은 주소에 남아 새로고침 · 재연결 뒤에도 꺼 둔다 (플러그인이 다시 구독해도) */
   subscribe(name: string, on: boolean): Promise<unknown>;
+  /** 꺼 두었으면 (모두에게, 또는 App 하나에서) 다시 받는다 */
+  wake(name: string): void;
   /** 이 토픽의 메시지가 왔다: 목록에 없던 것이면 더한다 */
   heard(name: string, kind: number): void;
   readonly changes: Observable<void>;
@@ -94,6 +96,12 @@ export default (container: symbol): ConstructorType<TopicCatalogService> => {
       if (!reply.ok) throw new Error(reply.error || 'topic subscription failed');
       await this.refresh();
       return reply;
+    }
+
+    wake(name: string) {
+      const info = this.topics.get(name);
+      if (info?.subscribed === false) this.subscribe(name, true).catch(() => {});
+      for (const app of info?.muted ?? []) this.call('topic/subscribe', { name, app }).then(() => this.refresh()).catch(() => {});
     }
 
     heard(name: string, kind: number) {

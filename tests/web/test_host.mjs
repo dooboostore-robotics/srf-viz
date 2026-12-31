@@ -176,6 +176,12 @@ try {
   assert.ok(!(await page.evaluate("localStorage.getItem('srf.view')")).includes('abc'));
   await go('/');
   assert.deepEqual([await params('lang'), await params('view'), await params('off.pak')], [['ko'], ['probe'], ['scan', 'map']]);
+  // … and so do the switches that are drawn before anything else is there
+  await page.evaluate("document.querySelector('.view-tool[data-setting=grid]').click(); document.querySelector('#follow').click()");
+  const switches = "[document.querySelector('.view-tool[data-setting=grid]').classList.contains('active'), document.querySelector('#follow').checked]";
+  assert.deepEqual([await page.evaluate(switches), await params('displays'), await params('follow')], [[false, false], ['-grid'], ['0']]);
+  await go('/');
+  assert.deepEqual([await page.evaluate(switches), await params('displays'), await params('follow')], [[false, false], ['-grid'], ['0']]);
 // another language: at once, the page is not loaded again. Texts, a title and an option of a plugin, and the message for the rest
   const seen = () => page.evaluate("[[...probe.said.children].filter((one) => getComputedStyle(one).display !== 'none').map((one) => one.textContent).join('|'), probe.said.title, probe.option.textContent, probe.heard]");
   const language = (to) => page.evaluate(`globalThis.same = true; { const list = document.querySelector('#language'); list.value = '${to}'; list.dispatchEvent(new Event('change', { bubbles: true })); }`);

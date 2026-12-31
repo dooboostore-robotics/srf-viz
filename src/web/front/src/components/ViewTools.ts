@@ -1,37 +1,39 @@
 // <srf-viz-view-tools>: the line under the tabs. A group of buttons for every kind of view ('scene': 2D and 3D), only the one of the shown view is seen.
-// Fit and follow are always in the group 'scene', the buttons added here switch a setting on or off
+// Fit, follow and the grid are always in the group 'scene', an overlay with a tool adds its switch there, a view with its own tools has a group with its id
 import { Inject } from '@dooboostore/simple-boot';
-import { attribute, createElement, elementDefine, onConnectedAfter, onConnectedBefore, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
+import { attribute, createElement, elementDefine, eventChangeDelegateLight, eventClickDelegateLight, onConnectedAfter, onConnectedBefore, onConnectedBody, query, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED } from '../VizAppBody.ts';
 import type { View } from '../models/View.ts';
+import { DisplayService } from '../services/DisplayService.ts';
+import { FollowService } from '../services/FollowService.ts';
+import { OverlayService } from '../services/OverlayService.ts';
 import { ViewService } from '../services/ViewService.ts';
 import { say, t, tr, type Said } from '../utils/i18n.ts';
-
-/** What the line asks of the page (utils/viewer.js) */
-export interface ViewToolsPage { isOn(key: string): boolean; toggle(key: string): void }
-
-export interface ViewTools extends HTMLElement {
-  page: ViewToolsPage;
-  /** a button for a setting. group: 'scene' or the id of a view. The same one again changes nothing */
-  add(group: string, key: string, label: Said): void;
-  /** settings changed somewhere else */
-  sync(): void;
-}
 
 export default (w: Window) => {
   const tagName = 'srf-viz-view-tools';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })
-  class ViewToolsImpl extends w.HTMLElement implements ViewTools {
-    page!: ViewToolsPage;
-
-    private tools: { name: string; key: string; label: Said }[] = [];
+  class ViewTools extends w.HTMLElement {
+    private views!: ViewService;
+    private overlays!: OverlayService;
+    private displays!: DisplayService;
+    private follow!: FollowService;
+    @query('#follow') private box!: HTMLInputElement;
 
     @onConnectedBefore
-    take(@Inject({ symbol: ViewService.SYMBOL }) views: ViewService) {
-      views.changes.subscribe(() => { for (const { id, tools } of views.all()) if (Array.isArray(tools)) for (const { key, label } of tools) this.add(id, key, label); });
-      views.activated.subscribe((view) => { this.show(view); this.sync(); });
+    take(@Inject({ symbol: ViewService.SYMBOL }) views: ViewService, @Inject({ symbol: OverlayService.SYMBOL }) overlays: OverlayService, @Inject({ symbol: DisplayService.SYMBOL }) displays: DisplayService,
+      @Inject({ symbol: FollowService.SYMBOL }) follow: FollowService) {
+      this.views = views;
+      this.overlays = overlays;
+      this.displays = displays;
+      this.follow = follow;
+      views.changes.subscribe(() => this.fill());
+      views.activated.subscribe((view) => this.show(view));
+      overlays.changes.subscribe(() => this.fill());
+      displays.changes.subscribe(() => this.sync());
+      follow.changes.subscribe(() => this.sync());
     }
 
     @onConnectedBody
@@ -39,7 +41,8 @@ export default (w: Window) => {
       return `
         <div class="view-tool-group" data-group="scene" hidden>
           <button id="fit" class="view-tool" type="button">${t('srf-viz.common.fit')}</button>
-          <label class="view-tool view-follow"><input id="follow" type="checkbox" checked> ${t('srf-viz.common.follow_f')}</label>
+          <label class="view-tool view-follow"><input id="follow" type="checkbox"> ${t('srf-viz.common.follow_f')}</label>
+          <button class="view-tool" type="button" data-setting="grid">${t('srf-viz.common.grid')}</button>
         </div>
       `;
     }
@@ -51,23 +54,26 @@ export default (w: Window) => {
       return { fit: tr('srf-viz.view_tools.fit_all_into_the_view'), follow: tr('srf-viz.view_tools.follow_the_reference_robot_f') };
     }
 
-    add(name: string, key: string, label: Said) {
-      if (this.tools.some((tool) => tool.name === name && tool.key === key)) return;
-      this.tools.push({ name, key, label });
-      this.fill();
+    @eventClickDelegateLight('[data-setting]')
+    onSwitch(event: Event) {
+      const key = (event.target as HTMLElement).closest<HTMLElement>('[data-setting]')!.dataset.setting!;
+      this.displays.set(key, !this.displays.isOn(key));
     }
 
+    @eventChangeDelegateLight('#follow')
+    onFollow() { this.follow.set(this.box.checked); }
+
     /** a button for each one that has none yet */
-    @onConnectedAfter
-    fill() {
-      if (!this.groups().length) return;  // no body yet
-      for (const { name, key, label } of this.tools) {
-        const group = this.groups().find((one) => one.dataset.group === name) ?? createElement(w, 'div', { attrs: { class: 'view-tool-group', 'data-group': name }, property: { hidden: true } });
-        if ([...group.children].some((one) => (one as HTMLElement).dataset.setting === key)) continue;
-        group.append(say(createElement<HTMLButtonElement>(w, 'button', { attrs: { type: 'button', class: 'view-tool', 'data-setting': key }, property: { onclick: () => this.page.toggle(key) } }), label));
-        if (!group.parentNode) this.append(group);
-      }
+    private fill() {
+      for (const { key, tool } of this.overlays.all()) if (key && tool) this.add('scene', key, tool);
+      for (const { id, tools } of this.views.all()) if (Array.isArray(tools)) for (const { key, label } of tools) this.add(id, key, label);
       this.sync();
+    }
+
+    private add(name: string, key: string, label: Said) {
+      const group = this.groups().find((one) => one.dataset.group === name) ?? this.appendChild(createElement<HTMLElement>(w, 'div', { attrs: { class: 'view-tool-group', 'data-group': name }, property: { hidden: true } }));
+      if ([...group.children].some((one) => (one as HTMLElement).dataset.setting === key)) return;
+      group.append(say(createElement<HTMLButtonElement>(w, 'button', { attrs: { type: 'button', class: 'view-tool', 'data-setting': key } }), label));
     }
 
     /** no line at all for a view without buttons */
@@ -77,8 +83,10 @@ export default (w: Window) => {
       this.classList.toggle('has-tools', this.groups().some((group) => !group.hidden));
     }
 
+    @onConnectedAfter
     sync() {
-      for (const button of this.querySelectorAll<HTMLElement>('[data-setting]')) button.classList.toggle('active', this.page.isOn(button.dataset.setting!));
+      this.box.checked = this.follow.on();
+      for (const button of this.querySelectorAll<HTMLElement>('[data-setting]')) button.classList.toggle('active', this.displays.isOn(button.dataset.setting!));
     }
 
     private groups() { return [...this.children] as HTMLElement[]; }

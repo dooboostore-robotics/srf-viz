@@ -68,6 +68,24 @@ try {
   // a call without an App goes to the reference, one to the targets to each of them, never to everybody
   await page.evaluate(`host.setTarget('${ANT}', true); socket.sent.length = 0; host.rpc('one', {}, 50).catch(() => {}); host.rpcTargets('many', {}, 50); host.app.changeLang('ko'); 0`);
   assert.deepEqual(await page.evaluate("texts().filter((item) => ['one', 'many'].includes(item.method)).map((item) => [item.method, item.app])"), [['one', FOX], ['many', ANT], ['many', FOX]]);
+  // what is drawn, in which order and of which App: the targets, a map of one source, some only once
+  await page.evaluate(`(() => {
+    const drawn = globalThis.drawn = [], say = (name) => () => { drawn.push(name + ' ' + (host.drawingApp()?.name ?? '-')); };
+    host.addOverlay({ key: 'last', order: 90, draw2d: say('last') });
+    host.addOverlay({ draw2d: say('robot') });
+    host.addOverlay({ order: 10, mapLayer: true, draw2d: say('map') });
+    host.addOverlay({ order: 5, once: true, draw2d: say('once') });
+    host.addOverlay({ order: 20, draw2d: say('taken away') })();
+    host.view('map').activate(); })()`);
+  const frame = () => page.evaluate(`(async () => { drawn.length = 0; while (drawn.filter((one) => one === 'once -').length < 3) await new Promise(requestAnimationFrame); const at = drawn.indexOf('once -'); return drawn.slice(at, drawn.indexOf('once -', at + 1)); })()`);
+  assert.deepEqual(await frame(), ['once -', 'map ant', 'map fox', 'robot ant', 'robot fox', 'last ant', 'last fox']);
+  await page.evaluate(`host.setMapSource('${BEE}'); 0`);
+  assert.deepEqual((await frame()).slice(0, 3), ['once -', 'map bee', 'robot ant']);
+  await page.evaluate("host.setMapSource('static'); 0");
+  assert.deepEqual(await frame(), ['once -', 'robot ant', 'robot fox', 'last ant', 'last fox']);
+  await page.evaluate("document.querySelector('.view-app:not(.focus) input').click()");  // not in this view
+  assert.deepEqual([await frame(), await page.evaluate("new URLSearchParams(location.search).get('hide.map')")], [['once -', 'robot fox', 'last fox'], 'ant']);
+  await page.evaluate("document.querySelector('.view-app-all input').click(); host.setMapSource(); 0");
   // what is not drawn of an App is in the address
   await page.evaluate(`host.setAppVisible('${ANT}', false); 0`);
   assert.equal(await page.evaluate("new URLSearchParams(location.search).get('off.ant')"), '*');
