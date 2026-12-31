@@ -12,7 +12,8 @@ export interface AppInfo extends AppId {
 }
 // srf/apps/<id> 의 답
 export interface AppDetail extends AppInfo { publishes?: string[]; subscribes?: string[]; services?: string[] }
-export interface Discovered { port?: number; self?: string; self_id?: string; apps?: { name: string; host: string; port: number; auth?: boolean }[] }
+export interface FoundApp { name: string; host: string; port: number; auth?: boolean }
+export interface Discovered { port?: number; self?: string; self_id?: string; apps?: FoundApp[] }
 
 /** 게이트웨이의 꼬리표 (이름#id 16 자리) */
 export const originOf = ({ app, id }: AppId) => `${app}#${id}`;

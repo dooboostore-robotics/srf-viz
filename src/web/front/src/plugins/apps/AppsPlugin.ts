@@ -2,22 +2,24 @@ import { t } from '../../utils/i18n.ts';
 import { originOf } from './AppInfo.ts';
 import { SCENES, type AppsHost } from './AppsHost.ts';
 import { AppsModel } from './AppsModel.ts';
-import { AppsView } from './AppsView.ts';
+import { AppsController } from './AppsController.ts';
+import defineApps, { type AppsView } from './AppsView.ts';
 
 /** Apps 탭: srf/apps 를 낸 모든 App (srf 의 모든 것은 App 이다). 탭을 안 보는 동안에도 듣고, 머리 줄 대상 고르기의 왕복 시간을 채운다 */
 export class AppsPlugin implements SrfViz.PluginDefinition {
   private readonly model = new AppsModel();
-  private view!: AppsView;
+  private readonly controller: AppsController;
 
-  readonly main: SrfViz.PluginMain = {
+  readonly main: SrfViz.PluginMain<AppsView> = {
     title: t('srf-viz.common.apps'),
     apps: 'none',  // 모든 App 을 함께 본다
-    factory: () => (this.view = new AppsView(this.host, this.model)).root,
-    connected: () => this.view.start(),
-    disconnected: () => this.view.stop(),
+    factory: ({ window }) => Object.assign(window.document.createElement(defineApps(window)) as AppsView, { page: this.controller }),
+    connected: (_, view) => this.controller.start(view),
+    disconnected: () => this.controller.stop(),
   };
 
   constructor(private readonly host: AppsHost) {
+    this.controller = new AppsController(host, this.model);
     host.onTopic('srf/apps', ({ data }) => {
       try {
         const info = JSON.parse(data);

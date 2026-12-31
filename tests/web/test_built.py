@@ -38,6 +38,15 @@ class BuiltTest(unittest.TestCase):
     def test_features_of_swc_we_do_not_use(self):
         self.check_features(files(WEB / "src"))
 
+    def test_names_of_elements(self):
+        self.check_tags(files(WEB / "src"), "srf-viz-")
+
+    def check_tags(self, sources, start):
+        # a page has one list of custom elements: with the same name in two plugins, the second would show the screen of the first
+        tags = [tag for name, path in sources if name.endswith(".ts") for tag in re.findall(r"\btagName = '([^']+)'", path.read_text(encoding="utf-8"))]
+        self.assertEqual([tag for tag in tags if not tag.startswith(start)], [], f"the name of an element starts with its library: {start}")
+        self.assertEqual(len(tags), len(set(tags)), f"a name twice: {sorted(tags)}")
+
     def check_features(self, sources):
         # @state, @applySlot and {{= }} are on their way out, and templates and {{= }} run text as a program
         for name, path in sources:
@@ -49,6 +58,7 @@ class BuiltTest(unittest.TestCase):
 
 class LibraryTest(unittest.TestCase):
     check_features = BuiltTest.check_features
+    check_tags = BuiltTest.check_tags
 
     def sources(self):
         return [(name, path) for name, path in files(LIBRARY / "viz" / "web" / "front") if name.endswith(".ts") or name == "build.mjs"]
@@ -61,6 +71,11 @@ class LibraryTest(unittest.TestCase):
 
     def test_features_of_swc_we_do_not_use(self):
         self.check_features(self.sources())
+
+    def test_names_of_elements(self):
+        if "export const plugins" in (LIBRARY / "viz/web/front/index.ts").read_text(encoding="utf-8"):
+            self.skipTest("not moved to export default yet")
+        self.check_tags(self.sources(), LIBRARY.name.replace("_", "-") + "-")
 
 
 if __name__ == "__main__":

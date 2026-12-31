@@ -297,7 +297,7 @@ WebSocket 하나(`/ws`)에 **바이너리**와 **글** 프레임이 함께 흐�
 탭을 다시 연다            connected(host, 요소)      factory는 한 번만
 ```
 
-`factory`는 요소, 글(`div`에 담겨 온다), 또는 그것을 돌려주는 함수다. 타이머와 그리기는 `connected`에서 시작해 `disconnected`에서 끝낸다. 탭이 안 보여도 들어야 하는 것(기록, 겹쳐 그리기)은 함수 안에서 바로 구독한다.
+`factory`는 요소 자체를 돌려주므로(SWC로 만든 것, 직접 만든 custom element, 보통 요소) 페이지는 태그 이름을 모른다. 글을 돌려주면 HTML이다: `div`의 `innerHTML`이 되고 `connected`는 그 `div`를 받는다. 넣기 전에 실행되는 것(`script`, `iframe`, `on…`, `javascript:`)은 뺀다(`utils/safe_html.ts`). 버튼의 누르기는 `connected`에서 `addEventListener`로 단다. 다른 프로그램에서 온 이름이나 메시지는 그래도 `textContent`로 넣는다. 엘리먼트 이름은 라이브러리 이름으로 시작한다(`lds03-srf-panel`, `srf-viz-apps`). 이름 목록이 페이지에 하나뿐이라(`customElements`) 두 플러그인이 같은 이름을 쓰면 뒤에 온 쪽에 먼저 온 쪽의 화면이 나온다. `test_built.py`가 검사한다. 타이머와 그리기는 `connected`에서 시작해 `disconnected`에서 끝낸다. 탭이 안 보여도 들어야 하는 것(기록, 겹쳐 그리기)은 함수 안에서 바로 구독한다.
 
 ### 라이브러리의 패널, TypeScript 로
 
@@ -312,7 +312,7 @@ import { t } from 'srf-viz/i18n';
 interface Battery extends HTMLElement { show(volts: number): void }
 
 const defineBattery = (w: Window) => {
-  const tagName = 'my-battery';
+  const tagName = 'my-battery-panel';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })
@@ -356,7 +356,7 @@ export default { battery: (host: BatteryHost) => new BatteryPlugin(host) };
 { "extends": "../../../../srf-viz/src/web/front/tsconfig.json", "include": [".", "../../../../srf-viz/src/web/front/src/types"] }
 ```
 
-- srf-viz가 내주는 것은 import만 하고 파일에 넣지 않는다: SWC는 `@dooboostore/simple-web-component`, 부품은 `srf-viz/i18n`, `srf-viz/util`, `srf-viz/points3d`, `srf-viz/mesh3d`, `srf-viz/splats3d`, `srf-viz/scene3d` (탭의 3D 캔버스), `srf-viz/tip_handle` (팔 끝 손잡이), `srf-viz/fill_choice` …. SWC는 페이지와 모든 플러그인에 한 벌만 돈다(`/swc.js`). `/vendor/…`(`/vendor/xterm/xterm.mjs`)는 주소 그대로 import 한다.
+- srf-viz가 내주는 것은 import만 하고 파일에 넣지 않는다: SWC는 `@dooboostore/simple-web-component`, 부품은 `srf-viz/i18n`, `srf-viz/util`, `srf-viz/device_status` (`DeviceStatus`: 장치 하나가 `diagnostics`로 알리는 상태), `srf-viz/points3d`, `srf-viz/mesh3d`, `srf-viz/splats3d`, `srf-viz/scene3d` (탭의 3D 캔버스), `srf-viz/tip_handle` (팔 끝 손잡이), `srf-viz/fill_choice` …. SWC는 페이지와 모든 플러그인에 한 벌만 돈다(`/swc.js`). `/vendor/…`(`/vendor/xterm/xterm.mjs`)는 주소 그대로 import 한다.
 - 다른 라이브러리가 자기 `viz/web/front/index.ts`에서 내보낸 것은 폴더 이름으로 import 하고, 그 라이브러리의 파일에 그대로 남는다: `import { initialPoseButton } from 'srf-map'` → `/srf_map.js`, `import { ArmWays } from 'openarm-srf'` → `/openarm_srf.js`. 그 폴더는 옆에 있어야 하고, 뷰어가 그것도 내주어야 한다.
 - `host`의 타입은 `SrfViz.Host`(`src/web/front/src/types/window.d.ts`)다. srf-viz에서 없어진 이름을 쓰면 빌드가 떨어진다.
 - 빌드: `viz/web/front/`에서 `pnpm install` 뒤에 `pnpm build` (srf-viz와 packages 저장소가 라이브러리 옆에 있어야 한다). 그 폴더의 `build.mjs`가 그 라이브러리의 esbuild로 `index.ts`를 한 파일로 묶는다. 거기서 쓰는 플러그인 `srfViz`(`srf-viz/src/web/front/esbuild_plugin.mjs`)가 타입을 검사하고, srf-viz가 내주는 것을 파일에서 뺀다. `viz/CMakeLists.txt`에 `srf_viz_web_library(<웹 타깃>)` 한 줄이 있으면 `.ts`가 바뀌었을 때 CMake가 알아서 짓고(Node, `pnpm`, packages 저장소가 있을 때), 올려 둔 파일이 지금 소스로 만든 것이 아니면 `ctest`의 `<웹 타깃>_built`가 떨어진다.
@@ -486,13 +486,13 @@ JS만 있으면 되는(자기 토픽, RPC, 폴더가 없는) 플러그인은 한
 
 메시(`srf_msgs/Mesh`, kind 24: 바뀐 블록만)도 같은 식이다: `import { BlockMesh, drawMesh } from '../mesh3d.js'`, `onTopic` 콜백에서 `mesh.apply(message)`, 그다음 `drawMesh(context2d, mesh, info, { frame, live, loaded })`. `false` = WebGL 없음, 대신 점을 그리고 그렇다고 알린다. 구독한 뒤 `mesh.waitWhole()`을 부르고, 내는 쪽에 메시 전체를 달라고 해서(`host.rpc('map/get_mesh', { topic })`, 답은 푼 메시지이고 이 브라우저에만 온다) `mesh.applyWhole(answer)`에 준다: 그 사이 온 메시지는 갖고 있다가 답보다 새것이면 적용한다. `apply`와 `applyWhole`은 메시지를 하나 잃었으면(`seq`가 건너뜀) `false`를 준다: 다시 달라고 한다. `qos: 'keep_all'`로, 메시를 보여 주는 동안만 구독한다 — 구독자가 없으면 내는 쪽이 만들지 않는다. `mesh.fill(diameter)`는 이 지름(m, `0` = 받은 그대로)까지의 남은 구멍을 Web Worker(`src/web/front/src/draw/hole_fill.ts`)에서 메워 메시와 함께 그린다. 몇 번이고 불러도 되고, `mesh.holes`가 메운 수다(일하는 동안 `null`). 규칙은 reconstruction 노드의 것이다: 구멍을 둘러싼 공이 지름보다 작고, 넓이가 가장 작게, 변은 많아야 1000개. 더한 삼각형의 약 7 %는 이미 있는 면의 뒷면에 놓인다(지도 둘에서 쟀다).
 
-`<srf-topic-picker>`(`components/TopicPicker.ts`)는 토픽을 고르는 패널 한 줄이다(RViz의 Topic 칸): `const picker = document.createElement('srf-topic-picker'); picker.start(host, { label, type: 'sensor_msgs/Imu', kind: 5, topic: 'imu/data', key: 'iphone.imu', qos, onMessage, onChange, allOrigins, watch }); body.append(picker)`, 그 뒤 `picker.topic`, `available`, `choose(name)`, `ready()`. 목록에는 기준 로봇이 내는 그 타입의 토픽이 있고, 아무 이름이나 칠 수도 있다. 고른 것은 주소(`topic.<key>`)에 남고 기본 `topic`을 이긴다. 지금 아무도 내지 않는 토픽이면 그렇다고 나온다. `onMessage`는 늘 고른 토픽을 받는다. `listening: false`와 `picker.listen(true / false)`를 쓰면 필요한 동안만 받는다(큰 토픽). `qos: 'latched'`면 그 토픽은 `on_demand`가 된다.
+`<srf-viz-topic-picker>`(`components/TopicPicker.ts`)는 토픽을 고르는 패널 한 줄이다(RViz의 Topic 칸): `const picker = document.createElement('srf-viz-topic-picker'); picker.start(host, { label, type: 'sensor_msgs/Imu', kind: 5, topic: 'imu/data', key: 'iphone.imu', qos, onMessage, onChange, allOrigins, watch }); body.append(picker)`, 그 뒤 `picker.topic`, `available`, `choose(name)`, `ready()`. 목록에는 기준 로봇이 내는 그 타입의 토픽이 있고, 아무 이름이나 칠 수도 있다. 고른 것은 주소(`topic.<key>`)에 남고 기본 `topic`을 이긴다. 지금 아무도 내지 않는 토픽이면 그렇다고 나온다. `onMessage`는 늘 고른 토픽을 받는다. `listening: false`와 `picker.listen(true / false)`를 쓰면 필요한 동안만 받는다(큰 토픽). `qos: 'latched'`면 그 토픽은 `on_demand`가 된다.
 
-`<srf-touch-pad>`(`components/TouchPad.ts`)는 마우스나 여러 손가락으로 누르는 자리다: `pad.size = { width, height }`(x · y의 단위와 생김새, 없으면 놓인 자리만큼 CSS 픽셀), `pad.press = (touch) => …`, 점을 그리는 `pad.show(touch)`, 손을 떼는 `pad.lift()`.
+`<srf-viz-touch-pad>`(`components/TouchPad.ts`)는 마우스나 여러 손가락으로 누르는 자리다: `pad.size = { width, height }`(x · y의 단위와 생김새, 없으면 놓인 자리만큼 CSS 픽셀), `pad.press = (touch) => …`, 점을 그리는 `pad.show(touch)`, 손을 떼는 `pad.lift()`.
 
 가우시안 스플랫(3DGS `.ply`의 칸을 가진 `PointCloud2`): `import { SplatCloud, drawSplats } from '../splats3d.js'`, `cloud.apply(message)`, 그다음 그릴 때 `if (cloud.ready()) drawSplats(context2d, cloud, info, { frame })`. WebGL 2가 필요하다(`cloud.failed`).
 
-`<srf-time-chart>`는 탭에 살아 움직이는 선을 그린다. 칸 여러 개가 시간축 하나를 쓴다: `const chart = document.createElement('srf-time-chart'); parent.append(chart)`; `chart.controls`(10 · 30 · 60초, 잠깐 멈춤)를 탭의 도구 줄에 넣고; `const cell = chart.cell({ title, unit, lines: [{ name: 'x' }, { name: 'y' }, { name: 'z' }], gap, minRange, floor, wrap, digits, optional })`(`color`를 안 적은 선은 차례대로 축의 색이다: 빨강 · 초록 · 파랑); `cell.push(message.header.stamp, [x, y, z])`; `chart.notice(text)`는 아무것도 없는 까닭을 가운데에 적고; `chart.clear()`는 다른 로봇을 골랐을 때 부른다. 마지막 60초를 갖고 있고, 선은 화소 세로줄마다 가장 작은 값과 가장 큰 값으로 줄이며, 탭이 숨어 있는 동안은 그리지 않는다. `<srf-attitude>`는 x · y · z 축이 달린 상자를 그린다: `box = [0.5, 1, 0.07]`을 넣고 붙인 뒤 `set({ x, y, z, w })`.
+`<srf-viz-time-chart>`는 탭에 살아 움직이는 선을 그린다. 칸 여러 개가 시간축 하나를 쓴다: `const chart = document.createElement('srf-viz-time-chart'); parent.append(chart)`; `chart.controls`(10 · 30 · 60초, 잠깐 멈춤)를 탭의 도구 줄에 넣고; `const cell = chart.cell({ title, unit, lines: [{ name: 'x' }, { name: 'y' }, { name: 'z' }], gap, minRange, floor, wrap, digits, optional })`(`color`를 안 적은 선은 차례대로 축의 색이다: 빨강 · 초록 · 파랑); `cell.push(message.header.stamp, [x, y, z])`; `chart.notice(text)`는 아무것도 없는 까닭을 가운데에 적고; `chart.clear()`는 다른 로봇을 골랐을 때 부른다. 마지막 60초를 갖고 있고, 선은 화소 세로줄마다 가장 작은 값과 가장 큰 값으로 줄이며, 탭이 숨어 있는 동안은 그리지 않는다. `<srf-viz-attitude>`는 x · y · z 축이 달린 상자를 그린다: `box = [0.5, 1, 0.07]`을 넣고 붙인 뒤 `set({ x, y, z, w })`.
 
 `util.js`에는 패널을 빨리 만드는 `element`, `row`, `button`, `buttonRow`, `input`, `select`, `setLevel`, `number`, `numberDialog`, `parseFields`와, `drawPoints`용 `Style` · `Size (m)` 조절 칸인 `pointStyle(parent, name, styles)`(`Voxels`: `Size` 2 · 5 · 10 · 20 cm와 `Min points`)가 있다. 고른 것은 주소에 `name`으로 남는다(`disable(style, reason)`은 하나를 흐리게 막는다). `drawDepth(canvas, image)`는 `16UC1` 영상(`16UC1;zlib`도)을 0.2 m 파랑 ~ 3 m 빨강으로 그린다. async 다.
 

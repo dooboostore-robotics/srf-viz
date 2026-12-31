@@ -1,4 +1,4 @@
-// <srf-view-tools>: the line under the tabs. A group of buttons for every kind of view ('scene': 2D and 3D), only the one of the shown view is seen.
+// <srf-viz-view-tools>: the line under the tabs. A group of buttons for every kind of view ('scene': 2D and 3D), only the one of the shown view is seen.
 // Fit and follow are always in the group 'scene', the buttons added here switch a setting on or off
 import { attribute, createElement, elementDefine, onConnectedAfter, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED } from '../VizAppBody.ts';
@@ -18,7 +18,7 @@ export interface ViewTools extends HTMLElement {
 }
 
 export default (w: Window) => {
-  const tagName = 'srf-view-tools';
+  const tagName = 'srf-viz-view-tools';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })

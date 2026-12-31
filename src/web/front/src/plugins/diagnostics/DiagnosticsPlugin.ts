@@ -15,7 +15,7 @@ export class DiagnosticsPlugin implements SrfViz.PluginDefinition {
 
   readonly menu: SrfViz.PluginMenu<Diagnostics> = {
     title: t('srf-viz.common.diagnostics'),
-    factory: ({ window }) => window.document.createElement('srf-diagnostics'),  // components/Diagnostics.ts
+    factory: ({ window }) => window.document.createElement('srf-viz-diagnostics'),  // components/Diagnostics.ts
     connected: ({ window }, view) => {
       this.view = view;
       this.timer = window.setInterval(() => this.draw(), 1000);  // 메시지마다 다시 그리면 펼친 항목을 누르기 어렵다

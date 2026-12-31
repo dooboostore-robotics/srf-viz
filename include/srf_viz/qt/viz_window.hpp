@@ -115,7 +115,7 @@ class VizWindow : public QMainWindow, public VizHost {
   QLabel* map_hint_ = nullptr;
   QStringList hints_;  // 플러그인이 더한 말
   Toast* toast_ = nullptr;
-  core::EStopModel e_stop_;                   // 대상 고르기 창의 단추 (웹 srf-e-stop)
+  core::EStopModel e_stop_;                   // 대상 고르기 창의 단추 (웹 srf-viz-e-stop)
   std::shared_ptr<core::AppServers> servers_;  // the same window: the Apps this viewer connects to. None without a network. The threads that ask hold it too
   void open_targets();
   void refresh_targets();  // 1 초마다 · 고름이 바뀔 때: 버튼 글 · 패널 줄 · QSettings

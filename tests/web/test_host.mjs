@@ -56,16 +56,19 @@ export const plugins = {
   },
 };`;
 
+// HTML in which text of others got in: shown, but nothing of it runs
+const HTML = '<b class="x" title="kept" OnClick="ran()">text</b><script>ran()</' + 'script><img src="x" onerror="ran()"><iframe srcdoc="x"></iframe><a href=" java\tscript:ran()"></a><a href="https://example.com/"></a><svg><a><set attributeName="href" to="javascript:ran()"/></a><g onload="ran()"></g></svg><template><img onerror="ran()"></template>';
+const SAFE = '<b class="x" title="kept">text</b><img src="x"><a></a><a href="https://example.com/"></a><svg><a></a><g></g></svg><template><img></template>';
+
 // a definition: what it gives is made when its tab is opened, and it hears when it is shown and left
 const LIFE = `
 export default {
   life: (host, entry) => {
     const heard = globalThis.life = [];
-    const screen = (name, factory) => ({ title: name, factory: () => { heard.push(name + ' made'); return factory; },
-      connected: (given, element) => heard.push([name, 'on', element.textContent, element.checkVisibility(), given === host].join(' ')), disconnected: (given, element) => heard.push(name + ' off ' + element.textContent) });
-    const node = host.window.document.createElement('p');
-    node.textContent = 'node';
-    return { main: screen('main', '<b>text</b>'), menu: [screen('one', node), { ...screen('two', ''), factory: () => { throw new Error('two is broken'); } }], api: { of: entry.name }, placed: () => heard.push('placed ' + Boolean(host.view('life'))) };
+    const screen = (name, element) => ({ title: name, factory: () => { heard.push(name + ' made'); return element; },
+      connected: (given, element) => { globalThis.lifeOf = { ...globalThis.lifeOf, [name]: element.innerHTML }; heard.push([name, 'on', element.textContent, element.checkVisibility(), given === host].join(' ')); }, disconnected: (given, element) => heard.push(name + ' off ' + element.textContent) });
+    const paragraph = (text) => Object.assign(host.window.document.createElement('p'), { textContent: text });
+    return { main: screen('main', ${JSON.stringify(HTML)}), menu: [screen('one', paragraph('node')), { ...screen('two'), factory: () => { throw new Error('two is broken'); } }], api: { of: entry.name }, placed: () => heard.push('placed ' + Boolean(host.view('life'))) };
   },
 };`;
 
@@ -94,6 +97,7 @@ try {
   await open_("view('life')");
   await open_("view('life')");
   assert.deepEqual(await life(), ['main made', 'main on text true true']);
+  assert.equal(await page.evaluate('lifeOf.main'), SAFE, 'HTML of a plugin: what would run is taken out');
   await open_("view('map')");
   await open_("view('life')");
   assert.deepEqual(await life(), ['main off text', 'main on text true true']);
@@ -151,8 +155,8 @@ try {
   await go('/?token=abc&PIN=1&lang=ko&view=probe&displays=-grid&off.pak=scan&off.pak=map');
   assert.deepEqual([await params('token'), await params('PIN'), await params('lang'), await params('view'), await params('displays'), await params('off.pak')], [[], [], ['ko'], ['probe'], ['-grid'], ['scan', 'map']]);
   assert.deepEqual(await page.evaluate("[document.documentElement.lang, document.querySelector('.view-tool[data-setting=grid]').classList.contains('active'), document.querySelector('.view-tab.active').dataset.view]"), ['ko', false, 'probe']);
-  await page.evaluate("globalThis.kept = document.querySelector('srf-viewer-page'); document.querySelector('.view-tool[data-setting=grid]').click()");
-  assert.deepEqual([await params('displays'), await page.evaluate("kept === document.querySelector('srf-viewer-page')")], [[], true]);
+  await page.evaluate("globalThis.kept = document.querySelector('srf-viz-viewer-page'); document.querySelector('.view-tool[data-setting=grid]').click()");
+  assert.deepEqual([await params('displays'), await page.evaluate("kept === document.querySelector('srf-viz-viewer-page')")], [[], true]);
   assert.ok(!(await page.evaluate("localStorage.getItem('srf.view')")).includes('abc'));
   await go('/');
   assert.deepEqual([await params('lang'), await params('view'), await params('off.pak')], [['ko'], ['probe'], ['scan', 'map']]);

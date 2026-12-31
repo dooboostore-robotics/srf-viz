@@ -1,4 +1,4 @@
-// <srf-app-header>: the line at the top (what we are connected to, targets, language, folding the sides)
+// <srf-viz-app-header>: the line at the top (what we are connected to, targets, language, folding the sides)
 import { Inject } from '@dooboostore/simple-boot';
 import { attribute, elementDefine, eventChange, onConnectedBefore, onConnectedBody, property, subscribeSwcAppMessageBehaviorConnectedDone, swcAppMessage, type SwcAppMessage } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED, type VizAppBody } from '../VizAppBody.ts';
@@ -6,7 +6,7 @@ import { LanguageService } from '../services/LanguageService.ts';
 import { t, tr, type Lang } from '../utils/i18n.ts';
 
 export default (w: Window) => {
-  const tagName = 'srf-app-header';
+  const tagName = 'srf-viz-app-header';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })
@@ -25,7 +25,7 @@ export default (w: Window) => {
           <div class="status"><span id="ws-dot" class="dot"></span><span id="ws-text">websocket</span></div>
           <div id="app-status" class="status"><span id="app-dot" class="dot"></span><span id="app-text">${t('srf-viz.common.robot_2')}</span></div>
           <div class="spacer"></div>
-          <srf-e-stop id="e-stop"></srf-e-stop>
+          <srf-viz-e-stop id="e-stop"></srf-viz-e-stop>
           <div id="target-picker" class="target-picker" hidden>
             <button id="target-button" type="button" aria-haspopup="listbox" aria-expanded="false">${t('srf-viz.common.targets')} <span id="target-text" class="target-text"></span> ▾</button>
           </div>

@@ -1,5 +1,5 @@
-// <srf-topic-picker>: one line of a panel to choose a topic (the Topic field of an RViz display, Qt: qt/topic_picker.hpp, the same rules). In a plugin:
-//   const imu = document.createElement('srf-topic-picker');
+// <srf-viz-topic-picker>: one line of a panel to choose a topic (the Topic field of an RViz display, Qt: qt/topic_picker.hpp, the same rules). In a plugin:
+//   const imu = document.createElement('srf-viz-topic-picker');
 //   imu.start(host, { label: 'imu', type: 'sensor_msgs/Imu', kind: 5, topic: 'imu/data', key: 'iphone.imu', qos: 'sensor',
 //     onMessage(message, origin) { … },   // only of the chosen topic: another one is chosen, the element subscribes again
 //     onChange(topic) { … } });           // another topic was chosen (to clear the old values)
@@ -51,7 +51,7 @@ const topicsOfType = (info: AppInfo | null, type: string) => (info?.endpoints ??
 const kept = (host: TopicPickerHost, key: string) => { const name = host.router.getSearchParams().get('topic.' + key) ?? ''; return /^[\w~\/.-]{1,200}$/.test(name) ? name : ''; };
 
 export default (w: Window) => {
-  const tagName = 'srf-topic-picker';
+  const tagName = 'srf-viz-topic-picker';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })
@@ -70,7 +70,7 @@ export default (w: Window) => {
     @onConnectedBody
     render() {
       return `
-        <style>srf-topic-picker > .side { display: grid; gap: 2px; min-width: 0; } srf-topic-picker select { min-width: 0; }</style>
+        <style>srf-viz-topic-picker > .side { display: grid; gap: 2px; min-width: 0; } srf-viz-topic-picker select { min-width: 0; }</style>
         <label></label>
         <div class="side"><select></select><div class="value warn" hidden>${t('srf-viz.topic_picker.not_there_now')}</div></div>
       `;

@@ -36,7 +36,7 @@ export class PluginHost {
     (this.plugin.panel ?? this.page.controlPanel()).append(section);
     makeCollapsible(section);
     if (!allApps) {
-      const line = document.createElement('srf-panel-route');
+      const line = document.createElement('srf-viz-panel-route');
       body.append(line);
       line.show(route === 'targets', routeNote);
     }

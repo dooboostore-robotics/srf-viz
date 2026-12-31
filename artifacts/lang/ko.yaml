@@ -67,7 +67,6 @@ translation:
   "srf-viz.apps.apps_targets": "앱: %s개 · 대상: %s"
   "srf-viz.apps.body": "몸"
   "srf-viz.apps.body_shape_and_name": "몸 (모양 · 이름)"
-  "srf-viz.apps.click_an_app_for_its": "앱을 누르면 토픽과 서비스가 나온다 (다시 누르면 닫힌다)"
   "srf-viz.apps.click_topics_and_services_right": "누르기: 토픽과 서비스 · 오른쪽 클릭: ★ · 2D · 3D"
   "srf-viz.apps.connections": "연결 (%s)"
   "srf-viz.apps.draw": "그리기"

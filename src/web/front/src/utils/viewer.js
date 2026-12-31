@@ -334,7 +334,7 @@ function openTargetMenu() {
   keys.className = 'muted';
   say(keys, t('srf-viz.common.space_target_enter_reference_esc'));
   foot.append(all, none, ...$('e-stop').all(), keys);  // 줄의 오른쪽 끝: 골랐는지와 상관없이 붙어 있는 로봇 모두. 글쇠 설명은 그 아래 줄
-  const servers = document.createElement('srf-app-servers');
+  const servers = document.createElement('srf-viz-app-servers');
   menu.append(head, list, foot, servers);
   const rect = button.getBoundingClientRect();
   menu.style.right = `${Math.max(4, window.innerWidth - rect.right)}px`;  // 헤더 오른쪽 끝: 단추 오른쪽에 맞춰 아래로 (화면 밖으로 안 나가게)

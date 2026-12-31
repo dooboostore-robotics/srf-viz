@@ -1,4 +1,4 @@
-// <srf-topic-list>: a line for every topic of this viewer: receive it or not, its name, its rate, its kind
+// <srf-viz-topic-list>: a line for every topic of this viewer: receive it or not, its name, its rate, its kind
 import { attribute, createElement, elementDefine, eventChangeDelegateLight, eventClickDelegateLight, onConnectedAfter, onConnectedBody, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED } from '../VizAppBody.ts';
 import { say, tr, type Said } from '../utils/i18n.ts';
@@ -26,7 +26,7 @@ export interface TopicList extends HTMLElement {
 interface Row { line: HTMLElement; box: HTMLInputElement; rate: HTMLElement; meta: HTMLElement }
 
 export default (w: Window) => {
-  const tagName = 'srf-topic-list';
+  const tagName = 'srf-viz-topic-list';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })

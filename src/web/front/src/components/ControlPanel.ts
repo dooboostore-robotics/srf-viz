@@ -1,4 +1,4 @@
-// <srf-control-panel>: the right column, a tab for every plugin that puts something there. The open tab is kept in the address
+// <srf-viz-control-panel>: the right column, a tab for every plugin that puts something there. The open tab is kept in the address
 import { Subject } from '@dooboostore/core';
 import { Inject } from '@dooboostore/simple-boot';
 import { createElement, elementDefine, onConnectedBefore, onConnectedBody, query } from '@dooboostore/simple-web-component';
@@ -10,7 +10,7 @@ import { say, t, type Said } from '../utils/i18n.ts';
 export interface ControlPanel extends HTMLElement, PluginService.Panels {}
 
 export default (w: Window) => {
-  const tagName = 'srf-control-panel';
+  const tagName = 'srf-viz-control-panel';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })

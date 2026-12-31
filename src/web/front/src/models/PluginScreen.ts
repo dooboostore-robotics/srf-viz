@@ -1,3 +1,5 @@
+import { safeHtml } from '../utils/safe_html.ts';
+
 /** 플러그인이 내놓은 화면 하나 (가운데 탭 또는 오른쪽 칸): 처음 보일 때 만들고, 보일 때와 떠날 때 알린다 */
 export class PluginScreen {
   private element: HTMLElement | null = null;
@@ -21,11 +23,8 @@ export class PluginScreen {
 
   private make(): HTMLElement {
     const { factory } = this.definition, made = typeof factory === 'function' ? factory(this.host) : factory;
-    let element: HTMLElement;
-    if (typeof made === 'string') {
-      element = this.host.window.document.createElement('div');
-      element.innerHTML = made;
-    } else element = made;
+    const { document } = this.host.window, element = typeof made === 'string' ? document.createElement('div') : made;
+    if (typeof made === 'string') element.append(safeHtml(document, made));
     this.room.append(element);
     return element;
   }

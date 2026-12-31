@@ -1,4 +1,4 @@
-// <srf-app-servers>: in the target picker, the servers (Apps) this viewer connects to: add one, take it away, connect, disconnect.
+// <srf-viz-app-servers>: in the target picker, the servers (Apps) this viewer connects to: add one, take it away, connect, disconnect.
 // The other way round, "connect to me" (rpc app/ask_to_connect): a server this viewer is attached to, or an App found or typed in the form, is asked to connect to this viewer.
 // Both are always offered, with security on and off; what does not work says why.
 // It is what PeerNetwork::add_server … do in the gateway (rpc app/add_server …), and with "also next time" also network.servers of the gateway's --config file.
@@ -22,7 +22,7 @@ const ASK_MS = 15000;  // connects, asks, waits until the App came
 export type AppServers = HTMLElement;
 
 export default (w: Window) => {
-  const tagName = 'srf-app-servers';
+  const tagName = 'srf-viz-app-servers';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })

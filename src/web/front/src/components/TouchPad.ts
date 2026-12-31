@@ -1,5 +1,5 @@
-// <srf-touch-pad>: an area to be pressed with a mouse or with fingers, and the points to draw on it (its own, or those that another one says). In a plugin:
-//   const pad = document.createElement('srf-touch-pad');
+// <srf-viz-touch-pad>: an area to be pressed with a mouse or with fingers, and the points to draw on it (its own, or those that another one says). In a plugin:
+//   const pad = document.createElement('srf-viz-touch-pad');
 //   pad.size = { width: 390, height: 844 };   // the units of x and y and the shape. Without it: as large as its place, in CSS pixels
 //   pad.press = (touch) => { … };
 import { elementDefine, eventBlurWindow, eventPointercancelDelegateLight, eventPointerdownDelegateLight, eventPointermoveDelegateLight, eventPointerupDelegateLight, eventVisibilitychangeDocument, onConnectedBody } from '@dooboostore/simple-web-component';
@@ -19,7 +19,7 @@ export interface TouchPad extends HTMLElement {
 const REPEAT = 100;  // ms
 
 export default (w: Window) => {
-  const tagName = 'srf-touch-pad';
+  const tagName = 'srf-viz-touch-pad';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })
@@ -33,10 +33,10 @@ export default (w: Window) => {
     render() {
       return `
         <style>
-          srf-touch-pad { display:block; }
-          srf-touch-pad .screen { position:relative; height:100%; margin:auto; box-sizing:border-box; border-radius:12px; background:#121821; box-shadow:0 0 0 1.5px #4a5a72 inset; cursor:crosshair; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
-          srf-touch-pad.off .screen { opacity:.35; pointer-events:none; }
-          srf-touch-pad i { position:absolute; width:20px; height:20px; margin:-10px; box-sizing:border-box; border:2px solid #9ccbff; border-radius:50%; background:#4aa3ff99; pointer-events:none; }
+          srf-viz-touch-pad { display:block; }
+          srf-viz-touch-pad .screen { position:relative; height:100%; margin:auto; box-sizing:border-box; border-radius:12px; background:#121821; box-shadow:0 0 0 1.5px #4a5a72 inset; cursor:crosshair; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+          srf-viz-touch-pad.off .screen { opacity:.35; pointer-events:none; }
+          srf-viz-touch-pad i { position:absolute; width:20px; height:20px; margin:-10px; box-sizing:border-box; border:2px solid #9ccbff; border-radius:50%; background:#4aa3ff99; pointer-events:none; }
         </style>
         <div class="screen"${this.size ? ` style="aspect-ratio:${this.size.width}/${this.size.height}"` : ''}></div>
       `;

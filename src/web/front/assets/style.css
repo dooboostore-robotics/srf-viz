@@ -26,7 +26,7 @@ body {
   overflow: hidden;
 }
 
-srf-viewer-page, srf-app-header, srf-topic-list, srf-toast { display: contents; }
+srf-viz-viewer-page, srf-viz-app-header, srf-viz-topic-list, srf-viz-toast { display: contents; }
 header {
   height: 48px;
   display: flex;
@@ -530,7 +530,7 @@ aside {
 .edit-dialog input { width: 100%; }
 .edit-dialog .btn-row { margin-top: 2px; }
 .moveit-check { display: flex; align-items: center; gap: 6px; grid-column: 1 / -1; color: #b9c6d8; }
-srf-mesh-note > button {
+srf-viz-mesh-note > button {
   position: absolute;
   left: 50%;
   top: 32px;  /* 아래는 지도 고르기 · 3D 지도 단추 자리 */
@@ -545,7 +545,7 @@ srf-mesh-note > button {
   font-size: 12px;
   text-align: left;
 }
-srf-mesh-note > button[hidden] { display: none; }
+srf-viz-mesh-note > button[hidden] { display: none; }
 
 #hint {
   position: absolute;
@@ -612,7 +612,7 @@ body.hide-left #left, body.hide-left #left-resizer, body.hide-right #right, body
 .pane-toggle { padding: 2px 8px; font-size: 16px; line-height: 1; }
 .pane-toggle.off { opacity: 0.45; }
 .language { flex: none; width: auto; padding: 3px 4px; }
-srf-diagnostics { display: grid; gap: 6px; }  /* like .panel .body, in which its two boxes were */
+srf-viz-diagnostics { display: grid; gap: 6px; }  /* like .panel .body, in which its two boxes were */
 .diag-summary { font-weight: 600; padding: 0 0 6px; }
 
 @media (max-width: 1250px) {
@@ -762,33 +762,33 @@ srf-diagnostics { display: grid; gap: 6px; }  /* like .panel .body, in which its
 .target-rtt, .target-age { text-align: right; white-space: nowrap; }
 .target-menu-foot { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-top: 1px solid var(--line); }
 .target-menu-foot .muted { margin-left: auto; font-size: 11px; }
-srf-app-servers { display: block; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
-srf-app-servers [hidden] { display: none !important; }
-srf-app-servers .title { color: var(--muted); margin-bottom: 4px; }
-srf-app-servers .server { display: grid; grid-template-columns: 14px minmax(60px, auto) minmax(0, 1fr) auto auto auto auto; align-items: center; gap: 6px; padding: 3px 0; }
-srf-app-servers .where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-srf-app-servers .openers { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; margin-top: 6px; }
-srf-app-servers .openers button { padding: 6px; }
-srf-app-servers form { display: grid; gap: 6px; margin-top: 8px; }
-srf-app-servers form label { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; }
-srf-app-servers form .keep { grid-template-columns: auto minmax(0, 1fr); justify-content: start; }
-srf-app-servers form input:not([type="checkbox"]) { width: 100%; min-width: 0; }
-srf-app-servers .found { display: flex; flex-wrap: wrap; gap: 4px; color: var(--muted); }
-srf-app-servers .mine { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 6px; align-items: center; color: var(--muted); }
-srf-app-servers .mine span { grid-column: 1 / -1; }
-srf-app-servers .mine code { overflow-wrap: anywhere; user-select: all; color: var(--text); font-size: 11px; }
-srf-app-servers .said { overflow-wrap: anywhere; }
-srf-app-servers .said.bad { color: var(--bad); }
-srf-app-servers .buttons { display: flex; gap: 6px; }
+srf-viz-app-servers { display: block; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
+srf-viz-app-servers [hidden] { display: none !important; }
+srf-viz-app-servers .title { color: var(--muted); margin-bottom: 4px; }
+srf-viz-app-servers .server { display: grid; grid-template-columns: 14px minmax(60px, auto) minmax(0, 1fr) auto auto auto auto; align-items: center; gap: 6px; padding: 3px 0; }
+srf-viz-app-servers .where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+srf-viz-app-servers .openers { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; margin-top: 6px; }
+srf-viz-app-servers .openers button { padding: 6px; }
+srf-viz-app-servers form { display: grid; gap: 6px; margin-top: 8px; }
+srf-viz-app-servers form label { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; }
+srf-viz-app-servers form .keep { grid-template-columns: auto minmax(0, 1fr); justify-content: start; }
+srf-viz-app-servers form input:not([type="checkbox"]) { width: 100%; min-width: 0; }
+srf-viz-app-servers .found { display: flex; flex-wrap: wrap; gap: 4px; color: var(--muted); }
+srf-viz-app-servers .mine { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 6px; align-items: center; color: var(--muted); }
+srf-viz-app-servers .mine span { grid-column: 1 / -1; }
+srf-viz-app-servers .mine code { overflow-wrap: anywhere; user-select: all; color: var(--text); font-size: 11px; }
+srf-viz-app-servers .said { overflow-wrap: anywhere; }
+srf-viz-app-servers .said.bad { color: var(--bad); }
+srf-viz-app-servers .buttons { display: flex; gap: 6px; }
 .target-menu { max-height: calc(100vh - 60px); overflow: auto; }
 .target-dot.trying { color: var(--warn); }
-srf-panel-route:not([hidden]) { display: block; }
-srf-panel-route { font-size: 11px; color: #9fdcb9; margin: -2px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+srf-viz-panel-route:not([hidden]) { display: block; }
+srf-viz-panel-route { font-size: 11px; color: #9fdcb9; margin: -2px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .view-follow { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .status[hidden] { display: none; }
 
 /* E-STOP and E-PAUSE, in the window that chooses the apps. Filled = on: nothing else on the screen is filled red */
-srf-e-stop { display: none; }
+srf-viz-e-stop { display: none; }
 .stop-toggle { --tone: 229 72 77; position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 12px; border: 1px solid rgb(var(--tone) / 0.45); border-radius: 7px; background: rgb(var(--tone) / 0.1); color: rgb(var(--tone)); font-weight: 600; white-space: nowrap; user-select: none; -webkit-touch-callout: none; }
 .stop-toggle.e_pause { --tone: 224 160 48; }
 .stop-toggle:hover { border-color: rgb(var(--tone)); }

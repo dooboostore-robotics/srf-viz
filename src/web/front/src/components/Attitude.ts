@@ -1,6 +1,6 @@
-// <srf-attitude>: how a phone is held now: a box with its x, y and z axes and a circle on the floor. The side of the screen is the front, right and top are
+// <srf-viz-attitude>: how a phone is held now: a box with its x, y and z axes and a circle on the floor. The side of the screen is the front, right and top are
 // as one looks at the screen. The same picture as qt/attitude_view.hpp of Qt. In a plugin:
-//   const phone = document.createElement('srf-attitude');
+//   const phone = document.createElement('srf-viz-attitude');
 //   phone.box = [0.5, 1, 0.07];   // width (x), height (y) and depth (z) to each other. The face at +z is bright: the screen of a phone
 //   parent.append(phone);
 //   phone.set({ x, y, z, w });   phone.set(null);   // null = no orientation
@@ -30,7 +30,7 @@ export interface Attitude extends HTMLElement {
 }
 
 export default (w: Window) => {
-  const tagName = 'srf-attitude';
+  const tagName = 'srf-viz-attitude';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })
@@ -43,7 +43,7 @@ export default (w: Window) => {
     @onConnectedBody
     render() {
       return `
-        <style>srf-attitude, srf-attitude > canvas { display: block; width: 100%; height: 100%; }</style>
+        <style>srf-viz-attitude, srf-viz-attitude > canvas { display: block; width: 100%; height: 100%; }</style>
         <canvas role="img"></canvas>
       `;
     }

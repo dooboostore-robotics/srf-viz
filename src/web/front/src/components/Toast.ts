@@ -1,4 +1,4 @@
-// <srf-toast>: one short message at the bottom right that goes away by itself
+// <srf-viz-toast>: one short message at the bottom right that goes away by itself
 import { elementDefine, onConnectedBody, query, updateClass } from '@dooboostore/simple-web-component';
 import { say, type Said } from '../utils/i18n.ts';
 
@@ -8,7 +8,7 @@ export interface Toast extends HTMLElement {
 }
 
 export default (w: Window) => {
-  const tagName = 'srf-toast';
+  const tagName = 'srf-viz-toast';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })

@@ -1,4 +1,4 @@
-// <srf-panel-route>: the first line of a panel, where its commands go: "→ ★ robot1" (the reference only) or "→ ★ robot1 +1" (all targets)
+// <srf-viz-panel-route>: the first line of a panel, where its commands go: "→ ★ robot1" (the reference only) or "→ ★ robot1 +1" (all targets)
 import { Inject } from '@dooboostore/simple-boot';
 import { elementDefine, onConnectedAfter, onConnectedBefore, setInterval } from '@dooboostore/simple-web-component';
 import { AppService } from '../services/AppService.ts';
@@ -11,7 +11,7 @@ export interface PanelRoute extends HTMLElement {
 }
 
 export default (w: Window) => {
-  const tagName = 'srf-panel-route';
+  const tagName = 'srf-viz-panel-route';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })

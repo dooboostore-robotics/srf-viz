@@ -67,7 +67,6 @@ translation:
   "srf-viz.apps.apps_targets": "Apps: %s · targets: %s"
   "srf-viz.apps.body": "Body"
   "srf-viz.apps.body_shape_and_name": "Body (shape and name)"
-  "srf-viz.apps.click_an_app_for_its": "Click an app for its topics and services (click again to close)"
   "srf-viz.apps.click_topics_and_services_right": "click: topics and services · right click: ★, 2D, 3D"
   "srf-viz.apps.connections": "Connections (%s)"
   "srf-viz.apps.draw": "Draw"

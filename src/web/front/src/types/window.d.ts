@@ -15,19 +15,19 @@ declare global {
   }
 
   interface HTMLElementTagNameMap {
-    'srf-app-servers': import('../components/AppServers.ts').AppServers;
-    'srf-attitude': import('../components/Attitude.ts').Attitude;
-    'srf-control-panel': import('../components/ControlPanel.ts').ControlPanel;
-    'srf-diagnostics': import('../components/Diagnostics.ts').Diagnostics;
-    'srf-panel-route': import('../components/PanelRoute.ts').PanelRoute;
-    'srf-time-chart': import('../components/TimeChart.ts').TimeChart;
-    'srf-toast': import('../components/Toast.ts').Toast;
-    'srf-topic-list': import('../components/TopicList.ts').TopicList;
-    'srf-topic-picker': import('../components/TopicPicker.ts').TopicPicker;
-    'srf-topic-window': import('../components/TopicWindow.ts').TopicWindow;
-    'srf-touch-pad': import('../components/TouchPad.ts').TouchPad;
-    'srf-view-tabs': import('../components/ViewTabs.ts').ViewTabs;
-    'srf-view-tools': import('../components/ViewTools.ts').ViewTools;
+    'srf-viz-app-servers': import('../components/AppServers.ts').AppServers;
+    'srf-viz-attitude': import('../components/Attitude.ts').Attitude;
+    'srf-viz-control-panel': import('../components/ControlPanel.ts').ControlPanel;
+    'srf-viz-diagnostics': import('../components/Diagnostics.ts').Diagnostics;
+    'srf-viz-panel-route': import('../components/PanelRoute.ts').PanelRoute;
+    'srf-viz-time-chart': import('../components/TimeChart.ts').TimeChart;
+    'srf-viz-toast': import('../components/Toast.ts').Toast;
+    'srf-viz-topic-list': import('../components/TopicList.ts').TopicList;
+    'srf-viz-topic-picker': import('../components/TopicPicker.ts').TopicPicker;
+    'srf-viz-topic-window': import('../components/TopicWindow.ts').TopicWindow;
+    'srf-viz-touch-pad': import('../components/TouchPad.ts').TouchPad;
+    'srf-viz-view-tabs': import('../components/ViewTabs.ts').ViewTabs;
+    'srf-viz-view-tools': import('../components/ViewTools.ts').ViewTools;
   }
 
   namespace SrfViz {
@@ -244,7 +244,7 @@ declare global {
       /** main · menu 가 자리를 잡았다, 한 번 */
       placed?(): void;
     }
-    /** 화면 하나. 글로 준 것은 div 에 담겨 온다 */
+    /** 화면 하나. factory 가 준 엘리먼트를 그대로 놓는다 (본체는 태그 이름을 모른다). 글은 div 의 innerHTML 이 되고, connected 는 그 div 를 받는다 */
     interface PluginScreen<Element extends HTMLElement = HTMLElement> {
       title: Said;
       factory: string | HTMLElement | ((host: Host) => string | HTMLElement);

@@ -5,7 +5,7 @@ class QTimer;
 
 namespace srf_viz::qt {
 
-// What just happened, for a few seconds at the bottom right (web <srf-toast>)
+// What just happened, for a few seconds at the bottom right (web <srf-viz-toast>)
 class Toast final : public QLabel {
   Q_OBJECT
  public:

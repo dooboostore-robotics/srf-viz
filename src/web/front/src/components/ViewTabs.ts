@@ -1,4 +1,4 @@
-// <srf-view-tabs>: the tabs of the views in the middle, and "+ ▾" to open again what was closed
+// <srf-viz-view-tabs>: the tabs of the views in the middle, and "+ ▾" to open again what was closed
 import { attribute, createElement, elementDefine, eventClickDelegateLight, eventDocument, insertBeforeEnd, onConnectedAfter, onConnectedBody, query, replaceChildren, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED } from '../VizAppBody.ts';
 import { say, t, tr, type Said } from '../utils/i18n.ts';
@@ -21,7 +21,7 @@ export interface ViewTabs extends HTMLElement {
 }
 
 export default (w: Window) => {
-  const tagName = 'srf-view-tabs';
+  const tagName = 'srf-viz-view-tabs';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })

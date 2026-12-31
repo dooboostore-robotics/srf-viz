@@ -1,5 +1,5 @@
-// <srf-time-chart>: lines over time, several cells on one time axis (the numbers: models/TimeChartModel.ts, Qt: qt/time_chart.hpp, the same look). In a plugin:
-//   const chart = document.createElement('srf-time-chart');
+// <srf-viz-time-chart>: lines over time, several cells on one time axis (the numbers: models/TimeChartModel.ts, Qt: qt/time_chart.hpp, the same look). In a plugin:
+//   const chart = document.createElement('srf-viz-time-chart');
 //   parent.append(chart);                               // in a parent that is a flex column or row it takes the room that is left
 //   toolbar.append(chart.controls);                     // 10, 30, 60 seconds and pause
 //   const acceleration = chart.cell({ title: 'acceleration', unit: 'm/s²', lines: [{ name: 'x' }, { name: 'y' }, { name: 'z' }] });  // no color: the colors of the axes
@@ -23,7 +23,7 @@ export interface TimeChart extends HTMLElement {
 }
 
 export default (w: Window) => {
-  const tagName = 'srf-time-chart';
+  const tagName = 'srf-viz-time-chart';
   if (w.customElements.get(tagName)) return tagName;
 
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, ...children: (Node | string)[]) => {
@@ -51,8 +51,8 @@ export default (w: Window) => {
     render() {
       return `
         <style>
-          srf-time-chart { position:relative; flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; background:#0b0f15; outline:none; overflow:auto; scrollbar-width:thin; scrollbar-color:#3a4556 transparent; }
-          srf-time-chart:focus-visible { box-shadow:inset 0 0 0 1px #2f8a59; }
+          srf-viz-time-chart { position:relative; flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; background:#0b0f15; outline:none; overflow:auto; scrollbar-width:thin; scrollbar-color:#3a4556 transparent; }
+          srf-viz-time-chart:focus-visible { box-shadow:inset 0 0 0 1px #2f8a59; }
           .tc-cells, .tc-marks { display:contents; }
           .tc-cell { flex:1; min-height:80px; display:flex; flex-direction:column; }
           .tc-cell[hidden] { display:none; }

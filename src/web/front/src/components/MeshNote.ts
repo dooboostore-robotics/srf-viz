@@ -1,11 +1,11 @@
-// <srf-mesh-note>: one line on the view when meshes of the robot could not be read. A press reads them again
+// <srf-viz-mesh-note>: one line on the view when meshes of the robot could not be read. A press reads them again
 import { Inject } from '@dooboostore/simple-boot';
 import { elementDefine, eventClickDelegateLight, onConnectedAfter, onConnectedBefore, onConnectedBody, query } from '@dooboostore/simple-web-component';
 import { MeshRepository } from '../repositories/MeshRepository.ts';
 import { say, t, type Tr } from '../utils/i18n.ts';
 
 export default (w: Window) => {
-  const tagName = 'srf-mesh-note';
+  const tagName = 'srf-viz-mesh-note';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })

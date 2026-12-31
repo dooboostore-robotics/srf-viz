@@ -1,4 +1,4 @@
-// <srf-topic-window>: one topic up close: its rate, who publishes and subscribes, and its last message
+// <srf-viz-topic-window>: one topic up close: its rate, who publishes and subscribes, and its last message
 import { ClipBoardUtils } from '@dooboostore/core-web';
 import { attribute, elementDefine, eventChangeDelegateLight, eventClick, eventClickDelegateLight, eventDocument, innerHtml, innerText, onConnectedBody, property, replaceChildren, setInterval, subscribeSwcAppMessageBehaviorConnectedDone, updateClass } from '@dooboostore/simple-web-component';
 import { LANG_CHANGED } from '../VizAppBody.ts';
@@ -50,7 +50,7 @@ function messageText(value: unknown, limit = 40000): string {
 }
 
 export default (w: Window) => {
-  const tagName = 'srf-topic-window';
+  const tagName = 'srf-viz-topic-window';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })
@@ -68,7 +68,7 @@ export default (w: Window) => {
       const row = (label: Said, value: string) => `<div class="topic-modal-row registered">${label}<span class="${value}"></span></div>`;
       return `
         <style>
-          srf-topic-window .unregistered .registered, srf-topic-window .modal-body:not(.unregistered) .not-registered { display: none; }
+          srf-viz-topic-window .unregistered .registered, srf-viz-topic-window .modal-body:not(.unregistered) .not-registered { display: none; }
         </style>
         <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="topic-modal-title">
           <div class="modal-head">

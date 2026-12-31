@@ -1,4 +1,4 @@
-// <srf-diagnostics>: the state of every App, and its items to unfold (plugins/diagnostics collects them)
+// <srf-viz-diagnostics>: the state of every App, and its items to unfold (plugins/diagnostics collects them)
 import { createElement, elementDefine, innerHtml, onConnectedAfter, onConnectedBody, replaceChildren, updateStyle } from '@dooboostore/simple-web-component';
 import { t, type Tr } from '../utils/i18n.ts';
 import { line } from './shared.ts';
@@ -22,7 +22,7 @@ const nameOf = (level: number) => LEVELS[level] ?? String(level);
 const colorOf = (level: number) => (level >= 3 ? 'var(--muted)' : level === 2 ? 'var(--bad)' : level === 1 ? 'var(--warn)' : 'var(--accent)');
 
 export default (w: Window) => {
-  const tagName = 'srf-diagnostics';
+  const tagName = 'srf-viz-diagnostics';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })

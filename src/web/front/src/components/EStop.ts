@@ -1,4 +1,4 @@
-// <srf-e-stop>: one E-STOP with two buttons: E-STOP (all torque goes) and E-PAUSE (stops, keeps its torque). The buttons are in the window that chooses the apps (utils/viewer.js): one for all robots under the list (all()), one at the end of
+// <srf-viz-e-stop>: one E-STOP with two buttons: E-STOP (all torque goes) and E-PAUSE (stops, keeps its torque). The buttons are in the window that chooses the apps (utils/viewer.js): one for all robots under the list (all()), one at the end of
 // every line (fill()), which also tells the state. The buttons of a line are switches: filled = on. A press always stops, also while it is on; holding one that is on for a second
 // resets it. So nobody who presses in a hurry, not knowing that it is on already, gives the arm its torque back.
 // The gateway keeps the state (core EStopModel), so every browser, Qt and the terminal say the same. No question before the press, and a press waits behind no other work.
@@ -37,7 +37,7 @@ const ICONS = {
 const NAMES = { e_pause: 'E-PAUSE', e_stop: 'E-STOP' };
 
 export default (w: Window) => {
-  const tagName = 'srf-e-stop';
+  const tagName = 'srf-viz-e-stop';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })

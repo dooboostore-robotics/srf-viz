@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Web: a plugin gives a `PluginDefinition` (`export default { name: (host) => … }`): its tab in the middle, its panel on the right, made when they are opened first, with `connected` and `disconnected`. HTML text given for a screen is cleaned of what would run. `srf-viz/device_status`: what one device says of itself in `diagnostics`.
+- **Breaking**, web: the names of the elements start with `srf-viz-` (`<srf-touch-pad>` → `<srf-viz-touch-pad>`, …), those of a library with its name.
 - Web: HTTPS with `--https FOLDER`, and `--make-certificate FOLDER`, which makes the certificate of this PC once. A phone installs it from `/certificate`; then its browser gives the page the camera, the microphone and the sensors. Needs OpenSSL 3 when it is built. HTTP stays the default.
 - Web: `<srf-touch-pad>` (was in iphone-srf), `host.sending()`, and the browser reads `Joy`, `JoyFeedback`, `BatteryState` and `srf_msgs/Audio`. `Writer` takes large payloads (a camera image) and has `f32`. An `Image` published by a browser has `QOS_SENSOR_DATA`: old ones are dropped when the line to the robot is blocked.
 - Qt: the tab of a panel can have a shorter name than its title (`dock->setProperty("srfTab", key)`), as the name of a plugin in the web.

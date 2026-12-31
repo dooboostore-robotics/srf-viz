@@ -54,7 +54,7 @@ export const defineVizAppBody = async (w: Window) => {
     }
 
     async start(): Promise<void> {
-      const panels = this.querySelector('srf-control-panel');
+      const panels = this.querySelector('srf-viz-control-panel');
       if (this.started || !panels) return;  // told also while the texts are still on their way: this body is then the only element
       this.started = true;
       const { host } = await import('./utils/viewer.js');

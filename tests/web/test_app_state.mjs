@@ -55,7 +55,7 @@ try {
   near(await evaluate("host.urdfTransforms().get('link2').slice(0, 2).flat()"), [0, -1, 0, 0.1, 1, 0, 0, 0], 'joint1 at 90 degrees');
   near(await evaluate("host.urdfTransforms(new Map()).get('link2').slice(0, 2).flat()"), [1, 0, 0, 0.1, 0, 1, 0, 0], 'joint1 at 0');
   assert.deepEqual(await evaluate('host.urdfVisuals().map(({ name }) => name)'), ['base_link', 'link2']);
-  const note = "(({ hidden, title }) => [hidden, title])(document.querySelector('srf-mesh-note > button'))";
+  const note = "(({ hidden, title }) => [hidden, title])(document.querySelector('srf-viz-mesh-note > button'))";
   for (let i = 0; i < 50 && (await evaluate(note))[0]; ++i) await sleep(100);
   const [hidden, title] = await evaluate(note);
   assert.ok(!hidden && title.includes('package://nowhere/arm.stl'), 'the mesh that is not there: ' + title);

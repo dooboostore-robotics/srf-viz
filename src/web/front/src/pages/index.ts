@@ -1,4 +1,4 @@
-// <srf-viewer-page>: the whole viewer, the only page (the path never changes, what is chosen goes to the query). Left: topics, middle: the views, right: the panels of the plugins
+// <srf-viz-viewer-page>: the whole viewer, the only page (the path never changes, what is chosen goes to the query). Left: topics, middle: the views, right: the panels of the plugins
 import { Inject } from '@dooboostore/simple-boot';
 import { attribute, elementDefine, onConnectedBefore, onConnectedBody, subscribeSwcAppMessageBehaviorConnectedDone } from '@dooboostore/simple-web-component';
 import { LanguageService } from '../services/LanguageService.ts';
@@ -7,7 +7,7 @@ import { LANG_CHANGED } from '../VizAppBody.ts';
 import { t, tr } from '../utils/i18n.ts';
 
 const viewerPageFactory = (w: Window) => {
-  const tagName = 'srf-viewer-page';
+  const tagName = 'srf-viz-viewer-page';
   if (w.customElements.get(tagName)) return tagName;
 
   @elementDefine(tagName, { window: w })
@@ -21,7 +21,7 @@ const viewerPageFactory = (w: Window) => {
     render() {
       return `
         <style>${globalStyle(this.languages.languages())}</style>
-        <srf-app-header></srf-app-header>
+        <srf-viz-app-header></srf-viz-app-header>
         <main>
           <div id="left-resizer" class="resizer" role="separator"></div>
           <div id="right-resizer" class="resizer" role="separator"></div>
@@ -32,18 +32,18 @@ const viewerPageFactory = (w: Window) => {
             </section>
             <section id="topics-section" class="panel grow">
               <h2>${t('srf-viz.common.topics')}</h2>
-              <srf-topic-list id="topics"></srf-topic-list>
+              <srf-viz-topic-list id="topics"></srf-viz-topic-list>
             </section>
           </aside>
           <section id="stage">
             <div id="view-panel">
-              <srf-view-tabs id="view-tabs"></srf-view-tabs>
-              <srf-view-tools id="view-tools"></srf-view-tools>
+              <srf-viz-view-tabs id="view-tabs"></srf-viz-view-tabs>
+              <srf-viz-view-tools id="view-tools"></srf-viz-view-tools>
               <div id="view-body">
                 <div id="view-apps" hidden></div>
                 <div id="view-map" hidden></div>
                 <div id="view-panels"></div>
-                <srf-mesh-note></srf-mesh-note>
+                <srf-viz-mesh-note></srf-viz-mesh-note>
               </div>
             </div>
             <div id="offline-overlay" class="offline-overlay" hidden>
@@ -55,11 +55,11 @@ const viewerPageFactory = (w: Window) => {
             <div id="hint">${t('srf-viz.common.drag_pan_wheel_zoom_click')}</div>
           </section>
           <aside id="right">
-            <srf-control-panel id="control-panel"></srf-control-panel>
+            <srf-viz-control-panel id="control-panel"></srf-viz-control-panel>
           </aside>
         </main>
-        <srf-toast id="toast"></srf-toast>
-        <srf-topic-window id="topic-window" class="modal" hidden></srf-topic-window>
+        <srf-viz-toast id="toast"></srf-viz-toast>
+        <srf-viz-topic-window id="topic-window" class="modal" hidden></srf-viz-topic-window>
       `;
     }
 

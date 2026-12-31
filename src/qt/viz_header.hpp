@@ -9,7 +9,7 @@ namespace srf_viz::qt {
 class StatusDot;
 class TargetButton;
 
-// The line at the top (web <srf-app-header>): ◧ · srf qt · ● connected · … · targets · language · ◨
+// The line at the top (web <srf-viz-app-header>): ◧ · srf qt · ● connected · … · targets · language · ◨
 class VizHeader final : public QWidget {
   Q_OBJECT
  public:

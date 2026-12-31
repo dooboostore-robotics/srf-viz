@@ -15,7 +15,7 @@ export const MODULES = new Map([
   ['swc', 'swc'],
   ['utils/i18n', 'i18n'],
   ...['mesh3d', 'points3d', 'splats3d', 'hole_fill', 'mesh_read', 'point_boxes', 'pose', 'scene3d', 'tip_handle'].map((name) => ['draw/' + name, name]),
-  ...['fill_choice', 'util'].map((name) => ['plugin-parts/' + name, 'plugins/' + name]),
+  ...['device_status', 'fill_choice', 'util'].map((name) => ['plugin-parts/' + name, 'plugins/' + name]),
   ...['apps', 'diagnostics'].map((name) => ['plugins/' + name, 'plugins/' + name]),
 ]);
 const addressOf = (file) => MODULES.get(relative(src, file).replaceAll('\\', '/').replace(/\.ts$/, ''));

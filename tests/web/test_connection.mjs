@@ -106,7 +106,7 @@ try {
   assert.deepEqual(await evaluate("texts().findLast((item) => item.method === 'lift/cancel').params"), { goal_id: 'g1' });
 
   // the E-STOP asks the gateway itself, not the reference, and at once
-  await evaluate("document.querySelector('srf-e-stop').all().forEach((button) => button.click()); 0");
+  await evaluate("document.querySelector('srf-viz-e-stop').all().forEach((button) => button.click()); 0");
   assert.deepEqual(await evaluate("texts().filter((item) => item.method === 'e_stop/press').map(({ app, params }) => [app ?? 'the gateway', params])"), [['the gateway', { all: true, level: '1' }], ['the gateway', { all: true, level: '0' }]]);
   assert.equal(await evaluate("texts().some((item) => item.method?.startsWith('e_stop/') && item.app)"), false);
 

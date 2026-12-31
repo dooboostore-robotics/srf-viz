@@ -11,7 +11,7 @@ const NAME = '<img src=x onerror=globalThis.ran=1>{{= globalThis.ran = 1 }}';  /
 try {
   // its text, of the two languages the one that is shown
   await evaluate("globalThis.seen = (node) => (node.nodeType === 3 ? node.data : node.lang && node.lang !== document.documentElement.lang ? '' : [...node.childNodes].map(seen).join('')); 0");
-  for (let i = 0; i < 50 && !await evaluate('Boolean(document.querySelector("srf-topic-window .modal-body"))'); ++i) await sleep(100);
+  for (let i = 0; i < 50 && !await evaluate('Boolean(globalThis.srfViz?.host.plugin("diagnostics") && document.querySelector("srf-viz-topic-window .modal-body"))'); ++i) await sleep(100);
 
   // say(): a new text keeps the spans, so a value that changes between press and release is still clicked
   assert.deepEqual(await evaluate(`import('/i18n.js').then(({ say, t }) => {
@@ -21,12 +21,12 @@ try {
     return [now.length === spans.length && now.every((span, i) => span === spans[i]), now.map((span) => span.lang + ':' + span.textContent), say(node, 'plain').childElementCount, node.textContent];
   })`), [true, ['en:2 & Pause', 'ko:2 & 멈춤'], 0, 'plain']);
 
-  // <srf-topic-window>
+  // <srf-viz-topic-window>
   await evaluate(`(() => {
     const end = (app) => ({ app, node: ${JSON.stringify(NAME)}, node_class: 'C', qos: 'reliable', stats: 'dropped 3', attention: true });
     const topic = { name: ${JSON.stringify(NAME)}, kind: 2, subscribed: true, stats: 'received 5' };
     globalThis.asked = [];
-    globalThis.win = document.querySelector('srf-topic-window');
+    globalThis.win = document.querySelector('srf-viz-topic-window');
     globalThis.said = (selector) => [...win.querySelectorAll(selector)].filter((node) => node.checkVisibility()).map(seen);
     globalThis.last = { data: '{"a":[' + Array(40).fill('0.123456789') + ']}' };
     win.page = {
@@ -65,10 +65,10 @@ try {
   await evaluate("win.open('elsewhere'); win.querySelector('.modal-close').click()");
   assert.equal(await evaluate('win.hidden'), true);
 
-  // <srf-topic-list>
+  // <srf-viz-topic-list>
   await evaluate(`(() => {
     globalThis.asked = [];
-    globalThis.list = document.createElement('srf-topic-list');
+    globalThis.list = document.createElement('srf-viz-topic-list');
     globalThis.topics = [{ name: 'b', subscribed: true, stats: 'received 5', attention: true }, { name: ${JSON.stringify(NAME)}, subscribed: false }];
     globalThis.lines = () => [...list.querySelector('.topics').children];
     globalThis.rows = () => lines().filter((row) => !row.hidden).map((row) => [...row.querySelectorAll('span')].map((node) => node.textContent).join(' '));
@@ -104,10 +104,10 @@ try {
   await sleep(500);
   assert.deepEqual(await evaluate(grid), [true, false]);
 
-  // <srf-view-tabs>
+  // <srf-viz-view-tabs>
   await evaluate(`(() => {
     globalThis.asked = [];
-    globalThis.strip = document.createElement('srf-view-tabs');
+    globalThis.strip = document.createElement('srf-viz-view-tabs');
     globalThis.views = [{ id: 'a', title: 'A', closable: true, closed: false }, { id: 'b', title: ${JSON.stringify(NAME)}, closable: false, closed: false }, { id: 'c', title: ${JSON.stringify(NAME)}, closable: true, closed: true }];
     globalThis.tabs = () => [...strip.querySelectorAll('.view-tab')].map((tab) => [tab.dataset.view, tab.textContent, tab.hidden, tab.classList.contains('active')]);
     globalThis.menu = () => { const open = document.querySelector('.view-add-menu'); return [open && [...open.children].map(seen), strip.querySelector('.view-add').getAttribute('aria-expanded')]; };
@@ -151,10 +151,10 @@ try {
   await evaluate("one.setTitle('Uno'); srfViz.host.removeView('two')");
   assert.deepEqual(await evaluate("[one.tab.firstChild.textContent, document.querySelector('#view-tabs [data-view=two]'), two.panel.isConnected]"), ['Uno', null, false]);
 
-  // <srf-view-tools>
+  // <srf-viz-view-tools>
   await evaluate(`(() => {
     globalThis.on = new Set(['b']);
-    globalThis.line = document.createElement('srf-view-tools');
+    globalThis.line = document.createElement('srf-viz-view-tools');
     globalThis.tools = () => [line.classList.contains('has-tools'), [...line.children].filter((group) => !group.hidden).flatMap((group) => [...group.children].map((one) => [seen(one).trim(), one.classList.contains('active')]))];
     line.page = { isOn: (key) => on.has(key), toggle: (key) => { on[on.has(key) ? 'delete' : 'add'](key); line.sync(); } };
     document.body.append(line);
@@ -173,7 +173,7 @@ try {
   assert.deepEqual(await evaluate('tools()'), [true, [['Mine', false]]]);
   for (const none of ['null', "'nobody'"]) { await evaluate(`line.show(${none})`); assert.deepEqual(await evaluate('tools()'), [false, []], none); }
 
-  // <srf-topic-picker>
+  // <srf-viz-topic-picker>
   await evaluate(`(() => {
     globalThis.asked = [];
     globalThis.heard = {};
@@ -187,7 +187,7 @@ try {
       registerTopic: async ({ name, subscribe }) => { asked.push([subscribe === false ? 'off' : 'on', name]); },
       rpc: async (method, params) => { if (method === 'app/info') { if (!says[params.app]) throw new Error('silent'); return says[params.app]; } asked.push([method, params.name]); },
     };
-    globalThis.picker = document.createElement('srf-topic-picker');
+    globalThis.picker = document.createElement('srf-viz-topic-picker');
     globalThis.names = () => [...picker.querySelectorAll('option')].map((one) => one.textContent);
     globalThis.missing = () => picker.querySelector('.warn').checkVisibility();
     globalThis.picked = () => [picker.topic, picker.available, picker.querySelector('select').value, missing(), Object.keys(heard)];
@@ -213,8 +213,8 @@ try {
   assert.deepEqual(await evaluate('picked()'), ['imu/data', false, 'imu/data', true, ['imu/data']]);
   await evaluate('picker.remove()');
 
-  // <srf-toast>
-  await evaluate("globalThis.said = document.body.appendChild(document.createElement('srf-toast')); 0");
+  // <srf-viz-toast>
+  await evaluate("globalThis.said = document.body.appendChild(document.createElement('srf-viz-toast')); 0");
   await sleep(100);
   await evaluate("said.show('first', 100, false); said.show(" + JSON.stringify(NAME) + ", 600, true)");
   await sleep(300);  // the time of the first one is over, the second one stays
@@ -224,14 +224,14 @@ try {
   await evaluate("srfViz.host.toast('from a plugin')");
   assert.deepEqual(await evaluate("[document.querySelector('#toast').textContent, document.querySelector('#toast .toast').className]"), ['from a plugin', 'toast show']);
 
-  // <srf-time-chart>, <srf-attitude>
+  // <srf-viz-time-chart>, <srf-viz-attitude>
   await evaluate(`(() => {
     globalThis.holder = document.createElement('div');
     holder.style.cssText = 'position:fixed;top:0;left:0;width:500px;height:300px;display:flex;z-index:9';
     document.body.append(holder);
-    globalThis.chart = document.createElement('srf-time-chart');
+    globalThis.chart = document.createElement('srf-viz-time-chart');
     holder.append(chart);
-    globalThis.phone = document.createElement('srf-attitude');
+    globalThis.phone = document.createElement('srf-viz-attitude');
     phone.style.cssText = 'flex:none;width:150px';
     holder.append(phone);
     document.body.append(chart.controls);
@@ -255,9 +255,9 @@ try {
   assert.deepEqual(await evaluate("[red(), phone.querySelector('canvas').getAttribute('aria-label'), new Set(phone.querySelector('canvas').getContext('2d').getImageData(0, 0, phone.clientWidth, phone.clientHeight).data).size > 20]"), [0, 'Attitude of the device', true]);
   await evaluate('chart.controls.remove(); holder.remove()');
 
-  // <srf-diagnostics>
+  // <srf-viz-diagnostics>
   await evaluate(`(() => {
-    globalThis.view = document.createElement('srf-diagnostics');
+    globalThis.view = document.createElement('srf-viz-diagnostics');
     globalThis.shownApps = [
       { origin: 'pak#1', label: 'pak', level: 1, aggregated: true, items: [
         { status: { name: '/Sensors', level: 1 }, label: 'Sensors', depth: 0 },

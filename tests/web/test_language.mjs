@@ -31,7 +31,7 @@ try {
   // an old program has no texts: the page comes up with the keys and says so
   const old = await start("new Response('not found', { status: 404 })");
   assert.equal(await old.evaluate("tr('a.files')"), 'a.files');
-  assert.match(await old.evaluate("document.querySelector('srf-toast').textContent"), /다시 빌드.*rebuild/);
+  assert.match(await old.evaluate("document.querySelector('srf-viz-toast').textContent"), /다시 빌드.*rebuild/);
   await old.close();
   console.log('language: values, every language, names stay text, change, no texts');
 } finally {
