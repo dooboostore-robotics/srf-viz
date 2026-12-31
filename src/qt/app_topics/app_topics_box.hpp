@@ -21,7 +21,7 @@ class AppTopicsBox final : public QFrame {
  public:
   AppTopicsBox(std::string app, QWidget* parent);  // "" = no App is attached: the topics of this one, without a head
   void show_app(const QString& label, bool heard, bool drawn);
-  void show_rows(const std::vector<VizModel::TopicRow>& rows);
+  void show_rows(const std::vector<TopicRow>& rows);
   [[nodiscard]] const std::string& app() const { return app_; }
   void fold(bool folded);
 

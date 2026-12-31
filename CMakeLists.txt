@@ -171,6 +171,7 @@ if(SRF_BUILD_VIZ)
     add_library(srf_viz_qt STATIC
       src/qt/qt_dispatcher.cpp
       src/qt/app_frames.cpp
+      src/qt/merged_diagnostics.cpp
       src/qt/viz_model.cpp
       src/qt/viz_window.cpp
       src/qt/window/command_watch.cpp
@@ -284,6 +285,8 @@ if(SRF_BUILD_VIZ)
       src/qt/viz_header.hpp
       src/qt/toast.cpp
       src/qt/toast.hpp
+      src/qt/app_topics/topic_counter.cpp
+      src/qt/app_topics/topic_table.cpp
       src/qt/app_topics/topic_line.cpp
       src/qt/app_topics/topic_line.hpp
       src/qt/app_topics/app_topics_box.cpp

@@ -28,7 +28,7 @@ QColor color_of(int level) {
 
 void LogsLayer::paint(const SceneBrush& brush, const Apps&) {
   if (!displays_.on("logs")) return;
-  const auto logs = model_.logs();
+  const auto& logs = model_.logs();
   if (logs.empty()) return;
   auto& painter = brush.painter();
   QFont font("Menlo");
@@ -41,7 +41,7 @@ void LogsLayer::paint(const SceneBrush& brush, const Apps&) {
   const int top = view.height() - 22 - count * kLine;
   painter.fillRect(QRect(10, top - 8, view.width() - 20, count * kLine + 12), QColor(8, 10, 14, 170));
   for (int i = 0; i < count; ++i) {
-    const auto& log = logs[logs.size() - static_cast<std::size_t>(count - i)];
+    const auto& log = logs[logs.size() - static_cast<std::size_t>(count - i)].log;
     painter.setPen(color_of(log.level));
     painter.drawText(16, top + i * kLine + 8, QString("[%1] [%2] %3").arg(log.level).arg(QString::fromStdString(log.name)).arg(QString::fromStdString(log.msg).left(140)));
   }

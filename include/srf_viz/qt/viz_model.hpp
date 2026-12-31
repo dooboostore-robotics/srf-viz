@@ -17,41 +17,26 @@
 #include "srf_tf/buffer.hpp"
 #include "srf_viz/core/connection.hpp"
 #include "srf_viz/core/drive_channel.hpp"
-#include "srf_viz/core/models/topics/app_topics.hpp"
-#include "srf_viz/core/rate.hpp"
+#include "srf_viz/core/models/log/log_model.hpp"
 #include "srf_viz/core/reception.hpp"
 #include "srf_viz/core/robots.hpp"
 #include "srf_viz/core/store.hpp"
 #include "srf_viz/qt/app_scope.hpp"
+#include "srf_viz/qt/app_topic_rows.hpp"
 #include "srf_viz/qt/floor_map.hpp"
 
 namespace srf_viz::qt {
 
 class AppFrames;
+class MergedDiagnostics;
 class QtDispatcher;
 class RobotModel;  // qt/robot_model.hpp
+class TopicTable;
 
-// Qt 화면이 읽는 것이 모이는 곳: 최신 값 = core::Store · 붙은 App 과 대상 = core::Robots · 주행 = core::DriveChannel · TF = AppFrames. 여기 남은 것은 토픽 표 · 로그 · 진단.
+// Qt 화면이 읽는 것이 모이는 곳: 최신 값 = core::Store · 붙은 App 과 대상 = core::Robots · 주행 = core::DriveChannel · TF = AppFrames · 토픽 표 = TopicTable.
 // 값은 shared_ptr 이라 그리는 쪽은 복사 없이 읽는다
 class VizModel {
  public:
-  struct TopicRow {
-    std::string topic;
-    std::string type;
-    std::uint64_t count = 0;
-    double hz = 0.0;
-    bool recent = false;
-    bool subscribed = true;  // 이 viz 가 받는 중 (끄면 받은 것을 버린다 — 웹 Topics 체크박스)
-    bool core = true;        // 코어가 늘 받는 토픽 (아니면 붙은 App 이 알린 토픽 — 켜면 주기만 센다)
-    bool latched = false;
-    srf_engine::SubscriptionStats stats{};  // 이 viz 의 구독들이 센 것 (받음 · 버림 · 나이 · deadline)
-  };
-  // 헤더에서 고른 App 하나가 내는 토픽들. 주기 · recent 는 그 App 이 보낸 것만
-  struct AppTopicRows {
-    std::string app;  // "" = 붙은 App 이 없다: 이 App 안의 것
-    std::vector<TopicRow> rows;
-  };
-
   explicit VizModel(srf_engine::Context& context);
   ~VizModel();
 
@@ -156,7 +141,7 @@ class VizModel {
   [[nodiscard]] std::shared_ptr<const srf_engine::msgs::Path> moveit_path() const { return latest<srf_engine::msgs::Path>("moveit_path", srf_engine::QOS_DEFAULT); }
   [[nodiscard]] std::shared_ptr<const srf_engine::msgs::JointState> joint_states() const { return latest<srf_engine::msgs::JointState>("joint_states", srf_engine::QOS_DEFAULT); }
   [[nodiscard]] std::shared_ptr<const srf_engine::msgs::String> slam_status() const { return latest<srf_engine::msgs::String>("slam_status", srf_engine::QOS_LATCHED); }
-  [[nodiscard]] std::vector<srf_engine::msgs::Log> logs() const;
+  [[nodiscard]] const std::deque<core::LogEntry>& logs() const { return logs_.buffer().entries(); }  // the last 50, the oldest first
 
   [[nodiscard]] std::vector<TopicRow> topic_rows() const;
   // 왼쪽 표: 고른 App (대상) 마다 한 묶음 (화면 스레드에서 자주. App 에게 무엇을 내는지 묻는다)
@@ -187,25 +172,6 @@ class VizModel {
   bool trigger(const std::string& service, std::string& message);
 
  private:
-  // Of the topics that are not in the Store: only counted, or put together here (diagnostics, rosout)
-  struct Stat {
-    std::string type;
-    bool latched = false;
-    core::Rate all{};
-    std::map<std::string, core::Rate> apps{};  // 보낸 App 마다
-  };
-  void count_message(const std::string& topic);  // mutex_ 안에서
-
-  void heard(TopicRow& row, const std::string& app) const;  // count · hz · recent: what came from the App ("" = from anyone)
-  [[nodiscard]] bool counted(const std::string& topic) const;
-  std::shared_ptr<srf_engine::detail::SubscriptionBase> count_only(const std::string& topic, const std::string& type);  // 풀 수 없는 형식이면 nullptr
-  void follow_plugins();  // counters_ 를 플러그인의 구독에 맞춘다
-  void subscribe_stats_only(const std::string& topic, const std::string& type, srf_engine::QoS qos);
-  void store_log(const srf_engine::msgs::Log& log);
-  // 여러 노드가 각자 diagnostics를 내므로 이름 기준으로 합친다 (diagnostic_aggregator 흉내).
-  void store_diagnostics(const srf_engine::msgs::DiagnosticArray& message);
-  [[nodiscard]] static double monotonic_now();
-
   void follow_robots();     // 대상 · 기준이 바뀌었다: 받을 App · 화면 스레드가 낸 것이 갈 App. 화면 스레드
 
   srf_engine::Context& context_;
@@ -218,14 +184,9 @@ class VizModel {
   std::map<std::string, double> rtt_;        // mutex_
   mutable std::mutex mutex_;
   std::string reference_;  // mutex_ · follow_robots 가 적는다
-  std::map<std::string, Stat> stats_;
-  std::shared_ptr<const srf_engine::msgs::DiagnosticArray> diagnostics_;
-  std::deque<srf_engine::msgs::Log> logs_;
-  std::map<std::string, std::shared_ptr<srf_engine::detail::SubscriptionBase>> extra_subscriptions_;  // 켠 원격 토픽 (화면 스레드)
-  std::map<std::string, std::shared_ptr<srf_engine::detail::SubscriptionBase>> counters_;  // 플러그인이 스스로 구독한 토픽: 주기 · 수만 센다 (화면 스레드)
-  std::map<std::string, std::string> remote_topics_;
-  double remote_requested_ = -1e9;
-  core::AppTopics app_topics_{context_};  // 고른 App 이 내는 토픽
+  core::LogModel logs_{store_, 50};
+  std::unique_ptr<MergedDiagnostics> diagnostics_;
+  std::unique_ptr<TopicTable> topics_;
   std::optional<FloorMap> floor_map_;
   std::unique_ptr<RobotModel> robot_model_;
 };

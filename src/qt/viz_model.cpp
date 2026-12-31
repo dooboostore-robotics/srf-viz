@@ -1,7 +1,6 @@
 #include "srf_viz/qt/viz_model.hpp"
 
 #include <algorithm>
-#include <chrono>
 #include <utility>
 
 #include "srf_engine/math.hpp"
@@ -9,40 +8,29 @@
 #include "srf_engine/parameter_rpc.hpp"
 #include "srf_engine/msgs/controller_manager_msgs.hpp"
 #include "srf_engine/net/net_peer.hpp"
-#include "srf_engine/net/topic_codec.hpp"
 #include "srf_tf/tf_topics.hpp"
 #include "srf_viz/core/models/apps/app_card.hpp"
 #include "srf_viz/qt/robot_model.hpp"
 #include "app_frames.hpp"
+#include "app_topics/topic_table.hpp"
+#include "merged_diagnostics.hpp"
 #include "qt_dispatcher.hpp"
 #include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::qt {
 
-namespace {
-constexpr const char* kRosoutTopic = "rosout";
-}
-
 VizModel::VizModel(srf_engine::Context& context)
     : context_(context), dispatcher_(std::make_unique<QtDispatcher>()), robots_(context, *dispatcher_), store_(context, *dispatcher_, robots_, "Viz"),
-      drive_(node(), robots_), frames_(std::make_unique<AppFrames>(store_)), robot_model_(std::make_unique<RobotModel>(*this)) {
+      drive_(node(), robots_), frames_(std::make_unique<AppFrames>(store_)), diagnostics_(std::make_unique<MergedDiagnostics>(store_)),
+      topics_(std::make_unique<TopicTable>(context, store_)), robot_model_(std::make_unique<RobotModel>(*this)) {
   robots_changed_ = robots_.changed.connect([this] { follow_robots(); });
   // subscribed now, not when somebody looks first
   (void)scan(), (void)imu(), (void)odom(), (void)filtered(), (void)map(), (void)global_costmap(), (void)local_costmap(), (void)global_costmap_voxels();
   (void)local_costmap_voxels(), (void)plan(), (void)local_plan(), (void)robot_description(), (void)map_list(), (void)map_status(), (void)goal_status();
   (void)collision_status(), (void)arm_status(), (void)rl_nav_status(), (void)moveit_status(), (void)moveit_state(), (void)moveit_target_pose();
   (void)moveit_arm(), (void)moveit_path(), (void)joint_states(), (void)slam_status();
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    stats_["diagnostics"] = Stat{std::string(srf_engine::msgs::message_type_name<srf_engine::msgs::DiagnosticArray>())};
-  }
-  node().subscribe<srf_engine::msgs::DiagnosticArray>(
-      "diagnostics", [this](const srf_engine::msgs::DiagnosticArray& message) { store_diagnostics(message); },
-      srf_engine::QOS_DIAGNOSTICS);
-  subscribe_stats_only(srf_tf::TF_TOPIC_NAME, "tf2_msgs/TFMessage", srf_engine::QOS_TF);
-  subscribe_stats_only(srf_tf::TF_STATIC_TOPIC_NAME, "tf2_msgs/TFMessage", srf_engine::QOS_TF_STATIC);
-  subscribe_stats_only(kRosoutTopic, "rcl_interfaces/Log", srf_engine::QOS_DEFAULT);
-  node().subscribe<srf_engine::msgs::Log>(kRosoutTopic, [this](const srf_engine::msgs::Log& log) { store_log(log); }, srf_engine::QOS_DEFAULT);
+  (void)store_.topic<srf_engine::msgs::TFMessage>(srf_tf::TF_TOPIC_NAME, srf_engine::QOS_TF);  // for the table of topics: AppFrames has its own, where no latched one is lost
+  (void)store_.topic<srf_engine::msgs::TFMessage>(srf_tf::TF_STATIC_TOPIC_NAME, srf_engine::QOS_TF_STATIC);
   node().subscribe<srf_engine::msgs::String>("srf/apps", [this](const srf_engine::msgs::String& message) {
     const auto card = srf_viz::core::AppCard::parse(message.data);
     if (!card) return;
@@ -51,241 +39,21 @@ VizModel::VizModel(srf_engine::Context& context)
   }, srf_engine::QOS_DEFAULT);
 }
 
-VizModel::~VizModel() {
-  for (const auto* all : {&extra_subscriptions_, &counters_})
-    for (const auto& [topic, subscription] : *all) subscription->cancel_and_wait();
-  node().shutdown();
-}
+VizModel::~VizModel() { node().shutdown(); }
 
-void VizModel::count_message(const std::string& topic) {
-  if (store_.reception().muted(topic)) {
-    return;
-  }
-  auto& stat = stats_[topic];
-  if (const auto from = srf_engine::net::message_origin(); from.remote()) stat.apps[from.name].tick();
-  stat.all.tick();
-}
+void VizModel::set_topic_subscribed(const std::string& topic, bool on) { topics_->switch_topic(topic, on); }
 
-void VizModel::set_topic_subscribed(const std::string& topic, bool on) {
-  if (!on) {
-    const auto found = extra_subscriptions_.find(topic);
-    if (found == extra_subscriptions_.end()) return store_.reception().mute(topic, true);  // 코어 · 플러그인의 구독은 두고 받지만 않는다
-    found->second->cancel_and_wait();
-    extra_subscriptions_.erase(found);
-    std::lock_guard<std::mutex> lock(mutex_);
-    stats_.erase(topic);
-    return;
-  }
-  store_.reception().mute(topic, false);
-  if (counted(topic)) return;
-  const auto type = remote_topics_.find(topic);
-  if (type == remote_topics_.end()) return;
-  if (auto subscription = count_only(topic, type->second)) extra_subscriptions_.emplace(topic, std::move(subscription));
-}
+std::map<std::string, std::string> VizModel::remote_topics() { return topics_->remote(); }
 
-std::shared_ptr<srf_engine::detail::SubscriptionBase> VizModel::count_only(const std::string& topic, const std::string& type) {
-  const auto* codec = srf_engine::net::find_topic_type(type);
-  if (codec == nullptr) return nullptr;  // 이 viz 가 풀 수 없는 타입 (register_topic_type 이 없다)
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    stats_[topic] = Stat{type};
-  }
-  return codec->subscribe(
-      context_.topics(), topic,
-      [this, topic](const void*) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        count_message(topic);
-      },
-      srf_engine::QOS_DEFAULT, node().name());
-}
+std::vector<TopicRow> VizModel::topic_rows() const { return topics_->rows(focus_robot()); }
 
-void VizModel::follow_plugins() {
-  std::map<std::string, std::pair<std::string, int>> subscribed;  // 토픽 → 형식, 이 노드의 구독 수 (counters_ 의 것까지)
-  for (const auto& endpoint : context_.topics().endpoints())
-    if (!endpoint.publisher && endpoint.node == node().name()) subscribed.try_emplace(endpoint.topic, endpoint.type, 0).first->second.second++;
-  std::erase_if(counters_, [&](const auto& counter) {
-    const auto found = subscribed.find(counter.first);
-    if (found != subscribed.end() && found->second.second > 1) return false;
-    if (found != subscribed.end()) subscribed.erase(found);
-    counter.second->cancel_and_wait();  // 세는 것만 남았다: 이것 때문에 계속 받지 않게
-    std::lock_guard<std::mutex> lock(mutex_);
-    stats_.erase(counter.first);
-    return true;
-  });
-  for (const auto& [topic, entry] : subscribed) {
-    if (counted(topic)) continue;
-    if (auto counter = count_only(topic, entry.first)) counters_.emplace(topic, std::move(counter));
-  }
-}
-
-std::map<std::string, std::string> VizModel::remote_topics() {
-  auto* network = context_.peer_network();
-  if (network == nullptr) {
-    return {};
-  }
-  if (const double now = monotonic_now(); now - remote_requested_ > 2.0) {
-    network->request_remote_topics();
-    remote_requested_ = now;
-  }
-  remote_topics_ = network->remote_topics();
-  return remote_topics_;
-}
-
-void VizModel::subscribe_stats_only(const std::string& topic, const std::string& type, srf_engine::QoS qos) {
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    stats_[topic] = Stat{type, qos.latched()};
-  }
-  if (topic == srf_tf::TF_TOPIC_NAME) {
-    node().subscribe<srf_engine::msgs::TFMessage>(
-        topic,
-        [this, topic](const srf_engine::msgs::TFMessage&) {
-          std::lock_guard<std::mutex> lock(mutex_);
-          count_message(topic);
-        },
-        qos);
-  } else if (topic == srf_tf::TF_STATIC_TOPIC_NAME) {
-    node().subscribe<srf_engine::msgs::TFMessage>(
-        topic,
-        [this, topic](const srf_engine::msgs::TFMessage&) {
-          std::lock_guard<std::mutex> lock(mutex_);
-          count_message(topic);
-        },
-        qos);
-  } else if (topic == kRosoutTopic) {
-    node().subscribe<srf_engine::msgs::Log>(
-        topic,
-        [this, topic](const srf_engine::msgs::Log&) {
-          std::lock_guard<std::mutex> lock(mutex_);
-          count_message(topic);
-        },
-        qos);
-  }
-}
-
-void VizModel::store_log(const srf_engine::msgs::Log& log) {
-  robots_.seen(srf_engine::net::message_origin());
-  std::lock_guard<std::mutex> lock(mutex_);
-  if (store_.reception().muted(kRosoutTopic)) {
-    return;
-  }
-  logs_.push_back(log);
-  while (logs_.size() > 50) {
-    logs_.pop_front();
-  }
-}
-
-void VizModel::store_diagnostics(const srf_engine::msgs::DiagnosticArray& message) {
-  robots_.seen(srf_engine::net::message_origin());
-  std::lock_guard<std::mutex> lock(mutex_);
-  if (store_.reception().muted("diagnostics")) {
-    return;
-  }
-  auto merged = diagnostics_ ? std::make_shared<srf_engine::msgs::DiagnosticArray>(*diagnostics_)
-                             : std::make_shared<srf_engine::msgs::DiagnosticArray>();
-  merged->header = message.header;
-  for (const auto& status : message.status) {
-    bool replaced = false;
-    for (auto& existing : merged->status) {
-      if (existing.name == status.name) {
-        existing = status;
-        replaced = true;
-        break;
-      }
-    }
-    if (!replaced) {
-      merged->status.push_back(status);
-    }
-  }
-  diagnostics_ = std::move(merged);
-  count_message("diagnostics");
-}
-
-double VizModel::monotonic_now() {
-  return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-}
+std::vector<AppTopicRows> VizModel::app_topic_rows() { return topics_->app_rows(focus_robot()); }
 
 void VizModel::set_fixed_frame(std::string frame) { frames_->set_fixed_frame(std::move(frame)); }
 
 std::string VizModel::fixed_frame() const { return frames_->fixed_frame(); }
 
-std::shared_ptr<const srf_engine::msgs::DiagnosticArray> VizModel::diagnostics() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return diagnostics_;
-}
-
-std::vector<srf_engine::msgs::Log> VizModel::logs() const {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return {logs_.begin(), logs_.end()};
-}
-
-bool VizModel::counted(const std::string& topic) const {
-  if (store_.find(topic) != nullptr) return true;
-  std::lock_guard<std::mutex> lock(mutex_);
-  return stats_.count(topic) != 0;
-}
-
-void VizModel::heard(TopicRow& row, const std::string& app) const {
-  std::optional<double> age;
-  if (const auto* slot = store_.find(row.topic)) {
-    row.count = slot->count(app), row.hz = slot->hz(app), age = slot->age(app);
-  } else {
-    std::lock_guard<std::mutex> lock(mutex_);
-    core::Rate rate;  // nothing came: 0
-    if (const auto stat = stats_.find(row.topic); stat != stats_.end()) {
-      const auto from = stat->second.apps.find(app);
-      if (app.empty()) rate = stat->second.all;
-      else if (from != stat->second.apps.end()) rate = from->second;
-    }
-    row.count = rate.count(), row.hz = rate.hz(), age = rate.age();
-  }
-  row.recent = age.value_or(1e9) < 2.0;
-}
-
-std::vector<VizModel::TopicRow> VizModel::topic_rows() const {
-  std::map<std::string, TopicRow> known;
-  for (const auto* slot : store_.all()) known[slot->name()] = TopicRow{.topic = slot->name(), .type = slot->type(), .latched = slot->latched()};
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    for (const auto& [topic, stat] : stats_)
-      known.try_emplace(topic, TopicRow{.topic = topic, .type = stat.type, .core = extra_subscriptions_.count(topic) == 0, .latched = stat.latched});
-  }
-  const std::string reference = focus_robot();
-  std::vector<TopicRow> rows;
-  for (auto& [topic, row] : known) {
-    heard(row, reference);
-    row.subscribed = !store_.reception().muted(topic);
-    rows.push_back(std::move(row));
-  }
-  for (const auto& info : context_.topics().topic_info())
-    if (const auto row = std::find_if(rows.begin(), rows.end(), [&](const auto& it) { return it.topic == info.topic; }); row != rows.end()) row->stats = info.stats;
-  for (const auto& [topic, type] : remote_topics_)  // 코어가 안 받는 토픽 — 웹 카탈로그처럼 꺼진 채 보인다
-    if (known.count(topic) == 0) rows.push_back(TopicRow{.topic = topic, .type = type, .subscribed = false, .core = false});
-  std::sort(rows.begin(), rows.end(), [](const TopicRow& a, const TopicRow& b) { return a.topic < b.topic; });
-  return rows;
-}
-
-std::vector<VizModel::AppTopicRows> VizModel::app_topic_rows() {
-  const auto apps = targets();
-  app_topics_.tick(apps);
-  follow_plugins();
-  const auto all = topic_rows();
-  if (apps.empty()) return {{"", all}};
-  core::AppTopics::Topics types;
-  for (const auto& row : all) types.emplace(row.topic, row.type);
-  std::vector<AppTopicRows> out;
-  for (const auto& app : apps) {
-    AppTopicRows group{app, {}};
-    for (const auto& [topic, type] : app_topics_.of(app, types)) {
-      const auto known = std::find_if(all.begin(), all.end(), [&name = topic](const auto& row) { return row.topic == name; });
-      TopicRow row = known == all.end() ? TopicRow{.topic = topic, .type = type, .subscribed = false, .core = false} : *known;
-      heard(row, app);
-      group.rows.push_back(std::move(row));
-    }
-    out.push_back(std::move(group));
-  }
-  return out;
-}
+std::shared_ptr<const srf_engine::msgs::DiagnosticArray> VizModel::diagnostics() const { return diagnostics_->latest(); }
 
 std::optional<srf_engine::msgs::PoseStamped> VizModel::pose_in_fixed(const std::string& frame, std::optional<double> stamp) const { return frames_->pose_in_fixed(drawn_app(), frame, stamp); }
 

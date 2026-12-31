@@ -1091,7 +1091,7 @@ TEST(model_receives_only_from_the_targets_and_switches_plugin_topics) {
   };
   const auto row = [&] {
     for (const auto& topic : model.topic_rows()) if (topic.topic == "plugin_speed") return topic;
-    return srf_viz::qt::VizModel::TopicRow{};
+    return srf_viz::qt::TopicRow{};
   };
   model.set_focus_robot("pak");
   model.select_no_targets();

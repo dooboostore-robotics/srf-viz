@@ -78,7 +78,7 @@ void AppTopicsBox::show_app(const QString& label, bool heard, bool drawn) {
   drawn_->setChecked(drawn);
 }
 
-void AppTopicsBox::show_rows(const std::vector<VizModel::TopicRow>& rows) {
+void AppTopicsBox::show_rows(const std::vector<TopicRow>& rows) {
   std::set<std::string> now;
   int at = 3;  // after the legend, its rule and the space
   for (const auto& row : rows) {

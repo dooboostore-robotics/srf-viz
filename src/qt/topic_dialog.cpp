@@ -92,7 +92,7 @@ TopicDialog::~TopicDialog() {
   watch(false);
 }
 
-std::optional<VizModel::TopicRow> TopicDialog::row() const {
+std::optional<TopicRow> TopicDialog::row() const {
   for (auto& row : model_.topic_rows()) {
     if (row.topic == topic_) return row;
   }

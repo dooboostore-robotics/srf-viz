@@ -44,7 +44,7 @@ class TopicDialog final : public QDialog {
   void refresh();
   void show_endpoints();
   void watch(bool on);
-  [[nodiscard]] std::optional<VizModel::TopicRow> row() const;
+  [[nodiscard]] std::optional<TopicRow> row() const;
 
   VizModel& model_;
   std::string topic_;

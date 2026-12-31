@@ -11,8 +11,8 @@ namespace srf_viz::qt {
 class TopicLine final : public QWidget {
   Q_OBJECT
  public:
-  explicit TopicLine(const VizModel::TopicRow& row, QWidget* parent = nullptr);
-  void show_row(const VizModel::TopicRow& row);
+  explicit TopicLine(const TopicRow& row, QWidget* parent = nullptr);
+  void show_row(const TopicRow& row);
   [[nodiscard]] QString topic() const { return name_; }
 
   static constexpr int kCheckWidth = 22, kHzWidth = 36, kMargin = 6;  // the legend above the lines uses the same columns

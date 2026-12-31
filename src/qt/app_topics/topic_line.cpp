@@ -10,7 +10,7 @@
 
 namespace srf_viz::qt {
 
-TopicLine::TopicLine(const VizModel::TopicRow& row, QWidget* parent) : QWidget(parent), name_(QString::fromStdString(row.topic)) {
+TopicLine::TopicLine(const TopicRow& row, QWidget* parent) : QWidget(parent), name_(QString::fromStdString(row.topic)) {
   setAttribute(Qt::WA_Hover);
   setCursor(Qt::PointingHandCursor);
   box_ = say(new QCheckBox(this), "srf-viz.common.subscribe_on_or_off", "toolTip");
@@ -20,7 +20,7 @@ TopicLine::TopicLine(const VizModel::TopicRow& row, QWidget* parent) : QWidget(p
   show_row(row);
 }
 
-void TopicLine::show_row(const VizModel::TopicRow& row) {
+void TopicLine::show_row(const TopicRow& row) {
   const QSignalBlocker quiet(box_);
   box_->setChecked(row.subscribed);
   const bool latched = row.latched || row.topic == "map" || row.topic == "robot_description" || row.topic == "tf_static" ||

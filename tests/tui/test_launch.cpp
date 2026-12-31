@@ -1,4 +1,6 @@
 // 실행 옵션: 로봇 여러 대 · 잘못된 값
+#include <unistd.h>
+
 #include <filesystem>
 
 #include "srf_engine/net/keys.hpp"
@@ -9,7 +11,7 @@
 using srf_viz::tui::CommandLine;
 
 TEST(command_line_multiple_apps_and_errors) {
-  const std::string secret_key_file = (std::filesystem::temp_directory_path() / "srf_viz_test.key").string();  // 비밀키는 파일로만 받는다
+  const std::string secret_key_file = (std::filesystem::temp_directory_path() / ("srf_viz_test_" + std::to_string(::getpid()) + ".key")).string();  // 비밀키는 파일로만 받는다
   std::filesystem::remove(secret_key_file);
   const std::string open = srf_engine::net::create_secret_key_file(secret_key_file);
   const char* ok[] = {"viz", "--server", "pak.local", "--server", "10.0.0.2:9100", "--plugins", "map,teleop_drone", "--secret-key-file", secret_key_file.c_str(), "--config", "app.yaml"};
