@@ -95,7 +95,7 @@ class VizWebPluginRegistry {
 // 브라우저가 fetch하는 plugins.json 본문 (플러그인들의 info()).
 [[nodiscard]] std::string manifest_json(const std::vector<std::unique_ptr<IVizWebPlugin>>& plugins);
 
-// Registers only the core web plugins named in ids (diagnostics, apps). Driving (teleop, teleop_drone) comes from srf-teleop's viz/web, saved maps and map markers (maps, markers) from srf-map's
+// Registers only the core web plugins named in ids (diagnostics, apps). Driving (teleop) comes from srf-teleop's viz/web, saved maps and map markers (maps, markers) from srf-map's
 // viz/web, the schedule (scheduler) from srf-scheduler's viz/web.
 // An empty list registers nothing. Navigation panels (slam, navigation, mapeditor) come from srf-nav's
 // viz/web, machine resources and the web terminal (resources) from srf-system-agent's viz/web; project plugins are added by the project's main.

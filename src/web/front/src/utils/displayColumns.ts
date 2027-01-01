@@ -6,7 +6,7 @@ export interface DisplayColumn { label: Said; keys: string[] }
 export function displayColumns(have: ReadonlySet<string>): DisplayColumn[] {
   return [
     { label: 'TF', keys: ['tf', 'axes'] },
-    { label: t('srf-viz.common.scan'), keys: ['scan'] },
+    { label: t('srf-viz.common.scan'), keys: ['scan', 'scan_raw'] },
     { label: t('srf-viz.viewer.points'), keys: [...have].filter((key) => key.includes('points') && !key.startsWith('map')) },
     { label: t('srf-viz.viewer.model'), keys: ['robot', 'urdf_visual'] },
     { label: t('srf-viz.common.plan'), keys: ['path'] },

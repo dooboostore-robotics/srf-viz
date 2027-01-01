@@ -13,7 +13,7 @@ bool latest_only(const std::string& wire) {
   // tf · tf_static 은 노드마다 별도 프레임으로 오므로 합치거나 솎으면 안 된다
   // (관절 · map→odom · URDF 고정 관절이 서로 다른 메시지다). tf 는 로봇 하나에 100 KB/s 가 안 된다.
   return topic == "joint_states" || topic == "odom" ||
-         topic == "odometry/filtered" || topic == "scan" || topic == "imu" ||
+         topic == "odometry/filtered" || topic == "scan" || topic == "scan_raw" || topic == "imu" ||
          topic == "diagnostics_agg" || topic == "diagnostics_toplevel_state" || topic == "local_plan" || topic == "moveit_state" ||
          topic == "moveit_status" || topic == "arm_status" || topic == "slam_status" ||
          topic == "goal_status" || topic == "collision_status" || topic == "rl_nav_status" ||
