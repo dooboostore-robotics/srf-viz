@@ -1,5 +1,5 @@
 #pragma once
-// Qt 의 tr("…") 도 artifacts/lang/*.yaml 의 키를 받게 한다 (Qt 의 자리표 %1 도 된다). VizWindow 가 처음에 한 번 넣는다.
+// Qt 의 tr("…") 도 configs/lang/*.yaml 의 키를 받게 한다 (Qt 의 자리표 %1 도 된다). VizWindow 가 처음에 한 번 넣는다.
 // 언어는 도중에 바뀐다 (웹의 utils/i18n.ts 와 같은 이름 · 같은 뜻):
 //   say(new QLabel(parent), "키")          칸에 글을 쓰고 키를 적어 둔다. 언어가 바뀌면 그 글을 다시 쓴다
 //   say(button, "키", "toolTip")           글이 아닌 자리 (Qt 의 property 이름)

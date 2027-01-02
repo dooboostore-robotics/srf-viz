@@ -68,7 +68,7 @@ Unknown arguments are an error. Unlike the `srf` command, it does not read the `
 
 ### Language
 
-The page is in English or Korean: `?lang=en` or `?lang=ko` in the address, else the language of the browser. The `EN`/`KO` select box at the top right (also on the PIN page) changes it at once, without loading the page again, and keeps the choice in the address. The texts of every language are inside the program (`artifacts/lang/*.yaml`, served as `/lang.json`; the page takes its list of languages from there): after an update, rebuild and restart the viewer. `--lang` is only for the terminal of the gateway; two browsers may show different languages at the same time.
+The page is in English or Korean: `?lang=en` or `?lang=ko` in the address, else the language of the browser. The `EN`/`KO` select box at the top right (also on the PIN page) changes it at once, without loading the page again, and keeps the choice in the address. The texts of every language are inside the program (`configs/lang/*.yaml`, served as `/lang.json`; the page takes its list of languages from there): after an update, rebuild and restart the viewer. `--lang` is only for the terminal of the gateway; two browsers may show different languages at the same time.
 
 ### Opening it from another device
 
@@ -287,7 +287,6 @@ Low-rate commands (maps, parameters, actions) go as JSON RPC in text frames. The
 | `params/get` | `node, names: [...]` | `<node>/get_parameters` |
 | `params/set` | `node, parameters: {name: value}` (reads the current type first to preserve int/double) | `<node>/set_parameters` |
 | `params/describe` | `node, names: [...]` → `descriptors: {name: {type, read_only, description}}` (read-only parameters are rejected by `params/set` with a reason) | `<node>/describe_parameters` |
-| `controller/switch` | `start: [...], stop: [...], strictness` | `controller_manager/switch_controller` |
 | `rl/reload` | — | `rl_nav_controller/reload` |
 
 Plugins add their own methods in `configure()` — e.g. srf-nav's `nav/*` (navigate_to_pose, compute_path_to_pose, navigate_through_poses, compute_path_through_poses, cancel) and `map/*` (load, save, delete, unload, slam_mode, image, image_put); see [srf-nav](https://github.com/dooboostore-robotics/srf-nav#viewer-plugins).
@@ -432,6 +431,7 @@ Each web plugin is also a C++ class, the same shape as the Qt (`srf_viz::qt::Viz
 | `add_topic(TopicSpec)` | Forward a topic to the browser (merged into `VizWebOptions::forward_topics`; same name → replaced) |
 | `rpc()` | The `WebRpc` — add handlers for this plugin's browser calls. A service goes in with `add_service`, what stops the robot with `add_stop_service`, what only reads with `add_query_service`, what answers with one large message with `add_message_service`, a goal of an action with `add_action`, its cancel with `add_action_cancel` (its handler gives the answer and a function that is asked until the goal is over) |
 | `add_www(folder)` | Serve a static folder. Lookup order: `overlay_root` (the app's www) → plugin folders (in the order added) → core www |
+| `add_lang(folder)` | The folder with the texts of the plugin (`default.yaml`, `ko.yaml` …). Then the title in `VizWebPluginInfo` may be a key |
 | `context()` | The gateway's `srf_engine::Context` |
 
 ```cpp

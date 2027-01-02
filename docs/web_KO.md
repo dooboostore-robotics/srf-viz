@@ -68,7 +68,7 @@ cmake --build build --target srf_viz_web -j 4
 
 ### 언어
 
-화면은 영어나 한국어로 나온다. 주소의 `?lang=en` · `?lang=ko`가 먼저이고, 없으면 브라우저의 언어를 따른다. 오른쪽 위의 `EN`/`KO` 고르는 칸으로 바꾸면 새로고침 없이 바로 바뀌고 (PIN 화면에도 있다), 고른 것은 주소에 남는다. 모든 언어의 글은 프로그램 안에 들어 있으니(`artifacts/lang/*.yaml`, `/lang.json`으로 내준다. 화면은 언어 목록도 거기서 안다), 새로 받으면 뷰어를 다시 빌드하고 다시 켠다. `--lang`은 게이트웨이의 터미널에만 쓴다. 브라우저 두 개가 서로 다른 언어로 볼 수 있다.
+화면은 영어나 한국어로 나온다. 주소의 `?lang=en` · `?lang=ko`가 먼저이고, 없으면 브라우저의 언어를 따른다. 오른쪽 위의 `EN`/`KO` 고르는 칸으로 바꾸면 새로고침 없이 바로 바뀌고 (PIN 화면에도 있다), 고른 것은 주소에 남는다. 모든 언어의 글은 프로그램 안에 들어 있으니(`configs/lang/*.yaml`, `/lang.json`으로 내준다. 화면은 언어 목록도 거기서 안다), 새로 받으면 뷰어를 다시 빌드하고 다시 켠다. `--lang`은 게이트웨이의 터미널에만 쓴다. 브라우저 두 개가 서로 다른 언어로 볼 수 있다.
 
 ### 다른 기기에서 열기
 
@@ -287,7 +287,6 @@ App 여러 개가 한 게이트웨이에 붙으면(표시는 `name#id`) 페이�
 | `params/get` | `node, names: [...]` | `<node>/get_parameters` |
 | `params/set` | `node, parameters: {name: value}` (int/double을 지키려고 지금 타입을 먼저 읽는다) | `<node>/set_parameters` |
 | `params/describe` | `node, names: [...]` → `descriptors: {name: {type, read_only, description}}` (읽기 전용 파라미터는 `params/set`이 까닭과 함께 거절한다) | `<node>/describe_parameters` |
-| `controller/switch` | `start: [...], stop: [...], strictness` | `controller_manager/switch_controller` |
 | `rl/reload` | — | `rl_nav_controller/reload` |
 
 플러그인은 `configure()`에서 자기 method를 더한다 — 예: srf-nav의 `nav/*`(navigate_to_pose, compute_path_to_pose, navigate_through_poses, compute_path_through_poses, cancel)와 `map/*`(load, save, delete, unload, slam_mode, image, image_put). [srf-nav](https://github.com/dooboostore-robotics/srf-nav/blob/main/README_KO.md#뷰어-플러그인) 참고.
@@ -432,6 +431,7 @@ export default {
 | `add_topic(TopicSpec)` | 브라우저에 토픽을 넘긴다 (`VizWebOptions::forward_topics`에 합친다. 이름이 같으면 → 바꾼다) |
 | `rpc()` | `WebRpc` — 이 플러그인의 브라우저 호출을 처리할 함수를 더한다. 서비스는 `add_service`로, 로봇을 멈추는 것은 `add_stop_service`로, 읽기만 하는 것은 `add_query_service`로, 답이 큰 메시지 하나인 것은 `add_message_service`로, 액션의 목표는 `add_action`으로, 그 취소는 `add_action_cancel`로(처리하는 함수는 답과, 목표가 끝날 때까지 되물을 함수를 준다) |
 | `add_www(folder)` | 정적 폴더를 내준다. 찾는 차례: `overlay_root`(앱의 www) → 플러그인 폴더들(더한 차례) → core의 www |
+| `add_lang(folder)` | 플러그인의 글이 있는 폴더(`default.yaml`, `ko.yaml` …). 그러면 `VizWebPluginInfo`의 제목은 키로 적어도 된다 |
 | `context()` | 게이트웨이의 `srf_engine::Context` |
 
 ```cpp

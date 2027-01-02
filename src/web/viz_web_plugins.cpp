@@ -3,6 +3,7 @@
 #include "plugins/apps/apps_web_plugin.hpp"
 #include "plugins/diagnostics/diagnostics_web_plugin.hpp"
 #include "srf_engine/util/json.hpp"
+#include "srf_viz/core/i18n.hpp"
 
 namespace srf_viz::web {
 
@@ -12,7 +13,7 @@ std::string manifest_json(const std::vector<std::unique_ptr<IVizWebPlugin>>& plu
     const VizWebPluginInfo info = plugin->info();
     srf_engine::Json entry = srf_engine::Json::object();
     entry["name"] = info.name;
-    entry["title"] = info.title;
+    entry["title"] = i18n::english(info.title.c_str());
     entry["module"] = info.module;
     if (!info.options.empty()) {
       srf_engine::Json options = srf_engine::Json::object();

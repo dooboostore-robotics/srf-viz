@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "srf_engine/context.hpp"
+#include "srf_engine/util/i18n/table.hpp"
 #include "srf_viz/core/models/apps/app_servers.hpp"
 #include "srf_viz/core/models/e_stop/e_stop_model.hpp"
 #include "srf_viz/qt/app_overlays.hpp"
@@ -43,6 +44,7 @@ class VizWindow : public QMainWindow, public VizHost {
   [[nodiscard]] SceneView& scene() override;
   [[nodiscard]] MapView2D& map_view() override;
   [[nodiscard]] QMainWindow& window() override { return *this; }
+  void add_lang(const std::string& folder) override { srf_engine::i18n::add_folder(folder); }
   void add_dock(QDockWidget* dock, Qt::DockWidgetArea area) override;
   void add_tab(QWidget* tab, const QString& title, bool make_current = false) override;
   void show_tab(QWidget* tab) override;

@@ -139,8 +139,8 @@ void VizWindow::load_plugins(VizPluginRegistry& registry, const std::vector<std:
       continue;
     }
     const VizPluginInfo info = plugin->info();
-    std::fprintf(stderr, "[viz] plugin: %s (%s) v%s\n", info.id.c_str(), info.name.c_str(), info.version.c_str());
     plugin->initialize(*this);
+    std::fprintf(stderr, "[viz] plugin: %s (%s) v%s\n", info.id.c_str(), i18n::english(info.name.c_str()), info.version.c_str());  // 이름이 키면 initialize() 가 글을 더한 뒤에야 안다
     plugins_.push_back(std::move(plugin));
   }
   panels_->show_first();

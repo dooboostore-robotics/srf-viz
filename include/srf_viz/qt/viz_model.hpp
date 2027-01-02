@@ -169,8 +169,6 @@ class VizModel {
                       const std::map<std::string, srf_engine::ParamValue>& values, std::string& error);
   [[nodiscard]] std::optional<srf_engine::ParamValue> get_parameter(const std::string& node_name,
                                                         const std::string& name);
-  bool switch_controller(const std::vector<std::string>& start,
-                         const std::vector<std::string>& stop, int strictness, std::string& error);
   bool trigger(const std::string& service, std::string& message);
 
  private:

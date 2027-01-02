@@ -9,7 +9,7 @@ namespace srf_viz::qt {
 class ViewFoot final : public QVBoxLayout {
   Q_OBJECT
  public:
-  // help: a key of artifacts/lang. controls: may be none
+  // help: a key of configs/lang. controls: may be none
   ViewFoot(QWidget& view, const char* help, QWidget* table, QWidget* controls = nullptr);
   void add_help(const QString& text);  // more words (a key) at the end of the line
   void add_box(QWidget* box);          // under those that are there

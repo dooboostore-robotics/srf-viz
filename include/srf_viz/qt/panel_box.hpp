@@ -11,7 +11,7 @@ namespace srf_viz::qt {
 class PanelBox : public QFrame {
   Q_OBJECT
  public:
-  explicit PanelBox(const QString& title, QWidget* parent = nullptr);  // title: a key of artifacts/lang or a name
+  explicit PanelBox(const QString& title, QWidget* parent = nullptr);  // title: a key of configs/lang or a name
   [[nodiscard]] QVBoxLayout* body() const { return body_; }
 
  private:

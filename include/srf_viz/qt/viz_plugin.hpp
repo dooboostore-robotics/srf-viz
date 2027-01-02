@@ -39,6 +39,8 @@ class VizHost {
   virtual MapView2D& map_view() = 0;
   virtual QMainWindow& window() = 0;
 
+  // 플러그인의 글이 있는 폴더 (default.yaml · ko.yaml …): initialize() 의 맨 처음에 (web add_lang)
+  virtual void add_lang(const std::string& folder) = 0;
   virtual void add_dock(QDockWidget* dock, Qt::DockWidgetArea area) = 0;
   virtual void add_tab(QWidget* tab, const QString& title, bool make_current = false) = 0;
   virtual void show_tab(QWidget* tab) = 0;
@@ -49,9 +51,9 @@ class VizHost {
   // 가운데 지도 (three_d = false) · 3D 탭을 연다 (닫혀 있으면 다시 열고 앞으로)
   virtual void show_scene(bool three_d) { (void)three_d; }
   // A switch above the 2D and 3D views (web addOverlay({ tool })): model · collision · axes · joint_axes · scan · global_costmap · local_costmap,
-  // or with a label (a key of artifacts/lang) one for what the plugin draws itself, on at first: it asks scene().enabled(key)
+  // or with a label (a key of configs/lang) one for what the plugin draws itself, on at first: it asks scene().enabled(key)
   virtual void add_display_tool(const std::string& key, const QString& label = {}) { (void)key, (void)label; }
-  // More words (a key of artifacts/lang) at the end of the line of help in the 2D and 3D views (web addHint)
+  // More words (a key of configs/lang) at the end of the line of help in the 2D and 3D views (web addHint)
   virtual void add_hint(const QString& text) { (void)text; }
   // A small box at the bottom right of the 2D view and one of the 3D view (web addSceneControl): make is called for each of them
   virtual void add_scene_control(const std::function<QWidget*(QWidget* view)>& make) { (void)make; }

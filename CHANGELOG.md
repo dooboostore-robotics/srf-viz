@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Breaking** for a class that implements `VizWebHost` or `VizHost`: `add_lang(folder)`, also in the `App` of the terminal. A plugin gives the folder of its texts, as `add_www` its web files, and no longer builds them in. The title of a web plugin may be a key.
 - Web: a target chosen by hand ends the one the address kept from last time: it does not come back beside it when it connects, and it is gone from the address. A shortcut of the browser, a lone modifier or Tab, and a key in the header or on the left are no use of a robot.
 - Web: a panel sends the goal of an action with `host.sendGoal` and hears its progress and its result, and cancels it with `host.cancelGoal` (`cancelGoalToTargets`: at every target). In the gateway `WebRpc::add_action` and `add_action_cancel`. Before, a goal was a call that said only if it was accepted.
 - **Breaking**, web: a page has three WebSockets, `/ws/topic`, `/ws/service` and `/ws/action` (`?page=` ties them together), instead of `/ws`. A large message on one does not hold up a stop on another, and the order in which the page sent is kept. `WebRpc::add_stop_service`: a stop does not wait for what is still on its way, and what was sent before it and is not done yet is refused or dropped, for `e_stop/press` that of every page (`host.publishString`, `publish`: `{ moves: true }`). `WebRpc::add_query_service`: what only reads is not refused. `HttpServer` takes the `WebRpc` itself.
@@ -201,4 +202,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Removed
 
+- **Breaking**: the call `controller/switch` of the web and `VizModel::switch_controller`: srf-control has no controller manager any more.
 - Navigation and arm types are no longer known to the viewers. The Qt `slam` and `navigation` panels, the web `slam`, `navigation` and `mapeditor` panels (with their JS modules) and the gateway's `nav/*` and `map/*` RPCs moved to [srf-nav](https://github.com/dooboostore-robotics/srf-nav)'s viewer plugins (`srf::nav_viz_qt`, `srf::nav_viz_web`; same ids, RPC names and parameters); the Qt `manipulator` panel moved to [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation) (`srf::manipulation_viz_qt`). `VizModel` lost its nav2 action helpers (`navigate_to_pose`, `compute_path_to_pose`, `navigate_through_poses`, `compute_path_through_poses`, `cancel_navigation`); the navigation plugin owns those clients now.

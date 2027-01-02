@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const texts = readFileSync(new URL('../artifacts/lang/default.yaml', import.meta.url), 'utf8').matchAll(/^  (".*?"): (".*")$/gm);
+const texts = readFileSync(new URL('../configs/lang/default.yaml', import.meta.url), 'utf8').matchAll(/^  (".*?"): (".*")$/gm);
 const english = new Map([...texts].map((row) => [JSON.parse(row[1]), JSON.parse(row[2])]));
 const tr = (what, ...values) => what.in?.en ?? (english.get(what) ?? what).replace(/%s/g, () => { const value = values.shift(); return value.in?.en ?? value; });
 globalThis.document = { querySelector: () => ({ simpleApplication: { sim: () => ({ t: (what, ...values) => ({ in: { en: typeof what === 'function' ? what(tr) : tr(what, ...values) } }) }) } }) };  // the LanguageService of the page

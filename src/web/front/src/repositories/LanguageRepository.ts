@@ -1,4 +1,4 @@
-// 화면의 글: 모든 저장소의 artifacts/lang/*.yaml 을 게이트웨이가 모아 준 것
+// 화면의 글: 모든 저장소의 configs/lang/*.yaml 을 게이트웨이가 모아 준 것
 import { Sim } from '@dooboostore/simple-boot';
 import type { ConstructorType } from '@dooboostore/core';
 

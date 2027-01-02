@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "srf_engine/context.hpp"
+#include "srf_engine/util/i18n/table.hpp"
 #include "srf_viz/core/queue_dispatcher.hpp"
 #include "srf_viz/core/frames.hpp"
 #include "srf_viz/core/map/map_scene.hpp"
@@ -53,6 +54,8 @@ class App {
   [[nodiscard]] Ui& ui() { return ui_; }
 
   void install(std::unique_ptr<Plugin> plugin);
+  // 플러그인의 글이 있는 폴더 (default.yaml · ko.yaml …): install() 의 맨 처음에 (web · Qt add_lang)
+  void add_lang(const std::string& folder) { srf_engine::i18n::add_folder(folder); }
   [[nodiscard]] std::vector<PluginInfo> plugins() const;
 
   // 화면 스레드에서 자주 (0.1 s): peer 목록 · 쌓인 알림 · 화면 tick

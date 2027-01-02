@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "srf_engine/util/i18n/table.hpp"
 #include "srf_viz/core/models/e_stop/e_stop_model.hpp"
 #include "srf_viz/web/context_link.hpp"
 #include "srf_viz/web/viz_web_plugins.hpp"
@@ -88,6 +89,7 @@ class VizWeb final : private VizWebHost {
   srf_engine::Context& context() override { return *context_; }
   void add_topic(const ContextLink::TopicSpec& topic) override;
   void add_www(const std::string& folder) override;
+  void add_lang(const std::string& folder) override { srf_engine::i18n::add_folder(folder); }
 
   void shutdown();
   void show_pin() const;

@@ -22,7 +22,7 @@ class WebRpc;
 // 웹 Viz의 JS 플러그인 한 개. module은 브라우저가 import할 경로다.
 struct VizWebPluginInfo {
   std::string name;
-  std::string title;
+  std::string title;  // 글의 키, 또는 글 그대로. 키는 configure() 뒤에 푼다
   std::string module;
   std::map<std::string, std::string> options{};  // App 이 정한 값 — JS 의 default[이름](host, entry) 에 entry.options 로 간다
 };
@@ -39,6 +39,8 @@ class VizWebHost {
   virtual void add_topic(const ContextLink::TopicSpec& topic) = 0;
   // 정적 파일 폴더를 더한다. 찾는 순서: overlay_root(앱 www) → 플러그인 폴더들(더한 순서) → 코어 www.
   virtual void add_www(const std::string& folder) = 0;
+  // 플러그인의 글이 있는 폴더 (default.yaml · ko.yaml …). Qt 의 VizHost, 터미널의 App 에도 같은 것이 있다
+  virtual void add_lang(const std::string& folder) = 0;
 };
 
 class IVizWebPlugin {

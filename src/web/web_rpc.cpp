@@ -19,7 +19,6 @@
 #include "srf_engine/net/net_protocol.hpp"
 #include "srf_engine/msgs/rcl_interfaces.hpp"
 #include "srf_engine/parameter_rpc.hpp"
-#include "srf_engine/msgs/controller_manager_msgs.hpp"
 #include "srf_engine/util/i18n/in_language.hpp"
 #include "srf_viz/core/i18n.hpp"
 #include "srf_viz/core/services/goal_watch.hpp"
@@ -505,24 +504,6 @@ void register_default_web_rpc(WebRpc& rpc, srf_engine::Context& context) {
     result["results"] = std::move(results);
     return result;
   }, true);
-
-  rpc.add_service("controller/switch", [&context](const srf_engine::Json& params) {
-    srf_engine::msgs::controller_manager_msgs::SwitchControllerRequest request;
-    for (const auto& item : params["start"].as_array()) {
-      request.start_controllers.push_back(item.as_string());
-    }
-    for (const auto& item : params["stop"].as_array()) {
-      request.stop_controllers.push_back(item.as_string());
-    }
-    request.strictness = params["strictness"].as_int(1);
-    const auto response = context.services().call<srf_engine::msgs::controller_manager_msgs::SwitchControllerRequest,
-                                                  srf_engine::msgs::controller_manager_msgs::SwitchControllerResponse>(
-        "controller_manager/switch_controller", request);
-    srf_engine::Json result = srf_engine::Json::object();
-    result["ok"] = response.ok;
-    result["message"] = response.message;
-    return result;
-  });
 
   rpc.add_service("rl/reload", [&context](const srf_engine::Json&) {
     const auto response = context.services().call<srf_engine::msgs::TriggerRequest, srf_engine::msgs::TriggerResponse>(

@@ -125,7 +125,7 @@ add_library(srf_viz_core STATIC
   src/core/models/apps/apps_model.cpp
   src/core/models/e_stop/e_stop_model.cpp)
 add_library(srf_viz::core ALIAS srf_viz_core)
-srf_engine_translations(srf_viz_core)  # artifacts/lang: Qt · TUI · 웹이 같이 쓴다
+srf_engine_translations(srf_viz_core)  # configs/lang: Qt · TUI · 웹이 같이 쓴다
 target_include_directories(srf_viz_core PUBLIC ${SRF_VIZ_INCLUDE})
 find_package(Threads REQUIRED)
 target_link_libraries(srf_viz_core PUBLIC srf_engine::srf_engine srf_tf::srf_tf Threads::Threads)
